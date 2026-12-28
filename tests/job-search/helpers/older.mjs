@@ -25,12 +25,10 @@ export const state = (more = {}) => ({ schemaVersion: 1, jobs: {}, applications:
 // A document as the model would write it from the old setup.
 const page = ({ text = 'Go work.', ...lines } = {}) => doc({ send: 'show you first', most: '5 a day', ...lines, text: `## What fits me\n\n${text}` });
 
-// `wallet` is what the wallet's command answers, under the name `bin`.
-export function old({ profile = PROFILE, st = state(), rules = [], lessons = [], note = 'No ad tech.', answers = [], files = {}, wallet = null, bin = 'eververb' } = {}) {
+export function old({ profile = PROFILE, st = state(), rules = [], lessons = [], note = 'No ad tech.', answers = [], files = {} } = {}) {
   const root = tmp('everjobs-older-');
   const own = { TENJIN_SKILLS_DIR: path.join(root, 'skills'), CLAUDE_PROJECT_DIR: path.join(root, 'project'), HOME: path.join(root, 'home'), PATH: path.join(root, 'bin'), CLAUDE_CONFIG_DIR: undefined };
   for (const d of Object.values(own).filter(Boolean)) fs.mkdirSync(d, { recursive: true });
-  if (wallet !== null) fs.writeFileSync(path.join(own.PATH, bin), `#!/bin/sh\necho called >> '${root}/calls'\necho '${wallet}'\n`, { mode: 0o755 });
   const dir = path.join(own.TENJIN_SKILLS_DIR, 'job-search'), mine = path.join(own.TENJIN_SKILLS_DIR, 'everjobs');
   const put = (name, v) => { if (v === null) return; const f = path.join(dir, name); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof v === 'string' ? v : JSON.stringify(v)); };
   for (const [name, v] of Object.entries({ 'profile.json': profile, 'state.json': st, 'rules.json': { rules, lessons }, 'prefs.json': { note, wantsRev: 1 }, 'answers.json': { entries: answers }, ...files })) put(name, v);
@@ -57,7 +55,6 @@ export function old({ profile = PROFILE, st = state(), rules = [], lessons = [],
       delete s.older;
       return mayGo(s, x, look(s)).why;
     }),
-    called: () => fs.existsSync(path.join(root, 'calls')),
     old: () => Object.fromEntries(fs.readdirSync(dir, { recursive: true }).filter((f) => fs.statSync(path.join(dir, f)).isFile()).sort().map((f) => [f, fs.readFileSync(path.join(dir, f), 'utf8')])),
     mtimes: () => fs.readdirSync(own.TENJIN_SKILLS_DIR, { recursive: true }).sort().map((f) => `${f} ${fs.statSync(path.join(own.TENJIN_SKILLS_DIR, f)).mtimeMs}`),
     // a job with a form and answers, so that only the gates stand between it and a send

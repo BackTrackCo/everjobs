@@ -71,7 +71,7 @@ function pack(state) {
   return JSON.stringify(state);
 }
 
-const EMPTY = () => ({ v: 1, jobs: {}, halt: null, spend: [], resume: null });
+const EMPTY = () => ({ v: 1, jobs: {}, halt: null, resume: null });
 // The order copy, check value, state means that a crash at any point leaves one file that fits the check value.
 function save(text) {
   writeAtomic(at('state.copy.json'), text);

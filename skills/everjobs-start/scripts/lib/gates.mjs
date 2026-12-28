@@ -12,7 +12,6 @@ export const periodStart = (now, per) => {
   if (per === 'hour') return d.setMinutes(0, 0, 0);
   d.setHours(0, 0, 0, 0);
   if (per === 'week') d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-  if (per === 'month') d.setDate(1);
   return d.getTime();
 };
 // Sends that take a place: all that this skill made and that may have gone out. One the person made alone takes none.

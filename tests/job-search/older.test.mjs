@@ -12,7 +12,7 @@ test('the move writes no document, keeps the widest, brings no verdict, and a se
   const before = fs.readFileSync(path.join(h.dir, 'state.json'), 'utf8');
   assert.deepEqual(h.move(), { moved: true });
   assert.equal(fs.existsSync(h.document), false);
-  assert.deepEqual(h.widest(), { send: 'show you first', alone: h.widest().alone, most: { n: 5, per: 'day' }, paid: { on: [], limit: null }, never: [], askFirst: [], why: h.widest().why });
+  assert.deepEqual(h.widest(), { send: 'show you first', alone: h.widest().alone, most: { n: 5, per: 'day' }, paid: { on: [] }, never: [], askFirst: [], why: h.widest().why });
   const j = h.job(1);
   assert.deepEqual([j.fit, j.mark, j.action, j.line, j.office, j.wants], [undefined, undefined, undefined, undefined, undefined, undefined]);
   assert.deepEqual([j.kept, j.askFirst, j.readHolds], [true, true, ['unnamed company']]);
@@ -84,16 +84,10 @@ test('the names to never apply to, with their sites, and the names to ask first 
   assert.deepEqual(askFirst, ['Hooli', 'Globex', 'Vandelay'].map((name) => ({ name, sites: [] })));
 });
 
-test('paid: only with paid work on and a daily limit of the wallet', () => {
-  const money = state({ money: { features: ['sources', 'writing'] } });
-  const gone = 'paid writing was on, and it no longer exists: I write the texts myself';
-  const paid = (setup) => { const h = old(setup); h.move(); return [h.widest().paid, h.widest().why, h.called()]; };
-  assert.deepEqual(paid({ st: money, wallet: '{"ok":true,"data":{"value":{"usd":"3.00"}}}', bin: 'tenjin' }), [{ on: ['searches'], limit: 3 }, [gone], true]);
-  const none = [{ on: [], limit: null }, [gone, 'paid work was on for searches, but I found no daily limit']];
-  assert.deepEqual(paid({ st: money, wallet: '{"ok":true,"data":{"value":"none"}}' }).slice(0, 2), none);
-  assert.deepEqual(paid({ st: money }).slice(0, 2), none);
-  assert.deepEqual(paid({ wallet: '{"ok":true,"data":{"value":5}}' }), [{ on: [], limit: null }, [], false]);
-  for (const m of [{ features: ['sources'], sourcesOff: true }, { features: [], answer: 'add10' }]) assert.deepEqual(paid({ st: state({ money: m }), wallet: '{"ok":true,"data":{"value":5}}' })[0], { on: [], limit: null });
+test('paid: what the earlier setup paid for is named, with no amount', () => {
+  const paid = (money) => { const h = old({ st: state({ money }) }); h.move(); return [h.widest().paid, h.widest().why]; };
+  assert.deepEqual(paid({ features: ['sources', 'writing'] }), [{ on: ['searches'] }, ['paid writing was on, and it no longer exists: I write the texts myself', 'paid work was on for searches, and the amount did not come over: tell me how much I may spend to turn it on']]);
+  for (const m of [undefined, { features: ['sources'], sourcesOff: true }, { features: [], answer: 'add10' }]) assert.deepEqual(paid(m), [{ on: [] }, []]);
 });
 
 test('sent, imported, unknown and in flight never go out again, and jobs keep their holds', () => {

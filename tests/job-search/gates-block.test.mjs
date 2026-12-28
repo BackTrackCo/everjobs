@@ -16,7 +16,7 @@ for (const [name, bad] of Object.entries(BROKEN)) {
     const h = home(); h.ready('a'); h.ready('b');
     const s = h.begin('a'); // G48: this read a good block, and it is not used again
     h.write(bad);
-    const calls = { start: h.start('b', 't2'), check: h.check('a', s), paid: h.j('paid', 'searches', '-') };
+    const calls = { start: h.start('b', 't2'), check: h.check('a', s) };
     for (const [call, r] of Object.entries(calls)) {
       assert.equal(r.ok, false, `${call} ${JSON.stringify(r)}`);
       assert.equal(r.why, 'block', `${call} ${JSON.stringify(r)}`);
@@ -25,7 +25,6 @@ for (const [name, bad] of Object.entries(BROKEN)) {
     }
     assert.equal(h.show('b').step, undefined);
     assert.deepEqual(h.records(), []);
-    assert.equal(h.must('status').spentThisMonth, 0);
   });
 }
 
@@ -89,9 +88,12 @@ test('G51 with no document, and with the template as it stands, it is show first
   assert.equal(h.must('next').room, undefined);
 });
 
-test('a line that still names paid writing reads, and pays for the rest of it', () => {
-  const h = home({ document: doc({ paid: 'at most 2 USD a month on searches, writing' }) });
-  assert.equal(h.must('status').block.paid, 'at most 2 USD a month on searches');
-  h.write(doc({ paid: 'free only        (free only | at most <n> USD a day, week or month [on searches, contacts, writing])' }));
+test('the line Paid is handed on as it is written, never stops a send, and says free only when it is empty or gone', () => {
+  const h = home(); h.ready('a');
+  const says = (paid) => { h.write(doc({ paid })); return h.must('status').block.paid; };
+  for (const words of ['at most 2 USD a month on searches, writing', '10 euros in January, and ask me above that']) assert.equal(says(words), words);
+  for (const none of ['', 'Free only', 'free only        (free only | at most <n> USD a day, week or month [on searches, contacts, writing])']) assert.equal(says(none), 'free only');
+  h.write(doc({ paid: 'x' }).replace('Paid: x\n', ''));
   assert.equal(h.must('status').block.paid, 'free only');
+  assert.equal(h.start('a').ok, true);
 });

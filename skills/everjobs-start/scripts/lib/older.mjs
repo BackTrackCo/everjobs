@@ -1,8 +1,7 @@
 // The one move of an older setup (the folder job-search) into this skill. The old files are only read, and the old folder is the copy.
-// Code brings what cannot be taken back: the sends, the money spent, the jobs with their holds, and the resume. The model writes the person's
+// Code brings what cannot be taken back: the sends, the jobs with their holds, and the resume. The model writes the person's
 // document from `J older`. Until `J older --done` finds it no wider than the old setup, nothing is sent or paid. The old skill's code is
 // not used: the few rules needed are here.
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,7 +9,6 @@ import { hasWords, parseBlock, perText, sources } from './block.mjs';
 import { contentHash } from './content.mjs';
 import { resumeFile, shaFile } from './form.mjs';
 import { companyMatch, hostOf, onlyLegalForm, sameJobKey } from './sites.mjs';
-import { periodStart } from './gates.mjs';
 import { documentFile, home, loadState, newId, readOr, resumeText, sends, sha, updateState, writeAtomic, writeRecord } from './store.mjs';
 
 const root = () => path.dirname(home());
@@ -181,20 +179,6 @@ function paidOn(state) {
   const picked = Array.isArray(m.features) ? m.features : { add5: ['sources'], add10: ['sources', 'contacts'] }[m.answer] || [];
   return Object.keys(FEATURES).filter((f) => picked.includes(f) && !(f === 'sources' && m.sourcesOff === true)).map((f) => FEATURES[f]);
 }
-// The wallet's own daily limit, from the installed command. Read only.
-function dailyLimit() {
-  const dirs = [...String(process.env.PATH || '').split(path.delimiter), path.join(os.homedir(), '.local', 'bin')].filter(Boolean);
-  const bin = ['eververb', 'tenjin'].flatMap((n) => dirs.map((d) => path.join(d, n))).find((f) => { try { fs.accessSync(f, fs.constants.X_OK); return true; } catch { return false; } });
-  if (!bin) return null;
-  try {
-    const j = JSON.parse(spawnSync(bin, ['config', 'get', 'sessionBudget', '--json'], { encoding: 'utf8', timeout: 30000 }).stdout);
-    const d = obj(j.data);
-    const v = d.value !== undefined ? d.value : obj(d.sessionBudget).value;
-    const usd = parseFloat(String(obj(v).usd ?? v).replace(/[^0-9.]/g, ''));
-    return j.ok === true && usd > 0 ? Number(usd.toFixed(6)) : null;
-  } catch { return null; }
-}
-
 const isSite = (s) => /^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(s);
 const siteOf = (s) => (hostOf(/^https?:/i.test(str(s)) ? str(s) : `https://${str(s)}`) || '').replace(/^www\./, '');
 // The companies they excluded, with their sites, and those where they fill and never send.
@@ -238,21 +222,12 @@ function widest({ bad, state, profile, rules, lessons }) {
   const alone = obj(state.consent).unattended && ['auto_no_new', 'auto_write'].includes(profile.applyMode) && !fills ? aloneText(state, profile) : null;
   if (list(obj(state.money).features).includes('writing')) why.push('paid writing was on, and it no longer exists: I write the texts myself');
   const on = paidOn(state);
-  const limit = on.length ? dailyLimit() : null;
-  if (on.length && !limit) why.push(`paid work was on for ${on.join(', ')}, but I found no daily limit`);
+  if (on.length) why.push(`paid work was on for ${on.join(', ')}, and the amount did not come over: tell me how much I may spend to turn it on`);
   const { never, fill } = exclusions(rules, profile);
   const pending = Object.entries(obj(profile.referrals)).filter(([, r]) => obj(r).status === 'pending').map(([k, r]) => r.company || k);
   const askFirst = [...fill, ...[...pending, ...lessons.filter((l) => l.effect === 'company_attended').map((l) => l.subject)].map((name) => ({ name, sites: [] }))];
   const real = (e) => /[\p{L}\p{N}]/u.test(str(e.name)); // a name with no letter or digit names nobody
-  return { send, alone, most, paid: { on: limit ? on : [], limit }, never: never.filter(real), askFirst: askFirst.filter(real), why };
-}
-
-// What the earlier setup paid today still counts. A search has no cost on record there: it counts one US cent, more than any of them cost.
-function bringSpend(state, old) {
-  const today = (x) => Date.parse(x.at) >= periodStart(Date.now(), 'day');
-  const searches = list(obj(old.search).history).filter((h) => h.paid && today(h)).map((h) => ({ at: h.at, usd: 0.01, what: `before: ${obj(h.input).tool}` }));
-  const others = list(old.paidCalls).filter(today).map((c) => ({ at: c.at, usd: (c.cents || 0) / 100, what: `before: ${c.need}` }));
-  for (const s of [...searches, ...others]) state.spend.push({ id: newId(), ...s });
+  return { send, alone, most, paid: { on }, never: never.filter(real), askFirst: askFirst.filter(real), why };
 }
 
 function moveResume(state, profile) {
@@ -319,7 +294,6 @@ export function moveOlder() {
       else for (const f of ['left', 'stop', 'holdWarnings', 'readHolds', 'askFirst']) if (moved[f]) there[f] ||= moved[f]; // found again before the move: the holds still apply
     }
     bringSends(state, oldSends(all.state));
-    bringSpend(state, all.state);
     state.moved = { at: new Date().toISOString(), from, size };
     return { moved: true };
   });
@@ -354,25 +328,20 @@ function bothWays(was, all) {
   if (!hasOld()) return was;
   const now = widest(all);
   const [slow, fast] = [was.most, now.most].filter(Boolean).sort((a, b) => rate(a) - rate(b));
-  const limit = was.paid.limit && now.paid.limit ? Math.min(was.paid.limit, now.paid.limit) : null;
-  const on = limit ? was.paid.on.filter((k) => now.paid.on.includes(k)) : [];
   const union = (line) => [...new Map([...was[line], ...now[line]].map((e) => [JSON.stringify(e), e])).values()];
   return {
     ...was, send: RANK[Math.min(RANK.indexOf(was.send), RANK.indexOf(now.send))], alone: now.alone, most: slow ? { ...slow, n: Math.min(slow.n, (fast || slow).n) } : null,
-    paid: { on, limit: on.length ? limit : null }, never: union('never'), askFirst: union('askFirst'), why: [...new Set([...was.why, ...now.why])],
+    paid: { on: was.paid.on.filter((k) => now.paid.on.includes(k)) }, never: union('never'), askFirst: union('askFirst'), why: [...new Set([...was.why, ...now.why])],
   };
 }
-const paidText = (paid) => (paid ? `at most ${paid.usd} USD a ${paid.per} on ${paid.on.join(', ')}` : 'free only');
 // One sentence for each line of the block that allows more than the old setup did.
 function wider(block, was) {
   const out = [];
   const add = (line, stands, most) => out.push(`"${line}" is "${stands}". The most is "${most}".`);
   if (!['paused', was.send].includes(block.send)) add('Send', block.send, was.send);
-  const { most, paid } = block;
+  const { most } = block;
   // Neither a faster rate nor a bigger lot at once.
   if (was.most && (!most || most.n > was.most.n || rate(most) > rate(was.most))) add('Most', most ? perText(most) : 'no number', perText(was.most));
-  const { on, limit } = was.paid;
-  if (paid && (paid.on.some((k) => !on.includes(k)) || !(paid.usd <= limit))) add('Paid', paidText(paid), limit ? paidText({ usd: limit, per: 'day', on }) : 'free only');
   const text = sources().document.toLowerCase();
   // A name that no line can hold passes when it stands in the words and nothing goes out on its own.
   const named = (entries, name) => (onlyLegalForm(name) ? !block.send.startsWith('on my own') && hasWords(text, name.toLowerCase()) : entries.some((e) => companyMatch(e, { company: name }) === 'same'));
@@ -389,7 +358,7 @@ function wider(block, was) {
 function done() {
   const all = readAll();
   const kept = loadState().older;
-  const was = kept && bothWays(kept, all); // outside the lock: it asks the wallet for its limit
+  const was = kept && bothWays(kept, all)
   return updateState((state) => {
     if (!state.older) return { ok: true, older: 'done' };
     const text = readOr(documentFile());

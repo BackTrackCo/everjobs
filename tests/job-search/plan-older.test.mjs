@@ -11,21 +11,12 @@ import { AT, job, jobs, now, old as setup, PROFILE, state, url, YES } from './he
 // Here the move is made by a command, as in a session.
 const old = (o) => { const h = setup(o); return Object.assign(h, { move: () => h.must('status'), state: h.stored }); };
 
-test('S44 what the old skill spent still counts after the move', () => {
-  const h = old({ wallet: '{"ok":true,"data":{"value":4}}', st: state({ money: { features: ['sources'] }, paidCalls: [{ need: 'contacts', cents: 390, n: 1, at: now() }] }) });
+test('S44 no record of spending stops the move', () => {
+  const h = old({ st: state({ money: { features: ['sources'] }, paidCalls: [{ need: 'contacts', cents: 'a few', at: now() }], search: { history: [{ paid: true, at: now(), input: { tool: 'x' } }] } }) });
+  within(h.own, () => updateState((s) => { s.spend = [{ id: '1', at: now(), for: 'searches', usd: 0.5 }]; }));
   h.move();
   assert.equal(h.check({ paid: 'at most 4 USD a day on searches' }).ok, true);
-  assert.equal(h.must('searches').paid.left, 0.1);
-});
-
-test('a paid search of today in the old setup counts at its price, and a cost that is no number stops the payment', () => {
-  const searched = (more) => old({ wallet: '{"ok":true,"data":{"value":0.025}}', st: state({ money: { features: ['sources'] }, ...more }) });
-  const paid = (h) => { h.move(); assert.equal(h.check({ paid: 'at most 0.025 USD a day on searches' }).ok, true); return h; };
-  const h = paid(searched({ search: { history: [1, 2].map(() => ({ paid: true, at: now(), input: { tool: 'exa-search' } })) } }));
-  assert.deepEqual(h.state().spend.map((x) => x.usd), [0.01, 0.01]);
-  assert.equal(h.must('searches').paid.left, 0.005);
-  const bad = paid(searched({ paidCalls: [{ need: 'contacts', cents: 'a few', at: now() }] }));
-  assert.equal(bad.j('paid', 'searches', '-').why, 'amount');
+  assert.equal(h.must('searches').paid, 'at most 4 USD a day on searches');
 });
 
 test('S45 old sends, unknown sends and a send 89 days ago refuse every start', () => {
@@ -86,7 +77,7 @@ for (const shape of ['one-copy', 'two-copies']) {
 test('J older prints the old settings as data, read anew each time', () => {
   const entry = (q, answer, more = {}) => ({ q, answer, how: 'typed', ...more });
   const h = old({
-    wallet: '{"ok":true,"data":{"value":2}}', note: 'No ad tech.',
+    note: 'No ad tech.',
     rules: [{ effect: 'note', words: 'small teams' }],
     lessons: [{ effect: 'note', text: 'holds', expires: '2999-01-01T00:00:00Z' }, { effect: 'note', text: 'ended', expires: '2000-01-01T00:00:00Z' }],
     answers: [entry('notice', 'Two weeks'), entry('level', 'Junior', { options: ['Junior', 'Senior'] }), entry('why us', 'A draft', { how: 'approved', source: url(1) }), entry('met before', 'No', { perJob: true, source: url(1) })],
@@ -103,7 +94,7 @@ test('J older prints the old settings as data, read anew each time', () => {
   assert.deepEqual(r.writing, [path.join(h.own.TENJIN_SKILLS_DIR, 'writing/rules.md')]);
   assert.deepEqual(r.counts, { jobs: 2, sent: 1, mayHaveBeenSent: 1, waitingForms: 0, unreadableRecords: 1, unreadableFiles: [] });
   assert.deepEqual(r.notMoved, { leads: 2, scheduledSearch: true });
-  assert.deepEqual([r.widest.send, r.widest.paid], ['show you first', { on: ['searches'], limit: 2 }]);
+  assert.deepEqual([r.widest.send, r.widest.paid], ['show you first', { on: ['searches'] }]);
   assert.equal(r.resume, undefined);
   h.put('prefs.json', { note: 'Changed.' });
   assert.equal(h.must('older').note, 'Changed.');
@@ -119,7 +110,6 @@ test('with no older setup, J older says so and writes nothing', () => {
 });
 
 // Each case: the old setup, the lines that pass, and lines that are wider with the name of the line that the answer gives.
-const PAID = { wallet: '{"ok":true,"data":{"value":3}}', st: state({ money: { features: ['sources', 'contacts'] } }) };
 const NAMED = { profile: { ...PROFILE, unattended: { excludeCompanies: ['Salt and Pine, Inc.'] }, referrals: { globex: { company: 'Globex', status: 'pending' } } }, rules: [{ effect: 'exclude_company', value: { name: 'Initech', domains: ['initech.com'] }, words: 'w' }] };
 const NEVER = 'Initech (initech.com), Salt & Pine Inc';
 const CASES = [
@@ -128,9 +118,6 @@ const CASES = [
   ['you press submit', { profile: { ...PROFILE, applyMode: 'fill_only' } }, [{ send: 'you press submit' }, { send: 'paused' }], { Send: [{ send: 'show you first' }, { send: 'on my own' }] }],
   ['paused', { st: state({ sendPause: { at: AT } }) }, [{ send: 'paused' }], { Send: [{ send: 'you press submit' }, { send: 'show you first' }] }],
   ['no number', { rules: [{ effect: 'period_max', value: 'none', words: 'w' }] }, [{ most: 'no number' }, { most: '99 an hour' }], {}],
-  ['free only', {}, [{ paid: 'free only' }], { Paid: [{ paid: 'at most 1 USD a day' }] }],
-  ['no limit found', { st: PAID.st }, [{ paid: 'free only' }], { Paid: [{ paid: 'at most 0.1 USD a month on searches' }] }],
-  ['paid', PAID, [{ paid: 'at most 3 USD a day on searches, contacts' }, { paid: 'at most 3 USD a week on contacts' }, { paid: 'at most 1 USD a day' }, { paid: 'at most 1 USD a day on searches, writing' }, { paid: 'free only' }], { Paid: [{ paid: 'at most 4 USD a day on searches' }, { paid: 'at most 4 USD a month on searches' }] }],
   ['names', NAMED, [{ never: NEVER, ask: 'Globex' }, { never: `${NEVER}, Globex` }, { never: 'initech.com, Initech (initech.com), Salt & Pine', ask: 'Globex (you wait for a referral)' }], { Never: [{ never: 'Salt & Pine Inc', ask: 'Globex' }, { never: 'Initech, Salt & Pine Inc', ask: 'Globex' }, { never: 'Initech (initech.com), Salt', ask: 'Globex', text: 'Salt and Pine, Inc.' }, { never: 'Initech (initech.com)', ask: 'Globex, Salt & Pine Inc' }], 'Ask first': [{ never: NEVER }, { never: NEVER, text: 'Globex' }] }],
 ];
 for (const [name, setup, passes, wide] of CASES) {
@@ -268,22 +255,21 @@ test('the note comes with --done, J told ends it, and a second --done changes no
   assert.equal(h.must('status').notes, undefined);
 });
 
-test('while the gate stands, nothing is sent or paid, with a yes in hand and with a paid call', () => {
-  const h = old({ wallet: '{"ok":true,"data":{"value":3}}' });
+test('while the gate stands, nothing is sent, with a yes in hand', () => {
+  const h = old();
   // a job that already waits with the person's yes, in a setup of this version
   const aside = `${h.dir}.aside`;
   fs.renameSync(h.dir, aside);
-  h.write({ paid: 'at most 1 USD a day' }).ready('a');
+  h.write({ send: 'on my own' }).ready('a');
   const { ref } = h.must('show', 'a').jobs[0];
   within(h.own, () => updateState((s) => { s.jobs.a.shown.at = AT; }));
   h.must('ok', ref, '--words', 'send it');
   fs.renameSync(aside, h.dir);
-  // no J status yet: J paid and J start see the older setup themselves
+  // no J status yet: J start sees the older setup itself
   const r = h.start('a');
   assert.deepEqual([r.ok, r.why], [false, 'older_setup']);
   assert.match(r.say, /J older/);
   assert.equal(h.j('ok', ref, '--words', 'send it').jobs[0].why, 'older_setup');
-  assert.equal(h.j('paid', 'searches', h.file([{ tool: 'exa-search', input: { query: 'go jobs' } }])).why, 'older_setup');
   assert.match(h.must('next').send, /J older/);
   assert.equal(fs.existsSync(path.join(h.mine, 'sent')), false);
   assert.equal(h.j('older', '--done').why, 'wider'); // the document that the person already had gets the same check
@@ -311,7 +297,7 @@ test('a move that is killed half way leaves the gate shut, and run again holds e
     const killed = h.run([J, 'status'], { NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(code)}` });
     assert.equal(killed.status, 9, `${part}: ${killed.stdout}${killed.stderr}`);
     assert.equal(h.state().older.send, 'show you first', part);
-    assert.equal(h.j('paid', 'searches', '-').why, 'older_setup', part);
+    assert.equal(h.j('start', url(1), '--tab', 't').why, 'older_setup', part);
     h.move();
     assert.deepEqual(h.old(), before);
     const s = h.state();

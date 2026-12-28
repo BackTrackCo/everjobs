@@ -33,8 +33,8 @@ export function within(own, fn) {
     process.chdir(cwd);
   }
 }
-// The commands that may wait for a network or a seller run as the real process, with `env`. All others run in this one, which takes milliseconds.
-const WAITS = ['find', 'posts', 'paid'];
+// The commands that may wait for a network run as the real process, with `env`. All others run in this one, which takes milliseconds.
+const WAITS = ['find', 'posts'];
 export function runJ(own, args, env = own) {
   const read = (code, out, err) => { try { return { ...JSON.parse(out), code }; } catch { return assert.fail(`J ${args.join(' ')} exit ${code}: ${out}${err}`); } };
   if (WAITS.includes(args[0])) {
