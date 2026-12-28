@@ -207,20 +207,21 @@ function exclusions(rules, profile) {
 
 // ---- the widest that the old setup allowed ----
 // What the earlier setup could send alone, with the limits that stand in its own files. Whether the document has them is for the model and the person.
-function aloneText(state, profile, send) {
+function aloneText(state, profile) {
   const { minScore, excludeLevels, hosts, emailMinScore } = obj(profile.unattended);
   const allowed = profile.applyMode === 'auto_write' ? ['terms', 'answers'] : list(profile.autoAllow);
   const limits = ['only a job that clearly fits, never one marked "possible"',
     typeof minScore === 'number' && `only from a score of ${minScore}`,
     list(excludeLevels).length && `no job at the level ${list(excludeLevels).join(', ')}`,
-    list(hosts).length && `only forms on ${list(hosts).join(', ')}`,
+    list(hosts).length && !list(hosts).includes('*') && `only forms on ${list(hosts).join(', ')}`,
     typeof emailMinScore === 'number' && `emails only from a score of ${emailMinScore}`,
     !allowed.includes('terms') && 'a form with legal terms to agree to was shown to you first',
     !allowed.includes('answers') && 'a form with an answer that I wrote was shown to you first'].filter(Boolean);
   const confirmed = obj(obj(state.consent).dryRun).confirmedAt;
-  return `Before, ${confirmed ? 'I could send on my own' : 'you had allowed me to send on my own, but the first form was never confirmed, so no form went out that way'}. The limits were: ${limits.join('. ')}. `
-    + `They hold now only as far as your document says them, so please look: ${documentFile()}. ${send === 'paused' ? 'Sending is still paused' : 'I show you each form until you tell me to send on my own'}`;
+  return `Before, ${confirmed ? 'I could send on my own' : 'you had allowed me to send on my own, but the first form was never confirmed, so no form went out that way'}. Among the limits were: ${limits.join('. ')}. `
+    + `They hold now only as far as your document says them, so please look: ${documentFile()}`;
 }
+const NOW = { paused: 'Sending is paused', 'you press submit': 'I fill the forms and you press submit', 'show you first': 'I show you each form until you tell me to send on my own' }; // by the line "Send" of the document
 const fillsAll = (rules) => rules.some((r) => r.effect === 'fill_only' && (r.value === true || r.value === 'all'));
 function widest({ bad, state, profile, rules, lessons }) {
   const { most, under } = mostOf(rules, profile.frequency);
@@ -230,7 +231,8 @@ function widest({ bad, state, profile, rules, lessons }) {
   // "open_only" filled no form at all, so it never becomes "you press submit", which fills without a yes.
   const fills = profile.applyMode === 'fill_only' || (fillsAll(rules) && profile.applyMode !== 'open_only');
   const send = state.sendPause ? 'paused' : fills ? 'you press submit' : 'show you first';
-  const alone = obj(state.consent).unattended && ['auto_no_new', 'auto_write'].includes(profile.applyMode) && !fills ? aloneText(state, profile, send) : null;
+  const alone = obj(state.consent).unattended && ['auto_no_new', 'auto_write'].includes(profile.applyMode) && !fills ? aloneText(state, profile) : null;
+  if (list(obj(state.money).features).includes('writing')) why.push('paid writing was on, and it no longer exists: I write the texts myself');
   const on = paidOn(state);
   const limit = on.length ? dailyLimit() : null;
   if (on.length && !limit) why.push(`paid work was on for ${on.join(', ')}, but I found no daily limit`);
@@ -384,7 +386,7 @@ function done() {
     const lines = wider(block, was);
     if (lines.length) return { ok: false, why: 'wider', say: lines.join(' ') };
     const { counts, notMoved } = hasOld() ? summary(all) : {}; // with the folder gone there is nothing to count
-    const note = { id: newId(), at: new Date().toISOString(), counts, why: [...was.why, ...(was.alone ? [was.alone] : [])], notMoved: { ...notMoved, ...(was.noResume && !state.resume ? { resume: 'missing' } : {}) } };
+    const note = { id: newId(), at: new Date().toISOString(), counts, why: [...was.why, ...(was.alone ? [`${was.alone}. ${NOW[block.send]}`] : [])], notMoved: { ...notMoved, ...(was.noResume && !state.resume ? { resume: 'missing' } : {}) } };
     (state.notes ||= []).push(note);
     delete state.older;
     return { ok: true, note };

@@ -14,7 +14,7 @@ Leave out what they said already and say back what you took. The resume is neede
 
 **3. Save it.** Write the document from the `template`, with their words in "What fits me" and "Answers I give".
 - **A file:** read it, then `J resume <file> --text <file with its plain text>`. Never look through their files for one.
-- **Pasted text:** put it into a `.txt` file and save that. It is good for the search. Before the first form ask for the PDF or Word file: employers would get the plain text file. Start no form until they gave it or said that the text file is fine.
+- **Pasted text:** put it into a `.txt` file and save that. It is good for the search. Before the first form ask for the PDF or Word file: employers would get the plain text file. When they say that the text file is fine, put that into the document in their words: no form takes it without them.
 - **A link to a page or a PDF:** read it, and save it as text or as the file.
 - **A LinkedIn link:** you never open LinkedIn. With money in `eververb balance`, find a tool that reads a public profile (`references/paid.md`, 4), name its price, and on their yes read it once: `Paid: at most 0.05 USD a month on contacts` in the document, and the link in no file until then. Afterwards the line goes back to `free only` unless they want more. The text serves as pasted text. With no money there, offer nothing to buy or install: ask for the file or the text, and say that LinkedIn can save a profile as a PDF.
 - **A second resume for one kind of job:** save it with `--for "<that kind>"`, and write into the document, in their words, which jobs get it.

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import { home, doc, field, words, FIELDS, ANSWERS, FREE, PERSON, RESUME, seen } from './helpers.mjs';
 
 const refused = (h, r, label = '') => {
@@ -208,4 +209,31 @@ test('a second resume goes only to the job that names it, with its own words, an
   const main = h.file('main file', 'pdf');
   h.must('resume', main, '--text', h.file(plain, 'txt'));
   assert.equal(h.j('resume', main, '--text', h.file(plain, 'txt'), '--for', 'x').why, 'same_name');
+});
+
+test('no resume replaces another in silence, and the file that goes up is named', () => {
+  const h = home({ document: doc({ send: 'show you first' }) });
+  const named = (dir, name, body) => { const f = path.join(path.dirname(h.file('x', 'txt')), dir, name); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, body); return f; };
+  const give = (file, kind) => h.j('resume', file, '--text', h.file(RESUME, 'txt'), '--for', kind);
+  assert.equal(give(named('1', 'mine.pdf', 'A'), 'kind A').ok, true);
+  for (const name of ['mine.pdf', 'Mine.pdf']) assert.equal(give(named('2', name, 'B'), 'kind B').why, 'same_name');
+  assert.equal(give(named('3', 'mine.pdf', 'A2'), 'kind A').ok, true, 'the same kind again replaces it');
+  assert.equal(give(named('4', 'other.pdf', 'B'), 'kind B').ok, true);
+  h.ready('a');
+  const main = h.must('status').resume.name;
+  assert.deepEqual([h.must('status').ready[0].upload, h.show('a').upload], [main, main]);
+  const r = h.answers('a', ANSWERS, '--resume', 'other.pdf');
+  assert.deepEqual([r.upload, h.must('status').ready[0].upload, h.show('a').upload], ['other.pdf', 'other.pdf', 'other.pdf']);
+});
+
+test('a resume that is only text goes up by the words of the person and not without them', () => {
+  const h = home();
+  h.must('resume', h.file(RESUME, 'txt'), '--text', h.file(RESUME, 'txt'));
+  h.ready('b', { company: 'Else', answers: ANSWERS.map((x) => (x.by === 'resume' ? { id: x.id, kind: 'file', by: 'none' } : x)) });
+  const refused = h.answers('b', ANSWERS);
+  assert.match(JSON.stringify(refused), /only a text file/);
+  h.write(`${doc()}\nThe text file is fine for employers.\n`);
+  const words = ANSWERS.map((x) => (x.by === 'resume' ? { ...x, words: 'The text file is fine for employers.' } : x));
+  assert.equal(h.answers('b', words).ok, true, JSON.stringify(h.answers('b', words)));
+  assert.equal(h.start('b').ok, true);
 });

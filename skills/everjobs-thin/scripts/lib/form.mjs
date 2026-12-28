@@ -101,6 +101,8 @@ function answerOne(f, a, text) {
     const wrong = draftProblems(letter, `${text.document}\n${text.resume}`);
     return wrong.length ? { bad: wrong.join('; ') } : { item: { ...base, value: '<letter>', letter, name, ...(a.gap ? { gap: String(a.gap) } : {}) } };
   }
+  // Employers would get the plain text file, so it goes up only by the person's words for it.
+  if (by === 'resume' && kind === 'file' && text.onlyText) return hasWords(text.document, a.words) ? { item: { ...base, value: '<resume>', words: String(a.words), in: 'document' } } : { bad: 'their resume on file is only a text file. Quote in words where the document says that it may go to employers, else use none and ask for the PDF or Word file' };
   if (by === 'resume') return kind === 'file' ? { item: { ...base, value: '<resume>' } } : fits(f, text.whole) || { item: { ...base, value: text.whole } };
   // A box is the person's own act: legal ones only with their words. "This is true" needs none when the reader too saw it as that.
   const quoted = by === 'words' || by === 'found' || by === 'decline' || (by === 'agree' && !(kind === 'attest' && f.kind === 'attest'));
@@ -144,6 +146,7 @@ export function makeAnswers(job, given, text, resume, { place = null, showFirst 
   if (showFirst === null && was && hasWords(text.document, was)) showFirst = was;
   if (showFirst !== null && !hasWords(text.document, showFirst)) throw new Refused('words_not_there', 'The words that hold this job are not in the document. Quote them exactly.');
   if (resume?.for) text = { ...text, resume: flat(readOr(textFile(resume))) };
+  text = { ...text, onlyText: /\.txt$/i.test(resume?.name || '') };
   const { fields } = job.form;
   const stray = given.find((a) => !a || !fields.some((f) => f.id === a.id));
   if (stray !== undefined) throw new Refused('unknown_field', 'This form has no such field.', { id: stray && stray.id });

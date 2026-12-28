@@ -77,6 +77,7 @@ const write = (fn) => updateState((state) => {
   return out;
 });
 const lines = (b) => (b.ok ? { send: b.send, most: b.most ? perText(b.most) : 'no number', paid: b.paid ? `at most ${b.paid.usd} USD a ${b.paid.per} on ${b.paid.on.join(', ')}` : 'free only', never: b.never.map((e) => e.name), askFirst: b.askFirst.map((e) => e.name), ...(b.defaults ? { from: 'defaults: there is no document yet' } : {}) } : blockError(b));
+const upload = (state, j) => (j.answers?.items.some((x) => x.value === '<resume>') ? { upload: resumeOf(state, j)?.name || null } : {}); // the resume file that goes up
 const others = (state) => state.resumes.map((r) => ({ name: r.name, for: r.for, text: textFile(r) }));
 const boxes = (fields) => (fields || []).filter((f) => f.by !== 'none' && ['legal', 'attest'].includes(f.kind)).map((f) => `${f.label}: ${f.by === 'words' ? [].concat(f.answer ?? f.value).join(', ') : f.by}. "${f.text}"`);
 const letters = (s) => flat(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -114,7 +115,7 @@ const commands = {
       const st = stageOf(state, j, ctx);
       if (!wantsForm(j) && ['form', 'answers', 'fill', 'needs_yes', 'question'].includes(st)) continue; // no work waits for it
       stages[st] = (stages[st] || 0) + 1;
-      if (st === 'needs_yes') { const { why } = needsYes(j, ctx); const agreed = boxes(j.answers.items.map((x) => ({ ...j.form.fields.find((f) => f.id === x.id), ...x }))); ready.push({ ...line(j), ref: refOf(j), ...(agreed.length ? { boxes: agreed } : {}), ...(why.length ? { tell: why } : {}) }); }
+      if (st === 'needs_yes') { const { why } = needsYes(j, ctx); const agreed = boxes(j.answers.items.map((x) => ({ ...j.form.fields.find((f) => f.id === x.id), ...x }))); ready.push({ ...line(j), ref: refOf(j), ...upload(state, j), ...(agreed.length ? { boxes: agreed } : {}), ...(why.length ? { tell: why } : {}) }); }
       if (st !== 'question') continue;
       for (const w of j.answers.waits) {
         const k = w.kind === 'legal' ? 'legal' : `${labelKey(w.label)}|${w.options || ''}`; // the terms of all forms are one question
@@ -190,7 +191,7 @@ const commands = {
     if (!/\.(pdf|docx?|odt|rtf|txt)$/i.test(file) || !fs.statSync(file).isFile()) throw new Refused('not_a_resume', 'A resume is a pdf, doc, docx, odt, rtf or txt file.');
     const r = { name: path.basename(file), ...(o.for ? { for: o.for } : {}) };
     const to = resumeFile(r);
-    if (resumes(state).some((x) => x.name.toLowerCase() === r.name.toLowerCase() && !x.for !== !r.for)) throw new Refused('same_name', 'Their other resume has this file name. Give this one another name first.');
+    if (resumes(state).some((x) => x.name.toLowerCase() === r.name.toLowerCase() && x.for !== r.for)) throw new Refused('same_name', 'Another resume of theirs has this file name, and it would be lost. Give this one another name first.');
     fs.mkdirSync(path.dirname(to), { recursive: true, mode: 0o700 });
     if (path.resolve(file) !== to) fs.copyFileSync(file, to);
     writeAtomic(textFile(r), fs.readFileSync(o.text === '-' ? 0 : o.text, 'utf8'));
@@ -236,7 +237,7 @@ const commands = {
   show: (o) => {
     if (!o._.length) throw usage('J show <key> ...');
     const state = loadState();
-    const jobs = o._.map((k) => { const j = jobOf(state, k); return { ...j, desc: j.desc, ref: refOf(j), ok: undefined, sendIt: j.ok && j.answers && j.ok.hash === j.answers.hash ? j.ok.words : null }; });
+    const jobs = o._.map((k) => { const j = jobOf(state, k); return { ...j, desc: j.desc, ref: refOf(j), ...upload(state, j), ok: undefined, sendIt: j.ok && j.answers && j.ok.hash === j.answers.hash ? j.ok.words : null }; });
     return { ok: true, document: documentFile(), wishes: look(state).text.wishes, resume: resumeText(), ...(state.resumes ? { resumes: others(state) } : {}), jobs };
   },
 
@@ -286,7 +287,7 @@ const commands = {
     j.answers = { ...answers, at: iso(now) };
     delete j.stop;
     const need = stageOf(state, j, ctx);
-    return { ok: true, key: j.key, ref: refOf(j), next: need === 'needs_yes' ? 'yes' : need, waits: answers.waits.map((w) => w.ask) };
+    return { ok: true, key: j.key, ref: refOf(j), ...upload(state, j), next: need === 'needs_yes' ? 'yes' : need, waits: answers.waits.map((w) => w.ask) };
   }); },
 
   // The words of the document changed, and these answers hold for the new words too. `--all` covers only answers made for the version just before.

@@ -474,7 +474,7 @@ test('a setup that sent alone lands on show you first, with or without limits, a
     h.move();
     const { widest } = h.must('older');
     assert.equal(widest.send, 'show you first', JSON.stringify(profile.autoAllow));
-    assert.match(widest.alone, /^Before, I could send on my own\. The limits were: only a job that clearly fits/);
+    assert.match(widest.alone, /^Before, I could send on my own\. Among the limits were: only a job that clearly fits/);
     assert.equal(h.check({ send: 'on my own' }).why, 'wider');
     assert.match(h.check({ send: widest.send }).note.why.join(), /until you tell me/);
     h.ready('a', { mark: 'possible' });
@@ -495,8 +495,13 @@ test('the note names the old limits from the old files, and claims nothing about
   assert.doesNotMatch(note({}), /score|level|forms on|shown to you first/);
   const YES = { unattended: { at: AT }, dryRun: { records: [], confirmedAt: AT } };
   assert.match(note({ st: state({ consent: { ...YES, dryRun: { records: [], confirmedAt: null } } }) }), /the first form was never confirmed, so no form went out that way/);
-  assert.match(note({ st: state({ consent: YES, sendPause: { at: AT } }) }), /Sending is still paused$/);
+  assert.match(note({ st: state({ consent: YES, sendPause: { at: AT } }) }), /Sending is paused$/);
   assert.equal(note({ rules: [{ effect: 'fill_only', value: true, words: 'w' }] }), '');
+  assert.doesNotMatch(note({ profile: { ...PROFILE, unattended: { hosts: ['*'] } } }), /only forms on/);
+  assert.match(note({ st: state({ money: { features: ['writing'] } }) }), /paid writing was on, and it no longer exists/);
+  const paused = old();
+  paused.move();
+  assert.match(paused.check({ send: 'paused' }).note.why.join(), /Sending is paused$/, 'as the document says it');
 });
 
 test('open_only never becomes a way that fills without a yes, and --done takes only a way that the old setup had', () => {
