@@ -42,7 +42,7 @@ When `J status` shows `older`, do `references/older.md` first: nothing is sent o
 
 Take jobs from `J next` and let the workflow do them: 20 to 40 at once. With a number in `Most`, first read what `unread` counts, then get the best `room` ready, forms that wait for a yes counted in. Leave out what their words exclude. Pass the text of `workflows/apply.js` as `script`, with `args`: `{"skillDir": "<real path of this folder>", "jobs": [<the entries of J next>]}`.
 
-- Without the `claude-in-chrome` tools start no form: say how to turn them on (`references/first.md`, 8) and search on.
+- Without the `claude-in-chrome` tools start no form: say how to turn them on (`references/first.md`, 7) and search on.
 - It runs in the background: stay free to talk, and do no forms yourself. While the wish asks for more and `J next` has jobs, start the next one at once, beside the running one. Without the workflow tool, start helpers with its prompts.
 - **`show you first`:** jobs come back as `yes`. Show the posting, every answer and what you wrote yourself. When they say "send it", run `J ok <ref> --words "<their words>"` for the jobs they saw, then start the workflow with them. Where `ready` has `tell` (an application there before, a company to ask about), say it too and add `--told`. A changed answer needs a new yes.
 - After several yeses with nothing changed, offer once to send good matches on your own. Note a no.
