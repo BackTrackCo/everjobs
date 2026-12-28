@@ -156,8 +156,8 @@ test('the names to never apply to, with their sites, and the names to ask first 
 test('paid: only with paid work on and a daily limit of the wallet', () => {
   const money = state({ money: { features: ['sources', 'writing'] } });
   const paid = (setup) => { const h = old(setup); h.move(); return [h.widest().paid, h.widest().why.filter((w) => !/on my own before/.test(w)), h.calls()]; };
-  assert.deepEqual(paid({ st: money, wallet: '{"ok":true,"data":{"value":{"usd":"3.00"}}}' }), [{ on: ['searches', 'writing'], limit: 3 }, [], true]);
-  const none = [{ on: [], limit: null }, ['paid work was on for searches, writing, but I found no daily limit']];
+  assert.deepEqual(paid({ st: money, wallet: '{"ok":true,"data":{"value":{"usd":"3.00"}}}' }), [{ on: ['searches'], limit: 3 }, [], true]);
+  const none = [{ on: [], limit: null }, ['paid work was on for searches, but I found no daily limit']];
   assert.deepEqual(paid({ st: money, wallet: '{"ok":true,"data":{"value":"none"}}' }).slice(0, 2), none);
   assert.deepEqual(paid({ st: money }).slice(0, 2), none);
   assert.deepEqual(paid({ wallet: '{"ok":true,"data":{"value":5}}' }), [{ on: [], limit: null }, [], false]);

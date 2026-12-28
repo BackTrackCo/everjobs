@@ -171,7 +171,7 @@ const CASES = [
   ['no number', { rules: [{ effect: 'period_max', value: 'none', words: 'w' }] }, [{ most: 'no number' }, { most: '99 an hour' }], {}],
   ['free only', {}, [{ paid: 'free only' }], { Paid: [{ paid: 'at most 1 USD a day' }] }],
   ['no limit found', { st: PAID.st }, [{ paid: 'free only' }], { Paid: [{ paid: 'at most 0.1 USD a month on searches' }] }],
-  ['paid', PAID, [{ paid: 'at most 3 USD a day on searches, contacts' }, { paid: 'at most 3 USD a week on contacts' }, { paid: 'free only' }], { Paid: [{ paid: 'at most 4 USD a day on searches' }, { paid: 'at most 4 USD a month on searches' }, { paid: 'at most 1 USD a day on searches, writing' }, { paid: 'at most 1 USD a day' }] }],
+  ['paid', PAID, [{ paid: 'at most 3 USD a day on searches, contacts' }, { paid: 'at most 3 USD a week on contacts' }, { paid: 'at most 1 USD a day' }, { paid: 'at most 1 USD a day on searches, writing' }, { paid: 'free only' }], { Paid: [{ paid: 'at most 4 USD a day on searches' }, { paid: 'at most 4 USD a month on searches' }] }],
   ['names', NAMED, [{ never: NEVER, ask: 'Globex' }, { never: `${NEVER}, Globex` }, { never: 'initech.com, Initech (initech.com), Salt & Pine', ask: 'Globex (you wait for a referral)' }], { Never: [{ never: 'Salt & Pine Inc', ask: 'Globex' }, { never: 'Initech, Salt & Pine Inc', ask: 'Globex' }, { never: 'Initech (initech.com), Salt', ask: 'Globex', text: 'Salt and Pine, Inc.' }, { never: 'Initech (initech.com)', ask: 'Globex, Salt & Pine Inc' }], 'Ask first': [{ never: NEVER }, { never: NEVER, text: 'Globex' }] }],
 ];
 for (const [name, setup, passes, wide] of CASES) {

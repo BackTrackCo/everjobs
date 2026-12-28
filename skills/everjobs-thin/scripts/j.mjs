@@ -22,7 +22,7 @@ const OPTIONS = {
   resume: 'text= for=', next: 'count=', leave: 'why= back', form: 'url= email= stop= words= place=', answers: 'wishes= place= show-first= resume=', same: 'wishes= all',
   ok: 'words= go-on site= again withdraw told', start: 'tab=', check: 'tab= url=', result: 'words= kind= url= person=', sent: 'days=',
   'find boards': 'words= only= count past-limit', 'find hn': 'words= budget=', 'find yc': 'role= place= budget=', 'find web': 'slice=',
-  older: 'done', page: 'why=', read: 'person= dir= again file=', list: 'mark= days= count=', paid: 'read= page= settle=',
+  older: 'done', page: 'why=', read: 'person= dir= again file=', list: 'mark= days= count=', paid: 'read= page= settle= id=',
 };
 function parse(argv, command) {
   const takes = new Map((OPTIONS[command] || '').split(' ').map((f) => [f.replace('=', ''), f.endsWith('=')]));

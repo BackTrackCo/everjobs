@@ -1,7 +1,7 @@
 CHECKED BEFORE EACH SEND AND PAYMENT
 Send: show you first   (show you first | on my own[, emails too] | you press submit | paused)
 Most: 5 a day          (<number> an hour, a day or a week | no number)
-Paid: free only        (free only | at most <n> USD a day, week or month [on searches, contacts, writing])
+Paid: free only        (free only | at most <n> USD a day, week or month [on searches, contacts])
 Never:
 Ask first:
 END
@@ -36,4 +36,4 @@ END
 
 <!-- Say it in your own words at any time: "pause", "only remote from now on", "nothing more to Acme", "send them yourself", "as many as you can". -->
 
-<!-- Not asked yet: earlier applications, a text in their voice, new versions -->
+<!-- Not asked yet: earlier applications, a text in their voice, new versions, paid sources, who hires and events -->

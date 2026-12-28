@@ -20,7 +20,7 @@ END
 | --- | --- |
 | `Send` | `show you first`, `on my own`, `you press submit`, `paused`. `on my own` also with `, emails too`. With `you press submit`, `J start` needs no yes and `J check` never says ok. What goes out alone follows the reader's `action`: `send`. A job with no action, or one they want to see first (`askFirst`), never does |
 | `Most` | `<whole number> an hour`, `a day` or `a week`, `no number`. It counts what the skill sends, not filled pages. With no document: 5 a day |
-| `Paid` | `free only`, `at most <n> USD a day`, `week` or `month`, then nothing or `on` with some of `searches, contacts, writing` |
+| `Paid` | `free only`, `at most <n> USD a day`, `week` or `month`, then nothing or `on` with some of `searches, contacts` |
 | `Never` | companies and sites with commas between: `Acme (acme.com), Globex, initech.com`. Empty means nobody. Only a comma separates |
 | `Ask first` | the same. Words in brackets that are no site are a reason: `Initech (a friend refers me)` |
 
@@ -79,8 +79,9 @@ The note of a sweep names up to 10 boards that were not read, and counts boards 
 | `J paid searches <file>` | `[{"tool", "input": {"query", "host", "remote", "country", "days"}}]`, one after the other. `results` [{`tool`, `query`, `status`, `found`, `new`, `posts`, `usd`, `reason`}], `left` |
 | `J paid searches --read <key>` | The text of a posting that no free read gives, once for a job. Only for a snippet of a web or paid search, or a job with no text |
 | `J paid searches --page <key>` | `links` for a page to apply on, once for a job |
-| `J paid contacts <file>`, `J paid writing <file>` | The same call. The answer is in `file`, or in `result` when it may not be kept |
-| `J paid <searches, contacts or writing> <USD>`, then `J paid <USD it cost> --settle <id>` | Only the check and the record, for a paid call made in another way |
+| `J paid tools "<need>"`, `J paid tools --id <id>` | Free: the tools for a need, or the inputs of one | `tools` [{`id`, `does`, `price`}], or `text` |
+| `J paid contacts <file>` | `[{"tool", "input"}]` with a tool of `J paid tools` that is no job search, and no name, email, phone or profile link of the person. The answer is in `file`, or in `result` when it may not be kept |
+| `J paid <searches or contacts> <USD>`, then `J paid <USD it cost> --settle <id>` | Only the check and the record, for a paid call made in another way |
 
 `status`: `ok`, `empty`, `not_run` (nothing was paid), `held` (it may have been paid, so it is not sent again), `needs_approval` (nothing was paid, the wallet asks the person). `recovered`: answers of an earlier run that were paid and are stored now. The full price is on the record before the call. A call with no known price is not made. The same call again on the same day is refused, and the refusal says when it may have been paid.
 

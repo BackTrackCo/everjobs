@@ -16,6 +16,7 @@ Leave out what they said already and say back what you took. The resume is neede
 - **A file:** read it, then `J resume <file> --text <file with its plain text>`. Never look through their files for one.
 - **Pasted text:** put it into a `.txt` file and save that. It is good for the search. Before the first form ask for the PDF or Word file: employers would get the plain text file. Start no form until they gave it or said that the text file is fine.
 - **A link to a page or a PDF:** read it, and save it as text or as the file.
+- **A LinkedIn link:** you never open LinkedIn. With money in `eververb balance`, find a tool that reads a public profile (`references/paid.md`, 4), name its price, and on their yes read it once: `Paid: at most 0.05 USD a month on contacts` in the document, and the link in no file until then. Afterwards the line goes back to `free only` unless they want more. The text serves as pasted text. With no money there, offer nothing to buy or install: ask for the file or the text, and say that LinkedIn can save a profile as a PDF.
 - **A second resume for one kind of job:** save it with `--for "<that kind>"`, and write into the document, in their words, which jobs get it.
 
 **4. Say what comes now**, in one or two lines: a first search often takes 10 to 25 minutes, sends nothing, and needs the computer awake and this session open. When you are not the largest model that `/model` offers, add once that the largest one plans and writes better.
@@ -30,5 +31,7 @@ Leave out what they said already and say back what you took. The resume is neede
 **7. The browser.** Forms are filled in their own Chrome. Look for the `claude-in-chrome` tools before the first form. Without them start no form, search and show jobs meanwhile, and tell them: install the Claude in Chrome extension, then `/chrome` in this session, or leave and run `claude --chrome --resume`. Once they say that it is on, jobs that stopped with `browser` come back with `J ok <key> ... --again --words "<their words>"`.
 
 **8. Each once, when it matters:**
+- Before the first paid search: the one offer of `references/paid.md`.
+- After the first application went out: the offer of `references/people.md`.
 - With the first text that you wrote for them: "I wrote this answer myself. Send me something you wrote, and the next ones will sound like you." What they give goes under "How I write".
 - After the first report: "Should new versions install by themselves?" On a yes set `"autoUpdate": true` on `eververb` under `extraKnownMarketplaces` in their Claude Code `settings.json`, and change nothing else. When it is not there or the permission check refuses, tell them where it is: `/plugin`, Marketplaces, eververb. Do not ask when it is set already, to true or false.

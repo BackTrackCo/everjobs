@@ -82,7 +82,7 @@ const PAID = [
   ['G53 paid: free only', 'free only', 0, [['searches', 0.01]], false],
   ['G54 paid: amount reached', 'at most 2 USD a month', 2, [['searches', 0.01]], false],
   ['G55 paid: amount would be passed', 'at most 2 USD a month', 1.99, [['searches', 0.05]], false],
-  ['G56 paid: outside the scope', 'at most 2 USD a month on searches', 0, [['contacts', 0.05], ['writing', 0.05]], false],
+  ['G56 paid: outside the scope', 'at most 2 USD a month on searches', 0, [['contacts', 0.05]], false],
   ['G57 paid: inside the scope', 'at most 2 USD a month on searches', 0, [['searches', 0.05]], true],
 ];
 for (const [name, paid, before, calls, allowed] of PAID) {
@@ -120,4 +120,11 @@ test('with no document, and with the template as it stands, it is 5 a day, and a
   assert.deepEqual([h.must('status').block.most, h.must('status').block.send, h.must('next').room], [five, 'show you first', 5]);
   h.write(doc({ most: 'no number' }));
   assert.equal(h.must('next').room, undefined);
+});
+
+test('a line that still names paid writing reads, and pays for the rest of it', () => {
+  const h = home({ document: doc({ paid: 'at most 2 USD a month on searches, writing' }) });
+  assert.equal(h.must('status').block.paid, 'at most 2 USD a month on searches');
+  h.write(doc({ paid: 'free only        (free only | at most <n> USD a day, week or month [on searches, contacts, writing])' }));
+  assert.equal(h.must('status').block.paid, 'free only');
 });

@@ -13,6 +13,7 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
   if (m.method !== 'tools/call') return;
   const a = m.params.arguments;
   const s = scene();
+  if (a.browse) return answer(m.id, { status: 'browse', rows: [{ id: 'profile-tool', label: 'Seller', does: 'A public profile by its link', price: '1\u00a2' }], cost: ['provider price 0 USD'] }, 'rows as text');
   if (a.tool) return answer(m.id, s.spec || { status: 'spec', id: `offer-${++offers}`, cost: ['provider price 0 USD'] }, s.price === null ? 'A tool.' : `A tool.\n${s.price || 'Price: $0.003 per call'}, paid by this wallet.`);
   if (a.job) return answer(m.id, s.job);
   fs.appendFileSync(s.log, `${JSON.stringify(a.input)}\n`);

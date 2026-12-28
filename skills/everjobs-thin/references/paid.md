@@ -1,0 +1,20 @@
+# Paid sources
+
+Free sources are enough to work with. Paid ones reach what the free ones cannot. Nothing is paid without the person's word and the line `Paid`, and every paid call goes through `J paid`: it holds their limit and keeps the record. Never call a paid tool another way.
+
+**1. One offer**, before the first paid search and not before the free ones have brought a list. In your own words, in a few sentences, and the free search goes on without an answer:
+- What it adds for them, by what the free sources did not reach this time: job platforms, hiring posts on social sites, freelance marketplaces, and who hires at a company.
+- What it costs, fees included: a search less than one US cent, so 20 searches a day come to 2 to 3 USD a month. Finding who hires at one company costs 1 to 3 US cents.
+- They add money once, 5 USD or more, and nothing renews. They name the most you may spend, a day, a week or a month.
+
+Name no seller of data. A no is a no: take "paid sources" out of the line "Not asked yet", write their no under "My goal and pace", and go on free. It is not offered again unless they bring it up.
+
+**2. A yes.** Set `Paid` to their amount and to what they said yes to: `at most 5 USD a month on searches`. With no amount named, ask for it. Then look for the command `eververb` (an older one is `tenjin`):
+- **It is not there:** tell them what comes. It installs the EverVerb command and its Claude Code plugin, which can also offer paid lookups in other chats, up to 1 USD a call and their daily limit, and it opens a page in their browser to add the money. On their yes run `curl -fsSL https://eververb.com/install.sh | sh -s -- --max-auto-spend 1 --session-budget <the most for a day, in whole USD> --fund <USD>`.
+- **It is there:** `eververb balance`. Too low: `eververb fund <USD>` opens the page.
+
+They pay on that page, never through you. Run `eververb balance --wait` in the background and go on with the free work. When the money is there, say so and start the paid searches. When the permission check refuses one of these commands, give it to them to run.
+
+**3. The balance runs low.** Go on with the free sources, and say once what stopped and what they would add. The same when the wallet asks for an approval: what for and how much. Not again in the same week.
+
+**4. A tool for one need** (who hires, a public profile): `J paid tools "<need>"` lists tools with their price and `J paid tools --id <id>` gives the inputs of one, both free. Take the cheapest that does it. Then `J paid contacts -` with `[{"tool": "<id>", "input": {...}}]`.

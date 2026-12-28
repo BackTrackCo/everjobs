@@ -7,11 +7,11 @@ export const LAST = 'END';
 export const ALLOWED = {
   Send: 'show you first | on my own[, emails too] | you press submit | paused',
   Most: '<number> an hour, a day or a week | no number',
-  Paid: 'free only | at most <n> USD a day, week or month [on searches, contacts, writing]',
+  Paid: 'free only | at most <n> USD a day, week or month [on searches, contacts]',
   Never: '<company> (<its site>), <company>, <site>, or nothing. Only commas separate, and a name with "and" takes "&"',
   'Ask first': '<company> (<reason>), <company>, or nothing. Only commas separate, and a name with "and" takes "&"',
 };
-export const PAID_FOR = ['searches', 'contacts', 'writing'];
+export const PAID_FOR = ['searches', 'contacts'];
 const sendOf = (v) => (/^(show you first|you press submit|paused|on my own(, emails too)?)$/.test(v) ? { send: v } : null);
 export const perText = ({ n, per }) => `${n} ${per === 'hour' ? 'an' : 'a'} ${per}`;
 // The jobs that a form is written for.
@@ -41,7 +41,7 @@ const READ = {
   Paid: (v) => {
     if (/^free only$/i.test(v)) return { paid: null };
     const m = /^at most (\d+(?:\.\d+)?) USD a (day|week|month)(?: on ([a-z, ]+))?$/i.exec(v);
-    const on = m && m[3] ? m[3].toLowerCase().split(/\s*,\s*|\s+and\s+/).map((x) => x.trim()) : PAID_FOR;
+    const on = m && m[3] ? m[3].toLowerCase().split(/\s*,\s*|\s+and\s+/).map((x) => x.trim()).filter((x) => x !== 'writing') : PAID_FOR; // paid writing is gone, and a line that names it still reads
     return m && on.every((x) => PAID_FOR.includes(x)) ? { paid: { usd: Number(m[1]), per: m[2].toLowerCase(), on } } : null;
   },
   Never: (v) => { const never = companies(v); return never && { never }; },
@@ -65,7 +65,7 @@ export function parseBlock(text) {
     if (seen.has(name)) return no(line, 'this line is there twice', name);
     seen.add(name);
     // The template shows the allowed forms beside a line. Only that exact hint is dropped: any other words in brackets may change the meaning.
-    const value = rest.replace(`(${ALLOWED[name]})`, '').trim();
+    const value = rest.replace('contacts, writing])', 'contacts])').replace(`(${ALLOWED[name]})`, '').trim();
     const got = READ[name](value);
     if (!got) return no(line, 'I cannot read this value', name);
     Object.assign(out, got);

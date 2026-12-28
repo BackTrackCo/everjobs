@@ -173,7 +173,7 @@ function mostOf(rules, frequency) {
   const n = Math.floor((Number(each) * per) / minutes);
   return { most: { n: Math.max(1, n), per: { 60: 'hour', 1440: 'day', 10080: 'week' }[per] }, under: n < 1 };
 }
-const FEATURES = { sources: 'searches', contacts: 'contacts', writing: 'writing' };
+const FEATURES = { sources: 'searches', contacts: 'contacts' };
 function paidOn(state) {
   const m = obj(state.money);
   const picked = Array.isArray(m.features) ? m.features : { add5: ['sources'], add10: ['sources', 'contacts'] }[m.answer] || [];

@@ -197,7 +197,7 @@ test('a search for a page prints links and stores none', () => {
   assert.equal(t.calls(), 1);
 });
 
-test('contacts and writing: the answer goes to a file', () => {
+test('contacts: the answer goes to a file', () => {
   const t = setup({ run: { status: 'fulfilled', cost: ['provider price 0.01 USD'], result: { people: [{ name: 'Sam Example' }] } }, price: 'Price: $0.01 per call' });
   const r = t.j('paid', 'contacts', t.file([{ tool: 'people-tool', input: { query: 'engineering manager Example Widgets' } }]));
   assert.equal(r.ok, true, JSON.stringify(r));
@@ -216,11 +216,11 @@ test('without the wallet command nothing is reserved', () => {
 
 test('the gate alone still takes and settles an amount', () => {
   const t = setup({ paid: 'at most 1 USD a day' });
-  const a = t.must('paid', 'writing', '0.4');
+  const a = t.must('paid', 'contacts', '0.4');
   assert.equal(a.left, 0.6);
   assert.equal(t.must('paid', '0.1', '--settle', a.id).usd, 0.1);
-  assert.equal(t.j('paid', 'writing', '0.95').why, 'amount');
-  assert.equal(t.j('paid', 'writing', 'unknown').why, 'usage');
+  assert.equal(t.j('paid', 'contacts', '0.95').why, 'amount');
+  assert.equal(t.j('paid', 'contacts', 'unknown').why, 'usage');
   assert.equal(t.calls(), 0);
 });
 
@@ -230,9 +230,9 @@ test('P1 the same input in another order is not bought twice', () => {
   assert.equal(t.calls(), 1);
 });
 
-test('P2 contacts and writing take no job search tool', () => {
+test('P2 contacts take no job search tool', () => {
   const t = setup();
-  for (const what of ['contacts', 'writing']) assert.equal(t.j('paid', what, t.file([{ tool: 'openwebninja-jsearch', input: { query: 'backend engineer' } }])).why, 'bad_file', what);
+  for (const what of ['contacts']) assert.equal(t.j('paid', what, t.file([{ tool: 'openwebninja-jsearch', input: { query: 'backend engineer' } }])).why, 'bad_file', what);
   assert.equal(t.calls(), 0);
 });
 
@@ -258,4 +258,20 @@ test('V3 the name is found further down, or before a title on the same line', ()
     const t = setup({ resume: `${top}\nrvale@example.org\n` });
     assert.equal(t.search([{ tool: 'openwebninja-jsearch', input: { query: 'Rosa Vale backend' } }]).why, 'bad_file', top);
   }
+});
+
+test('a tool is looked up for nothing, also with "free only", and the profile of a new person is read once before the link is saved', () => {
+  const t = setup({ paid: 'free only', run: { status: 'fulfilled', cost: ['provider price 0.01 USD'], result: { headline: 'Backend engineer' } }, price: 'Price: $0.01 per call' });
+  assert.deepEqual(t.must('paid', 'tools', 'read a public profile').tools, [{ id: 'profile-tool', does: 'A public profile by its link', price: '1\u00a2' }]);
+  assert.match(t.must('paid', 'tools', '--id', 'profile-tool').text, /Price: \$0.01/);
+  assert.equal(t.calls(), 0);
+  const link = 'https://www.linkedin.com/in/robin-vale-example';
+  const read = () => t.j('paid', 'contacts', t.file([{ tool: 'profile-tool', input: { url: link } }]));
+  assert.equal(read().why, 'free_only');
+  t.write(doc({ paid: 'at most 0.05 USD a month on contacts' }));
+  assert.deepEqual(JSON.parse(fs.readFileSync(read().results[0].file, 'utf8')), { headline: 'Backend engineer' });
+  assert.equal(read().results[0].why, 'again');
+  t.write(doc({ paid: 'at most 0.05 USD a month on contacts', text: `My profile: ${link}` }));
+  assert.equal(read().why, 'bad_file', 'once it is saved, no paid call names it');
+  assert.equal(t.calls(), 1);
 });

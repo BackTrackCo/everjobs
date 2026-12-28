@@ -213,12 +213,27 @@ function callsOf(o, kit, state, block) {
   return { calls: list.map((r) => ({ kind: 'other', for: what, tool: r.tool, input: r.input, sig: sigOf(r.tool, r.input), what: `${r.tool}: ${String(r.input.query || '').slice(0, 120)}`, once: 'day' })) };
 }
 
+// What the wallet offers for a need, or one tool's own text with its inputs. Free: nothing is reserved and nothing is sent to a seller.
+async function tools(o, kit) {
+  const [, need] = o._;
+  if (!need === !o.id) throw kit.usage('J paid tools "<what you need>", J paid tools --id <id>');
+  const bin = findCli();
+  if (!bin) return { ok: false, why: 'no_tool', say: 'EverVerb is not installed here, so nothing paid can run.' };
+  const client = wallet(bin);
+  try {
+    await client.start();
+    const r = await client.request(o.id ? { tool: o.id } : { browse: need }, TIMEOUTS.spec);
+    return o.id ? { ok: r.status === 'spec', text: r.text || r.reason } : { ok: Array.isArray(r.rows), tools: (r.rows || []).slice(0, 8).map(({ id, does, price }) => ({ id, does, price })) };
+  } finally { await client.close(); }
+}
+
 async function paid(o, kit) {
   const [what, where] = o._;
+  if (what === 'tools') return tools(o, kit);
   const one = o.read !== undefined || o.page !== undefined;
   const file = where === '-' || (Boolean(where) && Number.isNaN(Number(where)) && fs.existsSync(where));
   if (o.settle || (!one && !file)) return record(o, kit);
-  if (!PAID_FOR.includes(what) || (one && what !== 'searches')) throw kit.usage('J paid searches <file>, J paid searches --read <key>, J paid searches --page <key>, J paid contacts <file>, J paid writing <file>');
+  if (!PAID_FOR.includes(what) || (one && what !== 'searches')) throw kit.usage('J paid searches <file>, J paid searches --read <key>, J paid searches --page <key>, J paid contacts <file>, J paid tools "<need>"');
   const bin = findCli();
   const client = bin && wallet(bin);
   try {
