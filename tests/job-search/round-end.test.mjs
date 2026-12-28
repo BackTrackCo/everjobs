@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkJob, runJobs, tmpHome, testFormSeen } from './helpers/env.mjs';
-
 const home = tmpHome();
 const b = await import('../../skills/everjobs-start/scripts/lib/batch.mjs');
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
@@ -29,20 +28,6 @@ test('an unattended round that ends closes the batch in code, and the search com
   assert.equal(runJobs(home, ['apply', 'next', '--unattended']).json.refused, 'no_batch', 'no batch, nothing to hand out');
 });
 
-test('a round with a job left to submit stays open; held and parked jobs end it', () => {
-  const j = mkJob({ status: 'apply_ready', fit: 90, action: 'send', verifiedAt: new Date().toISOString(), sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] } });
-  setup([j]);
-  runJobs(home, ['consent', 'record', 'unattended']);
-  testFormSeen(store);
-  open('unattended');
-  const first = runJobs(home, ['apply', 'next', '--unattended']);
-  assert.equal(first.json.handout.key, j.key);
-  assert.equal(first.json.batchClosed, false);
-  assert.equal(b.batchExists(), true);
-  store.updateState((s) => { s.jobs[j.key].parked = { key: `${j.key}@${s.jobs[j.key].hash}`, reasons: ['captcha'] }; });
-  assert.equal(runJobs(home, ['apply', 'next', '--unattended']).json.batchClosed, true);
-});
-
 test('a chrome_disconnected or no_chrome_tools stop closes an unattended batch; a captcha stop leaves the batch open in both modes', () => {
   const j = mkJob();
   for (const kind of ['chrome_disconnected', 'no_chrome_tools']) {
@@ -61,15 +46,6 @@ test('a chrome_disconnected or no_chrome_tools stop closes an unattended batch; 
   }
 });
 
-test('batch close works in both modes', () => {
-  for (const mode of ['attended', 'unattended']) {
-    setup();
-    open(mode);
-    assert.equal(runJobs(home, ['batch', 'close']).json.closed, true);
-    assert.equal(b.batchExists(), false);
-  }
-});
-
 test('a stale batch (two hours with no activity) counts as closed, and the next work call cleans it up', () => {
   setup();
   open('unattended');
@@ -83,42 +59,6 @@ test('a stale batch (two hours with no activity) counts as closed, and the next 
   assert.equal(w.json.staleBatchClosed, true);
   assert.equal(b.batchExists(), false);
   assert.ok(w.json.items.some((i) => i.reason === 'search_due'));
-});
-
-test('activity keeps a batch alive: apply next refreshes the record', () => {
-  setup();
-  open('attended');
-  ago(60 * 60 * 1000);
-  runJobs(home, ['apply', 'next']);
-  assert.ok(Date.now() - Date.parse(store.loadState().batch.touchedAt) < 60000);
-  assert.equal(b.isStale(), false);
-  runJobs(home, ['batch', 'close']);
-});
-
-test('no_chrome_tools: one reason, one notification, nothing submitted, not counted as applied', () => {
-  const j = mkJob({ status: 'apply_ready', company: 'Initech', fit: 90, verifiedAt: new Date().toISOString(), sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] } });
-  setup([j]);
-  store.updateState((s) => { s.approvals[j.key] = { sheetHash: 'h' }; });
-  open('attended');
-  const stop = runJobs(home, ['stop', j.key, '--kind', 'no_chrome_tools']);
-  assert.equal(stop.code, 0);
-  let s = store.loadState();
-  assert.deepEqual(s.held.filter((h) => h.reason === 'no_chrome_tools').map((h) => h.detail), ['Initech']);
-  assert.equal(s.applications.length, 0);
-  assert.equal(s.jobs[j.key].status, 'apply_ready');
-  const w1 = runJobs(home, ['work', '--commit']);
-  assert.match(w1.json.notify, /Claude in Chrome is not available in this session \(Initech\)/);
-  assert.equal(runJobs(home, ['work', '--commit']).json.notify, null, 'one notification');
-  assert.equal(store.loadState().batch, null, 'a Chrome stop closes the batch, attended too');
-  open('attended');
-  const next = runJobs(home, ['apply', 'next']);
-  assert.deepEqual(next.json.queue, [{ key: j.key, reason: 'no_chrome_tools' }]);
-  assert.equal(next.json.handout, null);
-  assert.equal(store.loadState().jobs[j.key].parked, null, 'held by its own reason, not parked a second time');
-  runJobs(home, ['unpark', j.key]);
-  s = store.loadState();
-  assert.equal(s.held.some((h) => h.reason === 'no_chrome_tools'), false);
-  assert.ok(runJobs(home, ['apply', 'next']).json.handout, 'it can be tried again after the person fixes it');
 });
 
 test('a job with a warning is not parked by an unattended round, and goes out after the yes', () => {

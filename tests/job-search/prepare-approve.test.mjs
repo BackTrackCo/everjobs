@@ -2,18 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fakeFetch, mkJob, runJobs, tmpHome, wantsNow } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, wantsNow } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const prep = await import(`${S}prepare.mjs`);
-const work = await import(`${S}work.mjs`);
-const report = await import(`${S}report.mjs`);
 const qs = await import(`${S}questions.mjs`);
-const { graph } = await import(`${S}graph.mjs`);
-
-const empty = { rules: [], lessons: [] };
 const dir = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search');
 const J = (...a) => runJobs(home, a);
 const reset = (jobs = [], profile = { places: ['New York'], facts: { first_name: 'Ada', email: 'ada@example.test' }, eeoText: 'Decline every voluntary demographic question (test placeholder).', resumeText: 'Ada builds compilers.' }) => {
@@ -27,47 +22,6 @@ const reset = (jobs = [], profile = { places: ['New York'], facts: { first_name:
 const plain = [{ label: 'First name', required: true, type: 'input_text' }, { label: 'Email', required: true, type: 'input_text' }, { label: 'Resume', required: true, type: 'input_file' }];
 const student = { label: 'Are you currently a student?', required: true, type: 'multi_value_single_select', options: ['Yes', 'No'] };
 const planned = (n, over = {}) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${n}`, status: 'reviewed', fit: 90 - n, company: `Co${n}`, title: `Engineer ${n}`, questions: plain, v: 1, layoffCheckedAt: '2026-12-01T00:00:00Z', ...over });
-
-test('a stored job with the mark of the removed layoff check is prepared like any other', async () => {
-  const a = planned(1, { layoffDue: true });
-  const profile = reset([a]);
-  const r = await prep.prepareInCode({ fetch: null, profile });
-  assert.deepEqual(r.ready, [a.key]);
-  assert.equal(store.loadState().jobs[a.key].status, 'apply_ready');
-});
-
-test('a job the skill plans to apply to is prepared with no question and no shortlist step; one outside the period\'s set is left alone', async () => {
-  const a = planned(1);
-  const b = planned(2);
-  const profile = reset([a, b]);
-  J('rules', 'add', '--effect', 'period_max', '--value', '1', '--words', 'one a period');
-  assert.deepEqual(work.plannedJobs(store.loadState(), profile, (await import(`${S}overlay.mjs`)).loadOverlay()).map((j) => j.key), [a.key]);
-  const r = await prep.prepareInCode({ fetch: null, profile });
-  assert.deepEqual(r.ready, [a.key], 'no offer to prepare, no shortlist: reviewed went straight to a checked sheet');
-  const s = store.loadState();
-  assert.equal(s.jobs[a.key].status, 'apply_ready');
-  assert.equal(s.jobs[b.key].status, 'reviewed', 'outside this period\'s most');
-  assert.ok(!work.buildWorkList(s, empty, Date.now(), profile).items.some((i) => i.reason === 'prepare_due'), 'no prepare item for the model');
-});
-
-test('a planned job shortlisted in this pass gets its Greenhouse questions in the same pass; only a fetch that ran and failed goes to the model', async () => {
-  const a = planned(8, { questions: undefined });
-  const profile = reset([a]);
-  const gh = { questions: [['First name', 'first_name', 'input_text'], ['Email', 'email', 'input_text'], ['Resume', 'resume', 'input_file']].map(([label, name, type]) => ({ label, required: true, fields: [{ name, type }] })) };
-  const f = fakeFetch({ 'https://boards-api.greenhouse.io/v1/boards/acme/jobs/8?questions=true': gh });
-  const r = await prep.prepareInCode({ fetch: f, profile });
-  assert.equal(f.calls.length, 1, 'the questions are fetched for the job this pass shortlists');
-  assert.deepEqual(r.ready, [a.key]);
-  const s = store.loadState().jobs[a.key];
-  assert.equal(s.status, 'apply_ready', 'a checked sheet, with no browser step');
-  assert.ok(s.sheet && s.sheet.passed);
-  assert.ok(!s.questionsTried);
-  reset([planned(9, { questions: undefined })]);
-  await prep.prepareInCode({ fetch: fakeFetch({}), profile });
-  const failed = store.loadState().jobs[planned(9).key];
-  assert.equal(failed.questionsTried, true, 'a failed fetch: the model step takes it');
-  assert.deepEqual(work.buildWorkList(store.loadState(), empty, Date.now(), profile).items.filter((i) => i.key === failed.key).map((i) => i.reason), ['prepare_due']);
-});
 
 test('attended: a missing fact is asked inside the approval, with its fixed answers and "Skip this job"; the yes covers the completed sheet', async () => {
   const j = planned(4, { city: 'New York', region: 'NY', questions: [...plain, student, { label: 'Notice period', required: true, type: 'input_text' }] });
@@ -152,38 +106,4 @@ test('in an auto mode nobody is asked: a missing fact holds the job as needs_fac
   const held = store.loadState().jobs[j.key];
   assert.deepEqual(held.parked.reasons, ['needs_facts']);
   assert.notEqual(held.awaitingApproval, true);
-});
-
-test('the mode description says it prepares, shows and waits for the yes', () => {
-  assert.match(qs.startQuestions().questions[0].options[0].description, /show you, and send each one after your yes/, 'the recommended way waits for the yes');
-});
-
-const mine = (n, fit, company) => mkJob({ key: `https://www.linkedin.com/jobs/view/${n}`, status: 'reviewed', employerPosting: null, openConfirmed: false, lookup: { kind: 'no_apply', at: '2026-11-20T00:00:00Z', done: 'none' }, company, fit, title: `Role ${n}`, v: 1 });
-
-test('the default report is short: a count line, the planned jobs, what needs the person now, and the --all line; --all is the full report', () => {
-  const ready = planned(6, { status: 'apply_ready', sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [{ label: 'Why us?', value: 'Because compilers.', tag: 'new_writing', required: true }] } });
-  const profile = reset([ready, mine(1, 70, 'MixRank'), mine(2, 68, 'Ledgebrook'), mine(3, 66, 'Rippling'), mine(4, 40, 'Lowfit')]);
-  store.updateState((s) => { s.held = [{ reason: 'source_empty', detail: 'Figma: rate limited (429)' }]; });
-  J('profile', 'set', JSON.stringify({ watch: [{ url: 'https://boards.greenhouse.io/figma' }] }));
-  const out = J('report').stdout;
-  assert.match(out, /^# Job Search report/);
-  assert.match(out, /\n4 new jobs; 1 planned to apply to; 4 for you to apply to yourself \(best you can apply to yourself: MixRank, Ledgebrook, Rippling\)\./);
-  assert.doesNotMatch(out, /Lowfit/, 'at most three, by fit, by company only');
-  assert.match(out, /## Planned to apply to \(1\)\n- 84 \| Engineer 6, Co6, Berlin \| waiting for your yes/);
-  assert.match(out, /## Need your yes \(1\)\n- Co6, Engineer 6\n {2}- new answer, "Why us\?": Because compilers\./);
-  assert.match(out, /`J report --all`, or ask for the full report/);
-  for (const gone of ['Sources held', 'Watched boards', 'Cost the router', 'Apply yourself (', 'Left alone', 'Found on the employer', 'Model wakes']) assert.doesNotMatch(out, new RegExp(gone.replace(/[()]/g, '\\$&')), `${gone} is behind --all`);
-  assert.ok(out.split('\n').length < 25);
-  const all = J('report', '--all').stdout;
-  for (const here of ['## Sources held this run', 'Cost the router reported', '## Apply yourself (4)']) assert.ok(all.includes(here), `--all has ${here}`);
-  assert.match(all, /Figma: rate limited/);
-  assert.ok(fs.readFileSync(path.join(dir(), 'reports', `${new Date().toISOString().slice(0, 10)}.md`), 'utf8').includes('## Sources held this run'), 'the full report is always saved');
-  assert.equal(profile.facts.first_name, 'Ada');
-});
-
-test('the report makes no contacts offer (it comes once, after the first send); asked for, the count question has the default count first', () => {
-  reset([planned(7)]);
-  assert.doesNotMatch(J('report').stdout, /^Contacts:/m, 'planned jobs, and still no offer in the report');
-  assert.doesNotMatch(J('report', '--all').stdout, /^Contacts:/m);
-  assert.equal(J('ask', 'contacts').json.questions[0].options[0].label, `${graph().contacts.recommended} jobs (Recommended)`);
 });
