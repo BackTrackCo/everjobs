@@ -6,14 +6,13 @@ import { guardedFetch } from './net.mjs';
 import { readRleBitPackedHybrid } from './vendor/hyparquet/encoding.js';
 import { readOffsetIndex } from './vendor/hyparquet/indexes.js';
 import { deserializeTCompactProtocol } from './vendor/hyparquet/thrift.js';
-import { SYSTEM_NAMES } from './systems/index.mjs';
 
 // The daily job files. This module is the only code that reads them, so a different reader can replace it. It asks for the columns it
 // needs by HTTP range. For a system with a live reader (`INDEX_HOSTS`) the file is an index only (`readJobIndex`): the job comes from
 // the board. For any other system the file is the source (filejobs.mjs): `openJobFile` reads the light columns of every row, then
 // the link and the posting text of the selected rows only (the `description` column is most of the bytes).
 export const INDEX_BASE = 'https://storage.stapply.ai/jobs/v1';
-export const INDEX_HOSTS = ['greenhouse', 'ashby', 'lever', ...SYSTEM_NAMES];
+export const INDEX_HOSTS = ['greenhouse', 'ashby', 'lever'];
 export const MANIFEST_URL = `${INDEX_BASE}/manifest.json`;
 export const LIGHT_COLUMNS = ['title', 'location', 'country_iso', 'is_remote', 'posted_at', 'is_stale'];
 // A system's name is part of a URL and of a file name.

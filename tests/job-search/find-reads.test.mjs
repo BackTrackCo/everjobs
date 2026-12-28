@@ -12,8 +12,8 @@ import { runYc } from '../../skills/everjobs-start/scripts/lib/yc.mjs';
 import { change, dailyFiles, dir, file, home, J, jobs, network, saved, state } from './helpers/find.mjs';
 
 test('the web guard keeps its list of hosts and refuses all else', async () => {
-  for (const ok of ['https://boards-api.greenhouse.io/v1/boards/a/jobs', 'https://api.lever.co/v0/postings/a', 'https://api.ashbyhq.com/posting-api/job-board/a', 'https://acme.recruitee.com/api/offers/']) assert.doesNotThrow(() => assertAllowed(ok), ok);
-  for (const bad of ['https://example.com/', 'https://www.linkedin.com/jobs/view/1', 'https://news.ycombinator.com/item?id=1', 'https://www.ycombinator.com/jobs/role/software-engineer', 'https://acme.recruitee.com/other', 'https://luma.com/x']) assert.throws(() => assertAllowed(bad), bad);
+  for (const ok of ['https://boards-api.greenhouse.io/v1/boards/a/jobs', 'https://api.lever.co/v0/postings/a', 'https://api.ashbyhq.com/posting-api/job-board/a']) assert.doesNotThrow(() => assertAllowed(ok), ok);
+  for (const bad of ['https://example.com/', 'https://www.linkedin.com/jobs/view/1', 'https://news.ycombinator.com/item?id=1', 'https://www.ycombinator.com/jobs/role/software-engineer', 'https://luma.com/x']) assert.throws(() => assertAllowed(bad), bad);
   await assert.rejects(guardedFetch('https://example.com/', {}, async () => new Response('')), /host not allowed/);
 });
 
@@ -25,7 +25,6 @@ test('the three board systems parse the saved answers', () => {
     for (const j of list) assert.ok(j.title && j.url.startsWith('https://') && j.sourceId && typeof j.desc === 'string', ats);
   }
   assert.equal(parseBoardUrl('https://jobs.lever.co/acme/11111111-2222'), null, 'a cut id is no job');
-  assert.equal(parseBoardUrl('https://acme.recruitee.com/o/engineer').ats, 'recruitee');
 });
 
 test('the words box: hyphens, place or remote, a listed country, days on file rows only', () => {
@@ -38,7 +37,7 @@ test('the words box: hyphens, place or remote, a listed country, days on file ro
   const rule = rowRule(parseWords({ title: ['product'], place: ['austin'], country: ['US'], days: 5 }), Date.parse('2026-12-01'));
   assert.equal(rule({ title: 'Product Manager', location: 'Austin', country: 'US', remote: false, posted: '2026-11-01' }), 'no');
   assert.equal(rule({ title: 'Product Manager', location: 'Austin', country: 'US', remote: false, posted: null }), 'yes');
-  assert.deepEqual(fileSystems(['greenhouse', 'recruitee', 'builtin', 'workday']), ['workday']);
+  assert.deepEqual(fileSystems(['greenhouse', 'builtin', 'workday']), ['workday']);
 });
 
 const GH = { jobs: [{ id: 101, title: 'Backend Engineer', company_name: 'Acme', location: { name: 'Berlin, Germany' }, content: 'Go services. Salary: $150,000 - $180,000.', first_published: '2025-01-01T00:00:00Z' }, { id: 102, title: 'Designer', company_name: 'Acme', location: { name: 'Berlin' }, content: 'x' }] };
@@ -157,23 +156,6 @@ test('Y Combinator pages and the freelance feeds store jobs with where they were
   const f = await runFreelance({ fetch: globalThis.fetch, profile: {}, now: Date.parse('2026-11-25T00:00:00Z'), sleep: async () => {}, foundBy: 's9' });
   assert.ok(f.kept > 0, JSON.stringify(f));
   assert.deepEqual([...new Set(jobs().map((j) => j.found))].sort(), ['Himalayas', 'We Work Remotely']);
-});
-
-test('the hiring systems of the added readers: one board of each is read', async () => {
-  const rss = `<rss xmlns:tt="https://teamtailor.com/locations"><channel><title>Acme</title><item><title>Engineer</title><link>https://acme.teamtailor.com/jobs/7-engineer</link><description>Go</description></item></channel></rss>`;
-  const cases = [
-    ['teamtailor', 'https://acme.teamtailor.com/jobs.rss', rss],
-    ['workable', 'https://apply.workable.com/api/v1/widget/accounts/acme', { jobs: [{ title: 'Engineer', shortcode: 'ABC123', description: 'Go' }] }],
-    ['recruitee', 'https://acme.recruitee.com/api/offers/', { offers: [{ title: 'Engineer', slug: 'engineer', status: 'published', description: 'Go' }] }],
-    ['pinpoint', 'https://acme.pinpointhq.com/postings.json', { data: [{ title: 'Engineer', path: '/en/postings/11111111-2222-3333-4444-555555555555', description: 'Go' }] }],
-  ];
-  for (const [ats, url, body] of cases) {
-    home();
-    network([[url, body]]);
-    const r = await J('find', 'boards', '--words', file({ title: ['engineer'] }), '--only', file([{ name: 'Acme', board: `${ats}:acme` }]));
-    assert.deepEqual([r.ok, r.new], [true, 1], `${ats} ${JSON.stringify(r)}`);
-    assert.equal(jobs()[0].ats, ats);
-  }
 });
 
 test('a search that never ran to its end stays open in the history, and one that did is not', async () => {

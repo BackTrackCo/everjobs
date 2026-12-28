@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { graph } from './graph.mjs';
-import { SYSTEM_NAMES, systemOf } from './systems/index.mjs';
 import { fetchBoard, parseBoardUrl } from './boards.mjs';
 import { candidates, employerName, employerWords } from './employer.mjs';
 import { mergeJobs, sha } from './results.mjs';
@@ -21,8 +20,6 @@ export const READ_AT_ONCE = 10;
 export const LISTS_BASE = 'https://raw.githubusercontent.com/kalil0321/ats-scrapers/main/ats-companies';
 const DAY = 86400000;
 const SLUG = /^[A-Za-z0-9._-]+$/;
-// Every hiring system with a board list and a daily file: the three of graph.json and those of lib/systems/.
-const hostNames = () => [...graph().hosts, ...SYSTEM_NAMES];
 // A failed fetch of a list or a file is tried again after this time, not after a day.
 export const RETRY_AFTER_MS = 10 * 60 * 1000;
 // A sweep stores after each batch of boards, so a stopped command keeps what it already read.
@@ -191,7 +188,7 @@ export async function loadLists({ fetch, now = Date.now() }) {
   const saved = readJson(listsFile(), {});
   const notes = [];
   let dirty = false;
-  for (const host of hostNames()) {
+  for (const host of graph().hosts) {
     const e = saved[host];
     if (fresh(e, now)) continue;
     if (retryLater(e, now)) { notes.push(`the ${host} board list (${e.reason})${copyNote(e.at, ', no copy yet')}`); continue; }
@@ -204,7 +201,7 @@ export async function loadLists({ fetch, now = Date.now() }) {
     dirty = true;
   }
   if (dirty) writeJsonAtomic(listsFile(), saved);
-  return { lists: Object.fromEntries(hostNames().map((h) => [h, (saved[h] || {}).rows || []])), notes };
+  return { lists: Object.fromEntries(graph().hosts.map((h) => [h, (saved[h] || {}).rows || []])), notes };
 }
 
 // Returns {rows: {host: [row]}, notes, bytes}. A host with no file and no copy has no rows, and the note says so.
@@ -270,10 +267,7 @@ export function selectBoards(indexRows, lists, w) {
     const p = parseBoardUrl(row.url);
     if (p && p.ats === host && p.token && SLUG.test(p.token)) return { ats: host, token: p.token, region: apiRegion(host, p.region) };
     const hit = byName.get(employerName(row.company));
-    if (hit) return { ats: host, token: hit.slug, region: apiRegion(host, hit.region) };
-    // A career site on the employer's own host, with no name in the lists: the host is the board (teamtailor only).
-    const token = systemOf(host)?.rowToken?.(row.url);
-    return token ? { ats: host, token, region: apiRegion(host, 'us') } : null;
+    return hit ? { ats: host, token: hit.slug, region: apiRegion(host, hit.region) } : null;
   };
   for (const host of INDEX_HOSTS) {
     const byName = new Map();
@@ -390,7 +384,7 @@ export function noteFoundBoards(state, jobs) {
   for (const j of jobs) {
     const ep = j.employerPosting;
     const [ats, token] = ep && ep.system && ep.token ? [ep.system, ep.token] : String(j.board || '').split(':');
-    if (!hostNames().includes(ats) || !token || !SLUG.test(token)) continue;
+    if (!graph().hosts.includes(ats) || !token || !SLUG.test(token)) continue;
     const link = parseBoardUrl((ep && ep.url) || j.url || '');
     const b = { ats, token, region: apiRegion(ats, link && link.ats === ats ? link.region : 'us') };
     if (!list.some((x) => boardId(x) === boardId(b))) list.push({ name: j.company || token, ...b, from: 'found', lastRead: null });
@@ -398,15 +392,14 @@ export function noteFoundBoards(state, jobs) {
 }
 
 // ---- J find companies --------------------------------------------------------------------------------------------------
-const FIRST_SYSTEMS = ['greenhouse', 'lever', 'ashby'];
+const SYSTEMS = ['greenhouse', 'lever', 'ashby'];
 // A company name to a board: the employer's own board when its name matches (Greenhouse names its boards), or the one board that
 // answers alone. Up to nine free requests. Returns {pick: {ats, token, name}} or {reason: 'none' | 'ambiguous'}.
 export async function findBoardByName(text, fetch) {
   const words = employerWords(text);
   const answered = [];
-  // The other systems are asked only when none of the first three answers, so a name that those find alone stays found.
-  for (const systems of [FIRST_SYSTEMS, SYSTEM_NAMES]) for (const token of answered.length ? [] : candidates(text, null)) {
-    for (const ats of systems) {
+  for (const token of candidates(text, null)) {
+    for (const ats of SYSTEMS) {
       const r = await fetchBoard({ ats, token, region: 'us', name: '' }, fetch);
       if (r.ok) answered.push({ ats, token, owned: ats === 'greenhouse' && employerName(r.jobs[0].company) === words.join(' '), name: ats === 'greenhouse' ? r.jobs[0].company : text });
     }
@@ -428,9 +421,9 @@ export async function addBoards(entries, state, { fetch }) {
     if (!name) continue;
     let pick = null;
     if (guess) {
-      const m = /^([a-z]+):([A-Za-z0-9._-]+)$/.exec(guess);
-      const p = m && hostNames().includes(m[1]) ? { ats: m[1], token: m[2], region: 'us' } : parseBoardUrl(guess);
-      if (p && p.token && hostNames().includes(p.ats) && SLUG.test(p.token)) {
+      const m = /^(greenhouse|lever|ashby):([A-Za-z0-9._-]+)$/.exec(guess);
+      const p = m ? { ats: m[1], token: m[2], region: 'us' } : parseBoardUrl(guess);
+      if (p && p.token && graph().hosts.includes(p.ats) && SLUG.test(p.token)) {
         const region = apiRegion(p.ats, p.region);
         if ((await fetchBoard({ ats: p.ats, token: p.token, region, name }, fetch)).ok) pick = { ats: p.ats, token: p.token, region };
       }
@@ -438,7 +431,7 @@ export async function addBoards(entries, state, { fetch }) {
     if (!pick) {
       const f = await findBoardByName(name, fetch);
       if (f.pick) pick = { ats: f.pick.ats, token: f.pick.token, region: 'us' };
-      else { noBoard.push({ name, why: f.reason === 'ambiguous' ? 'more than one board could be theirs' : 'no board answered on a hiring system that is read' }); continue; }
+      else { noBoard.push({ name, why: f.reason === 'ambiguous' ? 'more than one board could be theirs' : 'no Greenhouse, Lever or Ashby board answered' }); continue; }
     }
     const row = { name, ats: pick.ats, token: pick.token, region: pick.region };
     if (list.some((x) => boardId(x) === boardId(pick))) { already.push({ name, board: `${pick.ats}:${pick.token}` }); continue; }
