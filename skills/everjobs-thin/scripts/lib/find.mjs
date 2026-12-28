@@ -10,6 +10,7 @@ import { runFreelance } from './find/freelance.mjs';
 import { graph } from './find/graph.mjs';
 import { cleanWords, DEFAULT_BUDGET_MS, runHn } from './find/hn.mjs';
 import { mergeJobs, needsPage, takeResults } from './find/results.mjs';
+import { spent } from './paid.mjs';
 import { loadState, normLabel, profileOf, updateState, YC_ROLES } from './find/shim.mjs';
 import { isFakeJob } from './find/sweep.mjs';
 import { DEFAULT_YC_BUDGET_MS, runYc } from './find/yc.mjs';
@@ -251,8 +252,7 @@ export const findCommands = (kit) => ({
     const { block } = look(state, now);
     let paid = null;
     if (block.ok && block.paid) {
-      const spent = state.spend.filter((s) => Date.parse(s.at) >= periodStart(now, block.paid.per)).reduce((n, s) => n + s.usd, 0);
-      paid = { ...block.paid, left: Number(Math.max(0, block.paid.usd - spent).toFixed(4)), ...(block.paid.on.includes('searches') ? { tools: Object.entries(graph().paidSearches).map(([id, t]) => ({ id, ...t })) } : {}) };
+      paid = { ...block.paid, left: Number(Math.max(0, block.paid.usd - spent(state, block.paid.per, now)).toFixed(4)), ...(block.paid.on.includes('searches') ? { tools: Object.entries(graph().paidSearches).map(([id, t]) => ({ id, ...t })) } : {}) };
     }
     const { fits, ...person } = state.person || {};
     return { ok: true, person: state.person ? person : null, note: noteText(), history, boards: boardsOf(state).length, waiting: { jobs: jobs.filter(unread).length, posts: state.posts.length }, paid };

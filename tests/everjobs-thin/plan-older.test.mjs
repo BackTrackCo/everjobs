@@ -88,6 +88,18 @@ test('S44 what the old skill spent still counts after the move', () => {
   assert.equal(r.ok, false, `0.20 is allowed after 3.90 of 4 was spent: ${JSON.stringify(r)}`);
 });
 
+test('a paid search of today in the old setup counts at its price, and a cost that is no number stops the payment', () => {
+  const searched = (more) => old({ wallet: '{"ok":true,"data":{"value":0.01}}', st: state({ money: { features: ['sources'] }, ...more }) });
+  const paid = (h) => { h.move(); assert.equal(h.check({ paid: 'at most 0.01 USD a day on searches' }).ok, true); return h; };
+  const h = paid(searched({ search: { history: [1, 2].map(() => ({ paid: true, at: now(), input: { tool: 'exa-search' } })) } }));
+  assert.deepEqual(h.state().spend.map((x) => x.usd), [0.004, 0.004]);
+  assert.equal(h.j('paid', 'searches', '0.003').why, 'amount');
+  assert.equal(h.j('paid', 'searches', '0.002').ok, true);
+  const bad = paid(searched({ paidCalls: [{ need: 'contacts', cents: 'a few', at: now() }] }));
+  assert.equal(bad.j('paid', 'searches', '0.001').why, 'amount');
+  assert.equal(bad.j('paid', 'searches', '0.001').why, 'amount');
+});
+
 test('S45 old sends, unknown sends and a send 89 days ago refuse every start', () => {
   const ago = new Date(Date.now() - 89 * 86400000).toISOString();
   const brindle = job(3, { company: 'Brindle Works', title: 'Field Analyst', status: 'submitted', send: { step: 's3', at: ago, outcome: 'sent' } });

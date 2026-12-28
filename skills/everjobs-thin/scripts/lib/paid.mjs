@@ -11,7 +11,8 @@ import { needsPage, storeText, takeResults } from './find/results.mjs';
 import { findCli, moneyOf, thrown, TIMEOUTS, wallet } from './paid/router.mjs';
 import { handIn, noSave, onlyFree, personalOf, POSTING_READ, priceOf, rowsOf, searchEntries, TOOLS, webResult } from './paid/tools.mjs';
 
-export const spent = (state, per, now) => state.spend.filter((s) => Date.parse(s.at) >= periodStart(now, per)).reduce((n, s) => n + s.usd, 0);
+// A cost on record that is no number is never counted as nothing: then all is spent, and nothing more is paid.
+export const spent = (state, per, now) => state.spend.filter((s) => Date.parse(s.at) >= periodStart(now, per)).reduce((n, s) => n + (Number.isFinite(s.usd) ? s.usd : Infinity), 0);
 // Null when the line "Paid" allows `usd` more for `what`, else the refusal. With no price: whether anything is left at all.
 function refusal(state, block, what, usd, now) {
   if (!block.ok) return blockError(block);
