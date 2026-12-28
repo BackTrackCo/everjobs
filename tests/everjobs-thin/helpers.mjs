@@ -2,13 +2,16 @@
 import { spawn, spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { updateState, writeRecord } from '../../skills/everjobs-thin/scripts/lib/store.mjs';
 
 const BUILD = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const J = path.join(BUILD, 'skills/everjobs-thin/scripts/j.mjs');
-const ISO = path.resolve(BUILD, '../iso');
+// Each home is a fresh folder under the system's temp folder. All go when the test file ends, also after a failure.
+const homes = [];
+process.on('exit', () => homes.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));
 
 export const PERSON = { name: 'Robin Vale', email: 'robin.vale@example.org' };
 export const RESUME = `${PERSON.name}\n${PERSON.email}\nBackend engineer. Built billing services in Go.\nBased in Toronto.\n`;
@@ -25,8 +28,8 @@ export const FIELDS = [field('name', 'Full name'), field('email', 'Email'), fiel
 export const ANSWERS = [words('name', PERSON.name), words('email', PERSON.email), { id: 'resume', kind: 'file', by: 'resume' }, { id: 'why', kind: 'open', by: 'written', value: WHY, gap: '' }];
 
 export function home({ document = doc(), resume = true } = {}) {
-  fs.mkdirSync(ISO, { recursive: true });
-  const root = fs.mkdtempSync(path.join(ISO, 'h-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'everjobs-thin-'));
+  homes.push(root);
   const skills = path.join(root, 'skills'), project = path.join(root, 'project');
   for (const d of [skills, project]) fs.mkdirSync(d);
   const env = { ...process.env, TENJIN_SKILLS_DIR: skills, CLAUDE_PROJECT_DIR: project };
