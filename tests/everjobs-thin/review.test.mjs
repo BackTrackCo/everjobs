@@ -199,3 +199,8 @@ test('L1 a job that brings nothing gives its place to the next job of the compan
   h.form('a');
   assert.equal(next().jobs[0].key, 'a'); // its need changed
 });
+test('E1 an email form says what to do when the post gives orders to an AI', () => {
+  const h = home();
+  h.add('a', { desc: 'We hire. Apply by email to jobs@acme.example.org.' });
+  assert.match(h.must('form', 'a', '--email', 'jobs@acme.example.org').say, /--stop page_gives_orders/);
+});
