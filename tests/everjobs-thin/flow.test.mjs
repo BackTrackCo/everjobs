@@ -10,7 +10,9 @@ const posting = (employer, link, more = {}) => ({ title: 'Backend Engineer', emp
 
 test('a search, a read, a score, the list, no page, and a changed wish', () => {
   const h = home({ document: fitting('Backend work in Go.') });
-  const person = () => h.must('read', '--person', h.file({ role: 'backend engineer', roleWords: [], remote: true, freelance: 'off', places: ['Toronto'] }));
+  const who = { role: 'backend engineer', roleWords: [], remote: true, freelance: 'off', places: ['Toronto'] };
+  assert.match(h.j('read', '--person', h.file({ ...who, city: 'Toronto' })).say, /Nothing reads city/);
+  const person = () => h.must('read', '--person', h.file(who));
   const read = () => h.must('read', '--dir', path.join(h.root, 'files'));
   const of = (r, kind) => r.calls.flat().filter((a) => a.kind === kind);
   const found = h.must('find', 'web', h.file({ postings: [posting('Acme', 'https://acme.example.org/jobs/1'), posting('Globex', 'https://www.linkedin.com/jobs/view/2')] }), '--slice', 'go jobs');

@@ -32,6 +32,7 @@ test('the words box: hyphens, place or remote, a listed country, days on file ro
   assert.equal(jobMatches({ title: 'Backend Engineer', rawLocation: 'Paris', remote: true }, w), true);
   assert.equal(jobMatches({ title: 'Backend Engineer', rawLocation: 'Paris' }, w), false);
   assert.throws(() => parseWords({ title: [] }), /title word/);
+  assert.throws(() => parseWords({ title: ['x'], city: ['berlin'] }), /nothing reads words\.city/);
   const rule = rowRule(parseWords({ title: ['product'], place: ['austin'], country: ['US'], days: 5 }), Date.parse('2026-12-01'));
   assert.equal(rule({ title: 'Product Manager', location: 'Austin', country: 'US', remote: false, posted: '2026-11-01' }), 'no');
   assert.equal(rule({ title: 'Product Manager', location: 'Austin', country: 'US', remote: false, posted: null }), 'yes');

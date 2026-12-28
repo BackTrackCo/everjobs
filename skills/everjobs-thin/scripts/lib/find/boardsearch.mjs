@@ -58,6 +58,9 @@ export function parseWords(raw) {
     return [...new Set(v.map((x) => x.trim().toLowerCase()).filter(Boolean))];
   };
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('the words file is one JSON object: {"title": [...], "place": [...], "remote": true}');
+  // A name that nothing reads would look saved and widen the search.
+  const other = Object.keys(raw).filter((k) => !['title', 'place', 'text', 'remote', 'country', 'days', 'perCompany'].includes(k));
+  if (other.length) throw new Error(`nothing reads ${other.map((k) => `words.${k}`).join(', ')}: a city goes in words.place`);
   const w = { title: list('title'), place: list('place'), text: list('text'), remote: raw.remote === true };
   if (!w.title.length) throw new Error('the words file needs at least one title word (words.title)');
   // Set only when given, so a box without them keeps its key (`wordsKey`).

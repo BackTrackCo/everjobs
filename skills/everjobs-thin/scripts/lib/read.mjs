@@ -105,7 +105,8 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
   const count = (v, name) => { const n = Number(v); if (!Number.isInteger(n) || n < 1) throw usage(`--${name} is a whole number.`); return n; };
 
   function person(where) {
-    const { role, roleWords, remote, freelance, places, facts = {} } = input(where) || {};
+    const { role, roleWords, remote, freelance, places, facts = {}, ...other } = input(where) || {};
+    if (Object.keys(other).length) throw usage(`Nothing reads ${Object.keys(other).join(', ')}: a city goes in places, what else they said in facts.`);
     if (!(role === null || typeof role === 'string') || !words(roleWords) || ![true, false, null].includes(remote) || !['off', 'also', 'only', null].includes(freelance) || !words(places) || !facts || !words(Object.values(facts))) throw usage('J read --person takes {"role": "...", "roleWords": [], "remote": true, false or null, "freelance": "off", "also", "only" or null, "places": [], "facts": {"location": "...", "work_status": "..."}}.');
     return write((state) => { state.person = { role, roleWords, remote, freelance, places, facts, fits: personKey() }; return { ok: true, saved: true }; });
   }
