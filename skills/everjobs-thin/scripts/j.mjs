@@ -388,6 +388,11 @@ const commands = {
       if (outcome === 'stopped' && ONCE.includes(o.kind) && !j.back) goBack(j);
       return done(j);
     }
+    // A late "sent" of an earlier step, after a new one began: the job is sent, and the step that runs gets no ok.
+    const old = said === 'sent' && words ? sends().find((s) => s.step === id) : null;
+    const late = said === 'sent' && words ? jobs.find((x) => (old ? x.key === old.key : x.step && x.end?.step === id)) : null;
+    if (late?.step) { unstage(late.step.file); late.step = null; }
+    if (old && late && late.end?.step !== id && late.end?.outcome !== 'sent') late.end = { step: id, at: old.at, checkedAt: old.checked ? old.at : null, outcome: old.outcome };
     // A helper that clicked submit on a filled page all the same: it went out without an ok.
     for (const x of jobs) if (x.filled?.step === id && !person && ['sent', 'unknown'].includes(said)) { x.end = { step: id, at: x.filled.at, checkedAt: null }; end(state, x, { outcome: said, words, now }); return done(x); }
     j = jobs.find((x) => x.end && x.end.step === id && !x.step);

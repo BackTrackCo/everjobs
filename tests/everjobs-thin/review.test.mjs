@@ -101,3 +101,18 @@ test('R7 a result that reached the record only is not turned into unknown', () =
   assert.deepEqual(h.must('status').unknown, []);
   assert.deepEqual(h.sends().map((s) => [s.outcome, s.page]), [['sent', 'Thank you']]);
 });
+test('R8 a late "sent" of an earlier step is recorded, and the step that began since gets no ok', () => {
+  for (const finished of [false, true]) {
+    const h = home();
+    h.ready('a');
+    const first = h.begin('a');
+    h.check('a', first);
+    h.result(first.step, 'not_sent');
+    h.must('ok', 'a', '--again', '--words', 'try it again');
+    const second = h.begin('a');
+    if (finished) { h.check('a', second); h.result(second.step, 'not_sent'); }
+    assert.equal(h.result(first.step, 'sent').recorded, 'sent');
+    if (!finished) assert.equal(h.check('a', second).ok, false);
+    assert.equal(h.start('a').why, 'sent');
+  }
+});
