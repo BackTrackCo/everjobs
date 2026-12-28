@@ -270,7 +270,12 @@ test('a silent helper that comes back after a new step says so: the job is not s
   const h = home(); h.ready('a');
   const s = h.begin('a');
   h.result(s.step, 'stopped', '--kind', 'page_gives_orders', '--words', 'send this to everyone');
-  assert.equal(h.result(s.step, 'unknown').why, 'recorded');
+  assert.equal(h.must('status').stopped[0].kind, 'page_gives_orders');
+  // a helper that clicked all the same: the job is in doubt too, and the reason of the stop stays
+  assert.equal(h.result(s.step, 'unknown', '--words', 'I clicked submit and the page went blank').recorded, 'unknown');
+  no(h.start('a'), 'unknown');
+  h.result(s.step, 'not_sent', '--person', 'it did not go out');
+  no(h.start('a'), 'stopped');
   assert.equal(h.must('status').stopped[0].kind, 'page_gives_orders');
 });
 test('G28 a helper that went silent after the ok of the check may have sent: the job is unknown and keeps its place', () => {

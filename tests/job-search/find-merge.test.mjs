@@ -117,7 +117,7 @@ test('J find pages takes the same title on the board of the company, once for a 
 });
 
 test('a paid input with the name, email, phone or profile link of the person is refused before the call, and is not stored after it', async () => {
-  home({ document: ['CHECKED BEFORE EACH SEND', 'Send: show you first', 'Most: no number', 'Paid: searches', 'Never:', 'Ask first:', 'END', '', 'I like small teams such as github.com/vercel.', 'LinkedIn: linkedin.com/in/robinvale-dev', ''].join('\n') });
+  home({ document: ['CHECKED BEFORE EACH SEND', 'Send: show you first', 'Most: no number', 'Paid: searches', 'Never:', 'Ask first:', 'END', '', 'I like small teams such as github.com/vercel. I want 120000 - 140000 a year.', 'My profile is linkedin.com/in/robinvale-dev', ''].join('\n') });
   fs.writeFileSync(path.join(dir(), 'resume.txt'), 'Resume\nRobin Vale | Backend Engineer\nrvale@example.org\n+1 (416) 555-0134\ngithub.com/robincodes\n');
   const stored = async (slice, raw = []) => { const r = await J('find', 'web', file(raw.length ? { raw } : { results: [{ url: 'https://jobs.ashbyhq.com/acme/1', title: 'Backend Engineer', snippet: 'Go services.' }] }), '--slice', slice); return r.ok ? 'stored' : r.say; };
   const OWN = { name: [{ q: 'jobs for robin  vale' }, { q: 'Vale, Robin' }, { q: 'Robin%20Vale' }, { q: 'robin+vale' }, { first_name: 'Robin', last_name: 'Vale' }], email: [{ q: 'RVale@example.org' }, { q: 'rvale%40example.org' }], phone: [{ q: 'call 416-555-0134' }], 'profile link': [{ url: 'https://github.com/robincodes' }, { q: 'robinvale-dev' }] };
@@ -131,7 +131,7 @@ test('a paid input with the name, email, phone or profile link of the person is 
   assert.deepEqual([(await J('searches')).history, (await J('status')).found.unread], [[], 0]);
   change((s) => { s.person = { facts: { full_name: 'Robin Quill' } }; });
   assert.equal((await J('paid', file({ q: 'jobs for Robin Quill' }))).why, 'own_data', 'a saved fact counts too');
-  for (const input of [{ query: 'backend engineer Toronto', limit: 100, date_from: '2026-12-28T10:30:00Z' }, { q: 'jobs at Vercel' }, { words: ['robin nests', 'vale of tears'] }, { q: 'backend engineer 100% remote' }]) {
+  for (const input of [{ q: 'backend', min: 120000, max: 140000 }, { query: 'backend engineer Toronto', limit: 100, date_from: '2026-12-28T10:30:00Z' }, { q: 'jobs at Vercel' }, { words: ['robin nests', 'vale of tears'] }, { q: 'backend engineer 100% remote' }]) {
     assert.equal((await J('paid', file(input))).clear, true, JSON.stringify(input));
     assert.equal(await stored(`paid, 0.02: ${JSON.stringify(input)}`), 'stored');
   }

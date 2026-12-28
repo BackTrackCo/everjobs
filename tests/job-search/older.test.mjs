@@ -38,6 +38,7 @@ test('on my own only for a person who had it, and stricter where the old setup w
     [{ profile: { ...PROFILE, unattended: { places: ['Toronto'], remote: true, roles: ['backend engineer'] } } }, 'on my own'],
     [{ st: state({ start: { pick: { status: 'pending' } } }) }, 'on my own'], // the line First list holds that one
     [{ profile: { ...PROFILE, apply: { where: 'site' } } }, 'show you first'],
+    [{ profile: { ...PROFILE, apply: { where: 'linkedin' } } }, 'show you first'],
     [{ profile: { ...PROFILE, apply: { where: 'ask' } } }, 'show you first'],
     [{ profile: { ...PROFILE, applyMode: 'attended' } }, 'show you first'],
     [{ profile: { ...PROFILE, applyMode: 'open_only' } }, 'show you first'],
@@ -96,7 +97,7 @@ test('round sizes and frequencies', () => {
   assert.deepEqual(most(undefined, 'every_2880m'), ['17 a week', 'on my own']);
   assert.deepEqual(most('none', 'daily'), ['no number', 'on my own']);
   assert.deepEqual(most(3, 'every_60m'), ['3 a hour', 'on my own']);
-  assert.deepEqual(most(1, 'every_43200m'), ['1 a week', 'on my own']);
+  assert.deepEqual(most(1, 'every_43200m'), ['1 a week', 'show you first']);
   // an hour starts on the hour
   const sent = ['09:59', '10:01'].map((t) => ({ outcome: 'sent', by: 'skill', at: new Date(`2026-01-01T${t}:00`).toISOString() }));
   assert.equal(placesTaken(sent, 'hour', new Date('2026-01-01T10:59:00').getTime()), 1);

@@ -1,8 +1,8 @@
 # Paid sources
 
-Free sources are enough to work with. Paid ones reach what the free ones cannot. The line `Paid` is the person's word, and you hold it: no code does. With `free only`, or for a purpose that it does not name, make no paid call. Paid work is done with EverVerb's `request` tool, in the normal way, within its own limits for one call and for one day.
+Free sources are enough to work with. Paid ones reach what the free ones cannot. The line `Paid` is the person's word, and you hold it: no code does. With `free only`, or for a purpose that it does not name, make no paid call but one whose price they said yes to. Paid work is done with EverVerb's `request` tool, in the normal way, within its own limits for one call and for one day.
 
-- **Before each paid call** write its whole input to a file and run `J paid <file>`. It refuses an input with their name, email, phone or profile link. Put no text of the resume in either. The one exception to both is the profile that they asked you to read.
+- **Before each paid call**, but one that takes only the link of a posting, write its whole input to a file and run `J paid <file>`. It refuses an input with their name, email, phone or profile link. Put no text of the resume in either. The one exception to both is the profile that they asked you to read.
 - **An amount:** ask for none. When they name one, put it into `Paid` in their words. Before paid work run `eververb usage --since <first day of their day, week or month> --json`: it counts all chats on this computer, and no routing fees. Start nothing that would pass the amount, and give each helper its share. The same command answers what was spent.
 - **They ask to change what EverVerb may spend:** `eververb config set sessionBudget <USD>` for one day, `eververb config set maxAutoSpend <USD>` for one call. Both hold in all their chats: say so. Never change them unasked, and never by editing a file.
 

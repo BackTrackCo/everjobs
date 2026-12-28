@@ -439,12 +439,14 @@ test('a form with legal terms, or with a text that the skill wrote, waits as it 
   const TEXT = [...bare, { id: 'why', label: 'Why us?', type: 'textarea', kind: 'open', required: true }];
   const WRITTEN = [...given, { id: 'why', kind: 'open', by: 'written', value: 'The billing work is close to mine.' }];
   const QUOTED = [...given, { id: 'why', kind: 'open', by: 'words', words: 'I like small teams', value: 'I like small teams.' }];
-  const starts = (autoAllow, line, fields, answers) => {
+  const LETTER = [...given, { id: 'why', kind: 'open', by: 'words', words: 'I like small teams', value: 'Small teams suit me, as I like them.' }];
+  const starts = (autoAllow, line, fields, answers, send = 'on my own') => {
     const h = old({ profile: { ...PROFILE, autoAllow } });
     h.move();
     const text = 'Go work. tick the terms. I like small teams.';
     if (line) assert.match(h.check({ send: 'on my own', text }).say, /"Show first" does not name/);
     sends(h, { text, ...(line ? { extra: `Show first: ${line}` } : {}) });
+    h.write({ send, text, ...(line ? { extra: `Show first: ${line}` } : {}) });
     h.ready('a', {}, fields, answers);
     const r = h.start('a');
     return r.ok ? 'goes' : r.reasons.join();
@@ -452,16 +454,22 @@ test('a form with legal terms, or with a text that the skill wrote, waits as it 
   assert.match(starts(['answers'], 'legal boxes', LEGAL, TICKED), /legal terms/);
   assert.equal(starts(['terms'], 'written answers', LEGAL, TICKED), 'goes');
   assert.match(starts(['terms'], 'written answers', TEXT, WRITTEN), /that I wrote/);
+  assert.match(starts(['terms'], 'written answers', TEXT, WRITTEN, 'on my own, emails too'), /that I wrote/);
+  assert.match(starts(['terms'], 'written answers', TEXT, LETTER), /that I wrote/, 'their words made into another text');
   assert.equal(starts(['terms'], 'written answers', TEXT, QUOTED), 'goes');
   assert.equal(starts(['answers'], 'legal boxes', TEXT, WRITTEN), 'goes');
   assert.match(starts(undefined, 'legal boxes, written answers', TEXT, WRITTEN), /that I wrote/);
   for (const [fields, answers] of [[LEGAL, TICKED], [TEXT, WRITTEN]]) assert.equal(starts(['terms', 'answers'], null, fields, answers), 'goes');
+  const both = old({ profile: { ...PROFILE, autoAllow: ['terms'] } });
+  both.move();
+  both.put('profile.json', { ...PROFILE, autoAllow: ['answers'] });
+  assert.match(both.check({ send: 'on my own' }).say, /written answers, legal boxes/, 'what the move kept and what the old files say now');
 });
 
 test('their own limits from a still older setup have to stand in the document before anything goes out alone', () => {
   const h = old({ profile: { ...PROFILE, unattended: { minScore: 90, excludeLevels: ['Staff'], hosts: ['greenhouse'] } } });
   h.move();
-  assert.match(h.check({ send: 'on my own', text: 'Send only from a score of 90.' }).say, /Staff, greenhouse/);
+  for (const send of ['on my own', 'paused']) assert.match(h.check({ send, text: 'Send only from a score of 90.' }).say, /Staff, greenhouse/);
   assert.match(sends(h, { text: 'Send alone only from a score of 90, no staff jobs, and only forms on Greenhouse. Show me the others.' }), /from a score of 90.*Staff.*greenhouse/);
   assert.equal(old({ profile: { ...PROFILE, unattended: { minScore: 0, hosts: ['*'] } } }).must('older').widest.limits.length, 0);
 });

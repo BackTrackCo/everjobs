@@ -209,7 +209,8 @@ function notAlone(state, profile) {
   const places = Array.isArray(profile.places) ? profile.places : search.place ? [search.place] : [];
   const remote = typeof search.remote === 'boolean' ? search.remote : profile.remote;
   if (!obj(obj(state.consent).dryRun).confirmedAt) return 'you had allowed me to send on my own, but the first form was never confirmed, so no form went out that way';
-  if (['site', 'ask'].includes(obj(profile.apply).where)) return `I sent on my own only where a job had no page on a job site${profile.apply.where === 'site' ? ', and you applied there yourself' : ', and asked you about the others'}. I cannot tell them apart any more`;
+  const where = bySite(obj(profile.apply).where);
+  if (['site', 'ask'].includes(where)) return `I sent on my own only where a job had no page on a job site${where === 'site' ? ', and you applied there yourself' : ', and asked you about the others'}. I cannot tell them apart any more`;
   if ((u.places !== undefined && !same(u.places, places)) || (u.remote !== undefined && (u.remote === true) !== (remote === true)) || (u.roles !== undefined && !list(u.roles).some((r) => str(r).toLowerCase() === str(search.role).toLowerCase()))) return 'I sent on my own only for places or roles that are not the ones of your search now';
   return null;
 }
@@ -231,7 +232,7 @@ function widest({ bad, state, profile, rules, lessons }) {
   // "open_only" filled no form at all, so it never becomes "you press submit", which fills without a yes.
   const fills = profile.applyMode === 'fill_only' || (fillsAll(rules) && profile.applyMode !== 'open_only');
   const auto = Boolean(obj(state.consent).unattended) && ['auto_no_new', 'auto_write'].includes(profile.applyMode) && !fills;
-  const off = auto && notAlone(state, profile);
+  const off = auto && (under ? 'you had asked for less than one application a week, and I cannot keep to that by myself now' : notAlone(state, profile));
   const send = state.sendPause ? 'paused' : fills ? 'you press submit' : auto && !off && !bad.length ? 'on my own' : 'show you first';
   const alone = auto ? aloneText(state, profile, off) : null;
   if (list(obj(state.money).features).includes('writing')) why.push('paid writing was on, and it no longer exists: I write the texts myself');
@@ -362,7 +363,7 @@ function wider(block, was) {
   if (was.most && (!most || most.n > was.most.n || rate(most) > rate(was.most))) add('Most', most ? perText(most) : 'no number', perText(was.most));
   const text = sources().document.toLowerCase();
   const unsaid = list(was.limits).filter((x) => !text.includes(x.toLowerCase()));
-  if (unsaid.length && block.send === 'on my own') out.push(`The words below the block do not say their own limits for sending alone: ${unsaid.join(', ')}.`);
+  if (unsaid.length && ['on my own', 'paused'].includes(block.send)) out.push(`The words below the block do not say their own limits for sending alone: ${unsaid.join(', ')}.`);
   // A name that no line can hold passes when it stands in the words and nothing goes out on its own.
   const named = (entries, name) => (onlyLegalForm(name) ? !block.send.startsWith('on my own') && hasWords(text, name.toLowerCase()) : entries.some((e) => companyMatch(e, { company: name }) === 'same'));
   const sited = (entries, sites) => sites.every((d) => entries.some((e) => e.sites.some((s) => d === s || d.endsWith(`.${s}`))));

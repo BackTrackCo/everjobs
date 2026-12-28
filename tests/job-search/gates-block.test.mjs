@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { sources } from '../../skills/everjobs-start/scripts/lib/block.mjs';
 import { home, doc, FIELDS, FREE, seen } from './helpers/env.mjs';
 
 const BROKEN = {
@@ -125,7 +126,10 @@ test('the first list still waits when its line cannot be read, and with no docum
 
 test('a document with the earlier first line, which named payments too, is still read', () => {
   const h = home();
-  h.write(doc({ most: '3 a day' }).replace('EACH SEND\n', 'EACH SEND AND PAYMENT\n'));
+  h.write(doc({ most: '3 a day' }).replace('EACH SEND\n', 'EACH SEND AND PAYMENT\n').replace('Ask first:', 'Ask first: Zebra Works'));
+  let said;
+  h.change(() => { said = sources().document; });
+  assert.doesNotMatch(said, /Zebra/, 'its lines are no words about what fits');
   const { block, notRead } = h.must('status');
   assert.deepEqual([block.most, notRead], ['3 a day', undefined]);
 });
