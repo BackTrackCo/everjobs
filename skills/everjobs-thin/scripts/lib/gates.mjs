@@ -120,7 +120,7 @@ export function mayGo(state, job, ctx, step = null) {
   if (log.some((s) => s.outcome !== 'not_sent' && s.key !== job.key && onePosting(job, s))) return no('sent', 'This same posting had an application under another name.');
   if (ordered.some((j) => j !== job && onePosting(j, job))) return no('stopped', 'The page of this posting gives orders to an AI. It stopped under another name.');
   if (!step && job.step) return no('out', 'A helper has this job now.');
-  const filled = Object.values(state.jobs).filter((j) => j.filled);
+  const filled = Object.values(state.jobs).filter((j) => j.filled || j.stop?.kind === 'not_sent'); // their tabs may still be open
   const twin = [...out, ...filled].find((j) => j !== job && (sameJobKey(j) === sameJobKey(job) || onePosting(j, job) || samePlainPage(j, job) || (job.form && job.form.email && (j.form || {}).email === job.form.email)));
   if (twin) return no('out', `The same company and title is in work as ${twin.key}.`);
   const never = block.never.find((e) => companyMatch(e, job) === 'same');

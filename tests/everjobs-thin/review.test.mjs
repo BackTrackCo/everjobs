@@ -140,3 +140,12 @@ test('T1 the same page is found with a tracking part, www, a last /apply and ano
   assert.equal(samePlainPage(a, { company: 'Acme Robotics', url: 'https://acme.example.org/careers/' }), true);
   assert.equal(samePlainPage(a, { company: 'Acme', url: 'https://acme.example.org/careers?gh_jid=5' }), false);
 });
+test('T2 the same posting under another key does not go out while a failed send may still be open', () => {
+  const h = home();
+  h.ready('a', { company: 'Acme', title: 'Engineer' });
+  h.ready('b', { company: 'Acme', title: 'Engineer' });
+  const step = h.begin('a');
+  h.check('a', step);
+  h.result(step.step, 'not_sent');
+  assert.equal(h.start('b', 't2').why, 'out');
+});
