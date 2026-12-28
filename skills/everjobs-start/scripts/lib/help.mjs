@@ -97,7 +97,7 @@ const USAGE = {
     ['`J paid searches --read <key> <file>`', 'The text of a posting that no free read gives, once for a job, with one call that holds its link. With no file: how to get a tool. Only for a snippet of a web or paid search, or a job with no text'],
     ['`J paid searches --page <key> <file>`', '`links` for a page to apply on, once for a job, with one call'],
     ['`J paid tools "<need>"`, `J paid tools --id <id>`', 'Free: the tools for a need, or the inputs of one', '`tools` [{`id`, `does`, `price`}], or `text`'],
-    ['`J paid contacts <file>`', '`[{"tool", "input"}]` as above. No paid input holds a name, email, phone or profile link of the person. The answer is in `file`, or in `result` when it may not be kept'],
+    ['`J paid contacts <file>`', '`[{"tool", "input"}]` as above. No paid input holds a name, email, phone or profile link of the person. The answer is in `file`'],
   ],
 };
 // The parts that explain the fields of a command, after its rows.

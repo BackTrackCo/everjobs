@@ -5,9 +5,6 @@ import { upworkPosting } from '../find/marketplace.mjs';
 import { resultKind } from '../find/results.mjs';
 import { isNever } from '../sites.mjs';
 
-// The terms of these sellers allow immediate use only, so their answers are never written to disk.
-export const noSave = (tool) => /^(exa|companyenrich)-/.test(tool);
-
 // The price of this very call. A price "per call" is the price. One that varies with the input is the listed price times the count that is asked over
 // the count of the text's example, else the most that the text names. With neither, or with a second price beside it, null: nothing is paid.
 export function priceOf(spec, input) {
