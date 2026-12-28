@@ -116,7 +116,7 @@ function readRecord(file) {
 export function sends() {
   let names = [];
   try { names = fs.readdirSync(at('sent')); } catch (e) { if (e.code !== 'ENOENT') throw e; }
-  return names.filter((n) => n.endsWith('.json')).map((n) => readRecord(at(path.join('sent', n)))).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  return names.filter((n) => n.endsWith('.json')).map((n) => readRecord(at(path.join('sent', n)))).sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
 }
 
 // ---- the lock ----

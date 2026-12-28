@@ -26,12 +26,13 @@ export function samePage(a, b) {
   return Boolean(y) && x.id === y.id && (!x.board || !y.board || x.board.toLowerCase() === y.board.toLowerCase());
 }
 
+// The pages of a job or a send, also of a link as people keep it: with http, or with no scheme.
+const pagesOf = (j) => [j.url, (j.form || {}).url].map((u) => String(u || '').trim().replace(/^(?:https?:\/\/)?(?=[a-z0-9-]+(?:\.[a-z0-9-]+)+\/)/i, 'https://')).filter(isPage);
 // One posting under two names or keys is still one form.
 const plain = (url) => String(url || '').replace(/#.*$/, '').replace(/([?&])(?:utm_\w+|ref|src|source)=[^&]*/gi, '$1').replace(/[?&/]+$/, '').toLowerCase();
 export function onePosting(a, b) {
-  const pages = (j) => [j.url, (j.form || {}).url].filter(isPage);
   const sameTitle = raw(a.title).join(' ') === raw(b.title).join(' ');
-  return pages(a).some((p) => pages(b).some((q) => {
+  return pagesOf(a).some((p) => pagesOf(b).some((q) => {
     const [x, y] = [postingOf(p), postingOf(q)];
     return x && y && x.id && y.id ? x.id === y.id && hostsOf(p).includes(hostOf(q)) : sameTitle && plain(p) === plain(q);
   }));
@@ -45,7 +46,7 @@ const pageKey = (page) => {
   for (const k of [...u.searchParams.keys()]) if (TRACKING.test(k)) u.searchParams.delete(k);
   return `${u.host.replace(/^www\./, '')}${u.pathname.replace(/\/+$/, '').replace(/\/apply$/i, '')}${u.search}`.toLowerCase();
 };
-export const samePlainPage = (a, b) => [a.url, (a.form || {}).url].filter(isPage).some((p) => [b.url, (b.form || {}).url].filter(isPage).some((q) => pageKey(p) === pageKey(q)));
+export const samePlainPage = (a, b) => pagesOf(a).some((p) => pagesOf(b).some((q) => pageKey(p) === pageKey(q)));
 
 const LEGAL = ['inc', 'llc', 'ltd', 'limited', 'corp', 'co', 'company', 'plc', 'gmbh', 'ag', 'sa', 'bv', 'oy', 'ab', 'pte'];
 export const onlyLegalForm = (name) => { const w = words(name); return !w.length || (w.length === 1 && LEGAL.includes(w[0])); };

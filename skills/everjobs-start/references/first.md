@@ -23,7 +23,7 @@ Before the first search come four short messages, one at a time, each with a wai
 >
 > If you already have your own job search skills or notes, or a list of where you applied, you can bring them in at any time.
 
-When your list of skills has one of theirs for a job search, ask here whether to bring it over. Applications they made go to `J add -` as `[{"key", "company", "title", "url", "sentAt": "<date>"}]`, with a made-up `key` where there is no link: they count as sent. From notes or a skill take what they want, skip and answer into the document, in their words. Read only what they named, and never a key, a password or an env file.
+When your list of skills has one of theirs for a job search, ask here whether to bring it over. Applications they made go to `J add -` as `[{"key", "company", "title", "url", "sentAt": "<date as they said it>"}]`, with a made-up `key` where there is no link and `sentAt` `null` where they know no date: they count as sent, however long ago. One that they did not apply to after all: `J result <its step in J sent> not_sent --person "<their words>"`. From notes or a skill take what they want, skip and answer into the document, in their words. Read only what they named, and never a key, a password or an env file.
 
 **3. The ways to work.**
 

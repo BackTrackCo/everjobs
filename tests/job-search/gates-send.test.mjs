@@ -314,6 +314,55 @@ test('applications from before the skill, with or without a link, hold a second 
   h.ready('b', { company: 'Acme', title: 'Backend Engineer' });
   h.ready('c', { company: 'Acme', title: 'Designer' });
   const again = h.j('start', 'b', '--tab', '1');
-  assert.deepEqual([again.ok, again.why, again.reasons], [false, 'needs_yes', ['the same company and title had an application in the last 90 days']]);
+  assert.deepEqual([again.ok, again.why, again.reasons], [false, 'needs_yes', ['you applied to the same company and title before']]);
   h.must('start', 'c', '--tab', '2');
+});
+
+const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+test('an application the person made before holds the same job at any age and with any date they gave, until their words release that one job', () => {
+  for (const sentAt of [daysAgo(120), daysAgo(700), null, '', 'last summer', 'March 2026', '2026']) {
+    const h = home();
+    h.must('add', h.file([{ key: 'before:acme', company: 'Acme', title: 'Backend Engineer', sentAt }]));
+    assert.deepEqual(h.sends().map((s) => [s.company, s.outcome, s.by]), [['Acme', 'sent', 'before']], `${sentAt}: it is listed`);
+    const ref = h.ready('b', { company: 'ACME, Inc.', title: 'Backend  Engineer' });
+    const held = h.start('b');
+    assert.deepEqual([held.why, held.reasons], ['needs_yes', ['you applied to the same company and title before']], String(sentAt));
+    assert.equal(h.j('ok', ref, '--words', 'send it').jobs[0].why, 'tell_first', 'a yes that did not hear of it does not count');
+    h.ok(ref, '--told');
+    assert.equal(h.start('b').ok, true, `${sentAt}: their word for this one job releases it`);
+  }
+});
+
+test('an application from before with a link holds that posting, also with no date and with a link as people keep it', () => {
+  const link = 'https://jobs.ashbyhq.com/acme/11111111-2222-4333-8444-000000000001';
+  for (const url of [link, link.replace('https', 'http'), link.replace('https://', '')]) {
+    const h = home();
+    h.must('add', h.file([{ company: 'Acme', title: 'Engineer, Platform', url, sentAt: null }]));
+    h.ready('b', { company: 'Acme Robotics', title: 'Platform Engineer', url: link });
+    assert.equal(h.start('b').why, 'sent', url);
+  }
+});
+
+test('a job with no posting text and no word on whether they applied is refused, and nothing of its list is stored', () => {
+  const h = home();
+  const r = h.j('add', h.file([{ company: 'Initech', title: 'Analyst', url: 'https://initech.com/jobs/1', sentAt: null }, { company: 'Acme', title: 'Engineer', url: 'https://acme.com/jobs/1' }]));
+  assert.equal(r.why, 'usage');
+  assert.deepEqual(h.sends(), []);
+});
+
+test('two applications from before at one general link each hold their own job', () => {
+  const h = home();
+  const url = 'https://acme.com/apply';
+  h.must('add', h.file(['Backend Engineer', 'Designer'].map((title) => ({ company: 'Acme', title, url, sentAt: null }))));
+  for (const [key, title] of [['b', 'Backend Engineer'], ['c', 'Designer']]) { h.ready(key, { company: 'Acme', title }); assert.equal(h.start(key).why, 'needs_yes', title); }
+});
+
+test('"I did not apply there" takes an application from before back', () => {
+  const h = home();
+  h.must('add', h.file([{ key: 'before:acme', company: 'Acme', title: 'Backend Engineer', sentAt: null }]));
+  const [{ step }] = h.sends();
+  assert.equal(h.j('result', step, 'not_sent', '--words', 'no').why, 'recorded', 'only their word does it');
+  h.must('result', step, 'not_sent', '--person', 'I never applied there');
+  h.ready('b', { company: 'Acme', title: 'Backend Engineer' });
+  assert.equal(h.start('b').ok, true);
 });

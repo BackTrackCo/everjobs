@@ -12,7 +12,7 @@ import { findCommands } from './lib/find.mjs';
 import { moveOlder, oldBatch, oldCopy, olderCommand } from './lib/older.mjs';
 import { paidCommands, spent } from './lib/paid.mjs';
 import { foundCounts, personKey, readCommands, short, waiting as unread } from './lib/read.mjs';
-import { companyKey, hostOf, isNever, samePage } from './lib/sites.mjs';
+import { companyKey, hostOf, isNever, sameJobKey, samePage } from './lib/sites.mjs';
 import { documentFile, historyFile, loadState, newId, readOr, Refused, resumeText, sends, sha, toolsDir, updateState, writeAtomic, writeRecord } from './lib/store.mjs';
 
 const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -167,7 +167,12 @@ const commands = {
     const out = { ok: true, added: 0, changed: [] };
     for (const g of list) {
       if (!g || !g.company || !g.title || !(g.key || g.url)) throw usage('A job needs a company, a title and a url.');
-      const key = String(g.key || g.url);
+      if (g.sentAt === undefined && !g.desc) throw usage(`Did they apply to ${short(g.title)} at ${short(g.company)}? Then give sentAt: the date as they said it, or null when they do not know it. A job they did not apply to needs its posting as desc.`);
+    }
+    for (const g of list) {
+      let key = String(g.key || g.url);
+      // Two applications can share one link, such as a general form: each stays a job and a record of its own.
+      if (g.sentAt !== undefined && Object.hasOwn(state.jobs, key) && sameJobKey(state.jobs[key]) !== sameJobKey(g)) key += `#${sha(sameJobKey(g)).slice(0, 8)}`;
       if (!Object.hasOwn(state.jobs, key)) { state.jobs[key] = { key, addedAt: iso(now), firstSeen: iso(now) }; out.added++; }
       const j = state.jobs[key];
       const was = j.hash;
@@ -184,10 +189,11 @@ const commands = {
       if (g.action === undefined && g.mark !== undefined) j.action = g.mark === 'no' ? 'skip' : 'send';
       if (g.fit !== undefined) delete j.reread;
       else if (was && was !== j.hash && (j.fit !== undefined || j.form)) j.reread = 'posting changed after it was read';
-      if (g.sentAt && !j.end) {
+      if (g.sentAt !== undefined && !['sent', 'unknown'].includes(j.end?.outcome)) {
         const id = `before-${sha(key).slice(0, 12)}`;
-        writeRecord({ step: id, key, company: j.company, title: j.title, url: j.url || null, at: g.sentAt, outcome: 'sent', by: 'before' });
-        j.end = { step: id, at: g.sentAt, checkedAt: null, outcome: 'sent', by: 'before' };
+        const at = Date.parse(g.sentAt) ? String(g.sentAt) : null; // a date that cannot be read is still a send
+        writeRecord({ step: id, key, company: j.company, title: j.title, url: j.url || String(g.url || g.key), at, ...(at === null && g.sentAt ? { when: String(g.sentAt) } : {}), outcome: 'sent', by: 'before', outcomeAt: iso(now) });
+        j.end = { step: id, at, checkedAt: null, outcome: 'sent', by: 'before' };
       }
     }
     return out;
@@ -444,12 +450,14 @@ const commands = {
       const was = j.end.outcome;
       if (was === said) return done(j, { already: true });
       // A late word of the page can only make a send known. That it did not go out is for the person to say.
-      const may = said === 'sent' ? was !== 'sent' && words : said === 'not_sent' && was === 'unknown' && person;
+      const may = said === 'sent' ? was !== 'sent' && words : said === 'not_sent' && (was === 'unknown' || j.end.by === 'before') && person;
       if (!may) return { ok: false, why: 'recorded', say: `This step is recorded as ${was}. Only the person's word changes that (--person "<their words>").` };
+      const never = said === 'not_sent' && was === 'sent'; // an application from before that they did not make after all: no tab, nothing to try again
       const stay = said === 'not_sent' && j.stop && STICKY.includes(j.stop.kind) ? j.stop : null;
       delete j.stop;
       end(state, j, { outcome: said, words, by: person ? 'person' : 'skill', now });
-      if (stay) j.stop = stay;
+      if (stay || never) j.stop = stay || undefined;
+      if (never && !j.desc) j.left = { why: 'you did not apply there', at: iso(now) };
       return done(j);
     }
     if (!person || said !== 'sent') throw new Refused('no_such_step', `There is no step ${id}.`);
@@ -465,8 +473,8 @@ const commands = {
     write(() => null);
     const log = sends().reverse();
     if (o._[0]) { const r = log.filter((s) => s.step === o._[0] || s.key === o._[0]); if (!r.length) throw new Refused('no_such_send', 'No send of this is on file.'); return { ok: true, sends: r }; }
-    const from = o.days === undefined ? 0 : periodStart(Date.now(), 'day') - (Number(o.days) - 1) * 86400000;
-    return { ok: true, sends: log.filter((s) => Date.parse(s.at) >= from).map((s) => ({ step: s.step, key: s.key, company: s.company, title: s.title, at: s.at, outcome: s.outcome, page: s.page, by: s.by, ...wrote(s), ...(s.changedOutside ? { changedOutside: true } : {}) })) };
+    const from = periodStart(Date.now(), 'day') - (Number(o.days) - 1) * 86400000;
+    return { ok: true, sends: log.filter((s) => o.days === undefined || Date.parse(s.at) >= from).map((s) => ({ step: s.step, key: s.key, company: s.company, title: s.title, at: s.at, ...(s.when ? { when: s.when } : {}), outcome: s.outcome, page: s.page, by: s.by, ...wrote(s), ...(s.changedOutside ? { changedOutside: true } : {}) })) };
   },
 };
 const kit = { write, input, usage, jobOf, line, iso, SKILL, sticky };

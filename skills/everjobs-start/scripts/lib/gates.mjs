@@ -44,7 +44,7 @@ export function look(state, now = Date.now()) {
   for (const j of Object.values(state.jobs)) {
     const e = j.step && j.step.checkedAt ? { step: j.step.id, at: j.step.checkedAt, outcome: 'pending', by: 'skill' } : j.end;
     const known = e && log.find((s) => s.step === e.step);
-    if (known && known.changedOutside) known.at = e.checkedAt || e.at;
+    if (known && known.changedOutside) Object.assign(known, recordOf(j, { id: e.step, at: e.checkedAt || e.at }));
     if (e && !['stopped', 'not_sent'].includes(e.outcome) && !known) log.push({ ...recordOf(j, { id: e.step, at: e.checkedAt || e.at }), outcome: e.outcome, by: e.by });
   }
   const any = log.length > 0 || Object.values(state.jobs).some((j) => j.end && ['sent', 'unknown'].includes(j.end.outcome));
@@ -98,8 +98,10 @@ export function needsYes(job, { block, log, now, wants, yesWants }) {
   if (job.askFirst) shown.push('you said to see this one before it goes out');
   if (oldScore(job, wants)) shown.push('its score is for older words');
   const okAt = yes(job) ? Date.parse(job.ok.at) : 0;
-  const before = (s) => s.outcome !== 'not_sent' && s.key !== job.key && Date.parse(s.outcomeAt || s.at) > okAt;
-  if (log.some((s) => before(s) && sameJobKey(s) === sameJobKey(job) && now - Date.parse(s.at) < AGAIN_MS)) why.push('the same company and title had an application in the last 90 days');
+  const before = (s) => s.outcome !== 'not_sent' && s.key !== job.key && !(Date.parse(s.outcomeAt || s.at) <= okAt); // a date that cannot be read holds
+  const same = log.filter((s) => before(s) && sameJobKey(s) === sameJobKey(job));
+  if (same.some((s) => s.by === 'before')) why.push('you applied to the same company and title before'); // at any age: their own dates are often unknown
+  else if (same.some((s) => !(now - Date.parse(s.at) >= AGAIN_MS))) why.push('the same company and title had an application in the last 90 days');
   if (log.some((s) => before(s) && sameJobKey(s) !== sameJobKey(job) && samePlainPage(job, s))) why.push('an application already went out from the same page');
   if (email && log.some((s) => before(s) && s.email === job.form.email)) why.push('this address had an email before');
   return { shown, why };

@@ -43,6 +43,21 @@ test('S45 old sends, unknown sends and a send 89 days ago refuse every start', (
   assert.match(JSON.stringify(r), /last 90 days/);
 });
 
+test('S45 an application the person brought into the earlier skill holds the same job at any age, also where two shared one link', () => {
+  const at = new Date(Date.now() - 240 * 86400000).toISOString();
+  const apply = 'https://acme.example/apply';
+  const imported = (key, companyKey) => ({ key, companyKey, at, source: 'import', importId: 'imp-1' });
+  const h = old({ st: state({ jobs: jobs(job(1, { key: apply, url: apply, company: 'Acme', title: 'Analyst' })), applications: [imported('import:x:0', 'brindle works|field analyst'), imported(apply, 'acme|designer'), imported(apply, 'acme|backend engineer')] }) });
+  h.move();
+  assert.equal(h.check().ok, true); h.write({ send: 'on my own' });
+  for (const [key, company, title] of [['a', 'Brindle Works', 'Field Analyst'], ['b', 'Acme', 'Designer'], ['c', 'Acme', 'Backend Engineer']]) {
+    h.ready(key, { company, title });
+    assert.equal(h.start(key).why, 'needs_yes', title);
+  }
+  h.ready('d', { company: 'Brindle Works', title: 'Designer' });
+  assert.equal(h.start('d').ok, true, 'another job there is free');
+});
+
 test('S46 old answers and an old yes allow no click, and a click that may have happened is unknown', () => {
   const answered = { answers: { why: 'x' }, approval: { at: AT }, mayGoAt: AT, fieldMap: { f1: { source: 'fact' } } };
   const h = old({ st: state({ jobs: jobs(job(1, { status: 'approved', ...answered }), job(2, { status: 'apply_ready', ...answered, fillReady: { at: AT, tab: '7' } })) }) });

@@ -9,7 +9,7 @@ import path from 'node:path';
 import { hasWords, parseBlock, perText, sources } from './block.mjs';
 import { contentHash } from './content.mjs';
 import { resumeFile, shaFile } from './form.mjs';
-import { companyMatch, hostOf, onlyLegalForm } from './sites.mjs';
+import { companyMatch, hostOf, onlyLegalForm, sameJobKey } from './sites.mjs';
 import { periodStart } from './gates.mjs';
 import { documentFile, home, loadState, newId, readOr, resumeText, sends, sha, updateState, writeAtomic, writeRecord } from './store.mjs';
 
@@ -75,9 +75,12 @@ function oldSends(state) {
     if (outcome) add(key, j.company, j.title, applyUrl(j), when(obj(j.send).at, obj(j.applied).at, ledger.at, j.statusAt, j.mayAt, obj(j.inFlight).at, obj(j.fillReady).at, j.unknownSend), outcome, skillSent({ ...j, key }, applications) ? { by: 'skill' } : {});
   }
   for (const a of applications) {
-    if (!a.key || Object.hasOwn(jobs, a.key)) continue;
     const [company, title] = String(a.companyKey || '').split('|');
-    add(a.key, company, title, /^https?:/.test(a.key) ? a.key : null, when(a.at), 'sent', a.source ? {} : { by: 'skill' });
+    const j = Object.hasOwn(jobs, a.key) ? jobs[a.key] : null;
+    if (!a.key && !company) continue;
+    if (j && (a.source !== 'import' || !company || (outcomeOf({ ...j, key: a.key }, applications) && sameJobKey(j) === sameJobKey({ company, title })))) continue;
+    // Two imported applications can share one link, also with a job that did not go out: each keeps a record of its own.
+    add(!a.key || out.some((s) => s.key === a.key) || j ? `before:${a.companyKey}` : a.key, company, title, /^https?:/.test(a.key) ? a.key : null, when(a.at), 'sent', a.source ? {} : { by: 'skill' });
   }
   // A record of a filled form whose job is gone: nobody can tell.
   for (const r of oldRecords().records) if (r.key && !Object.hasOwn(jobs, r.key) && !out.some((s) => s.key === r.key)) add(r.key, r.company, r.title, r.url || null, when(r.checkedAt), 'unknown', { by: 'skill' });
@@ -93,7 +96,7 @@ function bringSends(state, coming) {
   let n = 0;
   for (const s of coming) {
     let r = have.get(s.step);
-    if (!r || (r.outcome === 'unknown' && s.outcome === 'sent')) { r = { by: 'before', ...s }; writeRecord(r); n++; }
+    if (!r || (r.outcome === 'unknown' && s.outcome === 'sent')) { r = { by: 'before', ...s, outcomeAt: new Date().toISOString() }; writeRecord(r); n++; }
     const j = Object.hasOwn(state.jobs, s.key) ? state.jobs[s.key] : null;
     // Also after a stop in the middle, where the record is there and the job does not know it yet. A "did not go out" of the person stays.
     if (!j || j.step || r.outcome === 'not_sent' || (j.end && !['not_sent', 'stopped'].includes(j.end.outcome) && !(r.outcome === 'sent' && j.end.outcome !== 'sent'))) continue;

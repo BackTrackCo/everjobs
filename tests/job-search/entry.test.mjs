@@ -14,7 +14,7 @@ test('an account on a host lifts the sign in and account stops there, and no oth
   const h = home();
   for (const k of ['a', 'b', 'c', 'd']) h.add(k);
   const stop = (key, kind, ...more) => h.must('form', key, '--stop', kind, '--words', 'no', ...more);
-  h.must('add', h.file([{ key: 'a', company: 'Company a', title: 'Backend Engineer', url: 'https://jobs.example.org/a' }]));
+  h.must('add', h.file([{ key: 'a', company: 'Company a', title: 'Backend Engineer', url: 'https://jobs.example.org/a', desc: 'Go services.' }]));
   stop('a', 'account');
   stop('b', 'sign_in', '--url', 'https://jobs.example.org/login');
   stop('c', 'bot_check', '--url', 'https://jobs.example.org/c');
