@@ -4,10 +4,10 @@ import { test } from 'node:test';
 
 const file = new URL('../../skills/everjobs-thin/workflows/apply.js', import.meta.url);
 const parallel = (list) => Promise.all(list.map((f) => f().catch(() => null)));
-async function run(jobs, agent) {
+async function run(jobs, agent, more = {}) {
   const Fn = Object.getPrototypeOf(async () => {}).constructor;
   const body = fs.readFileSync(file, 'utf8').replace('export const meta', 'const meta');
-  return new Fn('agent', 'parallel', 'phase', 'log', 'args', body)(agent, parallel, () => {}, () => {}, { skillDir: '/s', jobs });
+  return new Fn('agent', 'parallel', 'phase', 'log', 'args', body)(agent, parallel, () => {}, () => {}, { skillDir: '/s', jobs, ...more });
 }
 const job = (n, need) => ({ key: `k${n}`, company: `C${n}`, title: 'T', url: 'https://x.example', need });
 
@@ -24,6 +24,11 @@ test('only jobs that the writer hands on as "fill" get a form helper, and each j
   assert.match(out[1], /yes/);
   assert.match(out[2], /form not read: closed/);
   assert.equal(out.length, 6);
+});
+test('with `prepare` the forms are read and answered, and none is filled', async () => {
+  const phases = [];
+  await run([job(1, 'form'), job(2, 'fill')], async (p, o) => { phases.push(o.phase); return o.phase === 'Read' ? { ready: true } : { jobs: [{ key: 'k1', next: 'fill' }] }; }, { prepare: true });
+  assert.deepEqual(phases, ['Read', 'Write']);
 });
 test('a helper that dies never leads to a fill', async () => {
   const calls = [];

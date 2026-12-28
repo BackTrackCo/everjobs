@@ -2,12 +2,12 @@
 
 Free sources are enough to work with. Paid ones reach what the free ones cannot. Nothing is paid without the person's word and the line `Paid`, and every paid call goes through `J paid`: it holds their limit and keeps the record. Never call a paid tool another way.
 
-**1. One offer**, before the first paid search and not before the free ones have brought a list. In your own words, in a few sentences, and the free search goes on without an answer:
+**1. One offer**, under the first list that the free sources brought. In your own words, in a few sentences, and the free search goes on without an answer:
 - What it adds for them, by what the free sources did not reach this time: job platforms, hiring posts on social sites, freelance marketplaces, and who hires at a company.
 - What it costs, fees included: most searches less than one US cent, so 20 searches a day come to 2 to 3 USD a month. Postings from companies' own career sites are paid by the posting, about 0.75 USD for 100, so a wide first search can use up a month's amount by itself. Finding who hires at one company costs 1 to 3 US cents.
 - They add money once, 5 USD or more, and nothing renews. They name the most you may spend, a day, a week or a month.
 
-Name no seller of data. A no is a no: take "paid sources" out of the line "Not asked yet", write their no under "My goal and pace", and go on free. It is not offered again unless they bring it up.
+Name no seller of data. A no is a no: take "paid sources" out of the line "Not asked yet", write their no under "My goal and pace", and go on free. The same when they answer other things and not this. It is not offered again unless they bring it up.
 
 **2. A yes.** Set `Paid` to their amount and to what they said yes to: `at most 5 USD a month on searches`. With no amount named, ask for it. Then look for the command `eververb` (an older one is `tenjin`):
 - **It is not there:** tell them what comes. It installs the EverVerb command and its Claude Code plugin, which can also offer paid lookups in other chats, up to 1 USD a call and their daily limit, and it opens a page in their browser to add the money. Ask for the most that all chats together may spend in one day, a number of its own beside the one for this search, and say both numbers back. On their yes run `curl -fsSL https://eververb.com/install.sh | sh -s -- --max-auto-spend 1 --session-budget <that daily number> --fund <USD>`.

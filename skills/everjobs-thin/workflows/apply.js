@@ -1,5 +1,5 @@
 export const meta = { name: 'everjobs-apply', description: 'Read, answer, fill and send 20 to 40 applications', phases: [{ title: 'Read' }, { title: 'Write' }, { title: 'Fill' }] }
-// args: { skillDir, jobs: [{ key, company, title, url, need }], words?: string for every helper, botChecks?: bot checks on one hiring system before its other forms wait (2) }
+// args: { skillDir, jobs: [{ key, company, title, url, need }], words?: string for every helper, prepare?: true to read and answer the forms and fill none, botChecks?: bot checks on one hiring system before its other forms wait (2) }
 const dir = args.skillDir
 const J = `J is node ${dir}/scripts/j.mjs, written out in full.${args.words ? ` The person said: "${args.words}".` : ''}\n`
 const guide = (name) => `Read ${dir}/references/${name} and follow it for this work only.\n`
@@ -23,6 +23,7 @@ async function read(j) {
   return null
 }
 async function fill(j) {
+  if (args.prepare) return say(j.key, 'answers ready', 'not filled yet')
   if (j.email) return say(j.key, 'answers ready', j.fillOnly ? 'an email job, for the person to send' : 'an email job, the main session sends it with the mail tool')
   if ((checks[systemOf(j)] || 0) >= (args.botChecks || 2)) return say(j.key, 'ready, waits', 'two bot checks on its hiring system')
   // The first line says what this helper is asked to do. Without it Claude Code's own permission check refused most submit clicks.

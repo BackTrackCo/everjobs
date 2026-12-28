@@ -32,7 +32,7 @@ If code cannot read the lines, only sending and paying stop. Repair the line whe
 Read `references/search.md` before the first search. `J list` has what was found, best first.
 
 - Show the best jobs as soon as they are read, up to the number a day, saved and new together, each with company, title, place, pay when shown, link, why it fits and any warning. Say what a hold waits for (`alone` in `J list`), and how many more good ones are saved.
-- They want jobs each day: search at a start when the last one in `J searches` is older than their pace. Without them there: `references/wake.md`. Speak of jobs a day, never of rounds or waves.
+- They want jobs each day: search at a start when the last one in `J searches` is older than their pace. With them away: `references/wake.md`. Speak of jobs a day, never of rounds or waves.
 - "I have an account there now": `J ok --site <host> --again --words "<their words>"` brings back all jobs that a sign-in stopped on that site.
 - Name what a search cost.
 
@@ -40,10 +40,10 @@ When `J status` shows `older`, do `references/older.md` first: nothing is sent o
 
 ## Applying
 
-Take jobs from `J next` and let the workflow do them: 20 to 40 at once. With a number in `Most`, first read what `unread` counts, then get the best `room` ready, forms that wait for a yes counted in. Leave out what their words exclude. Pass the text of `workflows/apply.js` as `script`, with `args`: `{"skillDir": "<real path of this folder>", "jobs": [<the entries of J next>]}`.
+Take jobs from `J next` and let the workflow do them: 20 to 40 at once. With a number in `Most`, get the best `room` ready, forms that wait for a yes counted in, also with `unread` jobs (`references/search.md`, 4). Leave out what their words exclude. Pass the text of `workflows/apply.js` as `script`, with `args`: `{"skillDir": "<real path of this folder>", "jobs": [<the entries of J next>]}`.
 
 - Without the `claude-in-chrome` tools start no form: say how to turn them on (`references/first.md`, 7) and search on.
-- It runs in the background: stay free to talk, and do no forms yourself. While the wish asks for more and `J next` has jobs, start the next one at once, beside the running one. Without the workflow tool, start helpers with its prompts.
+- It runs in the background: stay free to talk. Do no forms yourself. While the wish asks for more and `J next` has jobs, start the next one beside the running one. Without the workflow tool, start helpers with its prompts.
 - **`show you first`:** jobs come back as `yes`. Show the posting, every answer, the resume file (`upload`) and what you wrote yourself. When they say "send it", run `J ok <ref> --words "<their words>"` for the jobs they saw, then start the workflow with them. Where `ready` has `tell` (an application there before, a company to ask about), say it too and add `--told`. A changed answer needs a new yes.
 - After several yeses with nothing changed, offer once to send good matches on your own. Note a no.
 - `filled` in `J status` waits in its tab for them to press submit. "I sent that one", also for a job they did alone: `J result <key> sent --person "<their words>"`.

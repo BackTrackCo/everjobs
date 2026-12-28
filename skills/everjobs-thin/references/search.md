@@ -13,7 +13,8 @@ Write the person from the document: `J read --person -` with `{"role", "roleWord
 1. Hand out what waits already: `J read` cuts it into files and prints `calls`.
 2. Write the words files and queries for the finders and start them all at once: `workflows/find.js`, passed as `apply.js` is, with `{"skillDir": "..", "agents": [{"kind": "finder", "task": "<one or two lines, with the paths of its files>"}]}`. Up to 8 helpers in one call, several calls at once.
 3. When finders are back, run `J find pages` (free, in code), then `J read`, and pass each list of `calls` as `args.agents` of one call. A helper can end without a score, so run `J read --again` at the end until it hands out no job. A job in `noScore` failed twice or more: read it yourself, or tell the person that it could not be read. Never leave one out in silence.
-4. Show the person the fits that are worth their time now, as each call comes back.
+4. As each call comes back, show the person the fits that are worth their time now, and start to get the best ones ready, up to the number a day. Never wait for the rest to be read, and never ask which. A stronger job that is read later takes the place of the weakest that waits with no yes: get it ready too, and say so.
+   With `on my own` and a number in `Most`, pass `"prepare": true` with the jobs while `J next` shows `unread`: the forms are read and answered, and nothing goes out. When all is read, take `J next` again without it, so that the best of the day go out. With `no number`, or for a job that they said yes to, send at once.
 
 After a wave look at `J searches`, and plan another with new words and new sources. Stop when a wave brings little that is new. "Nothing fits" is a real answer: say it, say how many you read and what was closest and why, and ask what may give. A `possible` job is not reported as a fit.
 
