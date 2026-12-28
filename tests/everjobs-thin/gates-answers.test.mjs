@@ -214,8 +214,10 @@ test('a second resume goes only to the job that names it, with its own words, an
 test('a text that we wrote from the old resume goes back to the writer after a new resume, also on a form that takes no file', () => {
   const h = home();
   h.ready('a', { fields: FIELDS.filter((f) => f.id !== 'resume'), answers: ANSWERS.filter((x) => x.id !== 'resume') });
+  const letter = field('letter', 'Cover letter', { type: 'input_file' });
+  h.ready('b', { fields: [FIELDS[0], letter], answers: [ANSWERS[0], { id: 'letter', kind: 'file', by: 'letter', value: 'Dear team, I build Go services.', name: PERSON.name }] });
   h.must('resume', h.file('new file', 'pdf'), '--text', h.file(RESUME.replace('Built billing services in Go.', 'Ran a help desk of nine.'), 'txt'));
-  assert.equal(h.start('a').why, 'resume_changed');
+  for (const key of ['a', 'b']) assert.equal(h.start(key).why, 'resume_changed', key);
   assert.equal(h.must('next').jobs.find((x) => x.key === 'a').need, 'answers');
   assert.equal(h.answers('a', ANSWERS.filter((x) => x.id !== 'resume')).ok, true);
   assert.equal(h.start('a').ok, true);

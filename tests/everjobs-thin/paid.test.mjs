@@ -80,7 +80,7 @@ test('the price is reserved for the input that is asked, by the text of the tool
     [BY_ROW + EXAMPLE, { title: 'engineer' }, 8.25],
     [BY_ROW, { title: 'engineer', limit: 1 }, 8.25],
     [BY_ROW + EXAMPLE, { title: 'engineer', limit: 0.1 }, 8.25],
-    [BY_ROW + EXAMPLE.replace('limit', 'days'), { title: 'engineer', days: 1 }, 8.25],
+    [BY_ROW + EXAMPLE.replace('limit', 'maxAgeDays'), { title: 'engineer', maxAgeDays: 1 }, 8.25],
     [`Others ask Price: $0.0001 per call.\n${BY_ROW}${EXAMPLE}`, { title: 'engineer', limit: 100 }, 0.75],
     ['Price: $0.02 per call plus $0.002 per result', { query: 'x' }, null],
     ['Price: $0.001 per posting', { query: 'x' }, null],
@@ -177,10 +177,10 @@ test('a call that still runs is asked for free until it settles', () => {
 
 test('the person is named in no query', () => {
   const t = setup({ resume: 'Robin Vale\nrobin.vale@example.org\n+1 416 555 0134\nWake set on 2026-12-28 10:00.\n' });
-  for (const input of [{ first_name: 'Robin', last_name: 'Vale' }, { q: 'Vale, Robin' }, { q: 'robin-vale' }, { q: 'Robin%20Vale' }]) assert.equal(t.search([{ tool: 'any-tool', input }]).why, 'bad_file', JSON.stringify(input));
+  for (const input of [{ first_name: 'Robin', last_name: 'Vale' }, { q: 'Vale, Robin' }, { q: 'robin-vale' }, { q: 'Robin%20Vale' }, { q: 'jobs for robin  vale' }]) assert.equal(t.search([{ tool: 'any-tool', input }]).why, 'bad_file', JSON.stringify(input));
   for (const query of ['jobs for Robin Vale', 'robin.vale@example.org', 'call 416-555-0134']) assert.equal(t.search(SEARCH(query)).why, 'bad_file', query);
   assert.equal(t.calls(), 0);
-  assert.equal(t.search([{ tool: 'any-tool', input: { title: 'engineer', date_created_lt: '2026-12-28T10:30:00Z', limit: 100 } }]).ok, true, 'a time is no phone number');
+  assert.equal(t.search([{ tool: 'any-tool', input: { title: 'engineer', date_created_lt: '2026-12-28T10:30:00Z', limit: 100, words: ['robin nests', 'vale of tears'] } }]).ok, true, 'a time is no phone number, and two words of a name far apart are no name');
 });
 
 test('a search of sites that we read for nothing pays nothing', () => {
@@ -192,13 +192,13 @@ test('a search of sites that we read for nothing pays nothing', () => {
 
 test('a posting is read once, and never one whose text came from the employer', () => {
   const t = setup({ run: { status: 'fulfilled', cost: ['provider price 0.001 USD'], result: { results: [{ url: 'https://jobs.example.invalid/9', text: 'The whole posting of a billing engineer.' }] } }, });
-  const read = (key, url = key) => t.j('paid', 'searches', t.file([{ tool: 'exa-contents', input: { urls: [url] } }]), '--read', key);
+  const read = (key, url = key) => t.j('paid', 'searches', t.file([{ tool: 'exa-contents', input: { urls: [url].flat() } }]), '--read', key);
   t.must('add', t.file([{ company: 'Example Widgets', title: 'Backend Engineer', url: 'https://jobs.example.invalid/9', desc: 'A snippet', snippet: true }, { company: 'Example Gears', title: 'Engineer', url: 'https://jobs.lever.co/examplegears/1', desc: 'The text of the board', board: 'lever:examplegears', sourceId: '1' }]));
   const no = read('https://jobs.lever.co/examplegears/1');
   assert.deepEqual([no.ok, no.why, t.calls()], [false, 'employer_text', 0]);
   assert.equal(read('https://jobs.example.invalid/9', 'https://other.example.invalid/1').why, 'bad_file', 'the text of another page is not stored for this job');
   assert.equal(read('https://jobs.example.invalid/9', 'https://jobs.example.invalid/92').why, 'bad_file');
-  assert.equal(read('https://jobs.example.invalid/9', 'https://jobs.example.invalid/9 https://jobs.example.invalid/8').why, 'bad_file');
+  assert.equal(read('https://jobs.example.invalid/9', ['https://jobs.example.invalid/9', 'jobs.example.invalid/8']).why, 'bad_file');
   const r = read('https://jobs.example.invalid/9');
   assert.deepEqual([r.ok, r.spent, r.text], [true, true, 'The whole posting of a billing engineer.'], JSON.stringify(r));
   assert.equal(t.show('https://jobs.example.invalid/9').desc, 'The whole posting of a billing engineer.');

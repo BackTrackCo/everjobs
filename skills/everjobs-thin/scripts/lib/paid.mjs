@@ -9,7 +9,7 @@ import { isNever } from './sites.mjs';
 import { documentFile, home, newId, readOr, resumeText, sha, writeAtomic } from './store.mjs';
 import { needsPage, storeText, takeResults } from './find/results.mjs';
 import { findCli, moneyOf, thrown, TIMEOUTS, wallet } from './paid/router.mjs';
-import { linksOf, noSave, onlyFree, personalOf, priceOf, rowsOf, textOf } from './paid/tools.mjs';
+import { linksOf, noSave, onlyFree, personalOf, priceOf, rowsOf, textOf, valuesOf } from './paid/tools.mjs';
 
 // A cost on record that is no number is never counted as nothing: then all is spent, and nothing more is paid.
 export const spent = (state, per, now) => state.spend.filter((s) => Date.parse(s.at) >= periodStart(now, per)).reduce((n, s) => n + (Number.isFinite(s.usd) ? s.usd : Infinity), 0);
@@ -212,7 +212,10 @@ function callsOf(o, kit, state, block) {
   const named = list.map((r) => names(r.input)).find(Boolean);
   if (named) return refuse('bad_file', `Nothing was paid. An input holds the person's ${named}, and a paid call never names them.`);
   // another page's text would become this job's posting
-  if (read && [...new Set(JSON.stringify(list[0].input).match(/https?:\/\/[^\s"'<>\\]+/g))].join() !== j.url) return refuse('bad_file', `Nothing was paid. The input holds this link and no other: ${j.url}`);
+  if (read) {
+    const links = valuesOf(list[0].input).map((x) => x.v.trim()).filter((v) => /^\S+\.\S+$|:\/\//.test(v));
+    if (links.length !== 1 || links[0] !== j.url) return refuse('bad_file', `Nothing was paid. The input holds this link and no other: ${j.url}`);
+  }
   return { calls: list.map(({ tool, input }) => {
     const call = { for: what, tool, input, what: `${tool}: ${JSON.stringify(input).slice(0, 160)}` };
     if (j) return { ...call, kind: read ? 'read' : 'page', key: j.key, sig: sigOf(read ? 'read' : 'page', j.key), once: true };

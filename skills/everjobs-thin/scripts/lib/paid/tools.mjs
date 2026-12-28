@@ -18,7 +18,7 @@ export function priceOf(spec, input) {
   const most = Number((/up to \$\s*(\d+(?:\.\d+)?)/i.exec(rest) || [])[1]) || null;
   let example = {};
   try { example = JSON.parse((/^Example input:\s*(\{.*\})\s*$/m.exec(text) || [])[1]); } catch {}
-  const counts = Object.keys(example).filter((k) => typeof example[k] === 'number' && example[k] > 0 && /limit|count|max|num|size|results|rows/i.test(k));
+  const counts = Object.keys(example).filter((k) => typeof example[k] === 'number' && example[k] > 0 && /^(limit|count|size|rows|results|(num|max)_?results|page_?size|per_?page)$/i.test(k));
   const asked = counts.length === 1 ? Number(input[counts[0]]) : NaN;
   const usd = Number.isInteger(asked) && asked > 0 ? (Number(listed) * asked) / example[counts[0]] : null;
   return usd && most ? Math.min(usd, most) : usd || most;
@@ -41,7 +41,7 @@ export function onlyFree(input) {
 // What no input holds: the person's name, email, phone and profile handles, as their resume and their document give them.
 const undated = (t) => t.replace(/\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?)?/g, ' '); // a date and time is no phone number
 const plain = (t) => { try { t = decodeURIComponent(t); } catch {} return ` ${t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ')} `; };
-const values = (v) => (v && typeof v === 'object' ? Object.values(v).flatMap(values) : [String(v ?? '')]);
+export const valuesOf = (v, key = '') => (v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => valuesOf(x, Array.isArray(v) ? key : k)) : [{ key, v: String(v ?? '') }]);
 export function personalOf(resume, document) {
   const both = undated(`${resume}\n${document}`);
   const out = [];
@@ -53,7 +53,8 @@ export function personalOf(resume, document) {
   }
   for (const m of both.match(/\+?\d[\d ().-]{5,}\d/g) || []) { const d = m.replace(/\D/g, ''); if (d.length >= 10 && d.length <= 15) out.push({ label: 'phone', digits: d.slice(-10) }); }
   for (const m of both.matchAll(/(?:linkedin\.com\/in|github\.com)\/([A-Za-z0-9_-]{5,})(?=\/?(?:[\s)\],;|?#.!:]|$))/gi)) add('profile link', m[1]);
-  const fullName = (n) => out.push({ label: 'name', words: plain(n).trim().split(' ') }); // in any order, also with its parts in two fields
+  // first name first or last, with or without a middle one, also with its parts in two fields that are named for a name
+  const fullName = (n) => { const w = plain(n).trim().split(' '); const [a, z] = [w[0], w.at(-1)]; out.push({ label: 'name', parts: [a, z], forms: [w.join(' '), `${a} ${z}`, `${z} ${a}`, `${z} ${w.slice(0, -1).join(' ')}`] }); };
   const line = (name) => [...document.matchAll(new RegExp(`^[\\s*-]*${name}:\\s*(.+?)\\s*$`, 'gim'))].map((m) => m[1]);
   for (const name of [...line('(?:full )?name'), line('first name').concat(line('last name')).join(' ')]) if (name.trim().split(/\s+/).length > 1) fullName(name);
   for (const p of line('(?:phone|mobile)(?: number)?')) { const d = p.replace(/\D/g, ''); if (d.length >= 7) out.push({ label: 'phone', digits: d.slice(-10) }); }
@@ -63,10 +64,12 @@ export function personalOf(resume, document) {
     .find((w) => w.length >= 2 && w.length <= 4 && !/\d/.test(w.join('')) && w.some((x) => x.length >= 3 && locals.includes(x.toLowerCase())));
   if (name) fullName(name.join(' '));
   return (input) => {
-    const all = values(input);
-    const text = plain(all.join(' ').replace(/(?:linkedin\.com\/in|github\.com)\/[\w-]+/gi, ' ')); // a profile link has its own rule above
-    const holds = (x) => (x.words ? x.words.every((w) => text.includes(` ${w} `)) : x.digits ? all.some((v) => undated(v).replace(/\D/g, '').includes(x.digits))
-      : all.some((v) => v.toLowerCase().includes(x.value)) || (x.label === 'name' && text.includes(` ${x.value} `)));
+    const all = valuesOf(input);
+    const words = (l) => l.map((x) => plain(x.v.replace(/(?:linkedin\.com\/in|github\.com)\/[\w-]+/gi, ' '))); // a profile link has its own rule above
+    const texts = words(all);
+    const names = words(all.filter((x) => /name/i.test(x.key))).join('');
+    const holds = (x) => (x.parts ? x.parts.every((w) => names.includes(` ${w} `)) || x.forms.some((f) => texts.some((t) => t.includes(` ${f} `))) : x.digits ? all.some(({ v }) => undated(v).replace(/\D/g, '').includes(x.digits))
+      : all.some(({ v }) => v.toLowerCase().includes(x.value)) || (x.label === 'name' && texts.some((t) => t.includes(` ${x.value} `))));
     return out.find(holds)?.label || null;
   };
 }

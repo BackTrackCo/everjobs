@@ -220,12 +220,12 @@ test('a hold for a text that was not read ends when the paid read brings the tex
   fs.mkdirSync(bin);
   fs.writeFileSync(path.join(bin, 'eververb'), `#!${process.execPath}\nimport(${JSON.stringify(pathToFileURL(path.join(HERE, 'fixtures/paid-seller.mjs')).href)});\n`, { mode: 0o755 });
   const run = { status: 'fulfilled', cost: ['provider price 0.001 USD'], result: { results: [{ url: 'https://jobs.example.invalid/9', text: 'The whole posting of a billing engineer.' }] } };
-  fs.writeFileSync(path.join(iso, 'scene.json'), JSON.stringify({ log: path.join(iso, 'log'), router: path.resolve(HERE, '../../skills/everjobs-thin/scripts/lib/paid/router.mjs'), run, price: null }));
+  fs.writeFileSync(path.join(iso, 'scene.json'), JSON.stringify({ log: path.join(iso, 'log'), router: path.resolve(HERE, '../../skills/everjobs-thin/scripts/lib/paid/router.mjs'), run, price: 'Price: $0.001 per call' }));
   const was = { PATH: process.env.PATH, FAKE_SELLER: process.env.FAKE_SELLER };
   Object.assign(process.env, { PATH: bin, FAKE_SELLER: path.join(iso, 'scene.json') });
   try {
     const { h, ends } = held({ paid: 'at most 1 USD a day' });
-    h.must('paid', 'searches', '--read', 'https://jobs.example.invalid/9');
+    h.must('paid', 'searches', h.file([{ tool: 'page-tool', input: { urls: ['https://jobs.example.invalid/9'] } }]), '--read', 'https://jobs.example.invalid/9');
     ends();
   } finally {
     for (const [k, v] of Object.entries(was)) if (v === undefined) delete process.env[k]; else process.env[k] = v;

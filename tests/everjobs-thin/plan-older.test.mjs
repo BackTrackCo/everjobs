@@ -132,6 +132,7 @@ for (const shape of ['one-copy', 'two-copies']) {
     const h = old({ st: { ...st, consent: YES }, answers: answers.entries });
     const r = h.must('older');
     assert.deepEqual(r.answers.map((x) => [x.answer, Boolean(x.perJob), x.givenFor.split(',')[0]]), [['No', false, 'Acme Placeholder'], ['Six weeks, for you only', true, 'Beta Placeholder']]);
+    assert.equal(r.textsLeftOut, 1, 'the text with a yes is counted, not shown as theirs');
     const moved = Object.values(h.state().jobs);
     assert.equal(moved.length, 2);
     for (const j of moved) assert.deepEqual([j.form, j.answers, j.ok], [undefined, undefined, undefined], 'the form is read and answered again, and waits for a new yes');

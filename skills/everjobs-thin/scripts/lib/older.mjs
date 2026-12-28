@@ -327,13 +327,14 @@ function settings() {
   // every job says nothing more.
   const typed = all.answers.filter((e) => e.how === 'typed');
   const general = typed.filter((e) => !e.perJob);
-  const answers = typed.filter((e) => !(e.perJob && general.some((g) => g.q === e.q && g.answer === e.answer))).map((e) => {
+  const isFirst = (e) => list(e.options).length > 0 && e.answer === e.options[0];
+  const answers = typed.filter((e) => !(e.perJob && general.some((g) => g.q === e.q && g.answer === e.answer && isFirst(g) === isFirst(e)))).map((e) => {
     const job = obj(obj(all.state.jobs)[e.source]);
-    const givenFor = [job.company, e.office || job.rawLocation || [job.city, job.country].filter(Boolean).join(', ')].filter(Boolean).join(', ');
-    return { q: e.q, answer: e.answer, ...(e.perJob ? { perJob: true } : {}), ...(givenFor ? { givenFor } : {}), ...(list(e.options).length && e.answer === e.options[0] ? { firstOption: true } : {}) };
+    const givenFor = [job.company, e.office || job.rawLocation || [job.city, job.country].filter(Boolean).join(', ')].filter(Boolean).join(', ') || (e.perJob && e.source);
+    return { q: e.q, answer: e.answer, ...(e.perJob ? { perJob: true } : {}), ...(givenFor ? { givenFor } : {}), ...(isFirst(e) ? { firstOption: true } : {}) };
   });
   const writing = ['rules', 'samples'].map((n) => path.join(root(), 'writing', `${n}.md`)).filter(mtime);
-  return { ok: true, document: documentFile(), widest: older || null, profile, rules: all.rules, lessons: all.lessons, note: str(all.prefs.note) || null, answers, writing, contacts: obj(all.state.contacts), events: obj(obj(all.state.events).items), ...(hasOld() ? summary(all) : {}), ...(older?.noResume ? { resume: 'missing' } : {}) };
+  return { ok: true, document: documentFile(), widest: older || null, profile, rules: all.rules, lessons: all.lessons, note: str(all.prefs.note) || null, answers, textsLeftOut: all.answers.length - typed.length, writing, contacts: obj(all.state.contacts), events: obj(obj(all.state.events).items), ...(hasOld() ? summary(all) : {}), ...(older?.noResume ? { resume: 'missing' } : {}) };
 }
 
 const RANK = ['paused', 'you press submit', 'show you first', 'on my own'];

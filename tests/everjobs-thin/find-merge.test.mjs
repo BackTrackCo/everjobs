@@ -109,6 +109,6 @@ test('J searches gives the facts, with the paid part only as the document allows
   await J('find', 'web', file({ raw: [{ query: 'q', results: [{ url: 'https://careers.example/1', title: 'Engineer', company: 'Acme' }] }] }), '--slice', 'one');
   const r = await J('searches');
   assert.deepEqual([r.note, r.person.role, r.person.fits, r.paid.left], ['Small teams.', 'engineer', undefined, 1.5], JSON.stringify(r));
-  assert.ok(r.paid.tools.length);
+  assert.ok(r.paid.readFree.includes('greenhouse'));
   assert.deepEqual([r.history[0].id, r.history[0].kind, r.history[0].new, r.history[0].waiting, r.waiting.jobs], ['s1', 'web', 1, 1, 1]);
 });
