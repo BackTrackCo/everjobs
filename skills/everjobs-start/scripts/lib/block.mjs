@@ -78,7 +78,7 @@ export function strayLines() {
 }
 // Does a job wait for the person's pick from the first list? The line goes when they picked. Their own sentence about sending or pressing submit needs no pick, and
 // with a block that cannot be read the pick stands.
-export const waitsForPick = (job, block) => (block.ok ? Boolean(block.pick) && ['show you first', 'paused'].includes(block.send) : block.pick || theirLines().some((l) => /^first list:/i.test(l.trim()))) && wantsForm(job) && !job.kept && !job.ok;
+export const waitsForPick = (job, block) => (block.ok ? Boolean(block.pick) && ['show you first', 'paused'].includes(block.send) : block.pick || theirLines().some((l) => /^\W*first list\b/i.test(l))) && wantsForm(job) && !job.kept && !job.ok;
 export function readBlock(anySends) {
   const text = readOr(documentFile());
   if (text !== null) return parseBlock(text);

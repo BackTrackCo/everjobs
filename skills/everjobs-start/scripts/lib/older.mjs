@@ -332,7 +332,7 @@ function bothWays(was, all) {
   const union = (line) => [...new Map([...was[line], ...now[line]].map((e) => [JSON.stringify(e), e])).values()];
   return {
     ...was, send: RANK[Math.min(RANK.indexOf(was.send), RANK.indexOf(now.send))], alone: now.alone, most: slow ? { ...slow, n: Math.min(slow.n, (fast || slow).n) } : null,
-    paid: { on: was.paid.on.filter((k) => now.paid.on.includes(k)) }, never: union('never'), askFirst: union('askFirst'), why: [...new Set([...was.why, ...now.why])],
+    pick: Boolean(was.pick && now.pick), paid: { on: was.paid.on.filter((k) => now.paid.on.includes(k)) }, never: union('never'), askFirst: union('askFirst'), why: [...new Set([...was.why, ...now.why])],
   };
 }
 // One sentence for each line of the block that allows more than the old setup did.
@@ -340,7 +340,7 @@ function wider(block, was) {
   const out = [];
   const add = (line, stands, most) => out.push(`"${line}" is "${stands}". The most is "${most}".`);
   if (!['paused', was.send].includes(block.send)) add('Send', block.send, was.send);
-  if (was.pick && !block.pick && block.send === 'show you first') out.push('Their pick from the first list still waits, and the line "First list: you pick" is missing.');
+  if (was.pick && !block.pick && ['show you first', 'paused'].includes(block.send)) out.push('Their pick from the first list still waits, and the line "First list: you pick" is missing.');
   const { most } = block;
   // Neither a faster rate nor a bigger lot at once.
   if (was.most && (!most || most.n > was.most.n || rate(most) > rate(was.most))) add('Most', most ? perText(most) : 'no number', perText(was.most));

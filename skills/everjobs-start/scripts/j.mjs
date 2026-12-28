@@ -488,6 +488,13 @@ const commands = {
       if (said === 'stopped' && outcome === 'stopped' && ONCE.includes(o.kind) && !j.back) goBack(j);
       return done(j);
     }
+    // A step that ended because its helper was silent, and the helper now says that it sent or may have sent: a new step of the job gets no ok.
+    const quiet = said === 'unknown' || (said === 'sent' && words) ? jobs.find((x) => x.quiet?.some((s) => s.id === id)) : null;
+    if (quiet) {
+      if (quiet.end.outcome === 'sent' && quiet.end.step !== id) return { ok: false, why: 'recorded', say: 'This job is sent already.' };
+      if (quiet.step) { unstage(quiet.step.file); quiet.step = null; }
+      if (quiet.end.step !== id) quiet.end = { ...quiet.quiet.find((s) => s.id === id), step: id, checkedAt: null, outcome: 'stopped' };
+    }
     // A late "sent" of an earlier step, after a new one began: the job is sent, and the step that runs gets no ok.
     const old = said === 'sent' && words ? sends().find((s) => s.step === id) : null;
     const late = said === 'sent' && words ? jobs.find((x) => (old ? x.key === old.key : x.step && x.end?.step === id)) : null;
@@ -500,7 +507,7 @@ const commands = {
       const was = j.end.outcome;
       if (was === said) return done(j, { already: true });
       // A late word of the page can only make a send known, or a doubt. That it did not go out is for the person to say.
-      const may = said === 'sent' ? was !== 'sent' && words : said === 'unknown' ? was === 'stopped' : said === 'not_sent' && (was === 'unknown' || j.end.by === 'before') && person;
+      const may = said === 'sent' ? was !== 'sent' && words : said === 'unknown' ? was === 'stopped' && quiet : said === 'not_sent' && (was === 'unknown' || j.end.by === 'before') && person;
       if (!may) return { ok: false, why: 'recorded', say: `This step is recorded as ${was}. Only the person's word changes that (--person "<their words>").` };
       const never = said === 'not_sent' && was === 'sent'; // an application from before that they did not make after all: no tab, nothing to try again
       const stay = said === 'not_sent' && j.stop && STICKY.includes(j.stop.kind) ? j.stop : null;

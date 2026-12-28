@@ -60,6 +60,7 @@ export function settle(state, now) {
     if (now - Date.parse(j.step.checkedAt || j.step.at) < STEP_MS) continue;
     // A result that reached the record and not the state keeps its outcome.
     const known = sends().find((s) => s.step === j.step.id && !['pending', 'unknown'].includes(s.outcome));
+    if (!known && !j.step.checkedAt) (j.quiet ||= []).push({ id: j.step.id, at: j.step.at }); // it can still come back and say that it sent
     end(state, j, known ? { outcome: known.outcome, words: known.page, by: known.by, now } : { outcome: j.step.checkedAt ? 'unknown' : 'stopped', words: j.step.checkedAt ? 'no result came back' : 'the helper ended before the last check, so nothing was sent', now });
   }
 }

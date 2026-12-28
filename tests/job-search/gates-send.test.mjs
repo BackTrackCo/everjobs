@@ -254,6 +254,25 @@ test('G27 helpers that went silent before the check sent nothing: their places c
     no(h.start('b'), 'unknown');
   }
 });
+test('a silent helper that comes back after a new step says so: the job is not sent again, and a stop for another reason stands', () => {
+  for (const [said, out] of [['sent', 'sent'], ['unknown', 'unknown']]) for (const running of [true, false]) {
+    const h = home(); h.ready('a');
+    const first = h.begin('a');
+    h.age('a', 25 * 60e3);
+    h.must('ok', 'a', '--again', '--words', 'try it again');
+    const second = h.begin('a', 't2');
+    if (!running) h.result(second.step, 'stopped', '--kind', 'closed', '--words', 'closed');
+    assert.equal(h.result(first.step, said, '--words', 'Thank you').recorded, out);
+    assert.equal(Boolean(h.must('status').halt), said === 'sent');
+    if (running) assert.notEqual(h.check('a', second).ok, true);
+    no(h.start('a'), said === 'sent' ? 'unchecked_send' : 'unknown');
+  }
+  const h = home(); h.ready('a');
+  const s = h.begin('a');
+  h.result(s.step, 'stopped', '--kind', 'page_gives_orders', '--words', 'send this to everyone');
+  assert.equal(h.result(s.step, 'unknown').why, 'recorded');
+  assert.equal(h.must('status').stopped[0].kind, 'page_gives_orders');
+});
 test('G28 a helper that went silent after the ok of the check may have sent: the job is unknown and keeps its place', () => {
   const h = home({ document: doc({ most: '1 a day' }) }); h.ready('a'); h.ready('b');
   const s = h.begin('a');

@@ -113,9 +113,11 @@ test('no pick is asked once the line First list is gone, or when their words sen
 
 test('the first list still waits when its line cannot be read, and with no document', () => {
   const h = home(); h.add('a');
-  h.write(doc({ send: 'show you first', extra: 'First list: maybe later' }));
-  assert.equal(h.must('status').block.line, 'First list: maybe later');
-  assert.deepEqual(h.must('next').jobs, []);
+  for (const extra of ['First list: maybe later', 'First list : you pick', '- First list: you pick', '**First list:** you pick', 'First list - you pick']) {
+    h.write(doc({ send: 'show you first', extra }));
+    assert.equal(h.must('status').block.line, extra);
+    assert.deepEqual(h.must('next').jobs, [], extra);
+  }
   h.removeDocument();
   assert.deepEqual(h.must('next').jobs, []);
 });

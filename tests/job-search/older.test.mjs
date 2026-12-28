@@ -53,12 +53,17 @@ test('a pick that waited in the old setup still waits, and a finished one never 
   read(h);
   assert.deepEqual([h.must('next').jobs, h.must('next').waiting], [[], { first_pick: 1 }], 'before the document is written');
   assert.match(h.check({}).say, /First list: you pick/);
+  assert.match(h.check({ send: 'paused' }).say, /First list: you pick/, 'a pause is no pick');
   assert.equal(h.check({ extra: 'First list: you pick' }).ok, true);
   assert.equal(h.must('next').waiting.first_pick, 1);
   assert.equal(h.must('next', url(1)).jobs.length, 1);
   const seeOnly = pending({ profile: { ...PROFILE, applyMode: 'open_only' } });
   seeOnly.must('status');
   assert.equal(seeOnly.check({}).ok, true);
+  const later = pending();
+  later.must('status');
+  later.put('state.json', state({ jobs: jobs(job(1)) }));
+  assert.equal(later.check({}).ok, true, 'they picked in the old session after the move');
   const done = old({ st: state({ jobs: jobs(job(1)) }) });
   done.must('status');
   assert.equal(done.check({}).ok, true);
