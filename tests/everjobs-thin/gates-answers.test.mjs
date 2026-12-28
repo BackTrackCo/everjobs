@@ -211,6 +211,16 @@ test('a second resume goes only to the job that names it, with its own words, an
   assert.equal(h.j('resume', main, '--text', h.file(plain, 'txt'), '--for', 'x').why, 'same_name');
 });
 
+test('a text that we wrote from the old resume goes back to the writer after a new resume, also on a form that takes no file', () => {
+  const h = home();
+  h.ready('a', { fields: FIELDS.filter((f) => f.id !== 'resume'), answers: ANSWERS.filter((x) => x.id !== 'resume') });
+  h.must('resume', h.file('new file', 'pdf'), '--text', h.file(RESUME.replace('Built billing services in Go.', 'Ran a help desk of nine.'), 'txt'));
+  assert.equal(h.start('a').why, 'resume_changed');
+  assert.equal(h.must('next').jobs.find((x) => x.key === 'a').need, 'answers');
+  assert.equal(h.answers('a', ANSWERS.filter((x) => x.id !== 'resume')).ok, true);
+  assert.equal(h.start('a').ok, true);
+});
+
 test('no resume replaces another in silence, and the file that goes up is named', () => {
   const h = home({ document: doc({ send: 'show you first' }) });
   const named = (dir, name, body) => { const f = path.join(path.dirname(h.file('x', 'txt')), dir, name); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, body); return f; };
