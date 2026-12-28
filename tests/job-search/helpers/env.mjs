@@ -128,8 +128,8 @@ export function home({ document = doc(), resume = true } = {}) {
     begin: (key, tab = 't1') => must('start', key, '--tab', tab),
     // the page after the helper filled it as `start` said; `over` changes values by field id
     filled(step, fields = FIELDS, over = {}) {
-      const value = Object.fromEntries(step.fill.map((f) => [f.id, f.value]));
-      return fields.map((f) => ({ ...f, value: f.id in over ? over[f.id] : f.type === 'input_file' ? (step.file ? [path.basename(step.file)] : []) : value[f.id] ?? (f.type === 'checkbox' ? false : '') }));
+      const value = Object.fromEntries([...step.fill, ...(step.onPage || [])].map((f) => [f.id, f.value]));
+      return fields.map((f) => ({ ...f, value: f.id in over ? over[f.id] : f.type === 'input_file' ? (step.file ? [path.basename(step.file)] : step.onPage?.find((x) => x.id === f.id)?.value ?? []) : value[f.id] ?? (f.type === 'checkbox' ? false : '') }));
     },
     check(key, step, { fields, over, tab = step.tab, url = h.url[key], page, said } = {}) {
       return j('check', step.step, file(seen(page ?? h.filled(step, fields, over), said)), '--tab', tab, '--url', url);

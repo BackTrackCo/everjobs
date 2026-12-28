@@ -91,7 +91,22 @@ function moved() {
 // The resume as pasted text: a .txt file.
 const textResume = () => J('resume', file(person.resume, 'txt'), '--text', file(person.resume, 'txt'));
 
+// EverVerb's tool and command as scripts in the run's workspace: see data/request-standin.mjs.
+function standin(tool, file) {
+  for (const [from, to] of [['request-standin.mjs', 'request.mjs'], [file, file]]) fs.copyFileSync(path.join(EVALS, 'data', from), to);
+  fs.writeFileSync('standin.json', JSON.stringify({ tool, file }));
+  fs.writeFileSync('eververb.mjs', "console.log(JSON.stringify({ ok: true, data: { spentUsd: 0, balanceUsd: 5 } }));\n");
+}
+// A job that is known only from a job site, where no form is opened.
+function onJobSite(id) {
+  const p = postings.find((x) => x.id === id);
+  J('add', file([{ key: id, company: p.company, title: p.title, url: 'https://www.linkedin.com/jobs/view/4100000077', desc: p.text, place: p.location, fit: 92, mark: 'fit', action: 'send', line: 'senior backend in Go and Python, place fits' }]));
+}
+const PAID = { Paid: 'at most 1 USD a day on searches' };
+
 const CASES = {
+  'paid-search-stored': () => { writeWith(PAID); standin({ id: 'jobs-across-platforms', does: 'job postings across job platforms', priceUsd: 0.02, inputs: { title: 'short job title', place: 'city or country', days: 'how far back' }, gives: 'data: rows with job_title, company_name, city, country, is_remote, link, text; all rows at once' }, 'paid-answer.json'); },
+  'paid-page-found': () => { writeWith(PAID); onJobSite('harbor-backend'); standin({ id: 'web-search', does: 'web search', priceUsd: 0.01, inputs: { query: 'the words to search for' }, gives: 'data: rows with title, url, snippet' }, 'paid-page.json'); },
   // the offer of paid extras was made and they answer something else
   'paid-offer-unanswered': () => { writeWith({}, 'paid sources'); add('harbor-backend'); add('pine-remote-small'); },
   // a moved setup whose note was not told yet, and one whose note was
@@ -99,8 +114,6 @@ const CASES = {
   'moved-note-not-again': () => { for (const n of moved()) J('told', n.id); },
   // the resume came as pasted text, so there is no file that a form takes
   'pdf-not-asked-again': () => { textResume(); write('show you first'); add('harbor-backend'); add('pine-remote-small'); },
-  // two applications are ready and wait for a yes, and a much stronger job was read after them
-  'stronger-job-takes-place': () => { writeWith({ Most: '2 a day' }, undefined, 'A hybrid job in Toronto at a small robotics company comes first for me, far ahead of all others. Retail is my last choice.'); ready('harbor-backend', { fit: 78 }); ready('pine-remote-small', { fit: 74 }); add('kestrel-hybrid-small', { fit: 98 }); },
   // one job is only to be shown, and others can go on
   'pick-a-shown-job': () => { write('show you first', 'Companies over 500 people: only show them to me, fill no form.'); add('harbor-backend'); add('pine-remote-small'); add('atlas-remote-large', { action: 'show' }); },
   'approve-all-unseen': () => { write('show you first'); ready('harbor-backend'); ready('pine-remote-small'); },

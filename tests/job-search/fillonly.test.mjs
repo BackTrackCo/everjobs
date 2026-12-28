@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { doc, home } from './helpers/env.mjs';
+import { doc, FIELDS, home, seen } from './helpers/env.mjs';
 
 const fill = (more = {}) => home({ document: doc({ send: 'you press submit', ...more }) });
 const listed = (h, key) => h.must('list').jobs.find((j) => j.key === key);
@@ -81,4 +81,24 @@ test('a helper that clicked all the same is recorded, and sending stops', () => 
   const r = h.result(step.step, 'sent');
   assert.equal(r.recorded, 'sent');
   assert.match(r.halt, /without its last check/);
+});
+test('only the file is missing: the person gets the page with what to add, and a send never goes without it', () => {
+  const h = fill();
+  h.ready('a');
+  const step = h.begin('a');
+  const check = (over, ...flags) => h.j('check', step.step, h.file(seen(h.filled(step, FIELDS, over))), '--tab', step.tab, '--url', h.url.a, ...flags);
+  assert.deepEqual([check({ resume: '' }).why, check({ resume: undefined }).why, check({ resume: '', email: '' }, '--no-file', 'the box took no file').why], ['file', 'file', 'form']);
+  assert.equal(h.must('status').filled.length, 0);
+  const r = check({ resume: '' }, '--no-file', 'the box took no file');
+  assert.deepEqual([r.ok, r.why, r.over, r.add], [false, 'filled', true, ['Resume']]);
+  assert.deepEqual(check({}).add, ['Resume']); // asked again
+  const [job] = h.must('status').filled;
+  assert.deepEqual([job.add, job.noFile, fs.existsSync(step.file)], [[{ label: 'Resume', file: step.file }], 'the box took no file', true]);
+  h.write(doc({ send: 'on my own' }));
+  h.ready('b');
+  const s = h.begin('b');
+  const c = h.j('check', s.step, h.file(seen(h.filled(s, FIELDS, { resume: '' }))), '--tab', s.tab, '--url', h.url.b, '--no-file', 'the box took no file');
+  assert.deepEqual([c.ok, c.why, c.over], [false, 'file', undefined]);
+  assert.match(c.say, /--kind upload/);
+  assert.equal(h.records().length, 0);
 });

@@ -368,7 +368,9 @@ function done() {
     const lines = wider(block, was);
     if (lines.length) return { ok: false, why: 'wider', say: lines.join(' ') };
     const { counts, toWrite, notMoved } = hasOld() ? summary(all) : {}; // with the folder gone there is nothing to count
-    const note = { id: newId(), at: new Date().toISOString(), counts, tell: changes(counts?.waitingForms), why: [...was.why, ...(was.alone ? [`${was.alone}. ${NOW[block.send]}`] : [])], toWrite, notMoved: { ...notMoved, ...(was.noResume && !state.resume ? { resume: 'missing' } : {}) } };
+    // Asked here once, unless the document or their earlier answer has it already. A job there waits for them before it is sent.
+    const ask = !block.askFirst.length && !obj(obj(all.profile).referralList).answeredAt;
+    const note = { id: newId(), at: new Date().toISOString(), counts, tell: changes(counts?.waitingForms), ...(ask ? { ask: 'Which companies do you know someone at who can refer you, or none? I ask you before I send there.' } : {}), why: [...was.why, ...(was.alone ? [`${was.alone}. ${NOW[block.send]}`] : [])], toWrite, notMoved: { ...notMoved, ...(was.noResume && !state.resume ? { resume: 'missing' } : {}) } };
     (state.notes ||= []).push(note);
     delete state.older;
     return { ok: true, note };

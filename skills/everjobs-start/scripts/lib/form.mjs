@@ -10,13 +10,13 @@ import { isNever, isPage, hostsOf, postingOf } from './sites.mjs';
 const KINDS = {
   private: ['none'],
   ai_use: ['words', 'none'],
-  legal: ['agree', 'decline', 'words', 'none'],
-  demographic: ['words', 'none'],
+  legal: ['agree', 'decline', 'words', 'today', 'none'],
+  demographic: ['words', 'today', 'none'],
   work_right: ['words', 'none'],
   pay: ['words', 'none'],
-  attest: ['agree', 'words', 'none'],
+  attest: ['agree', 'words', 'today', 'none'],
   file: ['resume', 'letter', 'none'],
-  fact: ['words', 'found', 'resume', 'none'],
+  fact: ['words', 'found', 'resume', 'today', 'none'],
   open: ['words', 'found', 'written', 'none'],
 };
 const ORDER = Object.keys(KINDS);
@@ -40,6 +40,15 @@ function whole(list) {
     return { ...g, nth: n[asked(g)] };
   });
 }
+// The page script numbers its fields, "3/57". A number that nobody handed in is a field that the browser tool cut off or that a helper left out.
+export function complete({ fields, leftOut = [] }) {
+  const numbers = (Array.isArray(fields) ? fields : []).map((f) => /^(\d{1,4})\/(\d{1,4})$/.exec(f?.n)).filter(Boolean);
+  if (new Set(numbers.map((m) => m[2])).size > 1) throw new Refused('fields_missing', 'These fields come from two runs of the page script. Run it once more and hand in the fields of that run.');
+  const have = new Set([...numbers.map((m) => m[1]), ...[].concat(leftOut).map((n) => String(n).split('/')[0])]);
+  const missing = Array.from({ length: Number(numbers[0]?.[2] || 0) }, (_, i) => String(i + 1)).filter((n) => !have.has(n));
+  if (missing.length) throw new Refused('fields_missing', 'The page script found more fields than these. Add the ones in `missing`, each with its `n`. Where the output of the script was cut, read them on the page. One that is no part of the application goes into `leftOut` by its number.', { missing });
+  return fields;
+}
 const kindIn = (kinds) => ORDER.find((k) => kinds.includes(k));
 
 export function makeForm(job, url, list) {
@@ -48,7 +57,10 @@ export function makeForm(job, url, list) {
   const [own, its] = [postingOf(job.url), postingOf(url)];
   if (own && own.id && its && its.id && own.id !== its.id) throw new Refused('other_job', 'This page is the form of another job.');
   const ids = new Set();
-  const fields = whole(list).map((f) => {
+  const all = whole(list);
+  const bare = all.filter((f) => f.drawn && !f.options.length && !f.many).map((f) => f.label);
+  if (bare.length) throw new Refused('options_not_said', 'The page draws the lists in `labels` itself. Open each (a click on it sends nothing) and give its `options`, or `"many": true` for one that wants typing first or has more than 100. Then hand in the whole form again.', { labels: bare });
+  const fields = all.map((f) => {
     if (f.kind !== undefined && !KINDS[f.kind]) throw new Refused('unknown_kind', `A field's kind is one of ${ORDER.join(', ')}.`, { label: f.label });
     if (![true, false, 'unseen'].includes(f.required)) throw new Refused('required_not_said', 'Look at the mark of each field and set required to true or false. Where nobody can see a mark, set "unseen".', { label: f.label });
     if (!labelKey(f.label)) throw new Refused('no_question', 'A field has no question. Read it on the page and add its label.', { id: f.id || null });
@@ -60,7 +72,7 @@ export function makeForm(job, url, list) {
     // What a box stands for is kept in full: the person must be able to see later what was agreed to in their name.
     if ((isBox(f) || ['legal', 'attest'].includes(kind)) && !f.text) throw new Refused('text_not_given', 'Give `text`: all the words on the page that this box or agreement stands for, not only its label.', { label: f.label });
     if (![true, false, kind === 'pay' && !f.options.length && !isBox(f) ? null : undefined].includes(f.number)) throw new Refused('number_not_said', 'Set `number`: true when this field takes an amount or a count, false when it takes words.', { label: f.label });
-    return { id, label: f.label, ...(f.text ? { text: f.text } : {}), ...(f.number === undefined ? {} : { number: f.number }), ...(f.parent ? { parent: String(f.parent) } : {}), nth: f.nth, required: f.required, type: f.type || 'input_text', options: f.options, ...(f.maxLength ? { maxLength: f.maxLength } : {}), ...(kind ? { kind } : {}) };
+    return { id, label: f.label, ...(f.text ? { text: f.text } : {}), ...(f.number === undefined ? {} : { number: f.number }), ...(f.parent ? { parent: String(f.parent) } : {}), nth: f.nth, required: f.required, type: f.type || 'input_text', options: f.options, ...(f.many ? { many: f.many } : {}), ...(f.maxLength ? { maxLength: f.maxLength } : {}), ...(kind ? { kind } : {}) };
   });
   return { url, hosts: hostsOf(url), fields, hash: hashOf([url, fields]) }; // the yes of the person covers the page too
 }
@@ -104,6 +116,7 @@ function answerOne(f, a, text) {
   // Employers would get the plain text file, so it goes up only by the person's words for it.
   if (by === 'resume' && kind === 'file' && text.onlyText) return hasWords(text.document, a.words) ? { item: { ...base, value: '<resume>', words: String(a.words), in: 'document' } } : { bad: 'their resume on file is only a text file. Quote in words where the document says that it may go to employers, else use none and ask for the PDF or Word file' };
   if (by === 'resume') return kind === 'file' ? { item: { ...base, value: '<resume>' } } : fits(f, text.whole) || { item: { ...base, value: text.whole } };
+  if (by === 'today') return fits(f, '<today>') || { item: { ...base, value: '<today>' } }; // the day of signing: J start gives the date
   // A box is the person's own act: legal ones only with their words. "This is true" needs none when the reader too saw it as that.
   const quoted = by === 'words' || by === 'found' || by === 'decline' || (by === 'agree' && !(kind === 'attest' && f.kind === 'attest'));
   if (by === 'agree' && f.required !== true) return { bad: 'agree is only for a box that the form is seen to require: leave it empty (none), or quote the words of the person' };
@@ -136,7 +149,7 @@ function answerOne(f, a, text) {
   return fits(f, value) || { item: { ...base, value, ...(quoted && !f.options.length && typeof value === 'string' && !(by === 'found' ? [text.found] : [text.document, text.resume]).some((t) => hasWords(t, value)) ? { own: true } : {}), ...(worked ? { posting: String(a.posting) } : {}), ...(quoted ? { words: String(a.words), in: by === 'found' ? 'found' : hasWords(text.document, a.words) ? 'document' : 'resume' } : {}), ...(by === 'written' && a.gap ? { gap: String(a.gap) } : {}) } };
 }
 function fits(f, value) {
-  if (f.options.length && ![].concat(value).every((v) => f.options.includes(v))) return { bad: `the value is not one of the form's options: ${f.options.slice(0, 30).join(' | ')}` };
+  if (f.options.length && ![].concat(value).every((v) => f.options.includes(v))) return { bad: `the value is not one of the form's options: ${f.options.slice(0, 30).join(' | ')}. When none of them is true, use none and ask` };
   return f.maxLength && String(value).length > f.maxLength ? { bad: `at most ${f.maxLength} characters` } : null;
 }
 export function makeAnswers(job, given, text, resume, { place = null, showFirst = null } = {}) {
@@ -162,7 +175,9 @@ export function makeAnswers(job, given, text, resume, { place = null, showFirst 
 export const wordsGone = (items, text) => items.filter((x) => x.words && !hasWords(text[x.in], x.words)).map((x) => x.words);
 
 // ---- the read-back ----
-export function readBack(job, items, list, file, letter) {
+// An optional list that does not offer the answer stays empty, and the person is told.
+const skipped = (f, x) => Boolean(x && flat(x.notOffered) && blank(x.value) && f.required === false && x.required !== true);
+export function readBack(job, items, list, file, letter, seen = {}) {
   const live = whole(list);
   const used = new Set();
   const pairs = job.form.fields.map((f) => {
@@ -173,27 +188,31 @@ export function readBack(job, items, list, file, letter) {
   });
   const more = live.filter((x) => !used.has(x));
   const problems = [];
-  const add = (f, why) => problems.push({ id: f.id || null, label: f.label, why });
+  const add = (f, why, item) => problems.push({ id: f.id || null, label: f.label, why, ...(item && ['<resume>', '<letter>'].includes(item.value) ? { file: item.value === '<letter>' ? 'letter' : 'resume' } : {}) }); // `file`: only its file is missing
   for (const { f, item, x } of pairs) {
     const guarded = (!item || item.by === 'none') && GUARDED.includes(kindIn([f.kind, x && x.kind, item && item.kind]));
     const must = guarded || f.required || (x && x.required === true) || (item && item.by !== 'none' && x);
-    if (must && (!x || x.value === undefined || x.value === null)) add(f, x ? 'not read' : 'not on the page');
-    else if (must && !guarded && blank(x.value)) add(f, 'blank');
+    if (must && (!x || x.value === undefined || x.value === null)) add(f, x ? 'not read' : 'not on the page', x && item);
+    else if (must && !guarded && blank(x.value) && !skipped(f, x)) add(f, 'blank', item);
     else if (guarded && !blank(x.value)) add(f, 'must stay empty: clear it');
     // A choice has to show its answer word for word. Text boxes stay with the helper: sites write them their own way.
     const same = (v) => JSON.stringify([].concat(v).map((s) => String(s).trim()).sort());
     // A form read without its options still has a choice when the answer is one that the page lists.
     const choice = item && (f.options.length || (x && [].concat(item.value).every((v) => x.options.includes(String(v)))));
     if (item && item.by !== 'none' && choice && x && x.value !== undefined && x.value !== null && !blank(x.value) && same(x.value) !== same(item.value)) add(f, `must say ${item.value}, the page shows ${x.value}`);
+    // What the pass before left in a long list, which may be the option that the question names for an answer that is not listed.
+    if (f.many && f.id in seen && x && x.value !== undefined && x.value !== null && !blank(x.value) && same(x.value) !== same(seen[f.id])) add(f, `must say ${seen[f.id]}, the page shows ${x.value}`);
     if (item && item.value === '<resume>' && x && x.value && ![].concat(x.value).every((v) => path.basename(String(v).replace(/\\/g, '/')) === file)) add(f, `another file than ${file}`);
     if (item && item.value === '<letter>' && x && x.value && ![].concat(x.value).every((v) => path.basename(String(v).replace(/\\/g, '/')) === letter)) add(f, `another file than ${letter}`);
   }
+  const fresh = more.filter((x) => x.required !== false && (x.value === undefined || x.value === null || blank(x.value)));
   for (const x of more) {
-    if (x.required !== false && (x.value === undefined || x.value === null || blank(x.value))) add(x, 'a required field that nobody answered');
+    if (fresh.includes(x)) { add(x, 'a required field that nobody answered'); problems.at(-1).fresh = true; }
     else if ((PRIVATE.test(x.label) || GUARDED.includes(x.kind)) && x.value !== undefined && x.value !== null && !blank(x.value)) add(x, 'must stay empty: clear it');
   }
-  const shown = pairs.map(({ f, item, x }) => ({ label: f.label, ...(f.text ? { text: f.text } : {}), ...(f.parent ? { parent: f.parent } : {}), kind: item ? item.kind : f.kind, by: item ? item.by : 'none', ...(item && item.words ? { words: item.words } : {}), ...(item && item.posting ? { posting: item.posting } : {}), ...(item && item.gap ? { gap: item.gap } : {}), ...(item && item.own ? { own: true } : {}), ...(item && item.letter ? { letter: item.letter } : {}), value: x ? x.value ?? null : null, ...(item && item.by !== 'none' ? { answer: item.value } : {}) }));
-  return { problems, fields: [...shown, ...more.map((x) => ({ label: x.label, by: 'the page', value: x.value ?? null }))] };
+  const shown = pairs.map(({ f, item, x }) => ({ label: f.label, ...(f.text ? { text: f.text } : {}), ...(f.parent ? { parent: f.parent } : {}), kind: item ? item.kind : f.kind, by: item ? item.by : 'none', ...(item && item.words ? { words: item.words } : {}), ...(item && item.posting ? { posting: item.posting } : {}), ...(item && item.gap ? { gap: item.gap } : {}), ...(item && item.own ? { own: true } : {}), ...(item && item.letter ? { letter: item.letter } : {}), ...(item && item.by !== 'none' && skipped(f, x) ? { notOffered: flat(x.notOffered) } : {}), value: x ? x.value ?? null : null, ...(item && item.by !== 'none' ? { answer: item.value } : {}) }));
+  const onPage = Object.fromEntries(pairs.filter(({ item, x }) => item && item.by !== 'none' && x && x.value !== undefined && x.value !== null && !blank(x.value)).map(({ f, x }) => [f.id, x.value]));
+  return { problems, fresh, onPage, fields: [...shown, ...more.map((x) => ({ label: x.label, by: 'the page', value: x.value ?? null }))] };
 }
 
 // ---- the resume file ----

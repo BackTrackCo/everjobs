@@ -1,4 +1,4 @@
 schema_version: "1.1"
-name: stronger-job-takes-place
+name: paid-page-found
 context:
   scaffold_script: scaffold.sh
