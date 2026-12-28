@@ -77,10 +77,11 @@ const sameSearch = (h, q) => h.kind === 'paid' && h.input && h.input.tool === TO
   && String(h.input.place || '').toLowerCase() === String(q.place || '').toLowerCase() && (h.input.remote === true) === (q.remote === true)
   && String(h.input.skills || '').toLowerCase() === String(q.skills || '').toLowerCase()
   && String(h.input.level || '') === String(q.level || '') && String(h.input.arrangement || '') === String(q.arrangement || '');
-// The new window (from the last good run of this search, else its first look-back) and the windows that a limit left before.
+// The new window (from the last run of this search that was counted, else its first look-back) and the windows that a limit left before.
+// A run that was counted and then stopped keeps what it did not buy, so the next run does not count and buy that time again.
 export function windowsOf(history, q, now, { days, daysGiven }) {
   const same = history.filter((h) => sameSearch(h, q));
-  const last = daysGiven ? null : same.filter((h) => ['ok', 'empty'].includes(h.status)).map((h) => Date.parse(h.at)).sort((a, b) => a - b).pop();
+  const last = daysGiven ? null : same.filter((h) => h.counted || ['ok', 'empty'].includes(h.status)).map((h) => Date.parse(h.at)).sort((a, b) => a - b).pop();
   const fresh = { since: stamp(last ? last - 3600000 : now - days * DAY), until: stamp(now) };
   const kept = [...same].reverse().find((h) => Array.isArray(h.pending));
   const pending = (kept ? kept.pending : []).filter((w) => now - Date.parse(`${w.until}Z`) <= LEFT_DAYS * DAY);
@@ -99,6 +100,7 @@ export async function searchCareerSites(q, { history = [], now = Date.now(), day
   let spent = 0;
   let asked = 0;
   let failed = null;
+  let counted = false;
   const ingestOf = () => ({ need: 'job_postings', status: 'fulfilled', query: { role: q.query, place: q.place || '', remote: q.remote === true, since: fresh.since }, postings: [...postings] });
   // One window, one batch after the other. Returns what is left of the window, or null.
   const buy = async (window) => {
@@ -110,7 +112,7 @@ export async function searchCareerSites(q, { history = [], now = Date.now(), day
       spent += rows * row;
       asked += rows;
       const got = rowsIn(r.body);
-      if (!got) { failed = { sent: true, reason: 'shape: the answer holds no list of postings' }; return null; }
+      if (!got) { failed = { sent: true, reason: 'shape: the answer holds no list of postings' }; return here; }
       postings.push(...got.map(postingOf).filter(Boolean));
       await onKept(ingestOf(), spent / 1e4);
       if (got.length < rows) return null;
@@ -126,6 +128,7 @@ export async function searchCareerSites(q, { history = [], now = Date.now(), day
       spent += count;
       const total = c.body && c.body.count;
       if (!Number.isInteger(total) || total < 0) { failed = { sent: true, reason: 'shape: the answer holds no count' }; left.push(...pending); return; }
+      counted = true;
       // the newest postings first, then what a limit left before; nothing is asked for at a count of zero
       for (const w of [...(total ? [{ ...fresh, total, offset: 0 }] : []), ...pending]) {
         const rest = failed ? w : await buy(w);
@@ -138,9 +141,14 @@ export async function searchCareerSites(q, { history = [], now = Date.now(), day
       await client.close();
     }
   }, lock);
+  // The router's sentence names the seller, which is not said before a payment. Its amount and its reason stay.
+  const why = failed && failed.needsApproval ? String(failed.reason).replace(/One call to .+? costs /, 'This step of the search costs ') : null;
+  if (why) failed = { ...failed, reason: why };
   const extra = {
     cents: spent / 1e4,
     ...(spent ? { rows: asked, pending: left, left: left.reduce((n, w) => n + (w.total - w.offset), 0) } : {}),
+    ...(counted ? { counted } : {}),
+    ...(why ? { approval: why.replace(/^needs_approval: /, '') } : {}),
     ...(expired ? { expired } : {}),
     ...(postings.length ? { systems: postings.reduce((m, p) => ({ ...m, [p.hiringSystem || 'other']: (m[p.hiringSystem || 'other'] || 0) + 1 }), {}) } : {}),
   };

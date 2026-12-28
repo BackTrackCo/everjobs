@@ -5,13 +5,14 @@ import path from 'node:path';
 import { fakeFetch, tmpHome } from './helpers/env.mjs';
 
 // The paid search of companies' own career sites: two router tools called by id, paid by the posting that is asked for. These tests hold
-// the counts, the batches and what is left. The router client is a stub: no test makes a paid call, and the rows are not live yet.
+// the counts, the batches and what is left. The router client is a stub: no test makes a paid call.
 tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const paid = await import(`${S}paid.mjs`);
 const cs = await import(`${S}careersites.mjs`);
 const { ALL_SYSTEMS } = await import(`${S}boards.mjs`);
+const { renderReport } = await import(`${S}report.mjs`);
 
 const NOW = Date.parse('2026-12-20T10:00:00Z');
 const profile = { includeOld: true, hn: false, yc: false };
@@ -20,6 +21,7 @@ const row = (n) => ({ title: `Backend Engineer ${n}`, organization: `Acme ${n}`,
 // The router: a spec with an offer for a tool id, then one run. `approveUpTo` is the number of paid runs before it asks for approval.
 function stub({ counts = [0], approveUpTo = Infinity, fail = null, missing = false } = {}) {
   const calls = [];
+  const refused = [];
   let next = 0;
   let tool = null;
   const client = {
@@ -29,7 +31,10 @@ function stub({ counts = [0], approveUpTo = Infinity, fail = null, missing = fal
     request: async (args) => {
       if (args.tool) { tool = args.tool; return { status: 'spec', id: `offer-${calls.length}` }; }
       const input = args.input;
-      if (calls.length >= approveUpTo) return { status: 'needs_approval', reason: 'over the daily limit' };
+      if (calls.length >= approveUpTo) {
+        refused.push({ tool, input });
+        return { status: 'needs_approval', reason: 'One call to Fantastic.jobs costs $0.75. That is over the $0.5 this machine pays for one call without asking, so nothing was paid.' };
+      }
       calls.push({ tool, input, rows: input.limit ?? null, offset: input.offset });
       const f = fail && fail(calls.length);
       if (f) return f;
@@ -37,7 +42,7 @@ function stub({ counts = [0], approveUpTo = Infinity, fail = null, missing = fal
       return { status: 'fulfilled', result: JSON.stringify(body) };
     },
   };
-  return { client, calls };
+  return { client, calls, refused };
 }
 const entry = (input = {}) => paid.validatePaidFile([{ tool: 'career-sites', input: { query: '"backend engineer"', place: 'Toronto', ...input } }]).entries;
 const search = async (s, { input, now = NOW } = {}) => (await paid.runPaid({ entries: entry(input), profile, fetch: fakeFetch({}), now, client: s.client }))[0];
@@ -113,12 +118,18 @@ test('a router that is not installed pays nothing', async () => {
   assert.equal(s.calls.length, 0);
 });
 
-test('a large count is bought in batches; when the router asks for approval the rest is recorded, said, and bought by the next run', async () => {
+test('a large count is bought in batches; when the router asks for approval the search stops there, says the cost and why, and the next run takes the rest', async () => {
   reset();
   const first = stub({ counts: [250], approveUpTo: 3 });
   const [r, other] = await paid.runPaid({ entries: paid.validatePaidFile([{ tool: 'career-sites', input: { query: 'a' } }, { tool: 'career-sites', input: { query: 'b' } }]).entries, profile, fetch: fakeFetch({}), now: NOW, client: first.client });
   assert.deepEqual(first.calls.map((c) => [c.rows, c.rows ? c.offset : undefined]), [[null, undefined], [100, 0], [100, 100]]);
+  assert.equal(first.refused.length, 1); // one refusal, then no other call of this tool and no other way to pay
   assert.deepEqual([r.status, r.new, r.extra.left, other.status], ['ok', 200, 50, 'not_run']);
+  assert.match(paid.printedResults([r])[0].reason, /costs \$0\.75\. That is over the \$0\.5 /);
+  assert.doesNotMatch(JSON.stringify(paid.printedResults([r])), /Fantastic/);
+  const text = renderReport(store.loadState(), { rules: [], lessons: [] }, { now: NOW, profile: {}, short: true });
+  assert.match(text, /50 postings of the company career site search are not bought yet, about 37\.5¢\. This step of the search costs \$0\.75\. That is over the /);
+  assert.doesNotMatch(text, /Fantastic/);
   const [printed] = paid.printedResults([r]);
   assert.deepEqual([printed.left, printed.kept, 'pending' in printed], [50, 200, false]);
   const second = stub({ counts: [0] });
@@ -128,10 +139,21 @@ test('a large count is bought in batches; when the router asks for approval the 
   assert.deepEqual([r2.status, r2.new, r2.extra.left, jobs().length], ['ok', 50, 0, 250]);
 });
 
-test('an approval that is needed before anything is bought goes back to the parent', async () => {
+test('a search that was counted and could buy nothing goes back to the parent, and the next run does not buy that time twice', async () => {
   reset();
-  assert.equal((await search(stub({ counts: [3], approveUpTo: 0 }))).status, 'needs_approval');
-  assert.equal(jobs().length, 0);
+  const r = await search(stub({ counts: [3], approveUpTo: 1 }));
+  assert.deepEqual([r.status, r.paid, jobs().length], ['needs_approval', true, 0]);
+  const next = stub({ counts: [0] });
+  await search(next, { now: NOW + 86400000 });
+  assert.equal(next.calls[0].input.date_created_gte, '2026-12-20T09:00:00'); // the counted time is not counted again
+  assert.deepEqual(next.calls.map((c) => c.rows), [null, 3]);
+});
+
+test('a count that needs approval pays nothing and asks no postings', async () => {
+  reset();
+  const s = stub({ counts: [3], approveUpTo: 0 });
+  assert.equal((await search(s)).status, 'needs_approval');
+  assert.deepEqual([s.calls.length, s.refused.length, jobs().length], [0, 1, 0]);
 });
 
 test('a left window older than the source keeps a posting is given up and counted', async () => {
