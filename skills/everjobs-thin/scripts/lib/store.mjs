@@ -1,4 +1,4 @@
-// The memory: one state file with a lock and a check value, and one file for each send. Lock and atomic write are copied from everjobs-start.
+// The memory: one state file with a lock and a check value, one file for each posting text, and one for each send. Lock and atomic write are copied from everjobs-start.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -34,30 +34,69 @@ function key(make) {
 }
 const mac = (text, make = false) => crypto.createHmac('sha256', key(make)).update(text).digest('hex');
 
+// ---- the posting texts ----
+// The text of a posting is in a file of its own, named by its hash, so the state stays small. A job reads and writes it as `desc`.
+const textName = (text) => `${sha(text).slice(0, 16)}.txt`;
+export const textFile = (name) => at(path.join('text', name));
+function attach(job) {
+  Object.defineProperty(job, 'desc', {
+    configurable: true,
+    enumerable: false,
+    get() {
+      if (!this.text) return undefined;
+      const text = readOr(textFile(this.text));
+      if (text !== null && textName(text) === this.text) return text;
+      this.reread = 'the text of the posting is gone'; // an email address and a pay quote are looked up in it
+      return '';
+    },
+    set(v) {
+      if (!v) { delete this.text; return; }
+      const text = String(v);
+      const name = textName(text);
+      if (readOr(textFile(name)) !== text) writeAtomic(textFile(name), text);
+      this.text = name;
+    },
+  });
+}
+const opened = (json) => { const state = JSON.parse(json); for (const j of Object.values(state.jobs)) if (!Object.hasOwn(j, 'desc')) attach(j); return state; };
+// The state as it goes to the file. A job with a plain `desc` (a new one, or a state from before) has it moved to its file first.
+function pack(state) {
+  for (const j of Object.values(state.jobs)) {
+    if (!Object.getOwnPropertyDescriptor(j, 'desc')?.enumerable) continue;
+    const { desc } = j;
+    delete j.desc;
+    attach(j);
+    j.desc = desc;
+  }
+  return JSON.stringify(state);
+}
+
 const EMPTY = () => ({ v: 1, jobs: {}, halt: null, spend: [], resume: null });
 // The order copy, check value, state means that a crash at any point leaves one file that fits the check value.
-function save(state) {
-  const text = JSON.stringify(state);
+function save(text) {
   writeAtomic(at('state.copy.json'), text);
   writeAtomic(at('state.seal'), mac(text, true));
   writeAtomic(at('state.json'), text);
 }
-export function loadState({ locked = false } = {}) {
+export function loadState({ locked = false, seen = () => {} } = {}) {
   const [text, copy, seal] = ['state.json', 'state.copy.json', 'state.seal'].map((f) => readOr(at(f)));
   if (text === null && copy === null && seal === null && !key() && !fs.existsSync(at('sent'))) return EMPTY();
-  if (seal !== null && text !== null && mac(text) === seal) return JSON.parse(text);
+  if (seal !== null && text !== null && mac(text) === seal) { seen(text); return opened(text); }
   if (seal !== null && copy !== null && mac(copy) === seal) {
     if (locked && text !== null) fs.renameSync(at('state.json'), at(`state.refused-${Date.now()}.json`));
-    return JSON.parse(copy);
+    return opened(copy);
   }
   if (!locked) return withLock(() => loadState({ locked: true })); // a reader that met a write half-way looks again
   throw new Refused('state_changed_outside', 'My record of your jobs was changed by something other than my own commands, and the copy too. I stopped everything that writes to it, sending included.');
 }
+// Writes only when the state changed.
 export function updateState(fn) {
   return withLock(() => {
-    const state = loadState({ locked: true });
+    let was = null;
+    const state = loadState({ locked: true, seen: (t) => { was = t; } });
     const out = fn(state);
-    save(state);
+    const text = pack(state);
+    if (text !== was) save(text);
     return out;
   });
 }

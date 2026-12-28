@@ -5,13 +5,16 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { flat, PAID_FOR, strayLines } from './lib/block.mjs';
 import { emailForm, labelKey, makeAnswers, makeForm, readBack, resumeFile, shaFile, stage } from './lib/form.mjs';
+import { contentHash } from './lib/content.mjs';
+import { setFound } from './lib/find/results.mjs';
 import { blockError, end, look, mayGo, needsYes, outdated, periodStart, placesTaken, settle, stageOf, STEP_MS, writeSend } from './lib/gates.mjs';
+import { foundCounts, readCommands } from './lib/read.mjs';
 import { companyKey, isNever, samePage } from './lib/sites.mjs';
 import { documentFile, hashOf, historyFile, loadState, newId, readOr, Refused, resumeText, sends, sha, toolsDir, updateState, writeAtomic, writeRecord } from './lib/store.mjs';
 
 const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const usage = (say) => new Refused('usage', say);
-const FLAGS = { url: 1, email: 1, stop: 1, words: 1, tab: 1, kind: 1, why: 1, count: 1, days: 1, text: 1, settle: 1, person: 1, wishes: 1, place: 1, 'show-first': 1, told: 0, again: 0, back: 0, possible: 0, withdraw: 0, 'go-on': 0, all: 0 };
+const FLAGS = { url: 1, email: 1, stop: 1, words: 1, tab: 1, kind: 1, why: 1, count: 1, days: 1, text: 1, settle: 1, person: 1, wishes: 1, place: 1, 'show-first': 1, mark: 1, file: 1, dir: 1, told: 0, again: 0, back: 0, possible: 0, withdraw: 0, 'go-on': 0, all: 0 };
 function parse(argv) {
   const o = { _: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -45,6 +48,8 @@ function noteDocument(state, now, { wishes }) {
   if (d.wishes !== wishes) Object.assign(d, { was: d.wishes, wishes });
   Object.assign(d, { hash: sha(text), before: d.copy, copy: text ? copy : null });
 }
+// The fields that J add takes: the thin names, then what a board said.
+const ADDED = ['company', 'title', 'url', 'desc', 'place', 'website', 'salary', 'posted', 'warnings', 'holdWarnings', 'fit', 'mark', 'placeFit', 'line', 'city', 'region', 'country', 'rawLocation', 'remote', 'type', 'openConfirmed', 'ats', 'board', 'sourceId', 'siteLinks', 'foundBy', 'alsoFoundBy', 'alsoAt', 'firstSeen', 'lastSeen'];
 const write = (fn) => updateState((state) => {
   const now = Date.now();
   settle(state, now);
@@ -104,7 +109,7 @@ const commands = {
       sent: { today: placesTaken(ctx.log, 'day', now), week: placesTaken(ctx.log, 'week', now), all: ctx.log.filter((s) => s.outcome === 'sent').length },
       agreedToday: [...new Set(ctx.log.filter((s) => Date.parse(s.at) >= periodStart(now, 'day')).flatMap((s) => boxes(s.fields)))],
       ...(state.halt ? { halt: state.halt } : {}),
-      jobs: stages, unread: jobs.filter((j) => j.fit === undefined && !j.left).length, postingChanged: jobs.filter((j) => j.reread).length,
+      jobs: stages, found: foundCounts(state, ctx.block), unread: jobs.filter((j) => j.fit === undefined && !j.left).length, postingChanged: jobs.filter((j) => j.reread).length,
       questions: [...questions.values()].sort((a, b) => b.jobs.length - a.jobs.length),
       ready: ready.slice(0, 40), ...(ready.length > 40 ? { readyMore: ready.length - 40 } : {}),
       out: jobs.filter((j) => j.step).map((j) => ({ ...line(j), step: j.step.id, since: j.step.at, checked: Boolean(j.step.checkedAt) })),
@@ -115,19 +120,28 @@ const commands = {
     };
   }),
 
-  // The stand-in of this test build for the search part: it stores jobs and what a reader said of them.
+  // Stores jobs and what a reader said of them.
   add: (o) => { const list = input(o._[0]); return write((state, now) => {
     if (!Array.isArray(list)) throw usage('Give a JSON array of jobs.');
     const out = { ok: true, added: 0, changed: [] };
     for (const g of list) {
       if (!g || !g.company || !g.title || !(g.key || g.url)) throw usage('A job needs a company, a title and a url.');
       const key = String(g.key || g.url);
-      if (!Object.hasOwn(state.jobs, key)) { state.jobs[key] = { key, addedAt: iso(now) }; out.added++; }
+      if (!Object.hasOwn(state.jobs, key)) { state.jobs[key] = { key, addedAt: iso(now), firstSeen: iso(now) }; out.added++; }
       const j = state.jobs[key];
       const was = j.hash;
-      for (const f of ['company', 'title', 'url', 'desc', 'place', 'website', 'salary', 'posted', 'warnings', 'holdWarnings', 'fit', 'mark', 'placeFit', 'line', 'found']) if (g[f] !== undefined) j[f] = g[f];
-      j.hash = hashOf([j.company, j.title, j.desc || '']);
-      if (was && was !== j.hash) out.changed.push(key);
+      j.lastSeen = iso(now);
+      for (const f of ADDED) if (g[f] !== undefined) j[f] = g[f];
+      const place = g.rawLocation || [g.city, g.region, g.country].filter(Boolean).join(', ');
+      if (g.place === undefined && place) j.place = place;
+      setFound(j, g.found);
+      j.hash = contentHash(j);
+      if (was && was !== j.hash) {
+        out.changed.push(key);
+        // A hold warning and a place verdict judged the old text.
+        if (g.holdWarnings === undefined && j.holdWarnings) { j.warnings = (j.warnings || []).filter((w) => !j.holdWarnings.includes(w)); delete j.holdWarnings; }
+        if (g.placeFit === undefined) delete j.placeFit;
+      }
       if (g.fit !== undefined) delete j.reread;
       else if (was && was !== j.hash && (j.fit !== undefined || j.form)) j.reread = 'posting changed after it was read';
       if (g.sentAt && !j.end) {
@@ -160,7 +174,7 @@ const commands = {
     const jobs = [];
     const max = o.count === undefined ? 30 : Number(o.count);
     if (!Number.isInteger(max) || max < 1) throw usage('--count is a whole number.');
-    for (const j of Object.values(state.jobs).filter((x) => x.fit !== undefined).sort(byFit)) {
+    for (const j of Object.values(state.jobs).filter((x) => x.fit !== undefined && x.mark !== 'no').sort(byFit)) {
       const need = stageOf(state, j, ctx);
       if (!['form', 'answers', 'fill'].includes(need)) wait(need);
       else if (j.mark !== 'fit' && !o.possible && !j.ok) wait('not marked as fitting');
@@ -176,7 +190,7 @@ const commands = {
   show: (o) => {
     if (!o._.length) throw usage('J show <key> ...');
     const state = loadState();
-    const jobs = o._.map((k) => { const j = jobOf(state, k); return { ...j, ref: refOf(j), ok: undefined, sendIt: j.ok && j.answers && j.ok.hash === j.answers.hash ? j.ok.words : null }; });
+    const jobs = o._.map((k) => { const j = jobOf(state, k); return { ...j, desc: j.desc, ref: refOf(j), ok: undefined, sendIt: j.ok && j.answers && j.ok.hash === j.answers.hash ? j.ok.words : null }; });
     return { ok: true, document: documentFile(), wishes: look(state).text.wishes, resume: resumeText(), jobs };
   },
 
@@ -369,12 +383,14 @@ const commands = {
     return { ok: true, id: s.id, left: Number((block.paid.usd - had - usd).toFixed(4)) };
   }),
 };
+Object.assign(commands, readCommands({ write, input, usage, jobOf, line, iso, SKILL }));
+// The command groups of the search and of the paid calls are merged here, the same way.
 
 let out;
 try {
   const [name, ...rest] = process.argv.slice(2);
   if (!name || !Object.hasOwn(commands, name)) throw usage(`Commands: ${Object.keys(commands).join(', ')}. See ${path.join(SKILL, 'INTERFACE.md')}.`);
-  out = commands[name](parse(rest));
+  out = await commands[name](parse(rest));
 } catch (e) {
   out = e instanceof Refused ? e.out : { ok: false, why: 'error', say: e.message };
   process.exitCode = 2;
