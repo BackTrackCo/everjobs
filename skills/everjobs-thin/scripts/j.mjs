@@ -5,13 +5,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { flat, goesAlone, hasWords, strayLines } from './lib/block.mjs';
 import { emailForm, labelKey, makeAnswers, makeForm, readBack, resumeFile, shaFile, stage, stageLetter, unstage } from './lib/form.mjs';
-import { contentHash } from './lib/content.mjs';
+import { contentHash, noteText } from './lib/content.mjs';
 import { setFound } from './lib/find/results.mjs';
 import { blockError, end, look, mayGo, needsYes, outdated, periodStart, placesTaken, settle, stageOf, STEP_MS, writeSend } from './lib/gates.mjs';
 import { findCommands } from './lib/find.mjs';
 import { moveOlder, oldCopy, SHOW_WRITTEN } from './lib/older.mjs';
 import { paidCommands, spent } from './lib/paid.mjs';
-import { foundCounts, readCommands } from './lib/read.mjs';
+import { foundCounts, oldScore, readCommands, short, wantsNow } from './lib/read.mjs';
 import { companyKey, hostOf, isNever, samePage } from './lib/sites.mjs';
 import { documentFile, hashOf, historyFile, loadState, newId, readOr, Refused, resumeText, sends, sha, toolsDir, updateState, writeAtomic, writeRecord } from './lib/store.mjs';
 
@@ -38,7 +38,7 @@ function input(where) {
 const iso = (now) => new Date(now).toISOString();
 const jobOf = (state, key) => { if (!Object.hasOwn(state.jobs, key || '')) throw new Refused('no_such_job', `There is no job ${key}.`); return state.jobs[key]; };
 const refOf = (j) => (j.answers ? `${j.key}#${j.answers.hash}` : null);
-const line = (j) => ({ key: j.key, company: j.company, title: j.title, ...(j.place ? { place: j.place } : {}), ...(j.fit === undefined ? {} : { fit: j.fit }), ...(j.line ? { why: j.line } : {}) });
+const line = (j) => ({ key: j.key, company: short(j.company), title: short(j.title), ...(j.place ? { place: j.place } : {}), ...(j.fit === undefined ? {} : { fit: j.fit }), ...(j.line ? { why: j.line } : {}) });
 const byFit = (a, b) => (a.mark === 'fit' ? 0 : 1) - (b.mark === 'fit' ? 0 : 1) || (b.fit ?? -1) - (a.fit ?? -1);
 
 // Each version of the document that a command meets is kept with its date, so an edit can be taken back.
@@ -52,7 +52,7 @@ function noteDocument(state, now, { wishes }) {
   Object.assign(d, { hash: sha(text), before: d.copy, copy: text ? copy : null });
 }
 // The fields that J add takes: the thin names, then what a board said.
-const ADDED = ['company', 'title', 'url', 'desc', 'place', 'website', 'salary', 'posted', 'warnings', 'holdWarnings', 'fit', 'mark', 'placeFit', 'line', 'city', 'region', 'country', 'rawLocation', 'remote', 'type', 'openConfirmed', 'ats', 'board', 'sourceId', 'siteLinks', 'foundBy', 'alsoFoundBy', 'alsoAt', 'firstSeen', 'lastSeen'];
+const ADDED = ['company', 'title', 'url', 'desc', 'place', 'website', 'salary', 'posted', 'warnings', 'holdWarnings', 'fit', 'mark', 'placeFit', 'line', 'city', 'region', 'country', 'rawLocation', 'remote', 'type', 'openConfirmed', 'ats', 'board', 'sourceId', 'siteLinks', 'foundBy', 'alsoFoundBy', 'alsoAt', 'firstSeen', 'lastSeen', 'snippet'];
 const write = (fn) => updateState((state) => {
   // A letter's file goes when its step ends. A resume copy's folder is removed where the step ends.
   const letters = Object.values(state.jobs).filter((j) => j.step?.letter).map((j) => [j, j.step.letter]);
@@ -190,9 +190,11 @@ const commands = {
     const jobs = [];
     const max = o.count === undefined ? 30 : Number(o.count);
     if (!Number.isInteger(max) || max < 1) throw usage('--count is a whole number.');
+    const wants = wantsNow(state);
     for (const j of Object.values(state.jobs).filter((x) => x.fit !== undefined && (x.mark !== 'no' || x.ok || goesAlone(block, x))).sort(byFit)) {
       const need = stageOf(state, j, ctx);
       if (!['form', 'answers', 'fill'].includes(need)) wait(need);
+      else if (oldScore(j, wants) && !j.ok) wait('its score is for older words');
       else if (!goesAlone(block, j) && !o.possible && !j.ok) wait('not marked as fitting');
       else if (need === 'form' && isNever(j.url)) wait('only on a site I never open');
       else if (taken.has(companyKey(j))) wait('one form at a time for a company');
@@ -263,6 +265,9 @@ const commands = {
       j.answers.wishes = text.wishes;
       if (hasWords(text.document, SHOW_WRITTEN) && j.answers.items.some((x) => OWN_TEXT.includes(x.by))) j.answers.showFirst ||= SHOW_WRITTEN;
     }
+    // The scores are good for these words too, so a typo costs no new read.
+    const wants = o.all && state.person ? (state.person.fits = hashOf(noteText()), wantsNow(state)) : null;
+    for (const j of wants ? Object.values(state.jobs) : []) if (j.wants) j.wants = wants;
     return { ok: true, kept: kept.map((j) => j.key) };
   }),
 

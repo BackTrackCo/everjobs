@@ -178,13 +178,13 @@ test('a search of sites that we read for nothing, and a switched-off search, pay
 
 test('a posting is read once, and never one whose text came from the employer', () => {
   const t = setup({ run: { status: 'fulfilled', cost: ['provider price 0.001 USD'], result: { results: [{ url: 'https://jobs.example.invalid/9', text: 'The whole posting of a billing engineer.' }] } }, price: null });
-  t.must('add', t.file([{ company: 'Example Widgets', title: 'Backend Engineer', url: 'https://jobs.example.invalid/9', desc: 'A snippet' }, { company: 'Example Gears', title: 'Engineer', url: 'https://jobs.lever.co/examplegears/1', desc: 'The text of the board', board: 'lever:examplegears', sourceId: '1' }]));
+  t.must('add', t.file([{ company: 'Example Widgets', title: 'Backend Engineer', url: 'https://jobs.example.invalid/9', desc: 'A snippet', snippet: true }, { company: 'Example Gears', title: 'Engineer', url: 'https://jobs.lever.co/examplegears/1', desc: 'The text of the board', board: 'lever:examplegears', sourceId: '1' }]));
   const no = t.j('paid', 'searches', '--read', 'https://jobs.lever.co/examplegears/1');
   assert.deepEqual([no.ok, no.why, t.calls()], [false, 'employer_text', 0]);
   const r = t.j('paid', 'searches', '--read', 'https://jobs.example.invalid/9');
   assert.deepEqual([r.ok, r.spent, r.text], [true, true, 'The whole posting of a billing engineer.'], JSON.stringify(r));
   assert.equal(t.show('https://jobs.example.invalid/9').desc, 'The whole posting of a billing engineer.');
-  assert.equal(t.j('paid', 'searches', '--read', 'https://jobs.example.invalid/9').why, 'again');
+  assert.equal(t.j('paid', 'searches', '--read', 'https://jobs.example.invalid/9').why, 'employer_text'); // the whole text is stored now
   assert.equal(t.calls(), 1);
   assert.ok(!fs.existsSync(path.join(t.dir, 'paid')) || !fs.readdirSync(path.join(t.dir, 'paid'), { recursive: true }).some((f) => f.endsWith('.json')), 'an answer that may not be saved is not on disk');
 });

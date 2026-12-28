@@ -77,6 +77,7 @@ function changedText(job) {
 export function storeText(job, desc) {
   if (contentHash({ ...job, desc }) === job.hash) return false;
   job.desc = desc;
+  delete job.snippet;
   job.hash = contentHash(job);
   changedText(job);
   return true;
@@ -116,6 +117,7 @@ export function mergeJobs(state, swept, nowIso) {
       if ((existing.paged && existing.paged.url) || (existing.board && !j.board)) for (const f of ['url', 'ats', 'board', 'sourceId', 'openConfirmed']) if (existing[f] !== undefined) kept[f] = existing[f];
       const other = j.foundBy && existing.foundBy && j.foundBy !== existing.foundBy ? [...new Set([...(existing.alsoFoundBy || []), j.foundBy])] : existing.alsoFoundBy;
       Object.assign(existing, { ...j, ...kept, salary, key, hash: changed ? h : existing.hash, firstSeen: existing.firstSeen || nowIso, lastSeen: nowIso, foundBy: existing.foundBy || j.foundBy, ...(other ? { alsoFoundBy: other } : {}), warnings: existing.warnings || j.warnings || [] });
+      if (!j.snippet) delete existing.snippet;
       if (changed || !existing.place) existing.place = placeText(existing); // the place a form gave stays while the posting is the same
       if (fileToLive) {
         delete existing.via;
@@ -258,7 +260,7 @@ function webPostings(results, state, foundBy) {
     const k = resultKind(r.url);
     if (k.post) queue(r, k.x ? 'x' : k.reddit ? 'reddit' : 'linkedin');
     else if (!isStr(r.company)) queue(r, 'web');
-    else out.postings.push({ title: r.title, employer: r.company, city: r.city || '', region: r.region || '', country: r.country || '', remote: r.remote === true, postedAt: r.postedAt || null, employmentType: '', salary: null, applyLinks: k.platform ? [] : [{ url: r.url, publisher: '' }], description: String(r.snippet || '').slice(0, 2000), sourceUrl: r.url });
+    else out.postings.push({ title: r.title, employer: r.company, city: r.city || '', region: r.region || '', country: r.country || '', remote: r.remote === true, postedAt: r.postedAt || null, employmentType: '', salary: null, applyLinks: k.platform ? [] : [{ url: r.url, publisher: '' }], description: String(r.snippet || '').slice(0, 2000), sourceUrl: r.url, snippet: true });
   }
   return out;
 }
@@ -285,7 +287,8 @@ async function jobOfPosting(p, { getBoard, post, now }) {
   // A job made from a post carries the post's own text. With no page to apply on, the text is the post: an address in it can be written to.
   const said = post ? String(post.body || post.text || '').replace(/\s+/g, ' ').trim() : '';
   const desc = said && (!p.applyLinks.length || said.length > p.description.length) ? said : p.description;
-  return { open: true, job: { ...asJob, desc, url: p.applyLinks.length ? p.applyLinks[0].url : p.sourceUrl, ats: null, board: null, ...links, warnings: [...screen.warnings, old ? `${old}, not confirmed open` : 'not confirmed open'], openConfirmed: false } };
+  const snippet = p.snippet || ['web', 'linkedin'].includes(post?.source);
+  return { open: true, job: { ...asJob, desc, ...(snippet ? { snippet: true } : {}), url: p.applyLinks.length ? p.applyLinks[0].url : p.sourceUrl, ats: null, board: null, ...links, warnings: [...screen.warnings, old ? `${old}, not confirmed open` : 'not confirmed open'], openConfirmed: false } };
 }
 
 // A hand-in: {raw: [{query, results}]} or {results} from a web finder, {postings} from a reader, or {batch, outcomes, postings} from the
@@ -324,6 +327,8 @@ export async function takeResults({ obj: given, fetch = globalThis.fetch, now = 
     postings = postings.filter((p) => !waiting.has(p.sourceUrl));
   }
   postings = [...postings, ...web.postings];
+  // Spacing alone is no change of a posting from a web or paid hand-in.
+  if (!found) postings = postings.map((p) => ({ ...p, description: String(p.description ?? '').replace(/\s+/g, ' ').trim() }));
   const posts = new Map(state.posts.map((p) => [p.url, p]));
   const boards = new Map();
   const getBoard = (t) => {

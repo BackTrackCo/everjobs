@@ -147,7 +147,9 @@ async function buy(kit, client, c) {
   if (!usd) return { status: 'not_run', reason: 'its price is not known, so nothing is paid' };
   const r = kit.write((state, now, { block }) => {
     const from = c.once === 'ever' ? 0 : periodStart(now, 'day');
-    if (state.spend.some((s) => s.sig === c.sig && s.outcome !== 'unpaid' && s.outcome !== 'approval' && Date.parse(s.at) >= from)) return { no: { why: 'again', say: c.once === 'ever' ? 'This was paid for this job already.' : 'This same call was made today already.' } };
+    const before = state.spend.find((s) => s.sig === c.sig && s.outcome !== 'unpaid' && s.outcome !== 'approval' && Date.parse(s.at) >= from);
+    const maybe = before && ['unknown', 'pending'].includes(before.outcome) ? ' It ended with no clear answer, so it may have been paid.' : '';
+    if (before) return { no: { why: 'again', say: `${c.once === 'ever' ? 'This was paid for this job already.' : 'This same call was made today already.'}${maybe}` } };
     const no = refusal(state, block, c.for, usd, now);
     if (no) return { no, stop: true };
     const s = { id: newId(), at: new Date(now).toISOString(), for: c.for, usd, what: c.what, sig: c.sig, search: null, outcome: 'pending', settled: false };
@@ -180,7 +182,8 @@ function callsOf(o, kit, state, block) {
   const [what, where] = o._;
   if (o.read !== undefined) {
     const j = kit.jobOf(state, o.read);
-    if (j.board && j.sourceId && j.via !== 'files' && !j.paged && j.desc) return { no: { ok: false, spent: false, why: 'employer_text', say: 'The text of this job came from the employer. Judge from it.' } };
+    // Only a snippet of a web or paid search, or no text, is read for money. Every other text came whole.
+    if (j.desc && !j.snippet) return { no: { ok: false, spent: false, why: 'employer_text', say: 'The whole text of this posting is stored. Judge from it.' } };
     if (!/^https?:\/\//.test(j.url || '')) return { no: { ok: false, spent: false, why: 'no_link', say: 'This job has no link to read.' } };
     return { calls: [{ kind: 'read', for: 'searches', tool: POSTING_READ.tool, key: j.key, input: { urls: [j.url], text: true }, sig: sigOf(POSTING_READ.tool, j.url), what: `${POSTING_READ.tool}: ${j.url}`, once: 'ever' }] };
   }

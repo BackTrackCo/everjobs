@@ -98,14 +98,14 @@ test('a warning with hold stays with the job', () => {
   h.score([rank('a', 80), { op: 'warn', key: 'a', warning: 'recruiter post', hold: true }]);
   assert.deepEqual([h.job('a').warnings, h.job('a').holdWarnings], [['recruiter post'], ['recruiter post']]);
 });
-test('after a changed wish the job is read again, stays in J next, and counts as older', () => {
+test('after a changed wish the job is read again, is held in J next, and counts as older', () => {
   const h = readJobs(['a']);
   h.score([rank('a', 80)]);
   assert.equal(h.read().jobs, 0);
   h.write(fitting('Only remote work.'));
   h.person();
   assert.equal(h.must('status').found.olderWishes, 1);
-  assert.equal(h.must('next').jobs.length, 1);
+  assert.deepEqual(h.must('next').waiting, { 'its score is for older words': 1 });
   assert.equal(h.read().jobs, 1);
 });
 test('under 50, a job with a form stays possible', () => {

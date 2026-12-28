@@ -110,7 +110,7 @@ test('a helper that ended with no score: the job is counted, named and handed ou
 // A text that nobody could read holds the job, and the hold goes when the text arrives.
 function held(more = {}) {
   const h = home({ document: doc({ text: fitting('Backend work.'), ...more }) });
-  h.must('add', h.file([{ key: 'https://jobs.example.invalid/9', company: 'Example Widgets', title: 'Backend Engineer', city: 'Toronto', url: 'https://jobs.example.invalid/9', desc: 'A snippet' }]));
+  h.must('add', h.file([{ key: 'https://jobs.example.invalid/9', company: 'Example Widgets', title: 'Backend Engineer', city: 'Toronto', url: 'https://jobs.example.invalid/9', desc: 'A snippet', snippet: true }]));
   h.must('read', '--person', h.file({ role: null, roleWords: [], remote: true, freelance: 'off', places: ['Toronto'] }));
   const score = (...ops) => {
     const [{ file }] = h.must('read', '--dir', path.join(h.root, 'files'), '--again').calls[0];
@@ -164,4 +164,16 @@ test('an older setup gets only the sure ones, and its possible jobs wait', () =>
   assert.deepEqual(alone, { a: true, b: false, c: false });
   h.write(fs.readFileSync(path.join(h.dir, 'how-i-apply.md'), 'utf8').replace('on my own, only the sure ones', 'on my own'));
   assert.deepEqual(h.must('list').jobs.map((j) => j.alone === true), [true, true, false]);
+});
+test('J same --all makes the scores good for new words, so a typo costs nothing', () => {
+  const h = home({ document: doc({ text: fitting('Backend wrok.') }) });
+  h.add('a', { fit: undefined, mark: undefined });
+  h.must('read', '--person', h.file({ role: null, roleWords: [], remote: true, freelance: 'off', places: [] }));
+  const [{ file }] = h.must('read', '--dir', path.join(h.root, 'files')).calls[0];
+  const [seen] = h.must('read', '--file', file).jobs;
+  h.must('score', h.file([{ op: 'rank', key: 'a', rev: seen.rev, fit: 80, line: 'ok', placeFit: 'yes' }]));
+  h.write(doc({ text: fitting('Backend work.') }));
+  assert.deepEqual([nexts(h), listed(h, 'a').olderWishes, listed(h, 'a').alone], [[], true, ['its score is for older words']]);
+  h.must('same', '--all', '--wishes', h.wishes('a'));
+  assert.deepEqual([nexts(h), listed(h, 'a').olderWishes, h.must('read').jobs], [['a'], undefined, 0]);
 });

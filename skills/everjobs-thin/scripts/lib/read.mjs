@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { blockSay } from './block.mjs';
+import { blockSay, goesAlone } from './block.mjs';
 import { noteText } from './content.mjs';
 import { evenGroups, packGroups, postFacts, postTextOf, READ_POST_MAX } from './find/postinfo.mjs';
 import { needsPage as noPage } from './find/results.mjs';
@@ -28,13 +28,16 @@ function present(state) {
   return { head, wants: hashOf(head) };
 }
 
+// A score that was made for older words of "What fits me" or for an older person. A job stored with a score has no `wants`.
+export const wantsNow = (state) => present(state)?.wants;
+export const oldScore = (j, wants) => Boolean(wants && j.wants && j.wants !== wants);
 const gone = (j) => Boolean(j.left || j.step || (j.end && ['sent', 'unknown'].includes(j.end.outcome)));
 const never = (j, block) => block.ok && block.never.some((e) => companyMatch(e, j) === 'same');
 const textLost = (j) => Boolean(j.text) && !fs.existsSync(textFile(j.text));
 const due = (j, wants) => j.fit === undefined || Boolean(j.reread) || j.wants !== wants || textLost(j);
 const waits = (j, wants, block) => Boolean(j.text || j.url) && !gone(j) && !never(j, block) && due(j, wants);
 // A fitting job with no page to apply on, and no word yet from a helper who looked for one.
-const needsPage = (j, block) => j.mark === 'fit' && !j.step && noPage(j) && !never(j, block);
+const needsPage = (j, block) => (j.mark === 'fit' || goesAlone(block, j)) && !j.step && noPage(j) && !never(j, block);
 
 const marks = (jobs) => jobs.reduce((n, j) => { n[j.fit === undefined ? 'unread' : j.mark] += 1; return n; }, { fit: 0, possible: 0, no: 0, unread: 0 });
 export function foundCounts(state, block) {
@@ -44,7 +47,7 @@ export function foundCounts(state, block) {
 }
 
 // Would this job go out with no word from the person? True, or what holds it.
-function alone(j, ctx) {
+function alone(j, ctx, wants) {
   const { block } = ctx;
   if (j.end && ['sent', 'unknown'].includes(j.end.outcome)) return [j.end.outcome === 'sent' ? 'sent' : 'nobody can tell if it went out'];
   if (j.left) return [`left out: ${j.left.why}`];
@@ -53,7 +56,7 @@ function alone(j, ctx) {
   const named = block.never.find((e) => companyMatch(e, j) === 'same');
   if (named) return [`"Never" names ${named.name}`];
   const { shown, why } = needsYes(j, ctx);
-  const open = [...(block.send === 'paused' ? ['sending is paused'] : []), ...(j.reread ? [j.reread] : []), ...(yes(j) ? why.filter((w) => !j.ok.told.includes(w)) : [...shown, ...why])];
+  const open = [...(block.send === 'paused' ? ['sending is paused'] : []), ...(j.reread ? [j.reread] : []), ...(oldScore(j, wants) && !yes(j) ? ['its score is for older words'] : []), ...(yes(j) ? why.filter((w) => !j.ok.told.includes(w)) : [...shown, ...why])];
   return open.length ? open : true;
 }
 
@@ -86,6 +89,7 @@ const view = (j) => {
     rev: j.hash || null,
   };
 };
+export const short = (s) => String(s ?? '').slice(0, 200); // a title or a company name in printed output
 const newDir = (name) => fs.mkdtempSync(path.join(os.tmpdir(), name));
 const chunks = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 const words = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string');
@@ -145,7 +149,7 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
       const to = path.join(newDir('everjobs-review-'), 'review.json');
       const body = JSON.stringify({ read: REVIEW_READ, ...head, jobs }, null, 2);
       fs.writeFileSync(to, body, { mode: 0o600 });
-      return { ok: true, file: to, lines: body.split('\n').length, read: REVIEW_READ, ...(unknown.length ? { unknown } : {}), jobs: jobs.map((j) => ({ key: j.key, title: j.title, company: j.company, rev: j.rev })) };
+      return { ok: true, file: to, lines: body.split('\n').length, read: REVIEW_READ, ...(unknown.length ? { unknown } : {}), jobs: jobs.map((j) => ({ key: j.key, title: j.title, company: j.company, rev: j.rev })).map((j) => ({ ...j, title: short(j.title), company: short(j.company) })) };
     });
   }
 
@@ -211,9 +215,10 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
     const from = o.days === undefined ? null : periodStart(Date.now(), 'day') - (count(o.days, 'days') - 1) * 86400000;
     const state = loadState();
     const ctx = look(state);
+    const wants = wantsNow(state);
     const all = Object.values(state.jobs).filter((j) => from === null || Date.parse(j.firstSeen) >= from);
     const match = all.filter((j) => o.mark === undefined || j.mark === o.mark).sort((a, b) => (b.fit ?? -1) - (a.fit ?? -1));
-    const jobs = (o.count === undefined ? match : match.slice(0, count(o.count, 'count'))).map((j) => ({ key: j.key, mark: j.mark, placeFit: j.placeFit, alone: alone(j, ctx), company: j.company, title: j.title, place: j.place, pay: j.salary, posted: j.posted, url: j.url, fit: j.fit, line: j.line, warnings: j.warnings || [], found: j.found }));
+    const jobs = (o.count === undefined ? match : match.slice(0, count(o.count, 'count'))).map((j) => ({ key: j.key, mark: j.mark, placeFit: j.placeFit, alone: alone(j, ctx, wants), ...(oldScore(j, wants) ? { olderWishes: true } : {}), company: short(j.company), title: short(j.title), place: j.place, pay: j.salary, posted: j.posted, url: j.url, fit: j.fit, line: j.line, warnings: j.warnings || [], found: j.found }));
     return { ok: true, jobs, counts: { ...marks(all.filter((j) => !j.left)), shown: jobs.length, more: match.length - jobs.length } };
   }
 

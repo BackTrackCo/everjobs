@@ -11,6 +11,8 @@ import { contentHash } from './content.mjs';
 import { resumeFile, shaFile } from './form.mjs';
 import { companyMatch, hostOf } from './sites.mjs';
 import { documentFile, hashOf, home, loadState, newId, readOr, resumeText, sends, sha, toolsDir, updateState, writeAtomic, writeRecord } from './store.mjs';
+import { graph } from './find/graph.mjs';
+import { periodStart } from './gates.mjs';
 
 export const SHOW_WRITTEN = 'Show me a form first when you wrote an answer on it yourself.';
 const SHOW_TERMS = 'Show me required terms before you accept them.';
@@ -115,6 +117,7 @@ function moveJob(o, key, { state, counts, wants }) {
   Object.assign(j, { url: applyUrl(o) || o.url, desc, hash: o.hash || contentHash(o), addedAt: o.firstSeen || new Date().toISOString() });
   j.place = o.rawLocation || [o.city, o.region, o.country].filter(Boolean).join(', ') || (o.remote ? 'Remote' : undefined);
   if (o.employerWebsite) j.website = o.employerWebsite;
+  if (o.via === 'web') j.snippet = true;
   const found = foundOf({ ...o, key }, list(state.posts));
   if (found) j.found = found;
 
@@ -351,6 +354,14 @@ function documentOf({ state, profile, prefs, rules, lessons, answers, bad }) {
   return { text, send, why, noLimit: on.length && !limit ? on : null, excluded: never, person: person.role ? { ...person, resumeStart: undefined } : null, fitsText: sections.find(([t]) => t === 'What fits me')?.[1] || '' };
 }
 
+// What the earlier setup paid today still counts. A search with no cost on record counts its full price.
+function bringSpend(state, old) {
+  const today = (x) => Date.parse(x.at) >= periodStart(Date.now(), 'day');
+  const searches = list(obj(old.search).history).filter((h) => h.paid && today(h)).map((h) => ({ at: h.at, usd: graph().paidSearches[obj(h.input).tool] || 0, what: `before: ${obj(h.input).tool}` }));
+  const others = list(old.paidCalls).filter(today).map((c) => ({ at: c.at, usd: (c.cents || 0) / 100, what: `before: ${c.need}` }));
+  for (const s of [...searches, ...others]) state.spend.push({ id: newId(), ...s, settled: true });
+}
+
 function moveResume(state, profile) {
   if (state.resume) return false;
   const text = str(profile.resumeText) || str(readOr(oldFile('resume.txt')));
@@ -431,6 +442,7 @@ export function moveOlder() {
     }
     const coming = oldSends(old);
     bringSends(state, coming);
+    bringSpend(state, old);
     const at = new Date().toISOString();
     const note = { id: newId(), at, text: noteOf({ doc, kept, jobs, sent: coming.filter((s) => s.outcome === 'sent').length, unknown: coming.filter((s) => s.outcome === 'unknown').length, held: answers.held, bad, noResume, old }) };
     (state.notes ||= []).push(note);

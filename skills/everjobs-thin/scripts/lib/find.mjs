@@ -76,7 +76,9 @@ async function boards(o, { input, usage }) {
     } catch (e) { notes.push(`the company boards could not be read: ${e.message}`); }
     if (p.stopped) return { ok: false, why: 'too_wide', say: p.stopped, boards: p.estimate.boards, minutes: p.estimate.minutes };
     if (p.line) notes.push(p.line);
-    if (p.unread.length) notes.push(`${p.unread.length} boards were not read, the first: ${p.unread[0].board} (${p.unread[0].reason})`);
+    const failed = p.unread.filter((u) => u.reason !== 'no postings returned');
+    if (failed.length) notes.push(`${failed.length} boards were not read: ${failed.slice(0, 10).map((u) => `${u.board} (${u.reason})`).join(', ')}${failed.length > 10 ? ` and ${failed.length - 10} more` : ''}`);
+    if (p.unread.length > failed.length) notes.push(`${p.unread.length - failed.length} boards have no open jobs`);
     const f = only ? {} : await files({ store: (jobs) => updateState((s) => mergeJobs(s, jobs.map((j) => ({ ...j, foundBy: id })), new Date().toISOString())) });
     notes.push(...(f.notes || []));
     return { found: p.jobs.length + (f.added || 0) + (f.alreadyStored || 0), new: added + (f.added || 0), notes, boardsRead: p.boardsRead || 0, ...(noBoard.length ? { noBoard } : {}), ...(f.systems ? { files: { systems: f.systems, rows: f.rows, remoteNoCountry: f.remoteNoCountry, megabytes: f.megabytes } } : {}) };

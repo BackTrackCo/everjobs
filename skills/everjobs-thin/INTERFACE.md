@@ -66,21 +66,21 @@ A day starts at midnight, a week on Monday, a month on the first, in the time of
 | `J read [--dir <dir>] [--again]` | Writes the files for the agents: slices of 20 jobs, batches of posts, pages to find. A slice stays handed out 30 minutes, `--again` hands it out at once. `why: "person"` with `section` when "What fits me" changed | `calls` (groups of 8 {`kind`, `file`, `count`}), `jobs`, `slices`, `posts`, `pages`, `inOpenSlice`, `noScore` [{`key`, `company`, `title`, `times`}] (handed out twice or more with no score since the last one, it stays waiting) |
 | `J read --file <slice>` | The reader's file, with the rules and the person | `file`, `lines`, `read`, `jobs` [{`key`, `title`, `company`, `rev`}], `unknown` |
 | `J score <file>` | `[{op: "rank", key, rev, fit, line, placeFit, contactTitles}, {op: "warn", key, warning, hold}]`. `fit` 70 and up is marked `fit`, 50 and up `possible`, else `no` | `applied`, `ranked`, `ignored`, `needsFullRead`, `superseded` |
-| `J list [--mark <m>] [--days n] [--count n]` | Jobs by score. `alone`: `true` when it would go out with no word from the person, else what holds it: sent, left out, stopped, under `Never`, paused, posting changed, or why it waits for a yes | `jobs` [{`key`, `mark`, `placeFit`, `alone`, `company`, `title`, `place`, `pay`, `posted`, `url`, `fit`, `line`, `warnings`, `found`}], `counts` (without the left ones) |
+| `J list [--mark <m>] [--days n] [--count n]` | Jobs by score. `olderWishes`: true on a score for older words. `alone`: `true` when it would go out with no word from the person, else what holds it: sent, left out, stopped, under `Never`, paused, posting changed, or why it waits for a yes | `jobs` [{`key`, `mark`, `placeFit`, `alone`, `company`, `title`, `place`, `pay`, `posted`, `url`, `fit`, `line`, `warnings`, `found`}], `counts` (without the left ones) |
 
-Every `J find` gives `search`, `found`, `new`, `posts`, `notes`, `remaining`.
+The note of a sweep names up to 10 boards that were not read, and counts boards with no open jobs apart. Every `J find` gives `search`, `found`, `new`, `posts`, `notes`, `remaining`.
 
 ## Paid
 
 | Command | Does |
 | --- | --- |
 | `J paid searches <file>` | `[{"tool", "input": {"query", "host", "remote", "country", "days"}}]`, one after the other. `results` [{`tool`, `query`, `status`, `found`, `new`, `posts`, `usd`, `reason`}], `left` |
-| `J paid searches --read <key>` | The text of a posting that no free read gives, once for a job. Refused when the text came from the employer |
+| `J paid searches --read <key>` | The text of a posting that no free read gives, once for a job. Only for a snippet of a web or paid search, or a job with no text |
 | `J paid searches --page <key>` | `links` for a page to apply on, once for a job |
 | `J paid contacts <file>`, `J paid writing <file>` | The same call. The answer is in `file`, or in `result` when it may not be kept |
 | `J paid <searches, contacts or writing> <USD>`, then `J paid <USD it cost> --settle <id>` | Only the check and the record, for a paid call made in another way |
 
-`status`: `ok`, `empty`, `not_run` (nothing was paid), `held` (it may have been paid, so it is not sent again), `needs_approval` (nothing was paid, the wallet asks the person). `recovered`: answers of an earlier run that were paid and are stored now. The full price is on the record before the call. A call with no known price is not made. The same call again on the same day is refused.
+`status`: `ok`, `empty`, `not_run` (nothing was paid), `held` (it may have been paid, so it is not sent again), `needs_approval` (nothing was paid, the wallet asks the person). `recovered`: answers of an earlier run that were paid and are stored now. The full price is on the record before the call. A call with no known price is not made. The same call again on the same day is refused, and the refusal says when it may have been paid.
 
 `why` of `start` and `check`: `block`, `unchecked_send`, `paused`, `left_out`, `stopped`, `sent`, `unknown`, `out`, `never`, `posting_changed`, `no_form`, `no_answers`, `site_not_allowed`, `question`, `words_changed`, `words_gone`, `resume_changed`, `needs_yes` (with `reasons` and `ref`), `most`. Only `check`: `no_such_step`, `checked_before`, `answers_changed`, `other_tab`, `other_page`, `other_file`, `other_email`, `form`.
 
@@ -126,7 +126,7 @@ No form is opened on: linkedin.com, indeed.com, glassdoor.com, ziprecruiter.com,
 
 `<home>/everjobs/`: `state.json` {`jobs`, `halt`, `spend`, `resume`, `doc`, `person`, `search` {`seq`, `history`, `pagesTried`}, `posts`, `notes`, `moved` {`at`, `from`}}, `state.copy.json`, `state.seal`, `.key`, `state.lock`, `sent/<step>.json`, `resume/`, `resume.txt`, `text/<hash>.txt` (the posting texts), `history/how-i-apply <date>.md`, `tools/`.
 
-A job: `key`, `company`, `title`, `url`, `text` (the file of its posting, read as `desc`), `hash`, `place`, `website`, `fit`, `mark`, `placeFit`, `line`, `holdWarnings`, `found`, `wants` (what its score was judged against), `handedOut`, `reviewRead` {`wants`, `at`, `readFrom`}, `sunk`, `handed` (times handed out with no score), `contactTitles`, `paged` {`at`, `url` or `why`}, `foundBy`, `firstSeen`, `reread`, `left` {`why`}, `form` {`url`, `hosts`, `fields`, `hash`, `posting`, `email`}, `answers` {`items`, `waits`, `hash`, `wishes`, `posting`, `form`, `place`, `showFirst`}, `ok` {`hash`, `words`, `at`}, `step` {`id`, `at`, `tab`, `file`, `letter`, `checkedAt`} while a helper has it, `end` {`step`, `outcome`, `words`, `by`} after it, `stop` {`kind`, `words`, `host`}, `heard` [{`quote`, `words`}].
+A job: `key`, `company`, `title`, `url`, `text` (the file of its posting, read as `desc`), `hash`, `place`, `website`, `fit`, `mark`, `placeFit`, `line`, `holdWarnings`, `found`, `wants` (what its score was judged against), `handedOut`, `reviewRead` {`wants`, `at`, `readFrom`}, `sunk`, `handed` (times handed out with no score), `contactTitles`, `snippet` (its text is only a snippet of a search), `paged` {`at`, `url` or `why`}, `foundBy`, `firstSeen`, `reread`, `left` {`why`}, `form` {`url`, `hosts`, `fields`, `hash`, `posting`, `email`}, `answers` {`items`, `waits`, `hash`, `wishes`, `posting`, `form`, `place`, `showFirst`}, `ok` {`hash`, `words`, `at`}, `step` {`id`, `at`, `tab`, `file`, `letter`, `checkedAt`} while a helper has it, `end` {`step`, `outcome`, `words`, `by`} after it, `stop` {`kind`, `words`, `host`}, `heard` [{`quote`, `words`}].
 
 `found` says where the job was found, in words that a form can take. It is set once. When it first arrives on a job whose answers wait, the answers go.
 
@@ -146,4 +146,6 @@ Each write goes through a lock and leaves a check value (HMAC with `.key`). A st
 
 A hold warning judged the text that the reader saw. It ends, with the place verdict, when a new text of the posting arrives, free or by `J paid searches --read`. The job is then read again.
 
-An older setup that sent on its own gets `on my own, only the sure ones`, and its note says once that the others wait.
+A score counts for the words of "What fits me" and the person it was made for (`wants`). After an edit, `J next` holds such a job as `its score is for older words` until it is read again, unless the person gave a yes. `J same --all --wishes <w>` stamps the scores as good too. A title and a company are cut at 200 characters in printed lists.
+
+A move brings what the older setup paid today as settled spend. An older setup that sent on its own gets `on my own, only the sure ones`, and its note says once that the others wait.
