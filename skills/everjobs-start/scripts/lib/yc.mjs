@@ -7,8 +7,8 @@ export const FOUND = "Y Combinator's job pages";
 
 // The public Y Combinator job pages, read in code for discovery only, logged out, through guardedFetch and nothing else:
 // the role page (and its place page) and the company page. The paths were checked against YC's robots.txt when they were chosen
-// (a recorded copy is in the tests), robots.txt is never fetched at run time. The browser never opens a YC host and nothing is filled
-// or applied there. A job found here goes through the employer-posting steps like any posting, the pages' relative dates are
+// (a recorded copy is in the tests); robots.txt is never fetched at run time. The browser never opens a YC host and nothing is filled
+// or applied there. A job found here goes through the employer-posting steps like any posting; the pages' relative dates are
 // never used, and the employer's board says whether the job is open.
 const ORIGIN = () => `https://${graph().ycRead.host}`;
 export const ycPaceMs = () => graph().ycRead.paceMs; // between two YC requests, one at a time
@@ -16,7 +16,7 @@ export const DEFAULT_YC_BUDGET_MS = 90_000;
 const SAVE_EVERY = 20;
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// YC's role pages, by their own slugs. Which one fits the person's role is the model's call at setup (`search.ycRole`), code checks
+// YC's role pages, by their own slugs. Which one fits the person's role is the model's call at setup (`search.ycRole`); code checks
 // only that it is one of these. No page named, or "none": no YC read.
 export function ycRoleSlug(profile) {
   const r = (profile.search || {}).ycRole;
@@ -37,7 +37,7 @@ export function dataPage(html) {
 
 const ROLE_JOB = /^\/companies\/[a-z0-9-]+\/jobs\/[A-Za-z0-9-]+$/;
 const COMPANY = /^\/companies\/[a-z0-9-]+$/;
-// The listing: only postings of the expected shape are kept, null when the page is not the listing page or no posting fits.
+// The listing: only postings of the expected shape are kept; null when the page is not the listing page or no posting fits.
 export function parseListing(html) {
   const d = dataPage(html);
   if (!d || d.component !== 'WaasJobListingsPage' || !d.props || !Array.isArray(d.props.jobPostings)) return null;
@@ -63,7 +63,7 @@ export function companyWebsite(html, name = null) {
   return c.website;
 }
 
-// The place: a YC place page whose name is the person's city, word for word, when it lists one, else the whole role page, and review
+// The place: a YC place page whose name is the person's city, word for word, when it lists one; else the whole role page, and review
 // judges each posting's place.
 export function placeSlug(places, profile) {
   const cities = placesOf(profile).map((p) => String(p).split(',')[0].trim().toLowerCase()).filter(Boolean);
@@ -72,7 +72,7 @@ export function placeSlug(places, profile) {
   return remoteOf(profile) === true ? (places.find((p) => p.slug === 'remote') || {}).slug || null : null;
 }
 
-// The pay range of a listing ("$100K - $150K CAD", "\u20b9800K - \u20b92M INR") as the posting's salary by the year, null when it is not a range.
+// The pay range of a listing ("$100K - $150K CAD", "\u20b9800K - \u20b92M INR") as the posting's salary by the year; null when it is not a range.
 // A dollar with no code is USD. The listing's own words go into the text too, so the review reads them as YC wrote them.
 const SIGN_CODE = { $: 'USD', '\u00a3': 'GBP', '\u20ac': 'EUR', '\u20b9': 'INR' };
 export function ycSalary(range) {
@@ -82,7 +82,7 @@ export function ycSalary(range) {
   const n = (v, u) => Math.round(Number(v) * ({ K: 1e3, M: 1e6 }[String(u || '').toUpperCase()] || 1));
   return { min: n(m[2], m[3]), max: n(m[5], m[6]), currency: currency.toUpperCase(), period: 'year' };
 }
-// The listing keeps its whole place text (rawLocation: "Los Angeles, CA, US / Remote (US)"), the city is its first place, for display.
+// The listing keeps its whole place text (rawLocation: "Los Angeles, CA, US / Remote (US)"); the city is its first place, for display.
 export function toPosting(j, website) {
   const first = j.location.split('/')[0].split(',')[0].trim();
   const url = `${ORIGIN()}${j.url}`;
@@ -90,8 +90,8 @@ export function toPosting(j, website) {
   return { title: j.title, employer: j.company, employerWebsite: website || null, city: /^remote/i.test(first) ? '' : first, region: '', country: '', rawLocation: j.location, employmentType: j.type || '', remote: /\bremote\b/i.test(j.location), postedAt: null, salary: ycSalary(j.salaryRange), applyLinks: [{ url, publisher: 'Y Combinator' }], description: text ? `${text}.` : '', sourceUrl: url };
 }
 
-// One run. One request at a time with the fixed pace between them, a page that fails or changes
-// shape is skipped with one line, never retried, the time budget leaves the rest for the next run.
+// One run. One request at a time with the fixed pace between them; a page that fails or changes
+// shape is skipped with one line, never retried; the time budget leaves the rest for the next run.
 export async function runYc({ fetch, profile, state = loadState(), sleep = sleepMs, clock = Date.now, budgetMs = DEFAULT_YC_BUDGET_MS, now = Date.now(), foundBy = 'yc' }) {
   const lines = [];
   const started = clock();

@@ -4,7 +4,7 @@ import { SYSTEMS } from './systems/index.mjs';
 // The only network door for the scripts. Hosts outside this list are refused.
 export const ALLOWED_HOSTS = [
   'boards-api.greenhouse.io',
-  'boards-api.eu.greenhouse.io', // does not resolve (checked 2026-12-01), nothing calls it, Greenhouse is always read on the US host
+  'boards-api.eu.greenhouse.io', // does not resolve (checked 2026-12-01); nothing calls it, Greenhouse is always read on the US host
   'api.lever.co',
   'api.eu.lever.co', // verified (checked 2026-12-01): an EU Lever board answers only here
   'api.ashbyhq.com',
@@ -71,7 +71,7 @@ export const YC_PATHS = [
   /^\/companies\/[a-z0-9-]+\/jobs\/[A-Za-z0-9-]+$/,
 ];
 // The free freelance readers (freelance.mjs): one host and one path each, GET only, logged out, no redirect followed. We Work Remotely's
-// category feeds and Himalayas' jobs feed. `freelancer.com` and `guru.com` stay on the never-automated list for opening and applying, `upwork.com` and `fiverr.com`
+// category feeds and Himalayas' jobs feed. `freelancer.com` and `guru.com` stay on the never-automated list for opening and applying; `upwork.com` and `fiverr.com`
 // have no path here at all.
 export function assertFreelanceRead(url) {
   const u = new URL(url);
