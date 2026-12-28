@@ -229,3 +229,9 @@ test('P1 the same input in another order is not bought twice', () => {
   for (const input of [{ query: 'engineering manager Example Widgets', limit: 5 }, { limit: 5, query: 'engineering manager Example Widgets' }]) t.j('paid', 'contacts', t.file([{ tool: 'people-tool', input }]));
   assert.equal(t.calls(), 1);
 });
+
+test('P2 contacts and writing take no job search tool', () => {
+  const t = setup();
+  for (const what of ['contacts', 'writing']) assert.equal(t.j('paid', what, t.file([{ tool: 'openwebninja-jsearch', input: { query: 'backend engineer' } }])).why, 'bad_file', what);
+  assert.equal(t.calls(), 0);
+});

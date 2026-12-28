@@ -206,8 +206,8 @@ function callsOf(o, kit, state, block) {
   }
   const list = kit.input(where);
   const names = personal();
-  const bad = (r) => !r || typeof r.tool !== 'string' || !r.input || typeof r.input !== 'object' || TOOLS[r.tool]?.off || (what === 'contacts' && names(JSON.stringify(r.input)));
-  if (!Array.isArray(list) || !list.length || list.some(bad)) return { no: { ok: false, why: 'bad_file', say: 'Nothing was paid. The file is [{"tool": "<id>", "input": {...}}], with a tool that is not switched off, and a search for contacts names no one of the person.' } };
+  const bad = (r) => !r || typeof r.tool !== 'string' || !r.input || typeof r.input !== 'object' || Object.hasOwn(TOOLS, r.tool) || (what === 'contacts' && names(JSON.stringify(r.input)));
+  if (!Array.isArray(list) || !list.length || list.some(bad)) return { no: { ok: false, why: 'bad_file', say: 'Nothing was paid. The file is [{"tool": "<id>", "input": {...}}], with a tool that is no job search, and a search for contacts names no one of the person.' } };
   return { calls: list.map((r) => ({ kind: 'other', for: what, tool: r.tool, input: r.input, sig: sigOf(r.tool, r.input), what: `${r.tool}: ${String(r.input.query || '').slice(0, 120)}`, once: 'day' })) };
 }
 
