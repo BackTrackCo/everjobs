@@ -152,5 +152,11 @@
   });
   // Every application marks something. A form where nothing came out required has marks this script cannot see, so it states none.
   if (!fields.some((f) => f.required)) for (const f of fields) delete f.required;
-  return fields;
+  // The frames that show now. A site loads its bot check hidden with every form, and only `read_page` names such a frame.
+  const frames = [...document.querySelectorAll('iframe')].flatMap((f) => {
+    const { width, height, right, bottom } = f.getBoundingClientRect();
+    const shows = width > 1 && height > 1 && right + scrollX > 0 && bottom + scrollY > 0 && f.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+    return shows ? [{ title: clean(f.title), size: `${Math.round(width)}x${Math.round(height)}` }] : [];
+  });
+  return { fields, frames };
 })()
