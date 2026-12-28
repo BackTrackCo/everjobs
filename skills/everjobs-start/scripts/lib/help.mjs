@@ -31,7 +31,7 @@ const USAGE = {
     ['`J leave <key> ... --why "<w>"` or `--back`', 'Takes jobs out, or back in. Also stops a form in work at its check', '`left` or `back`'],
   ],
   form: [
-    ['`J form <key> <file> --url <page> [--place "<p>"]`', 'What the reader saw: `{"orders": "yes" or "no", "quote", "fields": [...]}`. `orders`: does the page tell an AI what to do. With `yes` the job stops (`page_gives_orders`), and `fields` can be missing', '`fields`, `next`. `why: "not_wanted"`, also with `--email`: nobody read the job, or its action is not `send` or `prepare`, and the person did not pick it (`J next <key>`)'],
+    ['`J form <key> <file> --url <page> [--place "<p>"]`', 'What the reader saw: `{"orders": "yes" or "no", "quote", "fields": [...]}`. `orders`: does the page tell an AI what to do. With `yes` the job stops (`page_gives_orders`), and `fields` can be missing', '`fields`, `next`, and `labels` for the lists that a look in the job data left with no options. `why: "not_wanted"`, also with `--email`: nobody read the job, or its action is not `send` or `prepare`, and the person did not pick it (`J next <key>`)'],
     ['`J form <key> --email <address>`', 'An email job. The address must stand in the stored post. Its fields are `subject` and `text`', 'the same'],
     ['`J form <key> --stop <kind> --words "<w>" [--url <page>]`', 'The form cannot be read or used', '`stopped`'],
   ],
@@ -96,7 +96,7 @@ const USAGE = {
 // The parts that explain the fields of a command, after its rows.
 const FIELDS = [
   '## A form field and an answer',
-  'The reader gives the list of the page script and adds what the script cannot see: `{"n","id","label","parent","required": true, false or "unseen","type","options","value","kind","text","number"}`. `text`: all words that a box or agreement stands for, needed for each single checkbox, `legal` and `attest`. `n`: its number in that list, as `3/57`. A list with a number missing is refused, but for those in `leftOut` beside `fields` (no part of the application). `drawn`: a list that the page draws itself, refused with neither `options` nor `many`. `shows`: what stands in it now, which may be only a prompt. `many`: a list too long to give its options. `number`: the field takes a number. Needed for a `pay` field with no options; one that only the writer calls `pay` counts as `true`.',
+  'The reader gives the list of the page script and adds what the script cannot see: `{"n","id","label","parent","required": true, false or "unseen","type","options","value","kind","text","number"}`. `text`: all words that a box or agreement stands for, needed for each single checkbox, `legal` and `attest`. `n`: its number in that list, as `3/57`. A list with a number missing is refused, but for those in `leftOut` beside `fields` (no part of the application). `many`: a list too long to give its options. `number`: the field takes a number. Needed for a `pay` field with no options; one that only the writer calls `pay` counts as `true`.',
   'An answer: `{"id","kind","by","value","words","posting","ask","gap"}`. A field that takes a number refuses a value with no digit. `posting`, only for `pay` by `words`: the words of the posting with the figures that the value was worked out from. A field that is not in the list counts as `none`.',
   '| `by` | Meaning | Code checks |',
   '| --- | --- | --- |',

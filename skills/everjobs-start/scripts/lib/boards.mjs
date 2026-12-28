@@ -46,7 +46,7 @@ function parseBoardUrlRaw(raw) {
 // this does not know, and each one after a failed read, is read on the page. Null when there is nothing to ask for.
 export function listOptions(urls, fields) {
   const at = urls.map(parseBoardUrl).find((p) => p?.ats === 'greenhouse' && p.token && p.jobId);
-  const bare = fields.filter((f) => f?.drawn && f.id && !f.many && !f.options?.length);
+  const bare = fields.filter((f) => /^multi_value/.test(f?.type) && f.id && !f.many && !f.options?.length);
   if (!at || !bare.length) return null;
   const idOf = (v) => String(v ?? '').replace(/\[\]$/, '');
   return guardedFetch(`https://boards-api.greenhouse.io/v1/boards/${at.token}/jobs/${at.jobId}?questions=true`).then((r) => (r.ok ? r.json() : {})).then((d) => {

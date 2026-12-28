@@ -6,7 +6,7 @@ import { field, seen } from './helpers/env.mjs';
 
 const PAGE = 'https://job-boards.greenhouse.io/acme/jobs/4001';
 const DATA = 'https://boards-api.greenhouse.io/v1/boards/acme/jobs/4001?questions=true';
-const list = (id, label, more = {}) => field(id, label, { type: 'multi_value_single_select', drawn: true, shows: 'Select...', ...more });
+const list = (id, label, more = {}) => field(id, label, { type: 'multi_value_single_select', ...more });
 const values = (...labels) => labels.map((label, value) => ({ label, value }));
 const KNOWN = {
   questions: [{ label: 'Name', required: true, fields: [{ name: 'name', type: 'input_text', values: [] }] }, { label: 'Which tools?', required: true, fields: [{ name: 'question_7[]', values: values('Go', 'Rust') }] }],
@@ -22,7 +22,7 @@ async function start(url = PAGE) {
 }
 const hand = (fields, url = PAGE) => J('form', 'a', file(seen(fields)), '--url', url);
 
-test('a drawn list on Greenhouse gets its options from the public job data, by its id, and what the reader said stays', async () => {
+test('a list with no options on Greenhouse gets its options from the public job data, by its id, and what the reader said stays', async () => {
   for (const [job, page] of [[PAGE, PAGE], [PAGE, 'https://acme.example.org/careers?gh_jid=4001']]) { // also a form on the employer's own page
     await start(job);
     const net = network([[DATA, KNOWN]]);
@@ -40,12 +40,13 @@ test('a list that the job data does not know is named for the page, and a failed
   network([[DATA, KNOWN]]);
   const more = [...FORM, list('location', 'Location'), list('consent', 'I agree')];
   const left = await hand(more);
-  assert.deepEqual([left.why, left.labels], ['options_not_said', ['Location', 'I agree']]);
+  assert.deepEqual([left.ok, left.labels], [true, ['Location', 'I agree']]);
   for (const body of [500, '<html>', () => { throw new Error('no network'); }]) {
     network([[DATA, body]]);
     assert.deepEqual((await hand(more)).labels, ['Which tools?', 'Veteran', 'Gender', 'Location', 'I agree']);
-    assert.equal(jobs()[0].form, undefined);
+    assert.ok(Object.values(stored()).every((options) => !options.length));
   }
-  const read = more.map((f) => (f.drawn && !f.many ? { ...f, options: ['A', 'B'] } : f));
-  assert.equal((await hand(read)).ok, true);
+  const read = more.map((f) => (f.type === 'multi_value_single_select' && !f.many ? { ...f, options: ['A', 'B'] } : f));
+  const done = await hand(read);
+  assert.deepEqual([done.ok, done.labels], [true, undefined]);
 });

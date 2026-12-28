@@ -279,26 +279,6 @@ test('a field that the page script found and nobody handed in is named, when the
   assert.deepEqual(h.check('a', s, { page: page.slice(0, 3), said: { leftOut: [5] } }).missing, ['4']);
   assert.equal(h.check('a', s, { page, said: { leftOut: [5] } }).ok, true);
 });
-test('a drawn list comes with its options or as a long one, and its answer is compared with what the page shows', () => {
-  const h = home({ document: doc({ text: 'I live in the United States. I studied at Example State University.' }) });
-  const list = (id, label, more = {}) => field(id, label, { type: 'multi_value_single_select', drawn: true, shows: 'Select...', ...more });
-  const fields = [...FIELDS, list('country', 'Country', { options: ['Canada', 'United States of America'] }), list('school', 'School', { many: true })];
-  h.add('a');
-  const bare = h.j('form', 'a', h.file(seen([...FIELDS, list('country', 'Country')])), '--url', h.url.a);
-  no(bare, 'options_not_said');
-  assert.deepEqual(bare.labels, ['Country']);
-  h.form('a', fields);
-  const own = (id, value, words) => ({ id, kind: 'fact', by: 'words', value, words });
-  const school = own('school', 'Example State University', 'I studied at Example State University.');
-  no(h.answers('a', [...ANSWERS, own('country', 'United States', 'I live in the United States.'), school]), 'refused');
-  assert.equal(h.answers('a', [...ANSWERS, own('country', 'United States of America', 'I live in the United States.'), school]).ok, true);
-  const s = h.begin('a');
-  const page = h.filled(s, fields);
-  // The script gives no value for such a list, so a helper that did not look cannot pass it in silence.
-  assert.deepEqual(h.check('a', s, { page: page.map(({ value, ...f }) => (f.drawn ? f : { ...f, value })) }).problems.map((p) => [p.label, p.why]), [['Country', 'not read'], ['School', 'not read']]);
-  assert.deepEqual(h.check('a', s, { page: h.filled(s, fields, { country: 'Canada', school: '' }) }).problems.map((p) => p.label), ['Country', 'School']);
-  assert.equal(h.check('a', s, { page }).ok, true);
-});
 test('a long list shows the option that its question names for an answer that is not listed, and the record keeps both', () => {
   const h = home();
   const fields = [...FIELDS, field('school', 'Your school? Select "Other" if it is not listed.', { type: 'multi_value_single_select', many: 3301 })];
@@ -312,7 +292,7 @@ test('an optional list without the answer stays empty and the person is told, a 
   const answers = [...ANSWERS, { id: 'school', kind: 'fact', by: 'words', value: 'Robin Vale', words: 'Robin Vale' }];
   for (const [required, send] of [[false, 'on my own'], [false, 'you press submit'], [true, 'on my own'], ['unseen', 'on my own']]) {
     const h = home({ document: doc({ send }) });
-    const fields = [...FIELDS, field('school', 'School', { type: 'multi_value_single_select', drawn: true, many: true, required })];
+    const fields = [...FIELDS, field('school', 'School', { type: 'multi_value_single_select', many: true, required })];
     h.ready('a', { fields, answers });
     const s = h.begin('a');
     assert.equal(s.fill.find((f) => f.id === 'school').optional, required === false ? true : undefined);
@@ -385,7 +365,7 @@ test('fields that show up only after an answer are answered alone, and the form 
 });
 test('an answer that a list does not offer goes back once with what it offered, and then to the person as a question', () => {
   const h = home({ document: doc({ text: 'I studied at Example State University.' }) });
-  const school = (more) => field('school', 'School', { type: 'multi_value_single_select', drawn: true, ...more });
+  const school = (more) => field('school', 'School', { type: 'multi_value_single_select', ...more });
   const says = (value) => [...ANSWERS, { id: 'school', kind: 'fact', by: 'words', value, words: 'I studied at Example State University.' }];
   const note = 'School: Example State University is not in the list. It offers "Other, not listed".';
   h.ready('a', { fields: [...FIELDS, school({ many: true })], answers: says('Example State University') });
