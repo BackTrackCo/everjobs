@@ -164,7 +164,7 @@ const PAID = { wallet: '{"ok":true,"data":{"value":3}}', st: state({ money: { fe
 const NAMED = { profile: { ...PROFILE, unattended: { excludeCompanies: ['Salt and Pine, Inc.'] }, referrals: { globex: { company: 'Globex', status: 'pending' } } }, rules: [{ effect: 'exclude_company', value: { name: 'Initech', domains: ['initech.com'] }, words: 'w' }] };
 const NEVER = 'Initech (initech.com), Salt & Pine Inc';
 const CASES = [
-  ['sent alone before', {}, [{ send: 'show you first' }, { send: 'you press submit' }, { send: 'paused' }, { most: '1 a day' }, { most: '1 a week' }], { Send: [{ send: 'on my own' }, { send: 'on my own, emails too' }], Most: [{ most: 'no number' }, { most: '6 a day' }, { most: '1 an hour' }, { most: '6 a week' }, { most: '35 a week' }] }],
+  ['sent alone before', {}, [{ send: 'show you first' }, { send: 'paused' }, { most: '1 a day' }, { most: '1 a week' }], { Send: [{ send: 'on my own' }, { send: 'on my own, emails too' }, { send: 'you press submit' }], Most: [{ most: 'no number' }, { most: '6 a day' }, { most: '1 an hour' }, { most: '6 a week' }, { most: '35 a week' }] }],
   ['show you first', { profile: { ...PROFILE, applyMode: 'attended' } }, [{ send: 'show you first' }], { Send: [{ send: 'on my own' }] }],
   ['you press submit', { profile: { ...PROFILE, applyMode: 'fill_only' } }, [{ send: 'you press submit' }, { send: 'paused' }], { Send: [{ send: 'show you first' }, { send: 'on my own' }] }],
   ['paused', { st: state({ sendPause: { at: AT } }) }, [{ send: 'paused' }], { Send: [{ send: 'you press submit' }, { send: 'show you first' }] }],
@@ -474,7 +474,7 @@ test('a setup that sent alone lands on show you first, with or without limits, a
     h.move();
     const { widest } = h.must('older');
     assert.equal(widest.send, 'show you first', JSON.stringify(profile.autoAllow));
-    assert.match(widest.why.join(), /on my own before/);
+    assert.match(widest.alone, /^Before, I could send on my own\. The limits were: only a job that clearly fits/);
     assert.equal(h.check({ send: 'on my own' }).why, 'wider');
     assert.match(h.check({ send: widest.send }).note.why.join(), /until you tell me/);
     h.ready('a', { mark: 'possible' });
@@ -484,7 +484,37 @@ test('a setup that sent alone lands on show you first, with or without limits, a
   }
   const asked = old({ profile: { ...PROFILE, applyMode: 'attended' } });
   asked.move();
-  assert.deepEqual(asked.must('older').widest.why, []);
+  assert.deepEqual([asked.must('older').widest.why, asked.must('older').widest.alone], [[], null]);
+});
+
+test('the note names the old limits from the old files, and claims nothing about the document', () => {
+  const note = (setup) => { const h = old(setup); h.move(); return h.check({ send: h.must('older').widest.send }).note.why.join(' '); };
+  const limits = note({ profile: { ...PROFILE, autoAllow: undefined, unattended: { minScore: 90, excludeLevels: ['senior'], hosts: ['greenhouse'], emailMinScore: 95 } } });
+  for (const said of [/never one marked "possible"/, /only from a score of 90/, /no job at the level senior/, /only forms on greenhouse/, /emails only from a score of 95/, /legal terms to agree to was shown to you first/, /answer that I wrote was shown to you first/, /only as far as your document says them, so please look: \/.*how-i-apply\.md/]) assert.match(limits, said);
+  assert.doesNotMatch(limits, /are now lines/);
+  assert.doesNotMatch(note({}), /score|level|forms on|shown to you first/);
+  const YES = { unattended: { at: AT }, dryRun: { records: [], confirmedAt: AT } };
+  assert.match(note({ st: state({ consent: { ...YES, dryRun: { records: [], confirmedAt: null } } }) }), /the first form was never confirmed, so no form went out that way/);
+  assert.match(note({ st: state({ consent: YES, sendPause: { at: AT } }) }), /Sending is still paused$/);
+  assert.equal(note({ rules: [{ effect: 'fill_only', value: true, words: 'w' }] }), '');
+});
+
+test('open_only never becomes a way that fills without a yes, and --done takes only a way that the old setup had', () => {
+  const fill = [{ effect: 'fill_only', value: true, words: 'w' }];
+  for (const [applyMode, rules, send] of [['open_only', [], 'show you first'], ['open_only', fill, 'show you first'], ['attended', [], 'show you first'], ['attended', fill, 'you press submit'], ['fill_only', [], 'you press submit']]) {
+    const h = old({ profile: { ...PROFILE, applyMode }, rules });
+    h.move();
+    assert.equal(h.must('older').widest.send, send, applyMode);
+    for (const other of ['show you first', 'you press submit', 'on my own'].filter((x) => x !== send)) assert.equal(h.check({ send: other }).why, 'wider', `${applyMode} ${other}`);
+    assert.equal(h.check({ send }).ok, true);
+  }
+});
+
+test('the old contacts and events come with J older, so nobody is written to twice', () => {
+  const h = old({ st: state({ contacts: { a: [{ name: 'Ada Example', draft: 'Hello' }] }, events: { items: { e: { name: 'Meetup' } } } }) });
+  h.move();
+  const r = h.must('older');
+  assert.deepEqual([r.contacts.a[0].name, r.events.e.name], ['Ada Example', 'Meetup']);
 });
 
 test('an old session with no usable time of its last step counts from the last change of its file', () => {

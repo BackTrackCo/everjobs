@@ -84,7 +84,7 @@ test('the move writes no document, keeps the widest, brings no verdict, and a se
   const before = fs.readFileSync(path.join(h.dir, 'state.json'), 'utf8');
   assert.deepEqual(h.move(), { moved: true });
   assert.equal(fs.existsSync(path.join(h.env.TENJIN_SKILLS_DIR, 'everjobs', 'how-i-apply.md')), false);
-  assert.deepEqual(h.widest(), { send: 'show you first', most: { n: 5, per: 'day' }, paid: { on: [], limit: null }, never: [], askFirst: [], why: h.widest().why });
+  assert.deepEqual(h.widest(), { send: 'show you first', alone: h.widest().alone, most: { n: 5, per: 'day' }, paid: { on: [], limit: null }, never: [], askFirst: [], why: h.widest().why });
   const j = h.job(1);
   assert.deepEqual([j.fit, j.mark, j.action, j.line, j.office, j.wants], [undefined, undefined, undefined, undefined, undefined, undefined]);
   assert.deepEqual([j.kept, j.askFirst, j.readHolds], [true, true, ['unnamed company']]);
@@ -155,7 +155,7 @@ test('the names to never apply to, with their sites, and the names to ask first 
 
 test('paid: only with paid work on and a daily limit of the wallet', () => {
   const money = state({ money: { features: ['sources', 'writing'] } });
-  const paid = (setup) => { const h = old(setup); h.move(); return [h.widest().paid, h.widest().why.filter((w) => !/on my own before/.test(w)), h.calls()]; };
+  const paid = (setup) => { const h = old(setup); h.move(); return [h.widest().paid, h.widest().why, h.calls()]; };
   assert.deepEqual(paid({ st: money, wallet: '{"ok":true,"data":{"value":{"usd":"3.00"}}}' }), [{ on: ['searches'], limit: 3 }, [], true]);
   const none = [{ on: [], limit: null }, ['paid work was on for searches, but I found no daily limit']];
   assert.deepEqual(paid({ st: money, wallet: '{"ok":true,"data":{"value":"none"}}' }).slice(0, 2), none);

@@ -206,15 +206,31 @@ function exclusions(rules, profile) {
 }
 
 // ---- the widest that the old setup allowed ----
-const ALONE = 'I sent on my own before, within limits that are now lines in your document. I show you each form until you tell me to send on my own again';
+// What the earlier setup could send alone, with the limits that stand in its own files. Whether the document has them is for the model and the person.
+function aloneText(state, profile, send) {
+  const { minScore, excludeLevels, hosts, emailMinScore } = obj(profile.unattended);
+  const allowed = profile.applyMode === 'auto_write' ? ['terms', 'answers'] : list(profile.autoAllow);
+  const limits = ['only a job that clearly fits, never one marked "possible"',
+    typeof minScore === 'number' && `only from a score of ${minScore}`,
+    list(excludeLevels).length && `no job at the level ${list(excludeLevels).join(', ')}`,
+    list(hosts).length && `only forms on ${list(hosts).join(', ')}`,
+    typeof emailMinScore === 'number' && `emails only from a score of ${emailMinScore}`,
+    !allowed.includes('terms') && 'a form with legal terms to agree to was shown to you first',
+    !allowed.includes('answers') && 'a form with an answer that I wrote was shown to you first'].filter(Boolean);
+  const confirmed = obj(obj(state.consent).dryRun).confirmedAt;
+  return `Before, ${confirmed ? 'I could send on my own' : 'you had allowed me to send on my own, but the first form was never confirmed, so no form went out that way'}. The limits were: ${limits.join('. ')}. `
+    + `They hold now only as far as your document says them, so please look: ${documentFile()}. ${send === 'paused' ? 'Sending is still paused' : 'I show you each form until you tell me to send on my own'}`;
+}
 const fillsAll = (rules) => rules.some((r) => r.effect === 'fill_only' && (r.value === true || r.value === 'all'));
 function widest({ bad, state, profile, rules, lessons }) {
   const { most, under } = mostOf(rules, profile.frequency);
   const why = bad.length ? ['a part of your earlier setup could not be read'] : [];
   if (under) why.push('you asked for less than one a week');
   // The old setup held jobs that no line of the block can hold (a doubt about the fit, a legal box, a text that it wrote), so nobody comes over as "on my own".
-  if (obj(state.consent).unattended && ['auto_no_new', 'auto_write'].includes(profile.applyMode)) why.push(ALONE);
-  const send = state.sendPause ? 'paused' : profile.applyMode === 'fill_only' || fillsAll(rules) ? 'you press submit' : 'show you first';
+  // "open_only" filled no form at all, so it never becomes "you press submit", which fills without a yes.
+  const fills = profile.applyMode === 'fill_only' || (fillsAll(rules) && profile.applyMode !== 'open_only');
+  const send = state.sendPause ? 'paused' : fills ? 'you press submit' : 'show you first';
+  const alone = obj(state.consent).unattended && ['auto_no_new', 'auto_write'].includes(profile.applyMode) && !fills ? aloneText(state, profile, send) : null;
   const on = paidOn(state);
   const limit = on.length ? dailyLimit() : null;
   if (on.length && !limit) why.push(`paid work was on for ${on.join(', ')}, but I found no daily limit`);
@@ -222,7 +238,7 @@ function widest({ bad, state, profile, rules, lessons }) {
   const pending = Object.entries(obj(profile.referrals)).filter(([, r]) => obj(r).status === 'pending').map(([k, r]) => r.company || k);
   const askFirst = [...fill, ...[...pending, ...lessons.filter((l) => l.effect === 'company_attended').map((l) => l.subject)].map((name) => ({ name, sites: [] }))];
   const real = (e) => /[\p{L}\p{N}]/u.test(str(e.name)); // a name with no letter or digit names nobody
-  return { send, most, paid: { on: limit ? on : [], limit }, never: never.filter(real), askFirst: askFirst.filter(real), why };
+  return { send, alone, most, paid: { on: limit ? on : [], limit }, never: never.filter(real), askFirst: askFirst.filter(real), why };
 }
 
 // What the earlier setup paid today still counts. A search with no cost on record counts its full price.
@@ -312,7 +328,7 @@ function settings() {
     return { q: e.q, answer: e.answer, how: e.how, ...(oneJob ? { perJob: true, ...(job.company ? { company: job.company } : {}) } : {}), ...(list(e.options).length && e.answer === e.options[0] ? { firstOption: true } : {}) };
   });
   const writing = ['rules', 'samples'].map((n) => path.join(root(), 'writing', `${n}.md`)).filter(mtime);
-  return { ok: true, document: documentFile(), widest: older || null, profile, rules: all.rules, lessons: all.lessons, note: str(all.prefs.note) || null, answers, writing, ...(hasOld() ? summary(all) : {}), ...(older?.noResume ? { resume: 'missing' } : {}) };
+  return { ok: true, document: documentFile(), widest: older || null, profile, rules: all.rules, lessons: all.lessons, note: str(all.prefs.note) || null, answers, writing, contacts: obj(all.state.contacts), events: obj(obj(all.state.events).items), ...(hasOld() ? summary(all) : {}), ...(older?.noResume ? { resume: 'missing' } : {}) };
 }
 
 const RANK = ['paused', 'you press submit', 'show you first', 'on my own'];
@@ -327,7 +343,7 @@ function bothWays(was, all) {
   const on = limit ? was.paid.on.filter((k) => now.paid.on.includes(k)) : [];
   const union = (line) => [...new Map([...was[line], ...now[line]].map((e) => [JSON.stringify(e), e])).values()];
   return {
-    ...was, send: RANK[Math.min(RANK.indexOf(was.send), RANK.indexOf(now.send))], most: slow ? { ...slow, n: Math.min(slow.n, (fast || slow).n) } : null,
+    ...was, send: RANK[Math.min(RANK.indexOf(was.send), RANK.indexOf(now.send))], alone: now.alone, most: slow ? { ...slow, n: Math.min(slow.n, (fast || slow).n) } : null,
     paid: { on, limit: on.length ? limit : null }, never: union('never'), askFirst: union('askFirst'), why: [...new Set([...was.why, ...now.why])],
   };
 }
@@ -336,7 +352,7 @@ const paidText = (paid) => (paid ? `at most ${paid.usd} USD a ${paid.per} on ${p
 function wider(block, was) {
   const out = [];
   const add = (line, stands, most) => out.push(`"${line}" is "${stands}". The most is "${most}".`);
-  if (block.send.includes('emails') || RANK.indexOf(block.send) > RANK.indexOf(was.send)) add('Send', block.send, was.send);
+  if (!['paused', was.send].includes(block.send)) add('Send', block.send, was.send);
   const { most, paid } = block;
   // Neither a faster rate nor a bigger lot at once.
   if (was.most && (!most || most.n > was.most.n || rate(most) > rate(was.most))) add('Most', most ? perText(most) : 'no number', perText(was.most));
@@ -350,7 +366,7 @@ function wider(block, was) {
     const lost = names.filter((e) => !(named(entries, e.name) && sited(entries, e.sites)));
     if (!lost.length) continue;
     out.push(`"${line}" does not hold: ${lost.map((e) => (e.sites.length ? `${e.name} (${e.sites.join(', ')})` : e.name)).join('; ')}.`);
-    for (const e of lost.filter((x) => onlyLegalForm(x.name))) out.push(`No line can hold "${e.name}": write it below the block, and set "Send" to "${RANK[Math.min(RANK.indexOf(was.send), RANK.indexOf('show you first'))]}".`);
+    for (const e of lost.filter((x) => onlyLegalForm(x.name))) out.push(`No line can hold "${e.name}": write it below the block, and set "Send" to "${was.send}".`);
   }
   return out;
 }
@@ -368,7 +384,7 @@ function done() {
     const lines = wider(block, was);
     if (lines.length) return { ok: false, why: 'wider', say: lines.join(' ') };
     const { counts, notMoved } = hasOld() ? summary(all) : {}; // with the folder gone there is nothing to count
-    const note = { id: newId(), at: new Date().toISOString(), counts, why: was.why, notMoved: { ...notMoved, ...(was.noResume && !state.resume ? { resume: 'missing' } : {}) } };
+    const note = { id: newId(), at: new Date().toISOString(), counts, why: [...was.why, ...(was.alone ? [was.alone] : [])], notMoved: { ...notMoved, ...(was.noResume && !state.resume ? { resume: 'missing' } : {}) } };
     (state.notes ||= []).push(note);
     delete state.older;
     return { ok: true, note };
