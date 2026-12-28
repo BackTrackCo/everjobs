@@ -57,7 +57,7 @@ for (const step of steps.filter((s) => !only.length || only.includes(s.id))) {
   J('prefs', 'set', '--file', file('note.txt', step.note), '--wants', 'changed');
   const before = jobsNow();
   const slice = file(`slice-${step.id}.json`, JSON.stringify(its.map(urlOf)));
-  const prompt = `J is ${wrapper}. Read ${path.join(SKILL, 'references', 'slice.md')} and follow it. Run exactly: J review show --file ${slice}`;
+  const prompt = `J is ${wrapper}. Read ${path.join(SKILL, 'references', 'slice.md')} and follow it. Run this command to get your jobs, and judge them: J review show --file ${slice}`;
   const r = spawnSync('claude', ['-p', prompt, '--model', 'haiku', '--effort', 'medium', '--output-format', 'json', '--strict-mcp-config', '--setting-sources', 'project', '--max-budget-usd', '0.5',
     '--allowedTools', `Bash(${wrapper}:*)`, 'Bash(J:*)', `Read(/${home}/**)`, `Read(/${path.join(SKILL, 'references')}/**)`, `Write(/${home}/**)`],
   { cwd: home, env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 480000 });
