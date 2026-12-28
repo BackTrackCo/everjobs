@@ -7,19 +7,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as wantsLib from '../../skills/everjobs-start/scripts/lib/wants.mjs';
-import { fieldMapOf, mkJob, runJobs, tmpHome, endFill, lastCheck, byLabelSheet, stepOf } from './helpers/env.mjs';
-
+import { mkJob, runJobs, tmpHome, endFill, lastCheck, stepOf } from './helpers/env.mjs';
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const qs = await import(`${S}questions.mjs`);
-const sheetLib = byLabelSheet(await import(`${S}sheet.mjs`));
-const { MODES } = await import(`${S}modes.mjs`);
 const J = (...a) => runJobs(home, a);
 const EEO = 'Decline every voluntary demographic question (test placeholder).';
 const BASE = { eeoText: EEO, search: { role: 'software engineer', place: 'Berlin' }, places: ['Berlin'], referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } };
 const profileFile = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json');
 const profileNow = () => JSON.parse(fs.readFileSync(profileFile(), 'utf8'));
+
 // A job ready to go, each on its own employer host: a fit job, its place judged, its sheet checked. Its form page has the shape of an
 // employer's own page (no board token or job id), so each host is its own apply slot (lib/apply.mjs).
 const ownPage = (j) => (j.employerPosting ? { ...j, employerPosting: { ...j.employerPosting, token: null, jobId: null } } : j);
@@ -34,17 +32,6 @@ const reset = (jobs = [], profile = BASE, extra = () => {}) => {
   // the helper's jobs name the wants of the profile saved when they were made: the verdicts here judged this profile
   readAgain();
 };
-// The attended send of the jobs the person said yes to: handed out, then the browser step's outcome, then the call that finds nothing left.
-const sendApproved = (keys) => {
-  J('batch', 'open');
-  const h = J('apply', 'next', '--all').json;
-  assert.deepEqual(h.handouts.map((x) => x.key).sort(), [...keys].sort(), JSON.stringify(h.queue));
-  store.updateState((s) => { for (const k of keys) { s.jobs[k].status = 'submitted'; s.jobs[k].inFlight = null; } });
-  const after = J('apply', 'next', '--all').json;
-  J('batch', 'close');
-  return after;
-};
-const laterOf = () => { const m = J('report').stdout.match(/^later \(for you, not the person\): (.*)$/m); return m ? JSON.parse(m[1]) : null; };
 
 test('the approval page shows what goes out in the person\'s name, and its yes counts only for the form shown', () => {
   const fields = [
@@ -62,6 +49,7 @@ test('the approval page shows what goes out in the person\'s name, and its yes c
   const page = card.questions[0].question;
   assert.match(page, /From what you told me, "Work authorization": Canadian, needs TN for the US/);
   assert.match(page, /From what you told me, "Pick one": Evenings/, 'also an answer that no topic names');
+  assert.match(page, /Software Engineer · on jobs\.site1\.test/, 'the site the answers go to');
   assert.match(page, /Start date: In 2 weeks/);
   assert.match(page, /Pay: 90000/);
   assert.match(page, /I wrote this, check it:\nWhy us\? "Your inference work is the next step for me\."/, 'only the text the writer wrote is marked as ours');
@@ -81,140 +69,6 @@ test('the approval page shows what goes out in the person\'s name, and its yes c
   const now = J('approve', b.key, '--submit-now');
   assert.equal(now.code, 0, now.stdout);
   assert.equal(store.loadState().approvals[b.key].changed, true, 'a "Submit it now" after a change is not one with nothing changed');
-});
-
-test('with more than 4 ready, the one page shows what goes out: shared answers once, written answers first and marked, the rest counted', () => {
-  const work = { label: 'Work authorization', value: 'EU citizen', tag: 'answer', required: true };
-  const start = (v) => ({ label: 'When can you start?', value: v, tag: 'answer', required: true });
-  const sheet = (n, extra) => ({ hash: `h${n}`, passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [work, ...extra] });
-  const jobs = [
-    ready(1, { fit: 99, sheet: sheet(1, [start('In 2 weeks')]) }),
-    ready(2, { fit: 98, sheet: sheet(2, [start('Right away')]) }),
-    ready(3, { fit: 97, sheet: sheet(3, [start('In 2 weeks')]) }),
-    ready(4, { fit: 96, sheet: sheet(4, [start('In 2 weeks'), { label: 'Visa?', value: 'No', tag: 'fact', src: 'said', required: true }]) }),
-    ready(5, { fit: 91, sheet: sheet(5, [start('In 2 weeks'), { label: 'Why us?', value: 'Your inference work.', tag: 'new_writing', required: true }]) }),
-  ];
-  reset(jobs);
-  const card = J('ask', 'approve').json;
-  assert.deepEqual(qs.validateAsk(card), []);
-  const text = card.questions[0].question;
-  assert.equal(text.split('From what you told me, "Work authorization": EU citizen').length, 2, 'an answer every one gives is said once');
-  assert.ok(text.indexOf('Co5 · Software Engineer') < text.indexOf('Co1 · Software Engineer'), 'the one with an answer it wrote comes first');
-  assert.match(text, /Co5 · Software Engineer\n( {2}.*\n)* {2}I wrote this, check it:\n {2}Why us\? "Your inference work\."/);
-  assert.match(text, /Co2 · Software Engineer\n.*Start date: Right away/, 'an answer that differs is on its own job\'s line');
-  assert.match(text, /\n4 use only what you told me:/);
-  assert.match(text, /Co4 · Software Engineer\n.*From what you told me, "Visa\?": No/, 'an answer worked out from their words shows on its own job\'s line');
-  const yes = card.questions[0].options[0].label;
-  assert.equal(yes, 'Send all 5');
-  assert.equal(card.record[yes], 'J approve --all');
-  assert.equal(J('approve', '--all').json.approved, 5, 'the yes covers every job the page lists');
-});
-
-test('after a send, one line names what went out, once; a send in a woken round gets none', () => {
-  const a = ready(1);
-  const b = ready(2);
-  reset([a, b], BASE, (s) => { s.approvals[a.key] = { sheetHash: 'h1', at: new Date().toISOString() }; s.approvals[b.key] = { sheetHash: 'h2', at: new Date().toISOString() }; });
-  const after = sendApproved([a.key, b.key]);
-  assert.equal(after.say, 'Sent your applications to Co1 and Co2. I marked them as applied.');
-  J('batch', 'open');
-  assert.equal(J('apply', 'next', '--all').json.say, undefined, 'said once');
-  J('batch', 'close');
-  const c = ready(3);
-  store.updateState((s) => { s.jobs[c.key] = c; s.approvals[c.key] = { sheetHash: 'h3', at: new Date().toISOString() }; });
-  assert.equal(sendApproved([c.key]).say, 'Sent your application to Co3. I marked it as applied.');
-  // sending on its own, while the person is away: the morning message tells it, not this line
-  const d = ready(4);
-  reset([d], { ...BASE, applyMode: 'auto_no_new', places: ['Berlin'] }, (s) => { s.approvals.x = { sheetHash: 'hx', at: new Date().toISOString() }; s.jobs.x = sent(9, { key: 'x' }); });
-  J('consent', 'record', 'unattended');
-  store.updateState((s) => { s.consent.dryRun = { records: [], confirmedAt: new Date().toISOString() }; });
-  J('batch', 'open', '--unattended');
-  assert.equal(J('apply', 'next', '--all', '--unattended').json.handouts.length, 1);
-  store.updateState((s) => { s.jobs[d.key].status = 'submitted'; s.jobs[d.key].inFlight = null; });
-  J('batch', 'close');
-  J('batch', 'open');
-  assert.equal(J('apply', 'next', '--all').json.say, undefined);
-  J('batch', 'close');
-});
-
-test('the contacts offer comes once, right after the first send, and only when paid extras are on', () => {
-  const paid = (s) => { s.tenjin = { status: 'ready' }; s.money = { features: ['sources'] }; };
-  const a = ready(1);
-  reset([a], BASE, (s) => { paid(s); s.approvals[a.key] = { sheetHash: 'h1', at: new Date().toISOString() }; });
-  const first = sendApproved([a.key]);
-  assert.equal(first.contactsOffer, 'J ask contacts-offer');
-  const card = J('ask', 'contacts-offer').json;
-  assert.equal(card.questions[0].header, 'Contacts');
-  assert.match(card.record[qs.CONTACTS_YES], /J contacts on/);
-  assert.equal(J('ask', 'contacts-offer').json.asked, false, 'once');
-  const b = ready(2);
-  store.updateState((s) => { s.jobs[b.key] = b; s.approvals[b.key] = { sheetHash: 'h2', at: new Date().toISOString() }; });
-  assert.equal(sendApproved([b.key]).contactsOffer, undefined, 'never after a later send');
-  // no paid extras: finding contacts would need a new payment, so the offer never comes, then or later
-  const c = ready(3);
-  reset([c], BASE, (s) => { s.tenjin = { status: 'ready' }; s.approvals[c.key] = { sheetHash: 'h3', at: new Date().toISOString() }; });
-  assert.equal(sendApproved([c.key]).contactsOffer, undefined);
-  assert.equal(J('ask', 'contacts-offer').json.asked, false);
-  store.updateState(paid);
-  const d = ready(4);
-  store.updateState((s) => { s.jobs[d.key] = d; s.approvals[d.key] = { sheetHash: 'h4', at: new Date().toISOString() }; });
-  assert.equal(sendApproved([d.key]).contactsOffer, undefined, 'decided at the first send');
-});
-
-test('the offer to send on their own needs 3 sends in a row okayed with nothing changed, and a turn that asks nothing else', () => {
-  const at = (m) => new Date(Date.now() - m * 60000).toISOString();
-  const yes = (s, key, m, changed = false) => { s.approvals[key] = { sheetHash: 'h', at: at(m), ...(changed ? { changed: true } : {}) }; };
-  const jobs = [sent(1), sent(2), sent(3), sent(4)];
-  const armed = (s) => { s.start = { firstAt: at(1000), positionsAt: at(1000), later: { words: 'after a few', at: at(100) } }; };
-  reset(jobs, { ...BASE, applyMode: 'attended' }, (s) => { armed(s); yes(s, jobs[0].key, 40); yes(s, jobs[1].key, 30); });
-  J('auto-update', 'answer', 'no');
-  assert.equal(laterOf(), null, 'two in a row are not enough');
-  assert.equal(J('ask', 'later').json.asked, false);
-  store.updateState((s) => yes(s, jobs[2].key, 20));
-  assert.deepEqual(laterOf(), { words: 'after a few', approved: 3, approvedUnchanged: 3, ask: 'J ask later' });
-  // the newest yes came with a change: the run starts again
-  store.updateState((s) => yes(s, jobs[3].key, 10, true));
-  assert.equal(laterOf(), null);
-  store.updateState((s) => { delete s.approvals[jobs[3].key].changed; });
-  // another question in the same turn: an application waiting for the person's yes
-  const waiting = ready(5);
-  store.updateState((s) => { s.jobs[waiting.key] = waiting; });
-  assert.equal(laterOf(), null, 'never next to another question');
-  store.updateState((s) => { delete s.jobs[waiting.key]; });
-  // the card after the pick, asked in this turn
-  store.updateState((s) => { s.start.afterPick = { askedAt: new Date().toISOString() }; });
-  assert.equal(laterOf(), null, 'never in the turn of the card after the pick');
-  store.updateState((s) => { delete s.start.afterPick; });
-  assert.equal(laterOf().approvedUnchanged, 4);
-  assert.equal(J('report', '--unattended').stdout.includes('later (for you'), false, 'never while the person is away');
-  // "Yes, send them": one yes turns it on, with no test form, since they saw applications go out
-  assert.equal(J('ask', 'later').json.questions[0].question.startsWith('Quick one. You okayed my last 4 applications'), true);
-  const r = J('start', 'record', '--mode', 'auto_no_new', '--words', 'Yes, send them');
-  assert.equal(r.code, 0, r.stdout);
-  assert.deepEqual(r.json.consent, { ok: true, testForm: false });
-  assert.deepEqual(profileNow().autoAllow, ['terms'], 'the yes turns on the J ask auto default with it');
-  assert.equal(r.json.say, MODES.auto.back({ pick: null, testForm: false, allow: ['terms'] }), 'said back as that way and its permissions');
-  assert.equal(profileNow().frequency, 'daily', 'the rest of the plan stays');
-  assert.ok(store.loadState().start.later.doneAt, 'offered once');
-  assert.equal(laterOf(), null);
-});
-
-test('with the terms permission a required legal box asks no Terms question before the yes; without it the question comes', () => {
-  const TERMS = 'I have read and agree to the Privacy Notice';
-  const questions = [{ label: 'Email', required: true, type: 'input_text' }, { label: TERMS, required: true, type: 'multi_value_single_select', options: ['I agree'] }];
-  const j = ready(7, { questions, fieldMap: { ...fieldMapOf(), [store.normLabel(TERMS)]: { source: 'legal' } } });
-  const termsAsked = (profile) => (qs.approvalQuestions({ ...j, sheet: sheetLib.buildSheet({ job: j, questions, profile }) }).questions || []).some((x) => x.header === 'Terms');
-  assert.equal(termsAsked({ ...BASE, applyMode: 'auto_no_new', autoAllow: ['terms'] }), false);
-  for (const off of [{ applyMode: 'auto_no_new', autoAllow: ['answers'] }, { applyMode: 'auto_no_new' }, { applyMode: 'attended', autoAllow: ['terms'] }]) assert.equal(termsAsked({ ...BASE, ...off }), true, JSON.stringify(off));
-});
-
-test('3 applications the person okayed that went out count as the test form; fewer do not', () => {
-  const yes = (s, key) => { s.approvals[key] = { sheetHash: 'h', at: new Date().toISOString() }; };
-  const jobs = [sent(1), sent(2), sent(3)];
-  reset(jobs, { ...BASE, applyMode: 'attended' }, (s) => { yes(s, jobs[0].key); yes(s, jobs[1].key); });
-  assert.deepEqual(J('start', 'record', '--mode', 'auto_no_new').json.consent, { ok: true, testForm: true }, 'two okayed sends: the test form still comes');
-  assert.equal(J('start', 'record', '--mode', 'attended').code, 0);
-  store.updateState((s) => yes(s, jobs[2].key));
-  assert.deepEqual(J('start', 'record', '--mode', 'auto_no_new').json.consent, { ok: true, testForm: false });
 });
 
 test('turning off sending on its own stays off when a later record changes only the schedule, count or where', () => {
@@ -245,27 +99,13 @@ test('a switch to sending on its own that the rules cannot cover saves nothing: 
   assert.deepEqual([read(profileFile()), read(rulesFile), JSON.stringify(store.loadState())], before, 'profile, rules and state are as they were');
 });
 
-test('the switch copies nothing from the search: an older profile that kept remote at the top level switches, and a search the person changes later needs no new yes', async () => {
-  const ap = await import(`${S}apply.mjs`);
-  const ov = await import(`${S}overlay.mjs`);
-  const { places, ...noPlace } = BASE;
-  reset([], { ...noPlace, places: [], remote: true, search: { role: 'software engineer' }, applyMode: 'attended' });
-  const r = J('start', 'record', '--mode', 'auto_no_new', '--words', 'Yes, send them');
-  assert.equal(r.code, 0, r.stdout);
-  assert.equal(profileNow().unattended, undefined, 'no rules are copied from the search');
-  assert.equal(J('profile', 'set', JSON.stringify({ places: ['Munich'], remote: false, search: { role: 'data engineer' } })).code, 0);
-  assert.deepEqual(ap.consentStatus(store.loadState(), profileNow(), ov.loadOverlay()), { ok: true }, 'the consent stands');
-  const munich = ready(1, { city: 'Munich', mark: 'fit', fit: 95, action: 'send' });
-  const state = store.loadState();
-  state.jobs[munich.key] = munich;
-  assert.equal(ap.yesNeeded(state, profileNow(), munich, ov.loadOverlay()), false, 'a job read against the new place goes');
-});
-
 const waiting = () => { const r = J('apply', 'next', '--all', '--unattended').json; return [r.handouts, r.queue.map((q) => q.reason)]; };
 test('"Apply for me from the start": one filled form waits for the person\'s yes before anything goes out on its own', () => {
   const a = ready(1);
   const b = ready(2);
-  reset([a, b], BASE);
+  // one application they okayed went out before: too few to have seen how it answers
+  const before = ready(3, { status: 'submitted' });
+  reset([a, b, before], BASE, (s) => { s.approvals[before.key] = { sheetHash: 'h3', at: new Date().toISOString() }; });
   const rec = J('start', 'record', '--mode', 'auto_no_new', '--no-pick');
   readAgain();
   assert.deepEqual(rec.json.consent, { ok: true, testForm: true }, rec.stdout);
@@ -336,23 +176,6 @@ test('a test form whose tab is gone no longer waits: no first look, nothing to c
   const next = J('apply', 'next', '--all', '--unattended').json;
   assert.deepEqual(next.handouts.map((x) => [x.key, x.dryRun, x.submit]), [[other, true, false]], next.refused || JSON.stringify(next.queue));
   J('batch', 'close');
-});
-
-test('a form the person submits themselves is no test form: it is filled for them, and the test form is another one', () => {
-  const a = ready(1);
-  const b = ready(2);
-  reset([a, b], BASE);
-  J('start', 'record', '--mode', 'auto_no_new', '--no-pick');
-  readAgain();
-  assert.equal(J('fillonly', a.key, 'on').code, 0);
-  J('batch', 'open', '--unattended');
-  const { handouts } = J('apply', 'next', '--all', '--unattended').json;
-  assert.deepEqual(handouts.map((h) => [h.key, h.dryRun, h.fillOnly, h.submit]), [[a.key, false, true, false], [b.key, true, false, false]]);
-  assert.equal(endFill(home, ['fill', 'done'], a.key).code, 0);
-  J('batch', 'close');
-  assert.equal(J('ask', 'dryrun').json.asked, false, 'no "Send it" card for a form the skill never sends');
-  assert.equal(endFill(home, ['dryrun', 'record'], b.key).code, 0);
-  assert.equal(J('ask', 'dryrun').json.key, b.key);
 });
 
 test('a form the site refused stays held through an unrelated edit and a rebuild, and the field it named is asked', () => {

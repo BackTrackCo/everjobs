@@ -14,7 +14,6 @@ const dir = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search');
 const SPONSOR = 'Will you now or in the future require sponsorship?'; // the test writer's map: work
 const sel = (label) => ({ label, required: true, type: 'multi_value_single_select', options: ['Yes', 'No'] });
 const TORONTO = { city: 'Toronto', region: 'ON' };
-const VANCOUVER = { city: 'Vancouver', region: 'BC' };
 const NEW_YORK = { city: 'New York', region: 'NY' };
 const reset = (profile) => {
   fs.rmSync(path.join(dir(), 'answers.json'), { force: true });
@@ -33,7 +32,6 @@ function prepared(n, company, place) {
 }
 const field = (j) => store.loadState().jobs[j.key].sheet.fields.find((f) => f.label === SPONSOR);
 const asked = (r) => r.json.cards.flatMap((c) => c.questions.map((q, i) => ({ id: c.ids[i], text: q.question })));
-const profileFacts = () => JSON.parse(fs.readFileSync(path.join(dir(), 'profile.json'), 'utf8')).facts;
 
 // A form that waits for the writer, and one writer round over every form that waits: `says` maps a company to its answer.
 const asking = (n, company, label = SPONSOR, place = TORONTO) => { const j = mkJob({ key: `https://boards.greenhouse.io/co${n}/jobs/${n}`, status: 'shortlisted', company, title: 'Backend Engineer', mark: 'fit', fit: 90, action: 'send', fieldMap: {}, questions: [{ id: 'work', ...sel(label) }], ...place }); store.updateState((s) => { s.jobs[j.key] = j; }); return j; };

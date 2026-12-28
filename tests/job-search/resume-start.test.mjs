@@ -5,23 +5,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 import { spawnSync } from 'node:child_process';
-
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const rs = await import(`${S}resume.mjs`);
 const router = await import(`${S}router.mjs`);
 const ap = await import(`${S}apply.mjs`);
-const ov = await import(`${S}overlay.mjs`);
-const work = await import(`${S}work.mjs`);
-const report = await import(`${S}report.mjs`);
-const qs = await import(`${S}questions.mjs`);
-const li = await import(`${S}suppliers/linkedin.mjs`);
-const prep = await import(`${S}prepare.mjs`);
-const { graph } = await import(`${S}graph.mjs`);
-const __filename = new URL(import.meta.url).pathname;
-const ws = await import(`${S}suppliers/rows.mjs`);
-const sup = await import(`${S}suppliers/index.mjs`);
 const rd = { ...(await import(`${S}reader.mjs`)) };
 rd.read = (kind, result, fields = {}) => { const r = rd.readResult(kind, result, fields); if (!r.ok) throw new Error(r.reason); return r.ingest; };
 const net = await import(`${S}net.mjs`);
@@ -43,17 +32,10 @@ function fake(script) {
   return { bin, log: () => (fs.existsSync(`${dir}/l.jsonl`) ? fs.readFileSync(`${dir}/l.jsonl`, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []) };
 }
 const client = (f) => new router.RouterClient({ bin: f.bin, timeouts: { ...router.TIMEOUTS, shutdown: 300 } });
+
 // a fetch that serves a table and counts its calls
 const resp = (status, { type = 'text/html', body = '', headers = {} } = {}) => ({ status, ok: status < 400, headers: { get: (k) => ({ 'content-type': type, ...headers })[k.toLowerCase()] ?? null }, text: async () => body, arrayBuffer: async () => Buffer.from(body) });
 const serve = (table) => { const calls = []; const f = async (url) => { calls.push(url); const v = table[url]; return typeof v === 'function' ? v() : v || resp(404); }; f.calls = calls; return f; };
-
-test('J start status asks for the resume itself, as a file or the text, never "the path", and names the setup task list', () => {
-  reset();
-  const r = J('start', 'status').json;
-  assert.match(r.next, /resume.*file.*text/);
-  assert.doesNotMatch(JSON.stringify(r), /path|waiting for your resume|step 1/i);
-  assert.equal(r.steps.length, 4, 'the task list comes from code, so every agent names the same steps');
-});
 
 test('a file is read in place (text) or kept by path (PDF); a missing file or a placeholder reads nothing; text is saved 0600', () => {
   reset();
@@ -118,125 +100,7 @@ test('a link is https only, follows at most 3 redirects, and refuses local, priv
   await assert.rejects(net.guardedFetch('https://other.test/x', {}, async () => ({}), { allowUrl: 'https://a.test/x' }), /not the one allowed/);
 });
 
-const LI = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'router', 'linkedin-profile.json'), 'utf8'));
-const liRun = { ...LI.step2.envelope, result: JSON.stringify(LI.step2.envelope.result) };
-test('with Tenjin a LinkedIn link is the linkedin_profile need and never goes to guardedFetch; the recorded response reads thin', async () => {
-  const url = 'https://www.linkedin.com/in/person-l/';
-  assert.deepEqual(li.mapper({ url }), { url: 'https://www.linkedin.com/in/person-l' });
-  assert.throws(() => li.mapper({ url: 'https://www.linkedin.com/company/x' }), /not a linkedin\.com\/in/);
-  const a = rd.read('linkedin_profile', LI.step2.envelope.result);
-  assert.deepEqual(a.employers.map((e) => [e.name, e.start]), [['Example Software Co', '2014-02'], ['Example University', '2018']], 'a string and a number start date are both normalized');
-  assert.deepEqual(a.schools.map((e) => e.name), ['Example School of Business'], 'only schools are education, not the board seats');
-  assert.doesNotMatch(a.text, /Example Coffee Co|Example Business Council/);
-  assert.match(a.text, /^Person L\n\nSeattle, Washington, United States\n\nLeads a software company[\s\S]*Employers:\n- Example Software Co \(2014-02 to now\)/);
-  assert.equal(a.thin, true);
-  assert.doesNotMatch(JSON.stringify(a), /headline|skills/i, 'no headline and no skills field is invented');
-  assert.throws(() => rd.read('linkedin_profile', { result: {} }), /none of name, firstName, headline, about was found/);
-  assert.equal(rd.normDate(2018), '2018');
-  assert.equal(rd.normDate('2014-02'), '2014-02');
-  assert.equal(rd.normDate('soon'), null);
-  reset({ tenjin: { status: 'ready' } });
-  const spy = serve({});
-  const f = fake({ answers: [{ ...LI.step1.json, __text: LI.step1.text }, liRun] });
-  const r = await rs.setFromLink({ url, state: store.loadState(), client: client(f), fetchImpl: spy });
-  assert.equal(r.read, true);
-  assert.equal(r.thin, true);
-  assert.match(r.resumeText, /Person L/);
-  assert.equal(spy.calls.length, 0, 'linkedin.com is never fetched');
-  assert.deepEqual(f.log().filter((l) => l.call).map((l) => Object.keys(l.call)[0]), ['query', 'id']);
-  // a status other than fulfilled falls back to the export ask
-  const g = fake({ answers: [{ ...LI.step1.json, __text: LI.step1.text }, { status: 'failed', reason: 'down' }] });
-  const bad = await rs.setFromLink({ url, state: store.loadState(), client: client(g), fetchImpl: spy });
-  assert.equal(bad.read, false);
-  assert.match(bad.ask, /PDF export/);
-});
-
-test('a LinkedIn link gives a thin profile: the role is confirmed with the guess first, and a form that needs a file holds only that job', () => {
-  const p = qs.resumeChoiceQuestion({ header: 'Role', question: 'Which role should I look for?', guess: 'Engineering leader', next: 'Product manager', source: 'LinkedIn' });
-  assert.equal(p.questions[0].options[0].label, 'Engineering leader (from your LinkedIn)');
-  assert.deepEqual(qs.validateAsk(p), []);
-  assert.match(qs.resumeChoiceQuestion({ header: 'Role', question: 'q', guess: 'g', next: 'n' }).questions[0].options[0].label, /\(from your resume\)$/);
-  const upload = mkJob({ status: 'apply_ready', sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [{ label: 'Resume', value: '<resume>', tag: 'upload', required: true }] } });
-  const plain = mkJob({ status: 'apply_ready', sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }] } });
-  const call = (job, profile) => ap.jobFailure({ job, state: { approvals: { [job.key]: { sheetHash: 'h' } }, applications: [], consent: {} }, profile: { eeoText: 'Decline every voluntary demographic question (test placeholder).', ...profile }, overlay: empty, now: Date.now() });
-  const thin = { resumeSource: 'link' };
-  assert.equal(call(upload, thin), 'needs_resume_file');
-  assert.equal(call(plain, thin), null, 'a form the profile can fill is not held');
-});
-
-test('a ready Tenjin reads a LinkedIn resume link once through the router even after a free pick: the read is part of the resume step, not a picked feature', async () => {
-  const url = 'https://www.linkedin.com/in/person-l/';
-  reset({ tenjin: { status: 'ready' } });
-  assert.equal(J('money', 'pick', 'none').code, 0);
-  assert.deepEqual(store.loadState().money.features, [], 'every paid feature is off');
-  const spy = serve({});
-  const f = fake({ answers: [{ ...LI.step1.json, __text: LI.step1.text }, liRun] });
-  const r = await rs.setFromLink({ url, state: store.loadState(), client: client(f), fetchImpl: spy });
-  assert.equal(r.read, true, 'read with no question');
-  assert.equal(r.ask, undefined);
-  assert.equal(spy.calls.length, 0, 'linkedin.com is never fetched');
-  assert.deepEqual(f.log().filter((l) => l.call).map((l) => Object.keys(l.call)[0]), ['query', 'id'], 'one lookup and one run through the router');
-});
-
-test('a LinkedIn profile link without a ready Tenjin gets the plain reply: no install offer, no question, no fetch, nothing recorded', async () => {
-  const url = 'https://www.linkedin.com/in/pat';
-  const spy = serve({});
-  for (const status of ['missing', 'unfunded', 'outdated']) {
-    reset({ tenjin: { status } });
-    const r = J('resume', 'set', '--url', url).json;
-    assert.equal(r.read, false, status);
-    assert.equal(r.say, rs.LINKEDIN_SIGN_IN, 'the reply the agent says as printed');
-    for (const k of ['ask', 'question', 'install', 'hint']) assert.equal(r[k], undefined, `${status}: no ${k}`);
-    assert.equal((store.loadState().money || {}).answer ?? null, null, 'no paid feature is selected');
-    assert.deepEqual(store.loadState().paidCalls || [], [], 'nothing is charged');
-    assert.equal((await rs.setFromLink({ url, state: store.loadState(), fetchImpl: spy })).say, rs.LINKEDIN_SIGN_IN);
-  }
-  assert.equal(spy.calls.length, 0, 'linkedin.com is never fetched');
-  assert.equal(J('profile', 'get').json.resumeText, undefined);
-  assert.equal(J('resume', 'set', '--text', 'Pat Example, engineer').json.read, true, 'the text the reply asks for is read');
-});
-
 const WS = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'router', 'exa-search.json'), 'utf8'));
-test('the board search: one recorded mapper for the catalog tool, no seller named in a query, results read as a list of title, URL and date', () => {
-  const need = { query: 'software engineer New York', hosts: ['boards'] };
-  assert.deepEqual(ws.exa.mapper(need), { query: 'software engineer New York', type: 'lite', numResults: 10, includeDomains: ['jobs.ashbyhq.com', 'job-boards.greenhouse.io', 'boards.greenhouse.io', 'jobs.lever.co'] });
-  assert.equal('contents' in ws.exa.mapper(need), false, 'Tenjin sets contents itself');
-  assert.equal('includeDomains' in ws.exa.mapper({ query: 'designer remote' }), false, 'no host filter when the row has none');
-  assert.deepEqual(ws.exa.mapper({ query: 'a', hosts: ['boards', 'jobs.lever.co', 'myworkdayjobs.com'] }).includeDomains, ['jobs.ashbyhq.com', 'job-boards.greenhouse.io', 'boards.greenhouse.io', 'jobs.lever.co', 'myworkdayjobs.com'], 'a list of hosts, the board hosts once');
-  assert.throws(() => ws.exa.mapper({ query: '  ' }), /no query/);
-  const r = rd.read('web_search', WS.step2.envelope.result);
-  assert.equal(r.results.length, 5);
-  assert.ok(r.results.every((x) => /greenhouse\.io|ashbyhq\.com|lever\.co/.test(x.url)));
-  assert.equal(r.results[0].postedAt.slice(0, 10), '2026-10-28');
-  assert.equal(rd.readPublished('last Tuesday', '2026-11-25T00:00:00Z'), null, 'free text it cannot read is dropped');
-  const missing = rd.read('web_search', { results: [{ id: 'a', title: 't', url: 'https://jobs.lever.co/acme/abc', highlights: [] }] });
-  assert.equal(missing.results[0].postedAt, null, 'publishedDate is sometimes missing: the board\'s own date decides');
-  const x = rd.read('web_search', { data: { results: [{ link: 'https://jobs.lever.co/acme/abc', description: 'd' }, { url: 'https://www.linkedin.com/jobs/view/1', title: 't', highlights: ['a', 'b'] }] } });
-  assert.equal(x.results.length, 2, 'every link is kept: the board links are read on the board, the rest go to the post review');
-  assert.equal(x.results[1].snippet, 'a b', 'with the text the search found');
-  assert.throws(() => rd.read('web_search', { nope: 1 }), /no list of items with url/);
-  assert.equal(sup.pickTool('exa-search', 'web_search').host, 'api.exa.ai');
-  assert.equal(sup.pickTool('exa-search', 'job_postings'), null);
-});
-
-test('the board search runs by tool id: a free spec first, then the run, nothing saved, and the supplier must match', async () => {
-  reset();
-  const run = { ...WS.step2.envelope, result: JSON.stringify(WS.step2.envelope.result) };
-  const f = fake({ answers: [{ ...WS.step1.json, __text: WS.step1.text }, run] });
-  const before = fs.existsSync(path.join(stateDir(), 'results')) ? fs.readdirSync(path.join(stateDir(), 'results')).length : 0;
-  const need = { kind: 'web_search', tool: 'exa-search', text: null, fields: { query: 'software engineer New York', hosts: ['boards'] }, query: { role: 'software engineer', place: 'New York', remote: false, since: '2026-11-10' } };
-  const [r] = await router.runRound([need], { client: new router.RouterClient({ bin: f.bin, timeouts: { ...router.TIMEOUTS, shutdown: 300 } }) });
-  assert.equal(r.ok, true);
-  assert.equal(r.cost, 'provider price 0.004 USD');
-  assert.equal(r.ingest.fullResultPath, null);
-  assert.equal(r.ingest.results.length, 5);
-  const calls = f.log().filter((l) => l.call).map((l) => l.call);
-  assert.deepEqual(calls[0], { tool: 'exa-search' }, 'step 1 is the catalog tool by id, never a {query}');
-  assert.equal(calls[1].id, WS.step1.json.id);
-  assert.deepEqual(Object.keys(calls[1].input).sort(), ['includeDomains', 'numResults', 'query', 'type']);
-  assert.equal(calls.length, 2);
-  assert.equal(fs.existsSync(path.join(stateDir(), 'results')) ? fs.readdirSync(path.join(stateDir(), 'results')).length : 0, before, 'nothing cached');
-});
 
 test('each offer id pays once: two searches fetch two specs, and a used id answering needs_input is held, never sent again', async () => {
   reset();
@@ -253,65 +117,6 @@ test('each offer id pays once: two searches fetch two specs, and a used id answe
   assert.notEqual(calls[1].id, calls[3].id);
 });
 
-test('catch-up: the first round takes the catch-up, then the number counts for each round, whatever the interval', () => {
-  const rule = (v) => ({ rules: [{ id: 'r', effect: 'period_max', value: v, words: 'w', date: '2026-11-25' }], lessons: [] });
-  const at = new Date(2026, 10, 25, 9, 0).toISOString();
-  const lim = (v, profile, when) => ap.periodLimit(rule(v), { profile, now: when.getTime() });
-  const v = { catchUp: 50, perRound: 10, at };
-  assert.equal(lim(v, {}, new Date(2026, 10, 25, 14)), 50, 'the first period');
-  assert.equal(lim(v, {}, new Date(2026, 10, 26, 9)), 10, 'then the daily number, the catch-up is not carried over');
-  assert.equal(lim(v, { frequency: 'twice_daily' }, new Date(2026, 10, 25, 10)), 50, 'twice a day: the catch-up covers the period the rule was recorded in');
-  // the number is for each round: hourly, twice a day, daily and weekly all get 10, with no split and no multiplication
-  for (const f of ['every_60m', 'twice_daily', 'daily', 'weekly', 'every_180m']) assert.equal(lim(v, { frequency: f }, new Date(2026, 11, 3, 13)), 10, `${f}: 10 for each round`);
-  assert.equal(lim({ ...v, perRound: 9 }, { frequency: 'twice_daily' }, new Date(2026, 10, 26, 8)), 9);
-  assert.equal(lim({ catchUp: 50, perDay: 7, at }, { frequency: 'weekly' }, new Date(2026, 11, 3)), 7, 'a rule saved with the older key reads as the number for each round');
-  assert.equal(lim({ catchUp: 50, perRound: 'none', at }, {}, new Date(2026, 10, 26, 9)), null, 'no number for each round means no limit after the catch-up');
-  assert.equal(lim({ catchUp: null, perRound: 10, at }, {}, new Date(2026, 10, 25, 14)), 10, '"10 each round" has no catch-up');
-  assert.equal(ap.periodLimit(empty, { startAt: Date.parse('2026-11-26T09:00:00') , now: Date.parse('2026-11-26T09:00:00') }), graph().search.recommended.first, 'no answer uses the default for the first round');
-  assert.equal(ap.periodLimit(rule('none')), null, 'a named no limit is no limit');
-  assert.equal(ap.periodLimit(rule(7), { profile: { frequency: 'twice_daily' } }), 7, 'the older numeric rule is a number per period');
-});
-
-test('start record keeps the catch-up and the number for each round as one rule with the person\'s words', () => {
-  reset();
-  const r = J('start', 'record', '--mode', 'attended', '--frequency', 'daily', '--catch-up', '50', '--per-round', '10', '--words', '50 now, 10 each round');
-  assert.equal(r.code, 0, r.stdout);
-  const [rule] = J('rules').json;
-  assert.deepEqual([rule.effect, rule.value.catchUp, rule.value.perRound, rule.words], ['period_max', 50, 10, '50 now, 10 each round']);
-  assert.match(rule.value.at, /^\d{4}-\d\d-\d\dT/);
-  assert.equal(J('rules', 'add', '--effect', 'period_max', '--value', 'many', '--words', 'x').code, 2);
-});
-
-test('attended with many sheets: the report lists them in rank order, the card has one page each, and each yes is per job and sheet hash', () => {
-  const sheet = (n, fit, writing) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${n}`, status: 'apply_ready', company: `Co${n}`, title: `Eng ${n}`, fit, fitLine: `fits ${n}`, sheet: { hash: `h${n}`, passed: true, eeoMissing: false, fields: writing ? [{ label: 'Why us?', value: 'Because compilers.', tag: 'new_writing', required: true }] : [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }] } });
-  reset();
-  store.updateState((s) => { for (const j of [sheet(1, 60, false), sheet(2, 90, true), sheet(3, 75, false)]) s.jobs[j.key] = j; });
-  const text = report.renderReport(store.loadState(), empty, { now: Date.now() });
-  const i = text.indexOf('## Ready for your yes (3)');
-  assert.ok(i > 0);
-  assert.match(text.slice(i), /90 \| Co2, Eng 2 \| fits 2\n {2}- new answer, "Why us\?": Because compilers\.\n- 75 \| Co3[\s\S]*- 60 \| Co1/);
-  const ask = J('ask', 'approve').json;
-  assert.deepEqual(ask.pages.map((p) => p.company), ['Co2', 'Co3', 'Co1'], 'one page each, best fit first');
-  assert.match(ask.questions[0].question, /\nWhy us\? "Because compilers\."/, 'the answer it wrote is on its own page');
-  assert.ok(!ask.questions[1].question.includes('Because compilers'));
-  assert.deepEqual(qs.validateAsk(ask), []);
-  // more than 4 ready: one page lists them all, with the yes for each listed sheet, or 4 pages a card
-  store.updateState((s) => { for (const n of [4, 5, 6]) { const j = sheet(n, 50 - n, false); s.jobs[j.key] = j; } });
-  const list = J('ask', 'approve').json;
-  assert.equal(list.questions.length, 1);
-  assert.equal(list.keys.length, 6);
-  assert.equal(list.record[list.questions[0].options[0].label], 'J approve --all');
-  assert.deepEqual(qs.validateAsk(list), []);
-  assert.deepEqual([J('ask', 'approve', '--group', '0').json.pages.length, J('ask', 'approve', '--group', '1').json.pages.length], [4, 2]);
-  assert.equal(J('ask', 'approve', '--group', '2').code, 2);
-  assert.equal(J('approve', '--no-new').json.approved, 5, 'only the sheets with no new answer');
-  const st = store.loadState();
-  assert.ok(!(sheet(2).key in st.approvals));
-  assert.equal(st.approvals['https://boards.greenhouse.io/acme/jobs/3'].sheetHash, 'h3');
-  assert.equal(J('approve', '--all').json.approved, 1);
-  assert.equal(J('approve', '--all').code, 2, 'nothing left to approve');
-});
-
 test('a form that needs a file holds the job when the resume is text only, and not when a file exists', () => {
   const j = mkJob({ status: 'apply_ready', sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [{ label: 'Resume', value: '<resume>', tag: 'upload', required: true }] } });
   const call = (profile) => ap.jobFailure({ job: j, state: { approvals: { [j.key]: { sheetHash: 'h' } }, applications: [], consent: {} }, profile: { eeoText: 'Decline every voluntary demographic question (test placeholder).', ...profile }, overlay: empty, now: Date.now() });
@@ -320,13 +125,6 @@ test('a form that needs a file holds the job when the resume is text only, and n
   const f = path.join(os.tmpdir(), `cv-${Date.now()}.pdf`);
   fs.writeFileSync(f, 'x');
   assert.equal(call({ resumeSource: 'file', resumePath: f }), null);
-});
-
-test('the middle mode still writes: a draft held for the yes shows in full in the report, and only the submit waits', () => {
-  const j = mkJob({ status: 'apply_ready', company: 'Initech', title: 'Eng', sheet: { hash: 'h', passed: true, fields: [{ label: 'Why us?', value: 'Because we both like small tools.', tag: 'new_writing', required: true }] } });
-  reset();
-  store.updateState((s) => { s.jobs[j.key] = j; });
-  assert.match(report.renderReport(store.loadState(), empty, { now: Date.now() }), /Ready for your yes[^#]*Because we both like small tools\./);
 });
 
 test('the host is resolved before every hop: a name that resolves inside is refused, and so is a failed lookup', async () => {

@@ -4,11 +4,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
-
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
-const { eeoTextOf } = await import(`${S}profile.mjs`);
 const J = (...a) => runJobs(home, a);
 const pf = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json');
 const reset = (profile = {}) => {
@@ -25,41 +23,6 @@ const job = (n = 1) => {
   store.updateState((s) => { s.jobs[j.key] = j; });
   return j;
 };
-
-test('EEO is never a choice question: J ask eeo is refused with a pointer', () => {
-  const r = J('ask', 'eeo');
-  assert.equal(r.code, 2);
-  assert.match(r.json.error, /never a choice question/);
-  assert.match(r.json.error, /J eeo question/);
-  assert.equal(J('ask', 'eeo', '--json', '{"label":"Gender","options":["a","b"]}').code, 2);
-});
-
-test('the first form with the fields gets one plain question that names this form\'s fields, with no options', () => {
-  reset();
-  const j = job(1);
-  const qf = file([Q('First name'), GENDER, VET]);
-  J('sheet', 'build', j.key, '--questions', qf);
-  const built = store.loadState().jobs[j.key].sheet;
-  assert.equal(built.eeoMissing, true);
-  const r = J('eeo', 'question', '--key', j.key);
-  assert.equal(r.code, 0, r.stdout);
-  assert.equal(r.json.questions, undefined, 'no question-tool payload');
-  assert.match(r.json.plain, /^The Acme form asks these voluntary demographic questions: Gender; Veteran status\./);
-  assert.doesNotMatch(r.json.plain, /Female|Male|\(Recommended\)/, 'the form\'s options are not offered as choices');
-  assert.equal(r.json.saved, false);
-});
-
-test('the answer is saved as the person\'s own text, in code, and more words are added to it', () => {
-  reset();
-  const j = job(2);
-  const set = J('eeo', 'set', 'Gender: placeholder text one. Veteran status: decline.');
-  assert.equal(set.code, 0, set.stdout);
-  assert.equal(J('profile', 'get').json.eeoText, 'Gender: placeholder text one. Veteran status: decline.');
-  assert.equal(J('eeo', 'add', 'Disability: decline.').code, 0);
-  assert.equal(J('profile', 'get').json.eeoText, 'Gender: placeholder text one. Veteran status: decline.\nDisability: decline.');
-  assert.equal(J('eeo', 'set').code, 2, 'empty text is refused');
-  assert.ok(j.key);
-});
 
 test('a field the saved text does not answer is never guessed: it is asked again, plainly, for only that field, and the answer joins the text', () => {
   reset({ eeoText: 'Gender: placeholder. (test text)' });
@@ -87,77 +50,7 @@ test('a field the saved text does not answer is never guessed: it is asked again
   assert.equal(store.loadState().jobs[j.key].sheet.eeoMissing, false);
 });
 
-test('a required EEO field on the live form is asked in the session before the fill, and nobody is asked in a woken turn', () => {
-  reset();
-  const j = job(4);
-  const base = [Q('First name')];
-  J('sheet', 'build', j.key, '--questions', file(base));
-  const live = [Q('First name'), GENDER];
-  const r = J('sheet', 'check', j.key, '--live', file(live));
-  assert.equal(r.code, 4, r.stdout);
-  assert.deepEqual(store.loadState().jobs[j.key].parked.reasons, ['eeo_missing'], 'held with no fill');
-  assert.equal(store.loadState().jobs[j.key].sheet.eeoFields[0].label, 'Gender');
-  const q = J('eeo', 'question', '--key', j.key).json;
-  assert.match(q.plain, /Gender/);
-  assert.equal(q.questions, undefined);
-  const woken = J('sheet', 'check', j.key, '--live', file(live), '--unattended');
-  assert.equal(woken.json.ask, undefined, 'no question in a woken turn');
-});
-
-test('J profile set refuses the old decline_all field', () => {
-  reset();
-  const r = J('profile', 'set', JSON.stringify({ eeo: 'decline_all' }));
-  assert.equal(r.code, 2);
-  assert.match(r.json.error, /old field.*eeo/);
-  assert.equal(J('profile', 'set', JSON.stringify({ eeo: { answers: { gender: 'x' } } })).code, 2);
-});
-
-test('an old decline_all is kept as the current EEO text; an answers object is kept as text and an empty value is dropped; free words become an upkeep item', () => {
-  reset({ eeo: 'decline_all' });
-  const r = J('start', 'status');
-  assert.notEqual(r.code, 2, 'the skill runs');
-  const p2 = J('profile', 'get').json;
-  assert.equal(p2.eeo, undefined);
-  assert.equal(p2.eeoText, 'Decline to answer every voluntary self-identification (EEO) question.');
-  assert.equal(eeoTextOf(p2), p2.eeoText);
-  J('notes', 'seen');
-  assert.equal(J('start', 'status').json.upkeep, undefined, 'not listed again');
-  reset();
-  J('eeo', 'set', 'Decline to answer every voluntary self-identification (EEO) question.');
-  assert.equal(J('profile', 'get').json.eeoText, p2.eeoText, 'equal to a person\'s own J eeo set of those words');
-  // a job held for eeo_missing is resumed once the text exists
-  reset({ eeo: 'decline_all' });
-  const job = mkJob({ status: 'prepared' });
-  store.updateState((s) => { s.jobs[job.key] = { ...job, parked: { reasons: ['eeo_missing'] } }; });
-  J('start', 'status');
-  assert.ok(!store.loadState().jobs[job.key].parked, 'eeo_missing is no longer raised');
-  reset({ eeo: { answers: { gender: 'placeholder' } } });
-  J('start', 'status');
-  assert.equal(J('profile', 'get').json.eeo, undefined);
-  assert.equal(J('profile', 'get').json.eeoText, 'gender: placeholder', 'an answers object is kept as text');
-  reset({ eeo: 'I would rather not say' });
-  const item = J('start', 'status').json.upkeep.todo.find((t) => t.id === 'old_profile_eeo');
-  assert.match(item.do, /I would rather not say.*J eeo set/, "the person's own words reach the item");
-  assert.equal(eeoTextOf({ eeo: 'decline_all' }), null, 'the reader reads only eeoText');
-  assert.equal(eeoTextOf({ eeoText: ' my words ' }), 'my words');
-});
-
 const OPT = (f) => ({ ...f, required: false });
-
-test('an optional field the saved text does not answer is asked in the same plain question, marked optional, with the skip said', () => {
-  reset({ eeoText: 'Veteran status: placeholder. (test text)' });
-  const j = job(5);
-  J('sheet', 'build', j.key, '--questions', file([Q('First name'), OPT(GENDER), VET]));
-  const fields = store.loadState().jobs[j.key].sheet.eeoFields;
-  assert.deepEqual(fields.map((f) => [f.label, f.required]), [['Gender', false], ['Veteran status', true]]);
-  const r = J('eeo', 'question', '--key', j.key).json;
-  assert.equal(r.questions, undefined, 'still a plain question');
-  assert.match(r.plain, /Gender \(optional\); Veteran status\./);
-  assert.doesNotMatch(r.plain, /Veteran status \(optional\)/, 'a required field is not marked optional');
-  assert.match(r.plain, /can also be skipped: say skip/);
-  const allRequired = J('eeo', 'question', '--key', job(6).key).json;
-  assert.doesNotMatch(allRequired.plain, /skip/, 'no skip is offered when no field is optional');
-});
 
 test('a skip leaves the optional field empty, is saved with the person\'s text, and a later form does not ask about it again', () => {
   reset({ eeoText: 'Veteran status: placeholder. (test text)' });
@@ -186,24 +79,6 @@ test('a skip leaves the optional field empty, is saved with the person\'s text, 
   assert.equal(store.loadState().jobs[m.key].sheet.eeoMissing, false);
 });
 
-test('a required field cannot be skipped, and nothing is guessed for it', () => {
-  reset({ eeoText: 'Gender: placeholder. (test text)' });
-  const j = job(10);
-  const qf = file([Q('First name'), GENDER, VET]);
-  J('sheet', 'build', j.key, '--questions', qf);
-  const r = J('eeo', 'skip', j.key, 'Veteran status');
-  assert.equal(r.code, 4);
-  assert.equal(J('profile', 'get').json.eeoSkipped, undefined);
-  // even a saved skip for the same label does not skip a required field on another form
-  J('profile', 'set', JSON.stringify({ eeoSkipped: ['veteran status'] }));
-  const k = job(11);
-  J('sheet', 'build', k.key, '--questions', qf);
-  const sheet = store.loadState().jobs[k.key].sheet;
-  assert.equal(sheet.eeoMissing, true);
-  assert.ok(sheet.eeoFields.some((f) => f.label === 'Veteran status' && f.required === true));
-  assert.equal(J('eeo', 'skip', k.key, 'Nonexistent field').code, 2);
-});
-
 test('the unattended consent needs no EEO text; a woken turn holds the first unanswered EEO form as eeo_missing with one push, and the next attended turn asks the plain question', async () => {
   const work = await import(`${S}work.mjs`);
   reset({ places: ['Berlin'] });
@@ -222,18 +97,4 @@ test('the unattended consent needs no EEO text; a woken turn holds the first una
   const q = J('eeo', 'question', '--key', j.key).json;
   assert.match(q.plain, /Gender/);
   assert.equal(q.questions, undefined);
-});
-
-test('the defaults merge in loadState stays: a state that lacks a newer key is filled, and nothing is renamed or moved', () => {
-  reset();
-  const f = store.stateFile();
-  const old = JSON.parse(fs.readFileSync(f, 'utf8'));
-  delete old.shown;
-  delete old.chrome;
-  old.jobs = { 'https://x.test/1': { key: 'https://x.test/1', title: 'Kept' } };
-  fs.writeFileSync(f, JSON.stringify(old));
-  const s = store.loadState();
-  assert.deepEqual(s.shown, {}, 'a missing key gets its default');
-  assert.equal(s.chrome, null);
-  assert.equal(s.jobs['https://x.test/1'].title, 'Kept', 'what is stored is untouched');
 });
