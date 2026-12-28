@@ -191,7 +191,7 @@ test('a search of sites that we read for nothing pays nothing', () => {
 });
 
 test('a posting is read once, and never one whose text came from the employer', () => {
-  const t = setup({ run: { status: 'fulfilled', cost: ['provider price 0.001 USD'], result: { results: [{ url: 'https://jobs.example.invalid/9', text: 'The whole posting of a billing engineer.' }] } }, });
+  const t = setup({ run: { status: 'fulfilled', cost: ['provider price 0.001 USD'], result: { results: [{ url: 'https://jobs.example.invalid/9', text: 'The whole posting of a billing engineer.' }, { url: 'https://jobs.example.invalid/9/other', text: 'The text of another posting, and it is a longer one than the first.' }] } }, });
   const read = (key, url = key) => t.j('paid', 'searches', t.file([{ tool: 'exa-contents', input: { urls: [url].flat() } }]), '--read', key);
   t.must('add', t.file([{ company: 'Example Widgets', title: 'Backend Engineer', url: 'https://jobs.example.invalid/9', desc: 'A snippet', snippet: true }, { company: 'Example Gears', title: 'Engineer', url: 'https://jobs.lever.co/examplegears/1', desc: 'The text of the board', board: 'lever:examplegears', sourceId: '1' }]));
   const no = read('https://jobs.lever.co/examplegears/1');
@@ -262,6 +262,7 @@ test('P4 the first line of the resume is the name only when an email shows one o
     return t.search([{ tool: 'openwebninja-jsearch', input: { query } }]);
   };
   assert.equal(search('Rosa Vale', 'Rosa Vale backend').why, 'bad_file');
+  assert.equal(search('Rosá Välé', 'Rosá Välé backend').why, 'bad_file');
   assert.equal(search('Senior Backend Engineer', 'senior backend engineer').ok, true);
 });
 

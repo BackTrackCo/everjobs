@@ -40,7 +40,8 @@ export function onlyFree(input) {
 
 // What no input holds: the person's name, email, phone and profile handles, as their resume and their document give them.
 const undated = (t) => t.replace(/\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?)?/g, ' '); // a date and time is no phone number
-const plain = (t) => { try { t = decodeURIComponent(t); } catch {} return ` ${t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ')} `; };
+const bare = (t) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(); // with no accents
+const plain = (t) => { try { t = decodeURIComponent(t); } catch {} return ` ${bare(t).split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ')} `; };
 export const valuesOf = (v, key = '') => (v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => valuesOf(x, Array.isArray(v) ? key : k)) : [{ key, v: String(v ?? '') }]);
 export function personalOf(resume, document) {
   const both = undated(`${resume}\n${document}`);
@@ -59,15 +60,15 @@ export function personalOf(resume, document) {
   for (const name of [...line('(?:full )?name'), line('first name').concat(line('last name')).join(' ')]) if (name.trim().split(/\s+/).length > 1) fullName(name);
   for (const p of line('(?:phone|mobile)(?: number)?')) { const d = p.replace(/\D/g, ''); if (d.length >= 7) out.push({ label: 'phone', digits: d.slice(-10) }); }
   // The name stands in one of the first lines of a resume, and one of its words shows in an email's part before the @. A title does not.
-  const locals = (both.match(/[A-Za-z0-9._%+-]+(?=@)/g) || []).join(' ').toLowerCase();
+  const mail = bare((both.match(/[A-Za-z0-9._%+-]+(?=@)/g) || []).join(' '));
   const name = resume.split('\n').slice(0, 5).flatMap((l) => l.split(/[|,]| - /)).map((p) => p.replace(/^[\s#*]+|[\s*]+$/g, '').split(/\s+/))
-    .find((w) => w.length >= 2 && w.length <= 4 && !/\d/.test(w.join('')) && w.some((x) => x.length >= 3 && locals.includes(x.toLowerCase())));
+    .find((w) => w.length >= 2 && w.length <= 4 && !/\d/.test(w.join('')) && w.some((x) => x.length >= 3 && mail.includes(bare(x))));
   if (name) fullName(name.join(' '));
   return (input) => {
     const all = valuesOf(input);
     const words = (l) => l.map((x) => plain(x.v.replace(/(?:linkedin\.com\/in|github\.com)\/[\w-]+/gi, ' '))); // a profile link has its own rule above
     const texts = words(all);
-    const names = words(all.filter((x) => /name/i.test(x.key))).join('');
+    const names = words(all.filter((x) => /name/i.test(x.key) && !/company|employer|country|job/i.test(x.key))).join('');
     const holds = (x) => (x.parts ? x.parts.every((w) => names.includes(` ${w} `)) || x.forms.some((f) => texts.some((t) => t.includes(` ${f} `))) : x.digits ? all.some(({ v }) => undated(v).replace(/\D/g, '').includes(x.digits))
       : all.some(({ v }) => v.toLowerCase().includes(x.value)) || (x.label === 'name' && texts.some((t) => t.includes(` ${x.value} `))));
     return out.find(holds)?.label || null;
@@ -138,8 +139,14 @@ export function rowsOf(result) {
   return { items: all.length ? items.length : null, postings: postings.filter(Boolean), results: results.filter(Boolean) };
 }
 export const linksOf = (result) => lists(result).flatMap(objectsOf).map(page).filter(Boolean);
-// The text of one page: the longest one that the answer holds under a name for it.
-export function textOf(v) {
+// The text of the page `url`. An answer with several pages gives it only from the one with this link.
+export function pageText(result, url) {
+  const rows = lists(result).flatMap(objectsOf);
+  const same = (u) => u.replace(/\/$/, '') === url.replace(/\/$/, '');
+  return textOf(rows.length > 1 ? rows.find((r) => same(str(r, 'url link'))) : result);
+}
+// The longest text that the answer holds under a name for it.
+function textOf(v) {
   if (!v || typeof v !== 'object') return '';
   return Object.entries(v).map(([k, x]) => (typeof x !== 'string' ? textOf(x) : /^(text|content|markdown|body|full_?text)$/i.test(k) ? x.trim() : '')).sort((a, b) => b.length - a.length)[0] || '';
 }

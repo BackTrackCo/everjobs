@@ -9,7 +9,7 @@ import { isNever } from './sites.mjs';
 import { documentFile, home, newId, readOr, resumeText, sha, writeAtomic } from './store.mjs';
 import { needsPage, storeText, takeResults } from './find/results.mjs';
 import { findCli, moneyOf, thrown, TIMEOUTS, wallet } from './paid/router.mjs';
-import { linksOf, noSave, onlyFree, personalOf, priceOf, rowsOf, textOf, valuesOf } from './paid/tools.mjs';
+import { linksOf, noSave, onlyFree, personalOf, priceOf, rowsOf, valuesOf, pageText } from './paid/tools.mjs';
 
 // A cost on record that is no number is never counted as nothing: then all is spent, and nothing more is paid.
 export const spent = (state, per, now) => state.spend.filter((s) => Date.parse(s.at) >= periodStart(now, per)).reduce((n, s) => n + (Number.isFinite(s.usd) ? s.usd : Infinity), 0);
@@ -82,7 +82,7 @@ async function finish(kit, c, env) {
     return { ...out, status: 'ok', links: linksOf(result).filter((l) => l.url.startsWith('https://') && !isNever(l.url)).map((l) => ({ title: l.title, url: l.url })) };
   }
   if (c.kind === 'read') {
-    const text = textOf(result);
+    const text = pageText(result, c.url);
     if (text) kit.write((state) => {
       const j = state.jobs[c.key];
       if (!j) return;
@@ -218,7 +218,7 @@ function callsOf(o, kit, state, block) {
   }
   return { calls: list.map(({ tool, input }) => {
     const call = { for: what, tool, input, what: `${tool}: ${JSON.stringify(input).slice(0, 160)}` };
-    if (j) return { ...call, kind: read ? 'read' : 'page', key: j.key, sig: sigOf(read ? 'read' : 'page', j.key), once: true };
+    if (j) return { ...call, kind: read ? 'read' : 'page', key: j.key, url: j.url, sig: sigOf(read ? 'read' : 'page', j.key), once: true };
     if (what === 'searches' && onlyFree(input)) return { done: { tool, input, status: 'not_run', why: 'free_read', reason: 'these sites are read for nothing (J find)' } };
     return { ...call, kind: what === 'searches' ? 'search' : 'other', sig: sigOf(tool, input) };
   }) };
