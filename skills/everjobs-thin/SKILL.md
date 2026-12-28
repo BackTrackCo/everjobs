@@ -39,9 +39,9 @@ When `J status` shows `older`, do `${CLAUDE_SKILL_DIR}/references/older.md` firs
 
 ## Applying
 
-Take jobs from `J next` and let the workflow do them: 20 to 40 at once, fewer when `room` is smaller. Leave out what their words exclude. Pass the text of `${CLAUDE_SKILL_DIR}/workflows/apply.js` as `script`, with `args` as an object: `{"skillDir": "<real path of this folder>", "jobs": [<the entries of J next>]}`. It gives you one line for each job.
+Take jobs from `J next` and let the workflow do them: 20 to 40 at once, fewer when `room` is smaller. With a number in `Most`, first read what `unread` counts: then the best of the day are known. Leave out what their words exclude. Pass the text of `${CLAUDE_SKILL_DIR}/workflows/apply.js` as `script`, with `args`: `{"skillDir": "<real path of this folder>", "jobs": [<the entries of J next>]}`. It gives one line for each job.
 
-- It runs in the background, and you are called when it ends: stay free to talk, and do no forms yourself. While the wish asks for more and `J next` has jobs, start the next one at once, beside the running one when they want it faster. Without the workflow tool, start the same helpers with the prompts of that file.
+- It runs in the background, and you are called when it ends: stay free to talk, and do no forms yourself. While the wish asks for more and `J next` has jobs, start the next one at once, beside the running one for more speed. Without the workflow tool, start the same helpers with its prompts.
 - **`show you first`:** jobs come back as `yes`. Show the posting, every answer and what you wrote yourself, in your own form. When they say "send it", run `J ok <ref> --words "<their words>"` for exactly the jobs they saw, then start the workflow with them. Where `ready` has `tell` (an application there before, a company to ask about), say it too and add `--told`. A changed answer needs a new yes.
 - With `on my own`, show the first filled form of a new person once, while the rest goes on. Their words can skip this.
 - `filled` in `J status` waits in its tab for them to press submit. "I sent that one", also for a job they did alone: `J result <key> sent --person "<their words>"`.

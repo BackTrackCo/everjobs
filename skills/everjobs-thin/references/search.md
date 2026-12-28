@@ -15,7 +15,7 @@ Write the person from the document: `J read --person -` with `{"role", "roleWord
 3. When finders are back, run `J find pages` (free, in code), then `J read`, and pass each list of `calls` as `args.agents` of one call. A helper can end without a score, so run `J read --again` at the end until it hands out no job. A job in `noScore` failed twice or more: read it yourself, or tell the person that it could not be read. Never leave one out in silence.
 4. Show the person the fits that are worth their time now, as each call comes back.
 
-After a wave look at `J searches`. When the wave brought fewer jobs than they want, plan another with new words and new sources. Stop when a wave brings little that is new, or when it brought what they asked for today. "Nothing fits" is a real answer: say it, say how many you read and what was closest and why, and ask what may give. A `possible` job is not reported as a fit.
+After a wave look at `J searches`, and plan another with new words and new sources. Stop when a wave brings little that is new. "Nothing fits" is a real answer: say it, say how many you read and what was closest and why, and ask what may give. A `possible` job is not reported as a fit.
 
 ## Sources
 
