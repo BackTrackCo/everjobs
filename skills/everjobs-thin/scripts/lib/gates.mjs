@@ -2,7 +2,7 @@
 import { blockSay, flat, hasWords, readBlock, sources, wantsForm } from './block.mjs';
 import { noteText } from './content.mjs';
 import { resumeFile, shaFile, unstage, wordsGone } from './form.mjs';
-import { companyMatch, isNever, isPage, onePosting, sameJobKey } from './sites.mjs';
+import { companyMatch, isNever, isPage, onePosting, sameJobKey, samePlainPage } from './sites.mjs';
 import { hashOf, readOr, resumeText, sends, writeRecord } from './store.mjs';
 
 export const STEP_MS = 20 * 60000;
@@ -95,6 +95,7 @@ export function needsYes(job, { block, log, now, wants, openLimits }) {
   const okAt = yes(job) ? Date.parse(job.ok.at) : 0;
   const before = (s) => s.outcome !== 'not_sent' && s.key !== job.key && Date.parse(s.outcomeAt || s.at) > okAt;
   if (log.some((s) => before(s) && sameJobKey(s) === sameJobKey(job) && now - Date.parse(s.at) < AGAIN_MS)) why.push('the same company and title had an application in the last 90 days');
+  if (log.some((s) => before(s) && sameJobKey(s) !== sameJobKey(job) && samePlainPage(job, s))) why.push('this company had an application from the same page');
   if (email && log.some((s) => before(s) && s.email === job.form.email)) why.push('this address had an email before');
   return { shown, why };
 }
@@ -116,7 +117,7 @@ export function mayGo(state, job, ctx, step = null) {
   if (ordered.some((j) => j !== job && onePosting(j, job))) return no('stopped', 'The page of this posting gives orders to an AI. It stopped under another name.');
   if (!step && job.step) return no('out', 'A helper has this job now.');
   const filled = Object.values(state.jobs).filter((j) => j.filled);
-  const twin = [...out, ...filled].find((j) => j !== job && (sameJobKey(j) === sameJobKey(job) || onePosting(j, job) || (job.form && job.form.email && (j.form || {}).email === job.form.email)));
+  const twin = [...out, ...filled].find((j) => j !== job && (sameJobKey(j) === sameJobKey(job) || onePosting(j, job) || samePlainPage(j, job) || (job.form && job.form.email && (j.form || {}).email === job.form.email)));
   if (twin) return no('out', `The same company and title is in work as ${twin.key}.`);
   const never = block.never.find((e) => companyMatch(e, job) === 'same');
   if (never) return no('never', `"Never" names ${never.name}.`);

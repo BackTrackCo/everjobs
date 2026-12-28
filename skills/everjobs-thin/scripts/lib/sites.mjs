@@ -37,6 +37,9 @@ export function onePosting(a, b) {
   }));
 }
 
+// The same page of one company with no job id in it, under whatever title.
+export const samePlainPage = (a, b) => companyKey(a) === companyKey(b) && [a.url, (a.form || {}).url].filter(isPage).some((p) => [b.url, (b.form || {}).url].filter(isPage).some((q) => plain(p) === plain(q)));
+
 const LEGAL = ['inc', 'llc', 'ltd', 'limited', 'corp', 'co', 'company', 'plc', 'gmbh', 'ag', 'sa', 'bv', 'oy', 'ab', 'pte'];
 export const onlyLegalForm = (name) => { const w = words(name); return !w.length || (w.length === 1 && LEGAL.includes(w[0])); };
 // The name in a site: "acme" of acme.com, acme.co.uk and www.acme.com.au.
