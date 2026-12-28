@@ -61,7 +61,7 @@ test('attended: a missing fact is asked inside the approval, with its fixed answ
 
 test('attended: an answer to a field the writer left blank is on the next approval, which does not ask it again; a correction is on it too', async () => {
   const tell = { label: 'Tell us', required: true, type: 'textarea' };
-  const j = planned(7, { city: 'New York', region: 'NY', questions: [...plain, tell], drafts: { 'Tell us': null }, mappedAt: new Date().toISOString() });
+  const j = planned(7, { city: 'New York', region: 'NY', questions: [...plain, tell], drafts: { 'Tell us': null }});
   const profile = reset([j]);
   await prep.prepareInCode({ fetch: null, profile });
   const ask = J('ask', 'approval', '--key', j.key).json;

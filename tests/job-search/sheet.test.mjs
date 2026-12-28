@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fieldMapOf, fixture, mkJob, tmpHome, byLabelSheet } from './helpers/env.mjs';
+import { formRead, fixture, mkJob, tmpHome, byLabelSheet } from './helpers/env.mjs';
 tmpHome();
+const { readForm } = await import('../../skills/everjobs-start/scripts/lib/writing.mjs');
 const { normLabel } = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const { labelKey } = await import('../../skills/everjobs-start/scripts/lib/fields.mjs');
 const s = byLabelSheet(await import('../../skills/everjobs-start/scripts/lib/sheet.mjs'));
@@ -31,21 +32,21 @@ test('a sheet comes from a Greenhouse questions=true response', () => {
 });
 
 test('an unknown required field stops the job; no fact is invented', () => {
-  const sheet = s.buildSheet({ job: mkJobM(), questions: questions(), profile, drafts: {} });
+  const sheet = s.buildSheet({ job: mkJobM({ status: 'prepared' }), questions: questions(), profile, drafts: {} });
   assert.deepEqual(sheet.unanswered.map((u) => u.label), ['Why do you want to work here?', WORK]);
   const c = s.checkSheet(sheet);
   assert.equal(c.ok, false);
   assert.match(c.problems[0], /Why do you want/);
 });
 
-test('a draft that fails the checks never enters the sheet', () => {
+test('a text that fails the checks never enters the form', () => {
+  const why = questions().filter((q) => q.label.startsWith('Why'));
   const bad = ['see https://example.com', 'mail me at x@y.com', 'call 555 123 4567 89', 'I am [YOUR COMPANY] fan', 'x'.repeat(401)];
   for (const bad1 of bad) {
-    const sheet = s.buildSheet({ job: mkJobM(), questions: questions(), profile, drafts: d(bad1) });
-    assert.equal(sheet.unanswered.length, 1, bad1);
+    const { form, refused } = readForm(why, { [why[0].id]: { from: 'wrote', answer: bad1 } }, profile);
+    assert.deepEqual([refused.length, form[why[0].id]], [1, { from: 'ask' }], bad1);
   }
-  assert.deepEqual(s.checkDraft('Ada here, ada@example.com', { profile }), []);
-  assert.ok(s.checkDraft('', {}).includes('empty'));
+  assert.deepEqual(readForm(why, { [why[0].id]: { from: 'wrote', answer: 'Ada here, ada@example.com' } }, profile).refused, []);
 });
 
 test('a required label asking for an ID, birth date or bank detail stops', () => {
@@ -83,30 +84,21 @@ test('a changed live form stops on a new required field or a required forbidden 
   assert.equal(s.checkSheet(sheet, [...live, { label: 'Date of birth', required: false }]).ok, true);
 });
 
-test('a saved answer is reused for the same question; a saved answer never fills a work question', async () => {
-  const entries = [{ q: 'when can you start', answer: 'In May', how: 'typed', type: 'input_text', options: null, source: 'other' }];
-  const start = [{ label: 'When can you start?', required: true, type: 'input_text' }];
-  assert.equal(s.buildSheet({ job: mkJobM(), questions: start, profile: { ...profile, facts: {} }, answers: entries }).fields[0].tag, 'answer');
-  // an older version saved this "No" for the job in Toronto: the writer answers from the person's words, there and in New York
+test('an answer for one job fills that field of that job; one given for every job or for another job fills nothing by itself: the writer reads it', () => {
+  const START = 'When can you start?';
   const SPONSOR = 'Will you now or in the future require sponsorship?';
-  const toronto = mkJobM({ key: 'toronto', status: 'prepared', city: 'Toronto', country: 'CA' });
-  const newYork = mkJobM({ key: 'new-york', status: 'prepared', city: 'New York', country: 'US' });
-  const said = [{ q: 'will you now or in the future require sponsorship', answer: 'No', how: 'typed', type: 'input_text', options: null, source: 'toronto', perJob: true }];
-  const q = [{ label: SPONSOR, required: true, type: 'input_text' }];
-  assert.deepEqual(s.buildSheet({ job: toronto, questions: q, profile, answers: said }).fields, []);
-  const ny = s.buildSheet({ job: newYork, questions: q, profile, answers: said });
-  assert.deepEqual(ny.fields, []);
-  assert.deepEqual(ny.unanswered.map((u) => [u.label, u.ask]), [[SPONSOR, true]], 'asked of the person for this job');
-  assert.deepEqual(s.buildSheet({ job: newYork, questions: q, profile, answers: said, drafts: { [SPONSOR]: 'Yes' } }).fields.map((f) => [f.value, f.tag]), [['Yes', 'fact']], 'the writer\'s answer for New York');
-  // an answer saved for every job (an import, or `J answer add` with no job) waits for the writer's map too: it never fills a work field
-  const imported = [{ q: 'will you now or in the future require sponsorship', answer: 'No', how: 'typed', type: 'input_text', options: null, source: null }];
-  const unmappedJob = s.buildSheet({ job: mkJobM({ key: 'fresh', fieldMap: {} }), questions: q, profile, answers: imported });
-  assert.deepEqual([unmappedJob.fields, unmappedJob.unmapped.map((u) => u.label)], [[], [SPONSOR]]);
-  assert.deepEqual(s.buildSheet({ job: newYork, questions: q, profile, answers: imported }).fields, [], 'mapped as work: not from storage');
-  // a choice takes only one of the form's own options
-  const pick = [{ label: SPONSOR, required: true, type: 'multi_value_single_select', options: ['Yes', 'No'] }];
-  assert.deepEqual(s.buildSheet({ job: newYork, questions: pick, profile, drafts: { [SPONSOR]: 'yes' } }).fields.map((f) => f.value), ['Yes']);
-  assert.deepEqual(s.buildSheet({ job: newYork, questions: pick, profile, drafts: { [SPONSOR]: 'Maybe later' } }).fields, []);
+  const saved = (label, answer, more = {}) => ({ q: labelKey(label), answer, how: 'typed', type: 'input_text', options: null, source: null, ...more });
+  const q = [START, SPONSOR].map((label) => ({ label, required: true, type: 'input_text' }));
+  const built = (over, answers, drafts) => { const r = s.buildSheet({ job: mkJobM({ key: 'here', ...over }), questions: q, profile: { ...profile, facts: {} }, answers, drafts }); return [r.fields.map((f) => [f.label, f.value, f.tag]), [...r.unmapped, ...r.unanswered].map((u) => u.label)]; };
+  const mine = { source: 'here', perJob: true };
+  assert.deepEqual(built({}, [saved(START, 'In May', mine)]), [[[START, 'In May', 'answer']], [SPONSOR]]);
+  // brought in at setup, or typed for a job in another country
+  for (const more of [{}, { source: 'toronto' }, { source: 'toronto', perJob: true }]) {
+    const answers = [saved(START, 'In May', more), saved(SPONSOR, 'No', more)];
+    assert.deepEqual(built({ form: {} }, answers), [[], [START, SPONSOR]], 'not read yet: the writer');
+    assert.deepEqual(built({ status: 'prepared' }, answers), [[], [START, SPONSOR]], 'read, and left open: the person');
+    assert.deepEqual(built({ status: 'prepared' }, answers, { [SPONSOR]: 'Yes' }), [[[SPONSOR, 'Yes', 'fact']], [START]], 'the writer\'s answer for this place');
+  }
 });
 
 test('the sheet hash changes when a value changes', () => {
@@ -121,19 +113,19 @@ const PRIVACY = 'Airbnb Candidate Privacy Policy';
 const PRIVACY_YES = 'I acknowledge that I have read and understood the Airbnb Candidate Privacy Policy.';
 const NEXTDOOR = 'I certify that all information provided in this application is true and accurate.';
 const DATADOG = 'I certify that the information provided in this application is true and correct to the best of my knowledge. I understand that any false statements or omissions may result in disqualification from employment consideration or, if employed, in termination.';
-const kinds = async (map) => { const { normLabel } = await import('../../skills/everjobs-start/scripts/lib/store.mjs'); return { ...fieldMapOf(), ...Object.fromEntries(Object.entries(map).map(([l, v]) => [normLabel(l), { source: v }])) }; };
+const kinds = async (map) => { const { normLabel } = await import('../../skills/everjobs-start/scripts/lib/store.mjs'); return { ...formRead(), ...Object.fromEntries(Object.entries(map).map(([l, v]) => [normLabel(l), v === 'none' ? { from: 'ask' } : { is: v, from: 'ask' }])) }; };
 
 test('the writer says what kind each box is: an attestation is covered by the approval, legal terms and a box it did not name wait for the person, unless the person let it agree to legal terms', async () => {
   const privacy = { label: PRIVACY, required: true, type: 'multi_value_single_select', options: [PRIVACY_YES] };
   const yesNo = (label) => ({ label, required: true, type: 'multi_value_single_select', options: ['Yes', 'No'] });
   const auto = { ...profile, applyMode: 'auto_no_new' };
-  const job = mkJobM({ status: 'prepared', fieldMap: await kinds({ [PRIVACY]: 'legal', [NEXTDOOR]: 'attest' }) });
+  const job = mkJobM({ status: 'prepared', form: await kinds({ [PRIVACY]: 'legal', [NEXTDOOR]: 'attest' }) });
   const sheet = s.buildSheet({ job, questions: [privacy, yesNo(NEXTDOOR), yesNo(DATADOG)], profile: auto });
   assert.equal(sheet.fields.some((f) => f.label === PRIVACY), false, 'auto apply with approved new answers never ticks the policy acknowledgment');
   assert.deepEqual(sheet.unanswered.map((u) => [u.label, u.ack]), [[PRIVACY, 'legal'], [DATADOG, 'legal']], 'a box the writer did not call an attestation is legal');
   assert.deepEqual(sheet.fields.map((f) => [f.label, f.value, f.src]), [[NEXTDOOR, 'Yes', 'attest']], 'the accuracy statement is covered by the approval');
   // while the job is prepared, a box that reads as an agreement waits for the writer's word, never filled from storage before it
-  const fresh = s.buildSheet({ job: mkJobM({ fieldMap: fieldMapOf() }), questions: [yesNo(DATADOG)], profile: auto });
+  const fresh = s.buildSheet({ job: mkJobM({ form: formRead() }), questions: [yesNo(DATADOG)], profile: auto });
   assert.deepEqual([fresh.unmapped.map((u) => u.label), fresh.fields], [[DATADOG], []]);
   // the live form adds the same field: it is asked, never ticked
   const live = mkJobM({ status: 'prepared', sheet: s.buildSheet({ job: mkJobM(), questions: [], profile: auto }) });
@@ -148,7 +140,7 @@ test('the writer says what kind each box is: an attestation is covered by the ap
   assert.deepEqual([s.completeFromLive(liveFull, [{ ...privacy, kind: 'legal' }], full), liveFull.sheet.fields.map((f) => [f.label, f.src])], [[], [[PRIVACY, 'legal']]]);
   // and a box the writer read as an ordinary question is never a legal box because of its words
   const consentWords = 'Do you consent to a background check?';
-  const ordinary = mkJobM({ status: 'prepared', fieldMap: await kinds({ [consentWords]: 'none' }) });
+  const ordinary = mkJobM({ status: 'prepared', form: await kinds({ [consentWords]: 'none' }) });
   const plain = s.buildSheet({ job: ordinary, questions: [yesNo(consentWords)], profile: full });
   assert.deepEqual(plain.fields.map((f) => f.src), [], 'not filled as a legal term');
   assert.deepEqual(plain.unanswered.map((u) => u.ack), [undefined], 'asked as an ordinary question');
@@ -159,11 +151,11 @@ test('a legal box the person declined is never ticked by the terms setting, on a
   const LABEL = 'I consent to a background check';
   const norm = (l) => String(l).toLowerCase().replace(/\s+/g, ' ').trim();
   const q = { label: LABEL, required: true, type: 'multi_value_single_select', options: ['I agree', 'I do not agree'] };
-  const map = { [norm(LABEL)]: { source: 'legal' } };
-  const declined = mkJobM({ declined: { [norm(LABEL)]: 'at' }, fieldMap: map });
+  const map = { [norm(LABEL)]: { is: 'legal', from: 'ask' } };
+  const declined = mkJobM({ declined: { [norm(LABEL)]: 'at' }, form: map });
   const sheet = s.buildSheet({ job: declined, questions: [q], profile: on });
   assert.deepEqual(sheet.fields.map((f) => [f.label, f.value]), [[LABEL, 'I do not agree']], 'the form\'s own decline option, not a tick');
-  const ticked = s.buildSheet({ job: mkJobM({ fieldMap: map }), questions: [q], profile: on });
+  const ticked = s.buildSheet({ job: mkJobM({ form: map }), questions: [q], profile: on });
   assert.deepEqual(ticked.fields.map((f) => f.value), ['I agree'], 'with no decline the setting ticks it');
   const j = mkJobM({ status: 'prepared', declined: { [norm(LABEL)]: 'at' }, sheet: s.buildSheet({ job: mkJobM(), questions: [], profile: on }) });
   assert.deepEqual(s.completeFromLive(j, [{ id: norm(LABEL), label: LABEL, required: true, type: 'checkbox', kind: 'legal' }], on), [LABEL], 'found only live: asked, not ticked');
@@ -174,13 +166,11 @@ test('a legal box the person declined is never ticked by the terms setting, on a
 const typedFor = (label, answer, source, extra = {}) => ({ q: labelKey(label), answer, how: 'typed', type: 'input_text', options: null, source, ...extra });
 
 test('"Referred by" fills only from this company\'s referral, and "how did you hear" from where the job was found', async () => {
-  const { normLabel } = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
   const REF = 'Referred by';
   const HEAR = 'How did you hear about this role?';
   const opts = ['LinkedIn', 'Hacker News', 'Other'];
-  const hn = mkJobM({ key: 'beta', status: 'prepared', company: 'Beta', via: 'hn' });
-  const fieldMap = { ...hn.fieldMap, [normLabel(HEAR)]: { source: 'heard_about', option: 'Hacker News', by: s.mapContext(hn, profile) } };
-  const job = { ...hn, fieldMap };
+  // the writer read both fields; it is given who refers the person and where the job was found
+  const job = mkJobM({ key: 'beta', status: 'prepared', company: 'Beta', via: 'hn', form: formRead({ [REF]: 'referral', [HEAR]: 'heard_about', 'How did you hear about this job?': 'heard_about' }) });
   const ref = (required) => ({ label: REF, required, type: 'input_text' });
   const hear = { label: HEAR, required: true, type: 'multi_value_single_select', options: opts };
   // what the person typed on a LinkedIn job at Acme
@@ -188,7 +178,7 @@ test('"Referred by" fills only from this company\'s referral, and "how did you h
   const sh = s.buildSheet({ job, questions: [ref(false), hear], profile, answers: acme });
   assert.deepEqual(sh.fields.map((f) => [f.label, f.value]), [[HEAR, 'Hacker News']], 'no referrer on record at Beta: the optional field stays blank');
   assert.deepEqual(s.buildSheet({ job, questions: [ref(true)], profile, answers: acme }).unanswered.map((u) => u.label), [REF], 'a required one is asked');
-  assert.deepEqual(s.buildSheet({ job: hn, questions: [{ label: 'How did you hear about this job?', required: true, type: 'input_text' }], profile, answers: [typedFor('How did you hear about this job?', 'LinkedIn', 'acme')] }).fields.map((f) => f.value), ['Hacker News'], 'with no options: the record\'s phrase');
+  assert.deepEqual(s.buildSheet({ job, questions: [{ label: 'How did you hear about this job?', required: true, type: 'input_text' }], profile, answers: [typedFor('How did you hear about this job?', 'LinkedIn', 'acme')] }).fields.map((f) => f.value), ['Hacker News'], 'with no options: the record\'s phrase');
   // Beta's own referral, and the person's own answer for Beta
   const withRef = { ...profile, referrals: { beta: { company: 'Beta', status: 'pending', referrer: 'Sam Lee' } } };
   assert.deepEqual(s.buildSheet({ job, questions: [ref(true)], profile: withRef, answers: acme }).fields.map((f) => f.value), ['Sam Lee']);

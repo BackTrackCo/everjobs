@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mkJob, partId, runJobs, tmpHome, writerReads } from './helpers/env.mjs';
+import { mkJob, partId, runJobs, tmpHome, writerReads, writerSays } from './helpers/env.mjs';
 
 // An answer about the right to work, sponsorship or citizenship depends on the job's place: the writer answers each form from the person's
 // words, and no answer is saved beside them.
@@ -34,14 +34,13 @@ const field = (j) => store.loadState().jobs[j.key].sheet.fields.find((f) => f.la
 const asked = (r) => r.json.cards.flatMap((c) => c.questions.map((q, i) => ({ id: c.ids[i], text: q.question })));
 
 // A form that waits for the writer, and one writer round over every form that waits: `says` maps a company to its answer.
-const asking = (n, company, label = SPONSOR, place = TORONTO) => { const j = mkJob({ key: `https://boards.greenhouse.io/co${n}/jobs/${n}`, status: 'shortlisted', company, title: 'Backend Engineer', mark: 'fit', fit: 90, action: 'send', fieldMap: {}, questions: [{ id: 'work', ...sel(label) }], ...place }); store.updateState((s) => { s.jobs[j.key] = j; }); return j; };
+const asking = (n, company, label = SPONSOR, place = TORONTO) => { const j = mkJob({ key: `https://boards.greenhouse.io/co${n}/jobs/${n}`, status: 'shortlisted', company, title: 'Backend Engineer', mark: 'fit', fit: 90, action: 'send', form: {}, questions: [{ id: 'work', ...sel(label) }], ...place }); store.updateState((s) => { s.jobs[j.key] = j; }); return j; };
 const round = (says) => {
   J('work');
   const prompt = writerReads(J('write-prompt', '--round').json);
   const waiting = Object.values(store.loadState().jobs).filter((j) => j.needsWriting);
   const file = path.join(home, 'round.json');
-  const each = (value) => Object.fromEntries(waiting.map((j) => [j.key, { [j.questions.at(-1).id]: value(j) }])); // the work question is the form's last
-  fs.writeFileSync(file, JSON.stringify({ map: each(() => 'work'), answers: each((j) => says[j.company]) }));
+  fs.writeFileSync(file, JSON.stringify(writerSays(Object.fromEntries(waiting.map((j) => [j.key, { email: ['email'], [j.questions.at(-1).id]: ['work', says[j.company]] }]))))); // the work question is the form's last
   const r = J('write-result', '--round', '--result', file, ...partId(home));
   assert.equal(r.code, 0, r.stdout);
   return prompt;
@@ -68,51 +67,58 @@ test('the sponsorship question is asked for each job; what they answer is kept o
   assert.deepEqual(asked(J('ask', 'facts')).map((q) => /Hudson/.test(q.text)), [true], 'their words do not settle the US job: only it asks again');
 });
 
-test('the note answers any question: the writer sees it whole, a changed note sends the form back, and what the person answered on the form stays', () => {
+test('what they said answers any question: the writer sees the note whole, a changed note or fact sends the form back, and what the person answered on the form stays', () => {
   reset({ facts: { location: 'Toronto, ON' } });
   const say = (words) => { const file = path.join(home, 'note.txt'); fs.writeFileSync(file, words); const r = J('prefs', 'set', '--file', file, '--wants', 'same'); assert.equal(r.code, 0, r.stdout); return r.json; };
   say('Jobs in San Francisco. No more than 3 days a week in an office.');
   const pick = (id, label, options) => ({ id, label, required: true, type: 'multi_value_single_select', options });
   const DAYS = ['3 days a week', '5 days a week'];
-  const j = mkJob({ key: 'https://boards.greenhouse.io/co5/jobs/5', status: 'shortlisted', company: 'Acme', mark: 'fit', fit: 90, action: 'send', city: 'San Francisco', region: 'CA', fieldMap: {}, questions: [pick('move', 'Will you relocate?', ['Yes', 'No']), pick('days', 'Days in the office?', DAYS), pick('sms', 'May we text you?', ['Yes', 'No'])] });
+  const j = mkJob({ key: 'https://boards.greenhouse.io/co5/jobs/5', status: 'shortlisted', company: 'Acme', mark: 'fit', fit: 90, action: 'send', city: 'San Francisco', region: 'CA', form: {}, questions: [pick('move', 'Will you relocate?', ['Yes', 'No']), pick('days', 'Days in the office?', DAYS), pick('sms', 'May we text you?', ['Yes', 'No']), pick('home', 'Do you currently live in Canada?', ['Yes', 'No'])] });
   store.updateState((s) => { s.jobs[j.key] = j; });
-  const write = (answers) => {
+  const write = (form) => {
     J('work');
     const prompt = writerReads(J('write-prompt', '--round').json);
     const file = path.join(home, 'round.json');
-    fs.writeFileSync(file, JSON.stringify({ map: { [j.key]: { move: 'work', days: 'work', sms: 'none' } }, answers: { [j.key]: answers } }));
+    fs.writeFileSync(file, JSON.stringify(writerSays({ [j.key]: form })));
     const r = J('write-result', '--round', '--result', file, ...partId(home));
     assert.equal(r.code, 0, r.stdout);
     return prompt;
   };
   const filled = () => Object.fromEntries(store.loadState().jobs[j.key].sheet.fields.map((f) => [f.id, f.value]));
-  assert.match(write({ move: 'Yes', days: '3 days a week', sms: null }), /No more than 3 days a week in an office\./);
-  assert.deepEqual(filled(), { move: 'Yes', days: '3 days a week' });
+  const canada = { from: 'said', answer: 'Yes' };
+  assert.match(write({ move: ['work', 'Yes'], days: ['work', '3 days a week'], sms: [null], home: canada }), /No more than 3 days a week in an office\./);
+  assert.deepEqual(filled(), { move: 'Yes', days: '3 days a week', home: 'Yes' });
   const [ask] = asked(J('ask', 'facts'));
   assert.match(ask.text, /May we text you\?/, 'the note does not settle it');
   assert.equal(J('facts', 'answer', ask.id, 'No').code, 0);
   assert.deepEqual(say('Jobs in San Francisco. 5 days a week in an office is fine.').readAgain, [j.key]);
   assert.deepEqual(filled(), { sms: 'No' }, 'nothing worked out from the old note is left');
-  write({ move: 'Yes', days: '5 days a week' });
-  assert.deepEqual(filled(), { move: 'Yes', days: '5 days a week', sms: 'No' });
+  write({ move: ['work', 'Yes'], days: ['work', '5 days a week'], home: canada });
+  assert.deepEqual(filled(), { move: 'Yes', days: '5 days a week', sms: 'No', home: 'Yes' });
+  assert.deepEqual(J('fact', 'set', 'location', 'San Francisco, CA').json.readAgain, [j.key]);
+  assert.deepEqual(filled(), { sms: 'No' }, 'nor from the old address');
 });
 
-test('a text written for one job shows as ours on the card, and waits for the yes', () => {
+test('a text written for one job knows the form\'s limit, shows as ours on the card, and waits for the yes', () => {
   reset({});
   const note = path.join(home, 'note.txt');
   fs.writeFileSync(note, 'Only backend jobs, please.');
   assert.equal(J('prefs', 'set', '--file', note, '--wants', 'same').code, 0);
   const WHY = { id: 'why', label: 'Why us?', required: true, type: 'textarea' };
-  const j = mkJob({ key: 'https://boards.greenhouse.io/co6/jobs/6', status: 'prepared', company: 'Acme', ...TORONTO, questions: [WHY], fieldMap: { why: { source: 'none' } }, mappedAt: '2026-11-30T00:00:00Z' });
+  const j = mkJob({ key: 'https://boards.greenhouse.io/co6/jobs/6', status: 'prepared', company: 'Acme', ...TORONTO, questions: [{ ...WHY, maxLength: 400 }], form: { why: { from: 'ask' } }});
   store.updateState((s) => { s.jobs[j.key] = j; });
   const questions = path.join(home, 'why.json');
-  fs.writeFileSync(questions, JSON.stringify([WHY]));
+  fs.writeFileSync(questions, JSON.stringify(j.questions));
   assert.equal(J('sheet', 'build', j.key, '--questions', questions).code, 0);
+  fs.writeFileSync(questions, JSON.stringify([WHY]));
   const prompt = writerReads(J('write-prompt', j.key, '--questions', questions).json);
   assert.match(prompt, /Only backend jobs, please\./, 'the writer sees the note here too');
-  assert.match(prompt, /at Acme, Toronto, ON/, 'and the job\'s place');
+  assert.match(prompt, /"place":"Toronto, ON"/, 'and the job\'s place');
+  assert.match(prompt, /"limit":400/, 'the saved form has the limit, also when the file they pass leaves it out');
   const result = path.join(home, 'why-answer.json');
-  fs.writeFileSync(result, JSON.stringify({ why: 'I like compilers.' }));
+  fs.writeFileSync(result, JSON.stringify(writerSays({ [j.key]: { why: [null, 'I like compilers. '.repeat(30)] } })));
+  assert.match(J('write-result', j.key, '--questions', questions, '--result', result).json.refused[0].problems[0], /400/);
+  fs.writeFileSync(result, JSON.stringify(writerSays({ [j.key]: { why: [null, 'I like compilers.'] } })));
   assert.equal(J('write-result', j.key, '--questions', questions, '--result', result).code, 0);
   assert.deepEqual(store.loadState().jobs[j.key].sheet.fields.map((f) => [f.value, f.tag]), [['I like compilers.', 'new_writing']]);
   assert.match(J('ask', 'approval', '--key', j.key).json.questions[0].question, /I wrote this, check it:\nWhy us\? "I like compilers\."/);
@@ -143,7 +149,7 @@ test('an answer about sponsorship for Toronto never stays on the form when the j
     round({ Acme: 'No' });
     if (from === 'an answer that main saved') {
       addAnswer({ question: SPONSOR, field: 'work', answer: 'No', how: 'typed', source: j.key, type: sel('').type, perJob: true });
-      store.updateState((s) => { delete s.jobs[j.key].fieldMap.work.by; }); // main did not save what a reading rests on
+      store.updateState((s) => { Object.assign(s.jobs[j.key], { fieldMap: { work: { source: 'work' } }, form: undefined, readFrom: undefined }); }); // as main saved it
     } else assert.equal(now(j)[0], 'No');
     const { office, ...place } = then;
     store.updateState((s) => { Object.assign(s.jobs[j.key], place); });

@@ -11,13 +11,13 @@ import { loadState, normLabel, stateFile, updateState } from './store.mjs';
 import { addRule, isOldRule, loadOverlay, removeRule } from './overlay.mjs';
 import { guardOf, isResolved } from './guards.mjs';
 import { missingFromResume, takeResumeFacts } from './personal.mjs';
-import { loadAnswers } from './answers.mjs';
+import { dropAnswers, loadAnswers } from './answers.mjs';
 import { unclearLabels, withIds } from './fields.mjs';
 import { markUnknown } from './sends.mjs';
 import { questionsUrl, siteLinksOf } from './platforms.mjs';
 import { resumeHeld } from './held.mjs';
 import { checkJobSheet } from './prepare.mjs';
-import { WANTED_PAY, buildSheet } from './sheet.mjs';
+import { buildSheet } from './sheet.mjs';
 import { placesOf, readProfile, remoteOf, saveProfile } from './profile.mjs';
 import { listWords } from './questions.mjs';
 import { AUTO_ALLOW } from './modes.mjs';
@@ -105,7 +105,18 @@ const oneFormPay = (pay, answers) => answers.some((e) => e && e.how === 'typed' 
 const LIVE = ['shortlisted', 'prepared', 'apply_ready'];
 const noIds = (list) => (list || []).some((f) => f && !f.id);
 const oldForm = (j) => LIVE.includes(j.status) && !j.unknownSend && (noIds(j.questions) || (Boolean(j.sheet) && noIds(j.sheet.fields)));
-export const formsFromBefore = (raw) => jobsOf(raw).some(oldForm);
+// A form that a version before `job.form` read: what filled each field (`fieldMap`) and our texts (`drafts`) were kept apart. The writer reads it
+// once more; a text that has the person's yes stays, and so does the yes when the form comes back the same.
+const oldRead = (j) => LIVE.includes(j.status) && !j.unknownSend && !j.mayAt && Boolean(j.fieldMap);
+export const formsFromBefore = (raw) => jobsOf(raw).some((j) => oldForm(j) || oldRead(j));
+function moveForm(s, j) {
+  const read = Object.keys(j.fieldMap || {}).length > 0;
+  for (const k of ['fieldMap', 'drafts', 'mappedAt', 'oldOffice']) delete j[k];
+  if (!read) return;
+  const ours = s.approvals[j.key] ? ((j.sheet || {}).fields || []).filter((f) => f.tag === 'new_writing') : [];
+  j.form = Object.fromEntries(ours.map((f) => [f.id, { from: 'wrote', answer: f.value, yes: j.office || '' }]));
+  j.readFrom = { before: true };
+}
 const said = (sheet) => JSON.stringify((sheet.fields || []).map((f) => [f.label, f.value]));
 // Past its last check with no result, on a form that nobody read back, or filled with other answers in an open tab, which the person may have
 // submitted: it stays as it was and is never sent again on its own. It is upgraded as the others once the person says that it did not go out.
@@ -123,18 +134,17 @@ function rebuildForm(s, j, profile, answers) {
   delete j.readbackTries;
   // Two fields with one label shared one answer. The board gives each its own id, so its form is read again.
   if (unclearLabels(j.questions).length && questionsUrl(j)) {
-    Object.assign(j, { questions: null, sheet: null, fieldMap: {}, drafts: {}, fillReady: null, status: 'shortlisted' });
+    Object.assign(j, { questions: null, sheet: null, fillReady: null, status: 'shortlisted' });
     delete j.questionsTried;
     return;
   }
   j.questions = withIds(j.questions || []);
   const byField = (m, key) => Object.fromEntries(j.questions.filter((q) => m && m[key(q.label)] !== undefined).map((q) => [q.id, m[key(q.label)]]));
-  for (const k of ['fieldMap', 'acks', 'declined', 'eeoAnswers']) if (j[k]) j[k] = byField(j[k], normLabel);
-  if (j.drafts) j.drafts = byField(j.drafts, (l) => l);
-  for (const m of Object.values(j.fieldMap || {})) if (m && m.source === 'salary_expectation') m.source = WANTED_PAY; // with no reading: the writer reads it with the note
+  for (const k of ['acks', 'declined', 'eeoAnswers']) if (j[k]) j[k] = byField(j[k], normLabel);
+  moveForm(s, j);
   if (!j.sheet) return;
   const filled = said(j.sheet);
-  j.sheet = { ...buildSheet({ job: j, questions: j.questions, profile, answers, drafts: j.drafts || {} }), passed: false };
+  j.sheet = { ...buildSheet({ job: j, questions: j.questions, profile, answers }), passed: false };
   if (j.status !== 'shortlisted' || j.sheet.readAgain) checkJobSheet(j, null, profile);
   if (said(j.sheet) !== filled) j.fillReady = null;
 }
@@ -281,12 +291,15 @@ export const ITEMS = [
     id: 'forms', kind: 'code',
     needed: ({ raw }) => formsFromBefore(raw),
     run: () => {
+      // An older version kept an answer about the right to work beside the person's words. The writer reads it in their words.
+      for (const j of jobsOf(loadState()).filter((x) => oldRead(x) && x.questions)) dropAnswers(j, Object.keys(j.fieldMap).filter((id) => j.fieldMap[id].source === 'work'));
       const { entries } = loadAnswers();
       const n = updateState((s) => {
         const profile = readProfile();
         const forms = jobsOf(s).filter(oldForm);
         const yeses = forms.filter((j) => s.approvals[j.key] && !j.mayAt).length;
         for (const j of forms) upgradeForm(s, j, profile, entries);
+        for (const j of jobsOf(s).filter(oldRead)) moveForm(s, j);
         for (const p of (s.roundParts || {}).issued || []) for (const x of (p.work || {}).sheets || []) for (const k of ['fields', 'map']) x[k] = withIds(x[k], (s.jobs[x.key] || {}).questions || []);
         return yeses;
       });

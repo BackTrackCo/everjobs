@@ -38,8 +38,8 @@ test('the approval page shows what goes out in the person\'s name, and its yes c
     { label: 'Email', value: 'a@b.test', tag: 'fact', required: true },
     { label: 'Work authorization', value: 'Canadian, needs TN for the US', tag: 'fact', src: 'said', required: true },
     { label: 'Pick one', value: 'Evenings', tag: 'fact', src: 'said', required: true },
-    { label: 'When can you start?', value: 'In 2 weeks', tag: 'answer', required: true },
-    { label: 'Expected salary in euros', value: '90000', tag: 'answer', required: true },
+    { label: 'When can you start?', is: 'start_date', value: 'In 2 weeks', tag: 'answer', required: true },
+    { label: 'Expected salary in euros', is: 'wanted_pay', value: '90000', tag: 'answer', required: true },
     { label: 'Why us?', value: 'Your inference work is the next step for me.', tag: 'new_writing', required: true },
   ];
   const a = ready(1, { sheet: { hash: 'h1', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields } });

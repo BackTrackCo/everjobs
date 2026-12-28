@@ -14,26 +14,26 @@ import { reviewPerson, roleOf, verdictStale, wantsForm, wantsVersion } from './l
 import { guardHits, guardNear, guardOf, nearHold } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
 import { markShown, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
-import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, rereadForms, syncReferralState, writableFields } from './lib/prepare.mjs';
+import { applyForms, checkJobSheet, prepareInCode, rereadForms, syncReferralState } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
 import * as rs from './lib/resume.mjs';
-import { buildRoundRequest, formFormats, parseRoundResult, posting, roundLimitCents, splitRound } from './lib/writing.mjs';
+import { buildRoundRequest, formFormats, isSettled, parseRoundResult, posting, readForm, roundLimitCents, splitRound } from './lib/writing.mjs';
 import { webPlan } from './lib/websearch.mjs';
 import { watcherStatus } from './lib/lease.mjs';
 import { runWatcher } from './lib/watcher.mjs';
 import { applyLinkOf, applySystemOf, isNeverAutomated } from './lib/platforms.mjs';
 import { samePosting } from './lib/boards.mjs';
 import { STOPS, applyNext, applyPathOf, consentStatus, hasYes, inFlight, confirmDryRun, dryRunDone, toFill, keepTestFill, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, unattendedProblems, yesNeeded } from './lib/apply.mjs';
-import { addAnswer, approveWriting, loadAnswers } from './lib/answers.mjs';
+import { addAnswer, approveWriting, dropAnswers, earlierAnswers, loadAnswers } from './lib/answers.mjs';
 import * as batch from './lib/batch.mjs';
 import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
 import { partsProblems } from './lib/parts.mjs';
-import { WANTED_PAY, buildSheet, checkSheet, completeFromLive, isEeo, isFile, isWork, mapContext, parseGreenhouseQuestions, placeText, formStale, sourceOf, unknownIsRequired } from './lib/sheet.mjs';
+import { CONTACT, WANTED_PAY, buildSheet, checkSheet, completeFromLive, isEeo, isFile, isWork, kindOf, parseGreenhouseQuestions, placeText, formStale, restsOn, unknownIsRequired } from './lib/sheet.mjs';
 import { byId, fieldOf, fieldsOf, keepField, withIds } from './lib/fields.mjs';
 import { alreadyApplied, authorize, checkFilled, fileStamp, fillAgain, jobOfStep, lastStep, leaveFilled, markFillReady, markNotSent, markSent, markSubmitted, markUnknown, newStep, openStep, pauseLine, pauseSends, readRecord, sendingNow, sentList, sendsToSettle, settleSends } from './lib/sends.mjs';
 import { FORMATS, readSamples, samplePreview } from './lib/samples.mjs';
-import { DEFAULT_RULES, activeDefaults, removeDefault, buildContactMessageRequest, buildIntroRequest, buildLeadIntroRequest, buildReferralRequest, buildWritingRequest, companyContextFor, parseIntroResult, parseWritingResult, promptExtraTokens, readWritingRules } from './lib/writing.mjs';
+import { DEFAULT_RULES, activeDefaults, removeDefault, buildContactMessageRequest, buildIntroRequest, buildLeadIntroRequest, buildReferralRequest, companyContextFor, parseIntroResult, promptExtraTokens, readWritingRules } from './lib/writing.mjs';
 import { pruneResults } from './lib/router.mjs';
 import { OLD_ANSWER, afterCardSay, firstApplicationHosts, keptSay, nothingFits, pickMessage, renderReport } from './lib/report.mjs';
 import { LATEST_NOTE, notesText } from './lib/notes.mjs';
@@ -237,14 +237,13 @@ function writerFlags(flags) {
   if (flags.spent !== undefined && !(Number.isFinite(Number(flags.spent)) && Number(flags.spent) >= 0)) return { error: '--spent is the settled amount in atomic USDC units (6 decimals)' };
   return { writer, fallback: flags.fallback || null, spent: flags.spent, cents: flags.spent === undefined ? null : Number(flags.spent) / 10000 };
 }
-// The work a round asks of its writer: the sheets that need writing (their free-text fields and unmapped fields), the new leads, and the
+// The work a round asks of its writer: the forms that need it (each field nobody has read yet), the new leads, and the
 // contacts that can be messaged. One place, so the prompt and the check of the result read the same work.
 function roundWork(st, profile) {
   const sheets = Object.values(st.jobs).filter((j) => j.status === 'shortlisted' && j.needsWriting && j.sheet && j.questions && wantsForm(j, profile)).map((j) => {
-    const want = new Set(writableFields(j.sheet).map((u) => u.id));
-    const unmapped = new Set((j.sheet.unmapped || []).map((u) => u.id));
-    return { job: j, fields: j.questions.filter((q) => want.has(q.id)), map: j.questions.filter((q) => unmapped.has(q.id)), mapContext: mapContext(j, profile), context: companyContextFor(st, j) };
-  }).filter((x) => x.fields.length || x.map.length);
+    const want = new Set((j.sheet.unmapped || []).map((u) => u.id));
+    return { job: j, fields: j.questions.filter((q) => want.has(q.id)), saw: restsOn(j, profile), context: companyContextFor(st, j) };
+  }).filter((x) => x.fields.length);
   // Every message ends with the person's first name, so no message is written before it is known.
   const named = hasFirstName(profile);
   const leads = named ? (st.leads || []).filter((l) => l.status === 'new' && !l.intro) : [];
@@ -261,32 +260,25 @@ const hasFirstName = (profile) => Boolean(String(((profile || {}).facts || {}).f
 const NAME_NEXT = 'the first name is missing: it is the upkeep item `name` of J start status. Read the name from the saved resume (J resume show) and save it with J fact set first_name <name> (ask the person only when the resume has none), then run this command again; messages wait for it, sheets do not';
 // The messages wait when the first name is missing and there are some that would be written.
 const namePending = (st, profile) => !hasFirstName(profile) && ((st.leads || []).some((l) => l.status === 'new' && !l.intro) || Object.values(st.jobs).filter(passedCheck).some((j) => (st.contacts[j.key] || []).some((c) => c.channel && !c.intro)));
-// What a round result leaves out of the work its part asked for. An explicit null for a required field is the writer saying it cannot answer
-// (kept as before); a missing key, or an empty string, is a gap. Optional fields are skipped.
+// What a round result leaves out of the work its part asked for: a field with no entry, a required one whose entry says neither an answer nor
+// "ask", a message.
 function roundGaps(st, r, work) {
-  const empty = (v) => v === undefined || (typeof v === 'string' && !v.trim());
   const name = (k) => (st.jobs[k] || {}).company || k;
   const gaps = [];
   for (const x of work.sheets) {
-    const asked = [...x.fields, ...x.map];
-    const ans = byId(r.answers[x.key], asked);
-    for (const q of x.fields) if (q.required && empty(ans[q.id])) gaps.push(`${name(x.key)}: no answer for "${q.label}"`);
-    const mp = byId(r.map[x.key], asked);
-    for (const q of x.map) if (!Object.hasOwn(mp, q.id)) gaps.push(`${name(x.key)}: "${q.label}" is not mapped`);
-    for (const q of x.map) if (q.required && (mp[q.id] === WANTED_PAY || ((mp[q.id] || {}).source === WANTED_PAY && mp[q.id].pay === undefined))) gaps.push(`${name(x.key)}: "${q.label}" is required, so wanted_pay needs its "pay"`);
-    // null says that the writer cannot answer
-    for (const q of x.map) if (['none', 'work'].includes(mp[q.id]) && q.required && !Object.hasOwn(ans, q.id)) gaps.push(`${name(x.key)}: no answer for "${q.label}"`);
+    const form = byId(r.forms[x.key], x.fields);
+    for (const q of x.fields) if (!form[q.id] || (q.required && !isSettled(form[q.id]))) gaps.push(`${name(x.key)}: no answer for "${q.label}"`);
   }
   for (const url of work.leads) if (!r.leads[url]) gaps.push(`no intro for the lead ${url}`);
   for (const x of work.intros) for (const n of x.names) if (!(r.intros[x.key] && r.intros[x.key][n])) gaps.push(`${name(x.key)}: no intro for ${n}`);
   return gaps;
 }
 // What one part of a round asks of its writer, as plain data: kept when the prompts are made, so a result is checked against the work its own
-// part was sent, not against the pending list that gets shorter as parts are saved. `saw` is what the readings of each job's form rest on, as this
-// prompt showed it (sheet.mjs mapContext).
+// part was sent, not against the pending list that gets shorter as parts are saved. `saw` is what each job's form rests on, as this prompt showed
+// it (sheet.mjs restsOn).
 function partRecord(w) {
   return {
-    sheets: w.sheets.map((x) => ({ key: x.job.key, saw: x.mapContext, fields: x.fields.map((q) => ({ id: q.id, label: q.label, required: q.required !== false })), map: x.map.map((q) => ({ id: q.id, label: q.label, required: q.required !== false })) })),
+    sheets: w.sheets.map((x) => ({ key: x.job.key, saw: x.saw, fields: x.fields.map((q) => ({ id: q.id, label: q.label, required: q.required !== false })) })),
     leads: w.leads.map((l) => l.url),
     intros: w.intros.map((x) => ({ key: x.job.key, names: x.contacts.map((c) => c.name) })),
   };
@@ -320,6 +312,8 @@ function roundWriterFallback(part, flags, gaps) {
 const unreadWriterResult = (wf) => ({ ok: false, fallback: 'parse', next: `send this to the Opus call, then record it with --writer opus --fallback parse${wf.cents ? ` --spent ${wf.spent}` : ''}` });
 // An Opus answer to `J write-result` that is not JSON is refused and nothing is recorded: no job changes, no spend is added and a round part stays
 // open, so the same command with a new answer saves it once. A job whose writing never comes in stays due for the next round.
+// The fields a one-job writer call is for. One that the form has already keeps what the form says it takes: its options, its limit.
+const questionsOf = (job, file) => withIds(loadQuestions(file), fieldsOf(job)).map((q) => ({ ...q, ...((job.questions || []).find((x) => x.id === q.id) || {}) }));
 const refusedWriterResult = { error: 'the writer\'s answer is not JSON, so nothing was saved', next: 'make the same writer call again in this turn, then run this same command with the new result' };
 function noteWriter(s, wf, { answers = 0, applications = 0, intros = 0 } = {}) {
   if (flagsAbsent(wf)) return;
@@ -401,7 +395,7 @@ const formsAgain = () => {
   return { ...(keys.length ? { readAgain: keys, next: READ_NEXT } : {}), ...(tabs.length ? { say: `The form for ${tabs.join(', ')} is already filled in an open tab. ${OLD_ANSWER}` } : {}) };
 };
 
-const asksForResumeText = (job) => job.questions?.some((q) => q.required && !isFile(q) && sourceOf(job, q)?.source === 'resume');
+const asksForResumeText = (job) => job.questions?.some((q) => q.required && !isFile(q) && kindOf(job, q) === 'resume');
 
 // A fact the records already give (the profile, an earlier answer) is filled with no question: the sheets that still miss a fact are
 // rebuilt from them before any question is made (only the jobs in `keys`, when given). `always` rebuilds a complete sheet too. A form past its
@@ -411,7 +405,7 @@ function refreshSheets(state, profile, keys = null, { always = false } = {}) {
   for (const job of Object.values(state.jobs)) {
     if ((keys && !keys.includes(job.key)) || job.mayAt || !['shortlisted', 'prepared', 'apply_ready'].includes(job.status) || !job.sheet || !job.questions || !(always || (job.sheet.unanswered || []).length)) continue;
     const before = job.sheet.hash;
-    const sheet = buildSheet({ job, questions: job.questions, profile, answers, drafts: job.drafts || {} });
+    const sheet = buildSheet({ job, questions: job.questions, profile, answers });
     if (filledCheck(job) || sheet.readAgain) continue; // the person may have submitted it in the open tab, or the writer has it (rereadForms)
     job.sheet = { ...sheet, passed: false };
     checkJobSheet(job, null, profile);
@@ -944,7 +938,7 @@ const commands = {
         }
         // A field read before keeps its id, so its answers stay with it.
         const questions = withIds(read, fieldsOf(job));
-        const sheet = buildSheet({ job, questions, profile, answers: loadAnswers().entries, drafts: job.drafts || {} });
+        const sheet = buildSheet({ job, questions, profile, answers: loadAnswers().entries });
         job.questions = questions;
         job.sheet = { ...sheet, passed: false };
         return sheet;
@@ -993,7 +987,7 @@ const commands = {
           const asks = unattendedTurn ? null : qs.approvalQuestions(job, 'employer', { chromeOff: s.chrome === 'off', near: nearHold(job, loadOverlay()) });
           const nameGap = (job.sheet.unanswered || []).some((u) => u.factKey === 'first_name' || u.factKey === 'last_name' || u.factKey === 'full_name');
           const NAME_FIRST = nameGap ? 'The name is missing: read it from the saved resume first (J resume show), save it with J fact set first_name <name> and J fact set last_name <name>, tell the person in one line which name you use, and ask for the name only when the resume has none. Then: ' : '';
-          return { ...r, held: 'needs_facts', ...(asks ? { ask: asks, next: NAME_FIRST + 'ask these first, save the answers (J answer add, J agree, and for the AI use page J rules add --effect ai_use: its first option --value always, its second --value never), rebuild the sheet from the live form (J sheet build <key> --questions <live file>) and check it again; nothing is filled before the sheet is complete' } : { next: NOBODY_ASKED }) };
+          return { ...r, held: 'needs_facts', ...(asks ? { ask: asks, next: NAME_FIRST + `ask these first, save the answers (J answer add --key ${job.key}, J agree, and for the AI use page J rules add --effect ai_use: its first option --value always, its second --value never), rebuild the sheet from the live form (J sheet build <key> --questions <live file>) and check it again; nothing is filled before the sheet is complete` } : { next: NOBODY_ASKED }) };
         }
         // A live field the sheet answers itself (an agreement the person agreed to, a saved EEO answer) joins the
         // sheet and changes its hash. The handout moves to the checked sheet, so the browser fills those fields too and the last check
@@ -1169,7 +1163,7 @@ const commands = {
         rereadForms(s, profile);
         const job = s.jobs[keys[0]];
         if (!job || !job.questions) throw new Error('no prepared sheet for that job');
-        const sheet = buildSheet({ job, questions: job.questions, profile, answers: loadAnswers().entries, drafts: job.drafts || {} });
+        const sheet = buildSheet({ job, questions: job.questions, profile, answers: loadAnswers().entries });
         job.sheet = { ...sheet, passed: false };
         return checkJobSheet(job, null, profile);
       });
@@ -1347,11 +1341,12 @@ const commands = {
     const profile = readProfile();
     const job = loadState().jobs[key];
     if (!job || !job.sheet) throw new Error('build the sheet first');
+    if (formStale(job, profile)) return out({ error: 'something this text rests on changed, so the writer reads the form again', next: 'J work' }, 4);
     const approved = approveWriting(job, profile, flags.edits ? readJsonArg(flags.edits) : {});
     return out(updateState((s) => {
       (s.consentLog ||= []).push({ at: new Date().toISOString(), what: `writing approved for ${job.company} (${approved.length} answer${approved.length === 1 ? '' : 's'})` });
       const j = s.jobs[key];
-      const sheet = buildSheet({ job: j, questions: j.questions, profile, answers: loadAnswers().entries, drafts: j.drafts || {} });
+      const sheet = buildSheet({ job: j, questions: j.questions, profile, answers: loadAnswers().entries });
       j.sheet = { ...sheet, passed: checkSheet(sheet).ok };
       return { approved: approved.length, tags: sheet.fields.filter((f) => f.tag === 'new_writing').length, passed: j.sheet.passed };
     }));
@@ -1512,10 +1507,11 @@ const commands = {
       const profile = readProfile();
       const { sheets, leads, intros } = roundWork(st, profile);
       const waits = namePending(st, profile);
+      const earlier = earlierAnswers(st);
       const outN = (o) => emit(waits && o.writer ? { ...o, next: o.next ? `${o.next}. Also: ${NAME_NEXT}` : NAME_NEXT } : o);
       try {
         if (waits && !sheets.length) return emit({ nothing: true, note: 'the messages wait for the first name of the person', next: NAME_NEXT });
-        const req = buildRoundRequest({ sheets, leads, intros, profile });
+        const req = buildRoundRequest({ sheets, leads, intros, profile, earlier });
         // Writing off: today's Opus call. Writing on with Tenjin ready: the Tenjin subagent tool's `neon` door, in parts that each fit 80% of the per-call
         // limit, with the same prompt and the same JSON result; Opus is the fallback for any part that does not come back written.
         // Every prompt gets an id, a single Opus call too: two can be out at once, and each answer counts only against what its own prompt showed.
@@ -1529,7 +1525,7 @@ const commands = {
         const split = splitRound({ sheets, leads, intros }, limit);
         if (split.some((w) => w.estimateCents > limit)) return opus('needs_approval', 'the smallest part of this round is over 80% of your per-call limit, so the paid writer cannot take it: ');
         const ids = issueParts(split);
-        const parts = split.map((w, i) => { const r = buildRoundRequest({ sheets: w.sheets, leads: w.leads, intros: w.intros, profile }); return { part: i + 1, id: ids[i], of: split.length, description: split.length > 1 ? `${r.description} (part ${i + 1} of ${split.length})` : r.description, prompt: r.prompt, counts: r.counts, estimateCents: w.estimateCents }; });
+        const parts = split.map((w, i) => { const r = buildRoundRequest({ sheets: w.sheets, leads: w.leads, intros: w.intros, profile, earlier }); return { part: i + 1, id: ids[i], of: split.length, description: split.length > 1 ? `${r.description} (part ${i + 1} of ${split.length})` : r.description, prompt: r.prompt, counts: r.counts, estimateCents: w.estimateCents }; });
         return outN({ writer: 'neon', parts, opus: { model: 'opus', description: req.description }, next: 'call the Tenjin or EverVerb subagent tool once for each part with {neon: {prompt, description}} and no other field, all in one message; for each part write its result to a file and run J write-result --round --result <file> --part-id <id of that part> --writer neon --spent <actualAtomic>; a part that is not completed or whose result does not parse goes to one Agent model opus call with that part\'s prompt, then J write-result --round --result <file> --part-id <id of that part> --writer opus --fallback <refused|needs_approval|stopped|payment|parse> [--spent <actualAtomic>]; no follow-up message to a worker' });
       } catch (e) {
         return outN({ nothing: true, note: e.message });
@@ -1556,8 +1552,8 @@ const commands = {
       return chosen(buildContactMessageRequest({ jobs, profile, contacts: cs }), { intros: cs.length || 1, postingChars: jobs.reduce((n, j) => n + posting(j).length, 0) });
     }
     const job = s.jobs[key];
-    const questions = withIds(loadQuestions(flags.questions), fieldsOf(job));
-    return chosen(buildWritingRequest({ job, profile, questions, companyContext: companyContextFor(s, job) }), { applications: 1, forms: formFormats(questions) });
+    const fields = questionsOf(job, flags.questions);
+    return chosen(buildRoundRequest({ sheets: [{ job, fields, context: companyContextFor(s, job) }], profile, earlier: earlierAnswers(s) }), { applications: 1, forms: formFormats(fields) });
   },
   'write-result'([key], flags) {
     if (flags.round) {
@@ -1593,7 +1589,7 @@ const commands = {
         const issued = issuedPart(s, rec.id);
         if (!issued) return NO_PART;
         if (issued.done) return alreadySavedPart(issued);
-        const sheets = applyRoundDrafts(s, r.answers, profile, r.map, Object.fromEntries(issued.work.sheets.map((x) => [x.key, x.saw])));
+        const sheets = applyForms(s, r.forms, profile, issued.work.sheets);
         issued.done = true;
         const leads = saveLeadIntros(s, r.leads, { strict: false });
         let refused = s.__refusedLeadIntros || 0;
@@ -1614,7 +1610,7 @@ const commands = {
         recordWriting(s, { writer, answers: sheets.acceptedAnswers, applications: sheets.applications, intros: leads + intros, cents, fallback: flags.fallback || null });
         recordSpend(s, 'writing', cents);
         // The note gave a form no pay to ask for: the main session settles a missing currency, also with nobody there.
-        const noPay = Object.keys(r.map).some((k) => (((s.jobs[k] || {}).sheet || {}).unanswered || []).some((u) => u.factKey === WANTED_PAY));
+        const noPay = Object.keys(r.forms).some((k) => (((s.jobs[k] || {}).sheet || {}).unanswered || []).some((u) => u.factKey === WANTED_PAY));
         return { ...sheets, leads, intros, refused, writer, ...(flags.fallback ? { fallback: flags.fallback } : {}), ...(noPay ? { next: NO_PAY } : {}) };
       });
       // A writer that left work out is told to the parent, never dropped silently: the work stays pending and the next prompt carries it again.
@@ -1627,22 +1623,26 @@ const commands = {
     const profile = readProfile();
     const wf = writerFlags(flags);
     if (wf.error) return out({ error: wf.error }, 2);
-    let r;
-    const asked = withIds(loadQuestions(flags.questions), fieldsOf(loadState().jobs[key]));
-    try { r = parseWritingResult(fs.readFileSync(flags.result, 'utf8'), asked, profile); } catch (e) { if (wf.writer === 'neon') return out(unreadWriterResult(wf), 4); throw e; }
-    // A paid writer's result that is not JSON, or leaves a required field out or empty, goes to Opus before any job changes state, as a
-    // round part does. An explicit null is the writer saying it cannot answer: the person is asked, as in a round.
-    if (wf.writer === 'neon' && (r.problems._ || r.missing.length)) return out({ ...unreadWriterResult(wf), incomplete: Object.entries(r.problems).filter(([label]) => label === '_' || r.missing.includes(label)).map(([label, p]) => `${label}: ${p.join(', ')}`).slice(0, 10) }, 4);
-    if (r.problems._) return out(refusedWriterResult, 2);
-    // A field the writer left null, or drafted and failed, is asked of the person when the sheet is built.
+    const job = loadState().jobs[key];
+    const fields = questionsOf(job, flags.questions);
+    let given;
+    try { given = parseRoundResult(fs.readFileSync(flags.result, 'utf8')).forms[key]; } catch (e) { if (wf.writer === 'neon') return out(unreadWriterResult(wf), 4); if (!(e instanceof SyntaxError)) throw e; return out(refusedWriterResult, 2); }
+    // A paid writer's result that leaves a required field out goes to Opus before any job changes state, as a round part does.
+    const left = roundGaps(loadState(), { forms: { [key]: given } }, { sheets: [{ key, fields }], leads: [], intros: [] });
+    if (wf.writer === 'neon' && left.length) return out({ ...unreadWriterResult(wf), incomplete: left.slice(0, 10) }, 4);
+    // Only an answer that the form can take changes it. For any other field the form stays as it was, and the reason is printed.
+    const r = readForm(fields, given, profile);
+    const answers = Object.fromEntries(Object.entries(r.form).filter(([, w]) => w.answer));
+    if (job.questions) dropAnswers(job, Object.keys(answers));
     updateState((s) => {
       logRun(s, 'writer', 1);
-      noteWriter(s, wf, { answers: Object.values(r.drafts || {}).filter((v) => typeof v === 'string' && v.trim()).length, applications: 1 });
-      const job = s.jobs[key];
-      job.drafts = keptDrafts(job.drafts, r);
+      noteWriter(s, wf, { answers: r.accepted, applications: 1 });
+      const j = s.jobs[key];
+      for (const q of j.questions || []) if (answers[q.id]) (j.form ||= {})[q.id] = answers[q.id];
+      if (j.form) j.readFrom ||= restsOn(j, profile);
       refreshSheets(s, profile, [key], { always: true }); // the form shows the new text as ours
     });
-    return out({ ...r, ok: true });
+    return out({ ok: true, answers: Object.fromEntries(Object.entries(answers).map(([id, w]) => [id, w.answer])), refused: r.refused, ...(left.length ? { missing: left } : {}) });
   },
 
   // The default report is short: one count line, the jobs planned, and what needs the person now. `--all` is the full report.
@@ -2005,7 +2005,7 @@ const commands = {
       if (!job) return out({ error: `unknown job: ${key}` }, 2);
       const field = fieldOf(job, label);
       if (!field) return out({ error: `${label} is not a voluntary demographic field of this form` }, 2);
-      if (field.required && !(field.requiredUnknown && isEeo(field))) return out({ error: `${label} is required on this form, or may be required (the read saw no mark): it cannot be skipped, answer it in your own words or say decline` }, 4);
+      if (field.required && !(field.requiredUnknown && isEeo(field, kindOf(job, field)))) return out({ error: `${label} is required on this form, or may be required (the read saw no mark): it cannot be skipped, answer it in your own words or say decline` }, 4);
       saveProfile((cur) => ({ ...cur, eeoSkipped: [...new Set([...(cur.eeoSkipped || []), normLabel(field.label)])] }));
       return out({ skipped: label, next: `rebuild and check the sheet: J sheet build ${key} --questions <file>, then J sheet check ${key} --live <file>` });
     }
@@ -2784,6 +2784,11 @@ const commands = {
       const facts = { ...cur.facts };
       facts[name] = name === 'account' ? [...new Set([...words(facts.account), ...words(rest.join(' '))])].join(' ') : rest.join(' ');
       return { ...cur, facts };
+    });
+    // Said out of the blue, a new fact can make an answer on a form wrong, so every form is read again. How to reach them is copied by code.
+    if (!CONTACT.includes(name)) updateState((s) => {
+      const out = ((s.roundParts || {}).issued || []).flatMap((p) => p.work.sheets.map((x) => x.saw));
+      for (const m of [...Object.values(s.jobs).map((j) => j.readFrom), ...out]) if (m) m[name] ??= null;
     });
     const again = formsAgain();
     const resumed = resumeHeld();

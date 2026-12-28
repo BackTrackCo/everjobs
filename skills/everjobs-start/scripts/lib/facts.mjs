@@ -279,7 +279,9 @@ export function applyFactAnswer(state, profile, plan, id, given, addAnswer, give
     if (!mine) { needsMapping.push(j.key); continue; }
     // The saved fact fills this field. A second copy as this job's own answer would stay when the person changes the fact.
     if (g.factKey && !j.options.length && !hasParts(j) && mine === factValueOf(g, given)) continue;
-    addAnswer({ question: j.label, parent: j.parent, field: j.field, answer: mine, how: 'typed', source: j.key, office: j.office, type: j.type, options: j.options.length ? j.options : null, perJob: Boolean(j.perJob) || typeof mapped === 'object' });
+    const answer = { question: j.label, parent: j.parent, field: j.field, answer: mine, how: 'typed', source: j.key, type: j.type, options: j.options.length ? j.options : null };
+    addAnswer({ ...answer, office: j.office, perJob: true });
+    if (!j.perJob && typeof mapped !== 'object') addAnswer(answer); // the writer reads it with the next form
   }
   return { jobs: g.jobs.map((j) => j.key), needsMapping, factKey: g.factKey };
 }

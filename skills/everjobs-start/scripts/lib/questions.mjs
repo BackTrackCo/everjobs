@@ -9,7 +9,7 @@ import { graph } from './graph.mjs';
 import { filledCheck } from './fillonly.mjs';
 import { fmt } from './prices.mjs';
 import { intervalMsOf, intervalWords } from './schedule.mjs';
-import { AI_USE, OTHER_PAY, WANTED_PAY, ackOf, isBound, sourceOf } from './sheet.mjs';
+import { AI_USE, OTHER_PAY, WANTED_PAY, ackOf, isBound } from './sheet.mjs';
 import { askedAs } from './fields.mjs';
 import { givenResumeText } from './personal.mjs';
 import { ASKS, aboutLine } from './facts.mjs';
@@ -475,13 +475,12 @@ const PAGE_OPTIONS = [
 const oneLine = (v) => String(v).replace(/\s+/g, ' ').trim();
 export function approvalLines(job) {
   const fields = (job.sheet && job.sheet.fields) || [];
-  const sourceIs = (f) => (sourceOf(job, { id: f.id, label: f.label }) || {}).source;
-  const kindOf = (f) => (f.src === 'said' ? SAID : KINDS[sourceIs(f)] || null);
+  const kindOf = (f) => (f.src === 'said' ? SAID : KINDS[f.is] || null);
   const said = [];
   for (const kind of [SAID, 'Start date', 'Pay']) {
     // a form can ask more than one such question, or more than one about pay, so an answer that is not the pay they ask for names its question
     for (const f of fields.filter((x) => kindOf(x) === kind)) {
-      said.push(kind === SAID || sourceIs(f) === OTHER_PAY ? `${kind}, "${oneLine(askedAs(f))}": ${oneLine(f.value)}` : `${kind}: ${oneLine(f.value)}${f.from ? ` (${f.from})` : ''}`);
+      said.push(kind === SAID || f.is === OTHER_PAY ? `${kind}, "${oneLine(askedAs(f))}": ${oneLine(f.value)}` : `${kind}: ${oneLine(f.value)}${f.from ? ` (${f.from})` : ''}`);
     }
   }
   // a box is ticked; a list gets one of its own answers, named, so a decline ("No") never reads as a tick

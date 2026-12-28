@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { mkJob, partId, runJobs, tmpHome, handOut, byLabelSheet, withFieldIds, stepOf } from './helpers/env.mjs';
+import { mkJob, partId, runJobs, tmpHome, handOut, byLabelSheet, withFieldIds, stepOf, writerSays } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -43,19 +43,23 @@ test('a required field with no answer is asked first and the job waits as needs_
   assert.equal(store.loadState().jobs[job.key].parked.reasons[0], 'needs_facts');
   assert.deepEqual(r.json.ask.plain.map((p) => p.label), ['Earliest start date'], 'a typed answer is a plain question');
   assert.deepEqual(r.json.ask.questions[0].options.map((o) => o.label), ['Yes', 'No', 'Skip this job'], 'a fixed answer uses the form\'s own options');
+  assert.ok(r.json.next.includes(`J answer add --key ${job.key}`), 'an answer with no job fills nothing by itself');
   // unattended: nobody is asked
   const u = J('sheet', 'check', job.key, '--live', file(live), '--unattended');
   assert.equal(u.json.ask, undefined);
   assert.match(u.json.next, /nobody is asked/);
+  // an answer brought in for every job fills nothing here; the other question's answer does not let it through
+  J('answer', 'add', '--label', 'Work authorization', '--value', 'No');
   // the answer is saved, the sheet rebuilt from the live form and the check passes
-  J('answer', 'add', '--label', 'Earliest start date', '--value', 'Next month');
+  J('answer', 'add', '--key', job.key, '--label', 'Earliest start date', '--value', 'Next month');
   assert.equal(build(job, file(live)).code, 0);
+  assert.deepEqual(store.loadState().jobs[job.key].sheet.unanswered.map((u) => u.label), ['Work authorization']);
   // the right to work: the writer answers it from their words
   J('fact', 'set', 'work_status', 'I can work in Germany.');
   const { questions } = store.loadState().jobs[job.key];
   const work = questions.find((q) => q.label === 'Work authorization').id;
   J('write-prompt', '--round');
-  assert.equal(J('write-result', '--round', '--result', file({ map: { [job.key]: { [work]: 'work' } }, answers: { [job.key]: { [work]: 'Yes' } } }), ...partId(home)).code, 0);
+  assert.equal(J('write-result', '--round', '--result', file(writerSays({ [job.key]: { email: ['email'], [id('First name')]: ['first_name'], [work]: ['work', 'Yes'] } })), ...partId(home)).code, 0);
   const ok = J('sheet', 'check', job.key, '--live', file(live));
   assert.equal(ok.code, 0, ok.stdout);
   assert.equal(store.loadState().jobs[job.key].parked, null);
