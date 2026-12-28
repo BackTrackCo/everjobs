@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { test } from 'node:test';
-import { doc, home } from './helpers.mjs';
+import { doc, FIELDS, home, seen } from './helpers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ACTIONS = ['send', 'prepare', 'show', 'skip'];
@@ -272,7 +272,8 @@ test('a yes covers the reason of the action, a new read does not end it, and a n
 });
 test('a job that they pick with J next stays picked, and its ready form shows in J status', () => {
   const h = home({ document: doc({ send: 'show you first' }) });
-  h.ready('a', { fit: 75, action: 'show' });
+  h.ready('a', { fit: 75 });
+  h.add('a', { fit: 75, action: 'show', url: h.url.a }); // a new read says to show it only
   assert.equal((h.must('status').ready || []).length, 0);
   h.must('next', 'a');
   assert.deepEqual(h.must('status').ready.map((j) => j.key), ['a']);
@@ -294,4 +295,26 @@ test('J next says what still waits for a read, with the count that J read and J 
   assert.deepEqual(n.jobs.map((j) => j.key), ['done']); // no gate
   const s = h.must('status');
   assert.deepEqual([s.unread, s.found.unread], [2, 1]);
+});
+
+test('J form refuses a job that nobody read for the person, or that their words rule out or only show, unless they pick it', () => {
+  const h = home();
+  h.add('new', unread);
+  h.add('skip', { mark: 'no', action: 'skip' });
+  h.add('show', { action: 'show' });
+  h.add('picked', { mark: 'no', action: 'skip', desc: 'Write to jobs@example.org' });
+  h.must('next', 'picked');
+  const page = (k) => h.j('form', k, h.file(seen(FIELDS)), '--url', h.url[k]);
+  const email = (k) => h.j('form', k, '--email', 'jobs@example.org');
+  for (const [k, say] of [['new', /J read/], ['skip', /J next skip/], ['show', /J next show/]]) {
+    for (const r of [page(k), email(k)]) {
+      assert.deepEqual([r.ok, r.why, r.code], [false, 'not_wanted', 2], k);
+      assert.match(r.say, say, k);
+    }
+    assert.equal(h.show(k).form, undefined, k);
+    assert.equal(h.must('form', k, '--stop', 'closed').stopped, 'closed', k);
+  }
+  assert.equal(page('picked').ok, true);
+  assert.equal(email('picked').ok, true);
+  h.must('next', 'show'); // the way the sentence names
 });

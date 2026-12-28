@@ -73,6 +73,8 @@ export function home({ document = doc(), resume = true } = {}) {
     // a job with form and answers
     ready(key, { fields, answers, flags = [], ...job } = {}) {
       h.add(key, job);
+      // a job to skip, only to show or with no action gets a form only when the person picks it
+      if (['show', 'skip'].includes(job.action) || ('action' in job && job.action === undefined)) must('next', key);
       h.form(key, fields);
       const r = h.answers(key, answers, ...flags);
       assert.equal(r.ok, true, `answers ${key} => ${JSON.stringify(r)}`);
