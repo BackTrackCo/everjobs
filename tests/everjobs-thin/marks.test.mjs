@@ -244,3 +244,12 @@ test('J same --all stamps only the scores that were good for the version just be
   h.must('same', '--all', '--wishes', h.wishes('a'));
   assert.deepEqual([listed(h, 'a').olderWishes, listed(h, 'old').olderWishes], [undefined, true]);
 });
+test('a yes taken back holds the job for them, and a later yes lets it go', () => {
+  const h = home();
+  const ref = h.ready('a');
+  h.ok(ref);
+  h.must('ok', 'a', '--words', 'not this one', '--withdraw');
+  assert.deepEqual([h.start('a').why, listed(h, 'a').alone], ['needs_yes', ['you said to see this one before it goes out']]);
+  h.ok(ref);
+  assert.equal(h.start('a').ok, true);
+});

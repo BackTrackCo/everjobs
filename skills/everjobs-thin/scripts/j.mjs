@@ -287,7 +287,7 @@ const commands = {
     if (!o._.length || o.all) throw usage('J ok <key>#<hash> ... --words "<their words>": one ref for each job that the person saw.');
     return { ok: true, jobs: o._.map((ref) => {
       const j = jobOf(state, Object.hasOwn(state.jobs, ref) ? ref : ref.replace(/#[^#]*$/, ''));
-      if (o.withdraw) { delete j.ok; return { key: j.key, withdrawn: true }; }
+      if (o.withdraw) { delete j.ok; j.askFirst = true; return { key: j.key, withdrawn: true }; } // it does not go alone after they took the yes back
       if (o.again) {
         if (!j.stop || j.stop.kind === 'private_data') return { key: j.key, ok: false, why: 'private_data_or_no_stop' };
         if (j.stop.kind === ORDERS.why) (j.heard ||= []).push({ quote: flat(j.stop.words) || NO_QUOTE, words: o.words }); // the same words on the page do not stop it again
@@ -296,9 +296,10 @@ const commands = {
       }
       if (ref !== refOf(j)) return { key: j.key, ok: false, why: 'other_answers', say: 'This names no answers, or not the ones on file now. Show them, then use their ref.', ref: refOf(j) };
       if (j.answers.waits.length) return { key: j.key, ok: false, why: 'question', waits: j.answers.waits.map((w) => w.ask) };
-      const { why } = needsYes({ ...j, ok: null }, ctx);
+      const { why } = needsYes({ ...j, ok: null, askFirst: false }, ctx);
       if (why.length && !o.told) return { key: j.key, ok: false, why: 'tell_first', tell: why, say: 'Tell the person this too. If they still want it, add --told.' };
       j.ok = { hash: j.answers.hash, words: o.words, told: why, at: iso(now) };
+      delete j.askFirst;
       return { key: j.key, ok: true, ...(why.length ? { told: why } : {}) };
     }) };
   }),
