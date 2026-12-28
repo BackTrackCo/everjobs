@@ -38,7 +38,7 @@ function stub({ counts = [0], approveUpTo = Infinity, fail = null, missing = fal
       calls.push({ tool, input, rows: input.limit ?? null, offset: input.offset });
       const f = fail && fail(calls.length);
       if (f) return f;
-      const body = tool === 'career-site-job-count' ? { count: counts[Math.min(next++, counts.length - 1)] } : Array.from({ length: input.limit }, (_, i) => row(input.offset + i + 1));
+      const body = tool === 'career-site-job-count' ? { count: typeof counts === 'function' ? counts(input) : counts[Math.min(next++, counts.length - 1)] } : Array.from({ length: input.limit }, (_, i) => row(input.offset + i + 1));
       return { status: 'fulfilled', result: JSON.stringify(body) };
     },
   };
@@ -100,6 +100,36 @@ test('the same search again reads from an hour before its last good run, and a p
   const r = await search(s, { now: NOW + 86400000 });
   assert.equal(s.calls[0].input.date_created_gte, '2026-12-20T09:00:00');
   assert.deepEqual([r.status, r.new, jobs().length], ['ok', 0, 2]);
+});
+
+test('an entry with days never buys again what an earlier run of the same search read', async () => {
+  reset();
+  // two postings that the source first saw three days before the first run
+  const seen = Date.parse('2026-12-17T10:00:00Z');
+  const counts = (input) => (seen >= Date.parse(`${input.date_created_gte}Z`) && seen < Date.parse(`${input.date_created_lt}Z`) ? 2 : 0);
+  const first = stub({ counts });
+  await search(first, { input: { days: 7 } });
+  assert.deepEqual([first.calls[0].input.date_created_gte, first.calls.map((c) => c.rows)], ['2026-12-13T10:00:00', [null, 2]]); // the first run gets its days
+  const again = stub({ counts });
+  const r = await search(again, { input: { days: 7 }, now: NOW + 86400000 });
+  assert.deepEqual([again.calls[0].input.date_created_gte, again.calls.map((c) => c.rows), r.status], ['2026-12-20T09:00:00', [null], 'empty']);
+  // days still narrows: a run long after the last one reads only the days it asks for
+  const late = stub({ counts });
+  await search(late, { input: { days: 2 }, now: NOW + 10 * 86400000 });
+  assert.equal(late.calls[0].input.date_created_gte, '2026-12-28T10:00:00');
+  // other words are another search: the old one does not hold it back
+  const other = stub({ counts });
+  await search(other, { input: { query: '"platform engineer"', days: 7 }, now: NOW + 3600000 });
+  assert.equal(other.calls[0].input.date_created_gte, '2026-12-13T11:00:00');
+});
+
+// The two shapes of a live answer: the place that the search asked for is not the first one. City and region are the first place, as
+// for a free board's posting, and `rawLocation` holds them all.
+test('a posting with several places keeps every place, like a free board posting', async () => {
+  reset();
+  const shapes = [['Bangalore, Karnataka, India', 'Pune, Maharashtra, India', 'Lisbon, Lisbon, Portugal'], ['Berlin, Berlin, Germany', 'Krakow, Lesser Poland Voivodeship, Poland', 'Lisbon, Lisbon, Portugal']];
+  const got = shapes.map((places, i) => cs.postingOf({ ...row(i + 1), locations_normalized: places }));
+  assert.deepEqual(got.map((p) => [p.city, p.region, p.rawLocation]), [['Bangalore', 'Karnataka', shapes[0].join(' | ')], ['Berlin', 'Berlin', shapes[1].join(' | ')]]);
 });
 
 test('a run that paid nothing is not held; one that failed after the payment is held', async () => {

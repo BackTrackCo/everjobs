@@ -78,11 +78,14 @@ const sameSearch = (h, q) => h.kind === 'paid' && h.input && h.input.tool === TO
   && String(h.input.skills || '').toLowerCase() === String(q.skills || '').toLowerCase()
   && String(h.input.level || '') === String(q.level || '') && String(h.input.arrangement || '') === String(q.arrangement || '');
 // The new window (from the last run of this search that was counted, else its first look-back) and the windows that a limit left before.
+// The entry's own `days` only narrows the window: it never reads again what an earlier run of this search read.
 // A run that was counted and then stopped keeps what it did not buy, so the next run does not count and buy that time again.
 export function windowsOf(history, q, now, { days, daysGiven }) {
   const same = history.filter((h) => sameSearch(h, q));
-  const last = daysGiven ? null : same.filter((h) => h.counted || ['ok', 'empty'].includes(h.status)).map((h) => Date.parse(h.at)).sort((a, b) => a - b).pop();
-  const fresh = { since: stamp(last ? last - 3600000 : now - days * DAY), until: stamp(now) };
+  const last = same.filter((h) => h.counted || ['ok', 'empty'].includes(h.status)).map((h) => Date.parse(h.at)).sort((a, b) => a - b).pop();
+  const asked = now - days * DAY;
+  const since = !last ? asked : daysGiven ? Math.max(last - 3600000, asked) : last - 3600000;
+  const fresh = { since: stamp(since), until: stamp(now) };
   const kept = [...same].reverse().find((h) => Array.isArray(h.pending));
   const pending = (kept ? kept.pending : []).filter((w) => now - Date.parse(`${w.until}Z`) <= LEFT_DAYS * DAY);
   const expired = (kept ? kept.pending : []).filter((w) => !pending.includes(w)).reduce((n, w) => n + (w.total - w.offset), 0);
