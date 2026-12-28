@@ -51,3 +51,18 @@ test('a list that the job data does not know is named for the page, and a failed
   const done = await hand(read);
   assert.deepEqual([done.ok, done.labels], [true, undefined]);
 });
+test('J form names the lists with no options only after a look in the job data, and takes a list that stays without', async () => {
+  await start();
+  network([[DATA, KNOWN]]);
+  const fields = [field('name', 'Name'), list('question_7', 'Which tools?'), list('city', 'City')];
+  const first = await hand(fields);
+  assert.deepEqual([first.ok, first.labels], [true, ['City']]);
+  assert.match(first.say, /once more with their `options`/);
+  const again = await hand(fields.map((f) => (f.id === 'question_7' ? { ...f, options: ['Go', 'Rust'] } : f)));
+  assert.deepEqual([again.ok, again.labels, stored().city], [true, ['City'], []]); // typed first: it stays without
+  const elsewhere = 'https://jobs.ashbyhq.com/acme/11111111-2222-4333-8444-555555555555';
+  await start(elsewhere);
+  const net = network([]);
+  const other = await hand(fields, elsewhere);
+  assert.deepEqual([other.ok, other.labels, other.say, net.calls], [true, undefined, undefined, []]);
+});
