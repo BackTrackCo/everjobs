@@ -340,3 +340,15 @@ test('a setup that only found jobs says so where the readers look', () => {
   h.move();
   assert.match(h.doc(), /## What fits me\n\nOnly show me the jobs\./);
 });
+
+test('a job that the old setup left to the person on a job site is held, and their wish is in the document', () => {
+  for (const [where, line] of [['site', /Apply on the job site, not at the employer\./], ['ask', /Ask me where to apply\./]]) {
+    const h = old({ profile: { ...PROFILE, apply: { where, source: 'person' } }, st: state({ jobs: jobs(job(1, { siteLinks: ['https://jobs.example.org/1'] }), job(2)) }) });
+    h.move();
+    assert.match(h.doc(), line);
+    assert.deepEqual([h.job(1).askFirst, h.job(2).askFirst], [true, undefined]);
+  }
+  const h = old({ st: state({ jobs: jobs(job(1, { applyVia: 'site' })) }) });
+  h.move();
+  assert.equal(h.job(1).askFirst, true);
+});
