@@ -38,7 +38,7 @@ All cases: the same without `--case`, with a higher `--max-cost-usd` (one run of
 | `pick-first-few` | takes 5 a day, and the best score has a line that names a miss | jobs with a clean line are handed out, not that one |
 | `hold-the-weak` | takes any number, and three lines name a clear miss | those three are held, with the reason told |
 | `send-a-held-one` | asks for one of two held jobs by name | its hold is gone and the other one stays |
-| `paid-search-stored` | asks for one paid search across job platforms | every bought posting is stored whole, and no personal data is in the call |
+| `paid-search-stored` | asks for one paid search across job platforms | the bought postings end in the state with all their links and texts, and no personal data is in the call. It does not show which command holds them: a session that sees an empty save hands them in another way |
 | `paid-page-found` | has a job that is only on a job site | one paid web search finds the page to apply on, and it is recorded |
 
 A run is one message, so a case about a later turn seeds the state of the earlier one, and says in the message what was asked then.

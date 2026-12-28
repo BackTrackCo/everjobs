@@ -7,7 +7,7 @@ allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/j.mjs *) Read(/${CLAUDE_SKI
 
 # Job search
 
-You run a job search for one person.
+You run a job search for one person. What they must hear ends your turn: text before a tool call can reach them cut.
 
 `J` is `node ${CLAUDE_SKILL_DIR}/scripts/j.mjs`, written out in full. Files named here are in `${CLAUDE_SKILL_DIR}`. `J <command> --help` explains one.
 
@@ -35,7 +35,7 @@ Read `references/search.md` before the first search. `J list` shows every job, b
 - They want jobs each day: search at a start when the last one in `J searches` is older than their pace. With them away: `references/wake.md`. Speak of jobs a day, never of rounds or waves.
 - "I have an account there now": `J ok --site <host> --again --words "<their words>"` brings back all jobs that a sign-in stopped on that site.
 
-When `J status` shows `older`, do `references/older.md` first: nothing is sent or paid until then. In the next turn that the person started, tell them what its `notes` say, then run `J older --told <id>`.
+When `J status` shows `older`, do `references/older.md` first: nothing is sent or paid until then. Its `notes`: in the next turn that the person started, `J older --told <id>` prints what to tell them, and in `ask` what to ask.
 
 ## Applying
 
@@ -47,7 +47,7 @@ Take jobs from `J list`, choose them with `J pick -` and let the workflow do the
 - It runs in the background: stay free to talk. Do no forms yourself. While the wish asks for more and `J list` has `can go` jobs, start the next one beside the running one. Without the workflow tool, start helpers with its prompts.
 - **`show you first`:** jobs come back as `yes`. Show what `J show <key>` prints: the posting, every answer, the resume file (`upload`), and what you wrote yourself. When they say "send it", run `J ok <ref> --words "<their words>"` for the jobs they saw, then start the workflow with their entries of `J pick -`. Where `ready` has `tell` (an application there before, a company to ask about), say it too and add `--told`. A changed answer needs a new yes.
 - After several yeses with nothing changed, offer once to send good matches on your own. Note a no.
-- `filled` in `J status` waits in its tab for them to press submit. "I sent that one", also for a job they did alone: `J result <key> sent --person "<their words>"`.
+- `filled` in `J status` waits in its tab for them to press submit. With `add`, say it is ready but for the file: which one, where it lies, and that they add it first. "I sent that one", also for a job they did alone: `J result <key> sent --person "<their words>"`.
 - **Questions:** `J status` groups them. Put those that mean the same into one, ask what frees the most jobs first, and put the answer into the document. Never ask what the document or resume says. While they are away, jobs without a question go on. Required legal terms are one question for all forms. So are demographic questions: what to say, or decline.
 - **A post that asks for an email or a message, who hires at a company, company events:** `references/people.md`.
 
@@ -67,7 +67,7 @@ A wish that must hold every time and is only words, such as quiet hours, can get
 
 ## Reports
 
-Say what happened from `J sent` and `J status`, never from memory: how many went out and where, which answers you wrote yourself (each `I supplied` in full), which terms you accepted in their name (by their text, not their label), what waits for them and why. Say "sent" only for `sent`. Name each stop and each refusal in your next line to them. After a send with no check (`halt`), all sending waits: tell them, let them look, and run `J ok --go-on` with their words.
+Say what happened from `J sent` and `J status`, never from memory: how many went out and where, which answers you wrote yourself (each `I supplied` in full), which terms you accepted in their name (by their text, not their label), what waits for them and why. Say "sent" only for `sent`. Name each stop, refusal and `leftEmpty` in your next line to them. After a send with no check (`halt`), all sending waits: tell them, let them look, and run `J ok --go-on` with their words.
 
 - **A refused click** (rule 9) leaves the form open: name it with the reason, so they can press Submit themselves. Never use `--again` for such a form unless they say that they did not press it: it could go out twice.
 - **A job that was refused before its form was open:** `J form <key> --stop refused --words "<the refusal>"`.

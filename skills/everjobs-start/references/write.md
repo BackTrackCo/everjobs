@@ -6,19 +6,20 @@ For each job:
 
 **1. Does it still fit?** The person's words may be newer than the pick. If they rule the job out ("only remote", "no agencies"), run `J leave <key> --why "<their words>"` and go on. If they want to see such a job first ("show me Series A companies first"), add `--show-first "<their exact words in the document>"` in step 3.
 
-**2. Answer every field.** One entry each: `{"id", "kind", "by", "words", "value"}`.
-- `"by": "words"`: a fact. `words` is an exact quote from the document or the resume that says it. `value` is what goes on the form, and may be the option that means the same. Quote enough that a stranger would agree. Years with a tool, a degree, a title, a date: only when the quote says it.
+**2. Answer every field.** With `added` in `form`, only the fields that it names: the other answers stand. One entry each: `{"id", "kind", "by", "words", "value"}`.
+- `"by": "words"` with `"kind": "fact"`, or with one of the kinds below: a fact. `words` is an exact quote from the document or the resume that says it. `value` is what goes on the form, and may be the option that means the same. Quote enough that a stranger would agree. Years with a tool, a degree, a title, a date: only when the quote says it. A field with `many` is a list too long to print: give their own answer, such as the name of their school, also when the question names an option for one that is not listed. The helper at the form looks for theirs first and takes that option when it is not there.
 - `"by": "written"` with `"kind": "open"`: an open question, in your words.
 - `"by": "found"`: how they heard about the job. `words` quotes the job's `found`.
 - `"by": "resume"`: the resume field. When the file that goes up (`resumeFile` in `J show --to-write`, not `resume`, which is always its text) is a `.txt` file, add `words`: the document's words that this text file may go to employers. Without them: `none`, and ask for the PDF or Word file. With `resumes` in `J show --to-write`, the document says in their words which kind of job gets which. For such a job read that `text` in place of the main one, quote only from it and from the document, and add `--resume "<its name>"` in step 3.
 - `"by": "letter"` with `"kind": "file"`: a file field that asks for a cover letter. `value` is the letter, and `name` is the person's name as the resume has it. It goes up as a file. Never put `resume` there.
 - `"by": "agree"`: a box that the form requires. A statement that the information is true needs no more. A legal one needs `words`: the quote with which the person allows required terms.
 - `"by": "decline"`: the form's own "No" to a legal box, with that option as `value` and the person's `words` for it.
-- `"by": "none"`: an optional field with nothing to say. Also a required one that nothing answers: add `"ask"`, the question to the person in plain words that makes sense for every form ("Do you need a visa to work in Canada?").
+- `"by": "today"`: the date beside a signature or a statement.
+- `"by": "none"`: an optional field with nothing to say. Also a required one that nothing answers, or a list where no option says what is true, which `back` of the job can name too: add `"ask"`, the question to the person in plain words that makes sense for every form ("Do you need a visa to work in Canada?").
 
 Name the `kind` when a field is `ai_use`, `legal`, `demographic`, `work_right`, `pay` or `attest`, also when the reader missed it:
 - **"I did not use AI"** is often untrue here. Only the document's own words answer it.
-- **Legal:** only from the document's words. They allow required terms: agree to those that the form requires, never to one that they declined. No such words: `none`, and the job waits. Leave every optional one empty, marketing too.
+- **Legal** is what they agree to on this form. Whether another agreement binds them (a non-compete, an earlier employer) is a `fact`. Legal answers come only from the document's words. They allow required terms: agree to those that the form requires, never to one that they declined. No such words: `none`, and the job waits. Leave every optional one empty, marketing too.
 - **Demographic:** only from the document's words, an answer or "decline these". No such words: `none`. Never decline on your own.
 - **Right to work, visa:** for the country of this job. A quote about another country does not answer it.
 - **How they heard about the job:** from the person's words for this job, else from `found`. Pick the option that says the same, or the form's "Other". Never one that says something else, never a guess. No option fits, or neither words nor `found`: `none` and ask.

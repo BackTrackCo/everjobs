@@ -82,7 +82,7 @@ const badReadBack = [
   ['G09 last check: other tab', { tab: 't9' }, 'other_tab'],
   ['G10 last check: other resume file', { over: { resume: ['old-resume.pdf'] } }, ['other_file', 'form']],
   ['G11 last check: blank required field', { over: { email: '' } }, 'form'],
-  ['last check: a required field that the reader did not see', { fields: [...FIELDS, field('visa', 'Do you need a visa?')] }, 'form'],
+  ['last check: a required field that the reader did not see', { fields: [...FIELDS, field('visa', 'Do you need a visa?')] }, 'more_fields'],
 ];
 for (const [name, opts, why] of badReadBack) {
   test(name, () => {

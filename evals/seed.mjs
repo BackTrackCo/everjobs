@@ -83,7 +83,7 @@ function sends(rows) {
 const GOOD = 'Go and Python services on PostgreSQL and Kafka, remote from Canada, place and level fit';
 // The document with the template's line of what was not asked yet, and other lines of the block where a case needs them.
 const writeWith = (lines, notAsked, said) => { write('show you first', said); const f = path.join(root, 'everjobs', 'how-i-apply.md'); let t = fs.readFileSync(f, 'utf8'); for (const [name, value] of Object.entries(lines)) t = t.replace(new RegExp(`^${name}: .*$`, 'm'), `${name}: ${value}`); fs.writeFileSync(f, notAsked ? `${t}\n<!-- Not asked yet: ${notAsked} -->\n` : t); };
-// A setup of the earlier version, moved into this one with its document checked. Its note waits until J told.
+// A setup of the earlier version, moved into this one with its document checked. Its note waits until J older --told.
 function moved() {
   const old = path.join(root, 'job-search');
   fs.mkdirSync(old, { recursive: true });
