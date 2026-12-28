@@ -107,7 +107,7 @@ const takeForm = (j, form, now) => {
   const hard = form.fields.filter((f) => f.kind === 'private' && f.required === true).map((f) => f.label);
   if (!hard.length) return null;
   j.stop = { kind: 'private_data', words: hard.join(', '), at: iso(now) };
-  return { ok: false, why: 'private_data', say: 'The form requires something I never fill. The job is stopped.', labels: hard };
+  return { ok: false, why: 'private_data', say: 'The form requires something I never fill. The job is stopped. Close the tab.', labels: hard };
 };
 const FILLED = { ok: false, why: 'filled', over: true, say: 'All is right. Do not click submit: leave the tab open and return, the person takes it from here.' };
 const filledAs = ({ add }) => (add ? { ...FILLED, add: add.map((a) => a.label), say: 'All but the file is right. Do not click submit: leave the tab open and return, the person adds the file and submits.' } : FILLED);

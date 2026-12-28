@@ -377,7 +377,10 @@ test('fields that show up only after an answer are answered alone, and the form 
     if (send === 'on my own') assert.equal(end.ok, true); else no(end, 'filled');
   }
   const h = home(); h.ready('a'); const s = h.begin('a');
-  no(h.check('a', s, { page: [...h.filled(s), { ...field('p', 'Passport number'), value: '' }] }), 'private_data');
+  // Each end of a step says what becomes of the tab, as the guide leaves it to that answer.
+  const never = h.check('a', s, { page: [...h.filled(s), { ...field('p', 'Passport number'), value: '' }] });
+  no(never, 'private_data');
+  assert.match(never.say, /Close the tab/);
   no(h.start('a'), 'stopped');
 });
 test('an answer that a list does not offer goes back once with what it offered, and then to the person as a question', () => {
