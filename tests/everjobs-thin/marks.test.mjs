@@ -33,8 +33,7 @@ const score = (h, key, op, ...more) => h.j('score', h.file([{ op: 'rank', key, r
 const unread = { fit: undefined, mark: undefined, action: undefined, line: undefined };
 
 for (const [send, goes] of [
-  ['show you first', []], ['on my own', ['sure', 'may']], ['on my own, only the sure ones', ['sure']], ['on my own, every job', ['sure', 'may', 'skip']],
-  ['on my own, emails too', ['sure', 'may']], ['on my own, only the sure ones, emails too', ['sure']], ['on my own, every job, emails too', ['sure', 'may', 'skip']],
+  ['show you first', []], ['on my own', ['sure', 'may']], ['on my own, emails too', ['sure', 'may']],
 ]) {
   test(`"${send}" lets ${goes.join(', ') || 'nothing'} go alone`, () => {
     const h = five(send);
@@ -43,14 +42,13 @@ for (const [send, goes] of [
     assert.deepEqual(started(h), goes);
   });
 }
-test('forms are written for send and prepare, for a skip with every job, and for a show job only when the person picks it', () => {
+test('forms are written for send and prepare, and for a show job only when the person picks it', () => {
   const h = home({ document: doc({ send: 'show you first' }) });
   for (const [k, m] of Object.entries(jobs)) h.add(k, m);
   assert.deepEqual(nexts(h), ['sure', 'prepare', 'may']);
   assert.deepEqual(h.must('next').waiting, { 'they only want to see this kind': 1 });
   assert.deepEqual(nexts(h, 'show'), ['sure', 'prepare', 'show', 'may']);
-  h.write(doc({ send: 'on my own, every job' }));
-  assert.deepEqual(nexts(h), ['sure', 'prepare', 'show', 'may', 'skip']); // the pick stays
+  assert.deepEqual(nexts(h), ['sure', 'prepare', 'show', 'may']); // the pick stays
 });
 test('the reason of each action, and a job with no action never goes alone', () => {
   const h = five('on my own');
@@ -59,10 +57,12 @@ test('the reason of each action, and a job with no action never goes alone', () 
   assert.equal(h.start('none').why, 'needs_yes');
 });
 test('the hint of the template stays readable, and other words make the line unreadable', () => {
-  const h = home({ document: doc({ send: 'on my own, every job   (show you first | on my own[, only the sure ones | , every job][, emails too] | paused)' }) });
-  assert.equal(h.must('status').block.send, 'on my own, every job');
-  h.write(doc({ send: 'on my own, most jobs' }));
-  assert.equal(h.must('status').block.why, 'block');
+  const h = home({ document: doc({ send: 'on my own, emails too   (show you first | on my own[, emails too] | paused)' }) });
+  assert.equal(h.must('status').block.send, 'on my own, emails too');
+  for (const send of ['on my own, every job', 'on my own, only the sure ones']) {
+    h.write(doc({ send }));
+    assert.equal(h.must('status').block.why, 'block');
+  }
 });
 test('a rank needs an action and a line, and the office is short', () => {
   const h = home();
@@ -156,17 +156,17 @@ test('of the facts only where they live and the right to work send a job back', 
   h.write(doc({ text: `${fitting('Backend work.')}\n\n## Answers I give\n\nPhone: 3` }));
   assert.equal(h.j('read').why, 'person');
 });
-test('the other gates still hold for a skip job with every job: Never, Most, twice', () => {
-  const h = five('on my own, every job');
-  h.write(doc({ send: 'on my own, every job', never: 'Company skip' }));
-  assert.equal(h.start('skip').why, 'never');
-  assert.deepEqual(listed(h, 'skip').alone, ['"Never" names Company skip']);
-  h.write(doc({ send: 'on my own, every job', most: '1 a day' }));
+test('the other gates still hold for a job that goes alone: Never, Most, twice', () => {
+  const h = five('on my own');
+  h.write(doc({ send: 'on my own', never: 'Company may' }));
+  assert.equal(h.start('may').why, 'never');
+  assert.deepEqual(listed(h, 'may').alone, ['"Never" names Company may']);
+  h.write(doc({ send: 'on my own', most: '1 a day' }));
   h.send('sure');
-  assert.equal(h.start('skip').why, 'most');
-  h.write(doc({ send: 'on my own, every job' }));
-  h.send('skip');
-  assert.equal(h.start('skip').why, 'sent');
+  assert.equal(h.start('may').why, 'most');
+  h.write(doc({ send: 'on my own' }));
+  h.send('may');
+  assert.equal(h.start('may').why, 'sent');
 });
 test('J list says why a job is held, also with no answers, and a left or stopped job says that', () => {
   const h = home();

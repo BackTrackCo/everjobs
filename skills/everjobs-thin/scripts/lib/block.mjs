@@ -5,23 +5,16 @@ import { onlyLegalForm } from './sites.mjs';
 export const FIRST = 'CHECKED BEFORE EACH SEND AND PAYMENT';
 export const LAST = 'END';
 export const ALLOWED = {
-  Send: 'show you first | on my own[, only the sure ones | , every job][, emails too] | paused',
+  Send: 'show you first | on my own[, emails too] | paused',
   Most: '<number> a day or week | no number',
   Paid: 'free only | at most <n> USD a day, week or month [on searches, contacts, writing]',
   Never: '<company> (<its site>), <company>, <site>, or nothing. Only commas separate, and a name with "and" takes "&"',
   'Ask first': '<company> (<reason>), <company>, or nothing. Only commas separate, and a name with "and" takes "&"',
 };
 export const PAID_FOR = ['searches', 'contacts', 'writing'];
-// What the person asked for, in the line `Send`, says how far the reader's `action` for a job counts.
-const ALONE = { ', only the sure ones': 'sure', ', every job': 'every' };
-function sendOf(v) {
-  if (v === 'show you first' || v === 'paused') return { send: v };
-  const m = /^on my own(, only the sure ones|, every job)?(, emails too)?$/.exec(v);
-  return m && { send: `on my own${m[2] || ''}`, sendAs: v, alone: ALONE[m[1]] };
-}
-// The one rule for what goes out with no yes, and the jobs that a form is written for. A job with no action never goes alone.
-export const goesAlone = (block, job) => (block.alone === 'every' ? Boolean(job.action) && !['prepare', 'show'].includes(job.action) : job.action === 'send' && (block.alone !== 'sure' || job.mark === 'fit'));
-export const wantsForm = (block, job) => Boolean(job.ok || job.kept) || ['send', 'prepare'].includes(job.action) || (job.action === 'skip' && block.alone === 'every');
+const sendOf = (v) => (/^(show you first|paused|on my own(, emails too)?)$/.test(v) ? { send: v } : null);
+// The jobs that a form is written for.
+export const wantsForm = (job) => Boolean(job.ok || job.kept) || ['send', 'prepare'].includes(job.action);
 export const DEFAULTS = { send: 'show you first', most: null, paid: null, never: [], askFirst: [] };
 
 const isSite = (s) => /^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(s);

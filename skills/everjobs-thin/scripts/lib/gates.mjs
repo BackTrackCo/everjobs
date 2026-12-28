@@ -1,5 +1,5 @@
 // What may go out. `mayGo` is the one list of gates: `J start` and `J check` both run all of it, each time with the document as it is now.
-import { blockSay, flat, goesAlone, hasWords, readBlock, sources } from './block.mjs';
+import { blockSay, flat, hasWords, readBlock, sources } from './block.mjs';
 import { noteText } from './content.mjs';
 import { resumeFile, shaFile, unstage, wordsGone } from './form.mjs';
 import { companyMatch, isNever, isPage, onePosting, sameJobKey } from './sites.mjs';
@@ -87,7 +87,7 @@ export function needsYes(job, { block, log, now, wants, openLimits }) {
   if (like) why.push(`the name looks like ${like.name}, which is under "Never"`);
   if (holdsOf(job).length) why.push(holdsOf(job).join('; '));
   // These hold only what goes out with no word from them: their yes covers it, also after a new read.
-  if (!goesAlone(block, job)) shown.push(job.action === 'prepare' ? 'they want to see this kind before it goes out' : job.action === 'show' ? 'they only want to see this kind' : job.action === 'skip' ? `not for them: ${job.line}` : 'it is not marked as a job that fits');
+  if (job.action !== 'send') shown.push(job.action === 'prepare' ? 'they want to see this kind before it goes out' : job.action === 'show' ? 'they only want to see this kind' : job.action === 'skip' ? `not for them: ${job.line}` : 'it is not marked as a job that fits');
   if (job.askFirst) shown.push('you said to see this one before it goes out');
   if (oldScore(job, wants)) shown.push('its score is for older words');
   if (openLimits) shown.push('your earlier limits are not in the document yet');

@@ -27,7 +27,7 @@ const textLost = (j) => Boolean(j.text) && !fs.existsSync(textFile(j.text));
 const due = (j, wants) => j.fit === undefined || Boolean(j.reread) || j.wants !== wants || textLost(j);
 const waits = (j, wants, block) => Boolean(j.text || j.url) && !gone(j) && !never(j, block) && due(j, wants);
 // A job that a form would be written for, with no page to apply on, and no word yet from a helper who looked for one.
-const needsPage = (j, block) => wantsForm(block, j) && !j.step && noPage(j) && !never(j, block);
+const needsPage = (j, block) => wantsForm(j) && !j.step && noPage(j) && !never(j, block);
 
 const marks = (jobs) => jobs.reduce((n, j) => { n[j.fit === undefined ? 'unread' : j.mark] += 1; return n; }, { fit: 0, possible: 0, no: 0, unread: 0 });
 export function foundCounts(state, block) {

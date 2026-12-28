@@ -178,7 +178,7 @@ async function pages() {
   const { block } = look(state);
   for (const j of Object.values(state.jobs)) {
     const c = companyKey(j);
-    if (wantsForm(block, j) && !j.step && needsPage(j) && c && !tried[c]) byCompany.set(c, [...(byCompany.get(c) || []), j]);
+    if (wantsForm(j) && !j.step && needsPage(j) && c && !tried[c]) byCompany.set(c, [...(byCompany.get(c) || []), j]);
   }
   return search('pages', { companies: byCompany.size }, async () => {
     const set = [];
