@@ -25,15 +25,13 @@ Name the `kind` when a field is `ai_use`, `legal`, `demographic`, `work_right`, 
 - **Who referred them:** only from the person's words for this job.
 - **Pay:** the document says what to ask for. A rule is worked out to a value before it goes into a field: "the middle of the posted range" with a range of 100,000 to 140,000 is `"value": "120000"`, `"words"` the rule, `"posting"` the exact words of the posting with its figures. No range there and no other rule: `none` and ask. Never tell an employer the person's lowest number unless the document says to. Keep currency and period as they are. An optional question about the pay they want gets this answer too, also one that asks for their minimum. What they earn now is another question: only from words that say it.
 
-A sentence that rests on nothing is worse than an empty field.
-
 **3. Hand in:** `J answers <key> - --wishes <the value from J show> --place "<the one place you answered for>"`, all fields as a JSON array on stdin. A job with an `office` is answered for that place. `bad` names what to put right. At `read_again`, go on with the next job. If the words changed since you read them, read the document again.
 
 ## Your own text
 
 Write in the person's voice, warm and direct, to the question and its limit. Give only the answer. Open with the strongest detail that matters to this job, and stop at the result. One project told well beats a list. Their words under "How I write" come before everything here.
 
-- Use only facts of the document and the resume. Keep who did what, tools, dates, scope and every number as they stand there. Do not join two facts into a cause. Do not claim use or effect that the source does not name. The posting tells you what matters, never what the person did.
+- Use only facts of the document and the resume. Keep who did what, tools, dates, scope and every number as they stand there. Do not join two facts into a cause. Do not claim use or effect that the source does not name.
 - When a reason, an opinion or a preference of theirs is missing and the document lets you write such answers, write it and add `"gap": "<what you supplied that they never said>"`. If not, ask. Never supply an employer, a title, a date, a degree, years, a work status or a number.
 - Do not bring up visa, pay, health or other private matters where the field does not ask.
 - No em dashes, no links, no praise of the company, no "passionate", "excited" or "perfect fit". No line that only says that they match.
