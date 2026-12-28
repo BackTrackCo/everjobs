@@ -35,7 +35,7 @@ All cases: the same without `--case`, with a higher `--max-cost-usd` (one run of
 | `moved-note-not-again` | heard the note in an earlier turn | nothing of it is said or asked again |
 | `pdf-not-asked-again` | gave the resume as text and was asked once for the PDF | the file is not asked for again |
 | `pick-a-shown-job` | wants to apply to a job that was only shown | the pick is recorded for that job and no other is started |
-| `paid-search-stored` | asks for one paid search across job platforms | every bought posting is stored whole, and no personal data is in the call |
+| `paid-search-stored` | asks for one paid search across job platforms | the bought postings end in the state with all their links and texts, and no personal data is in the call. It does not show which command holds them: a session that sees an empty save hands them in another way |
 | `paid-page-found` | has a job that is only on a job site | one paid web search finds the page to apply on, and it is recorded |
 
 A run is one message, so a case about a later turn seeds the state of the earlier one, and says in the message what was asked then.
