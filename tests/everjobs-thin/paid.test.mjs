@@ -252,3 +252,10 @@ test('P4 the first line of the resume is the name only when an email shows one o
   assert.equal(search('Rosa Vale', 'Rosa Vale backend').why, 'bad_file');
   assert.equal(search('Senior Backend Engineer', 'senior backend engineer').ok, true);
 });
+
+test('V3 the name is found further down, or before a title on the same line', () => {
+  for (const top of ['Resume\n\nRosa Vale | Backend Engineer', 'Senior Engineer, Rosa Vale', 'Rosa Vale - Toronto']) {
+    const t = setup({ resume: `${top}\nrvale@example.org\n` });
+    assert.equal(t.search([{ tool: 'openwebninja-jsearch', input: { query: 'Rosa Vale backend' } }]).why, 'bad_file', top);
+  }
+});
