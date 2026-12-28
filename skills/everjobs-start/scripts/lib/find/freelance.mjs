@@ -9,7 +9,7 @@ import { iso, plainText } from './marketplace.mjs';
 // sources, each read through guardedFetch with the `freelance` option (one host and one path each, GET only, logged out, no redirect
 // followed): We Work Remotely's category feeds and Himalayas' jobs feed. Code drops no project by what it says: whether a project is a fit,
 // or contract work, is the review's call. Each run reads the whole look-back window again and skips the projects that are stored. Exact
-// fields of an API (Himalayas' employment type, the feed's job type) are still checked. Upwork is the one paid source (reader.mjs).
+// fields of an API (Himalayas' employment type, the feed's job type) are still checked. Upwork is the one paid source (../paid/tools.mjs).
 export const SOURCES = ['wwr', 'himalayas'];
 const NAMES = { wwr: 'We Work Remotely', himalayas: 'Himalayas' };
 const DAY = 86400000;

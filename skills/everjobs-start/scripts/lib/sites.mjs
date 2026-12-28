@@ -1,4 +1,4 @@
-// Sites and company names. The deny list, the hosts of one form system and the word match of a name are copied from everjobs-start.
+// Sites and company names: the sites where no form is opened, the hosts of one form system, and the word match of a name.
 export const NEVER_HOSTS = ['linkedin.com', 'indeed.com', 'glassdoor.com', 'ziprecruiter.com', 'monster.com', 'simplyhired.com', 'careerbuilder.com', 'dice.com', 'wellfound.com', 'ycombinator.com', 'workatastartup.com', 'x.com', 'twitter.com', 'reddit.com', 'upwork.com', 'fiverr.com', 'freelancer.com', 'toptal.com', 'contra.com', 'guru.com', 'peopleperhour.com'];
 const SYSTEMS = [['boards.greenhouse.io', 'job-boards.greenhouse.io', 'job-boards.eu.greenhouse.io'], ['jobs.lever.co', 'jobs.eu.lever.co'], ['jobs.ashbyhq.com']];
 

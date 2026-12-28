@@ -318,6 +318,16 @@ test('applications from before the skill, with or without a link, hold a second 
   h.must('start', 'c', '--tab', '2');
 });
 
+test('a link in place of the upload folder is refused, and no resume goes where it points', () => {
+  const h = home();
+  h.ready('a');
+  const elsewhere = path.join(h.root, 'elsewhere');
+  fs.mkdirSync(elsewhere);
+  fs.symlinkSync(elsewhere, path.join(h.own.CLAUDE_PROJECT_DIR, '.everjobs-upload'));
+  assert.equal(h.start('a').why, 'no_upload_folder');
+  assert.deepEqual(fs.readdirSync(elsewhere), []);
+});
+
 const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
 test('an application the person made before holds the same job at any age and with any date they gave, until their words release that one job', () => {
   for (const sentAt of [daysAgo(120), daysAgo(700), null, '', 'last summer', 'March 2026', '2026']) {

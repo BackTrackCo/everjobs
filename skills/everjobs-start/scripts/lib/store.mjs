@@ -1,4 +1,4 @@
-// The memory: one state file with a lock and a check value, one file for each posting text, and one for each send. Lock and atomic write are copied from everjobs-start.
+// The memory: one state file with a lock and a check value, one file for each posting text, and one for each send.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';

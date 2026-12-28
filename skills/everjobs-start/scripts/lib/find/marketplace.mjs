@@ -1,4 +1,4 @@
-// The posting shape of a freelance marketplace project, for the free readers (freelance.mjs) and the paid Upwork answer (reader.mjs).
+// The posting shape of a freelance marketplace project, for the free readers (freelance.mjs) and the paid Upwork answer (../paid/tools.mjs).
 // A marketplace project has no employer name: the employer is the site's client, and the project's own link is its only key. Each one
 // is "apply yourself": the person opens it and answers on the site. `marketplace` names the site, results.mjs reads it.
 const str = (v) => (typeof v === 'string' ? v.trim() : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');

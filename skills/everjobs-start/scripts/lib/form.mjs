@@ -23,7 +23,7 @@ const ORDER = Object.keys(KINDS);
 const GUARDED = ['private', 'ai_use', 'legal', 'demographic', 'work_right', 'pay'];
 // These hold only on the person's own document: no resume says them.
 const OWN_WORDS = ['ai_use', 'legal', 'demographic', 'pay'];
-// This word pattern only ever stops (copied from everjobs-start): ID numbers, birth dates, bank details and passwords.
+// This word pattern only ever stops: ID numbers, birth dates, bank details and passwords.
 const PRIVATE = /\b(ssn|social security|social insurance|national insurance|sort code|national id|government id|passport|driver'?s? licen[cs]e|date of birth|birth ?date|birthday|\bdob\b|bank (account|name|details?|information)|routing number|account number|iban|password|tax id)\b|\bid number\b|\bid card\b|(?<![\p{L}\p{N}])(cpf|rg)(?![\p{L}\p{N}])/iu;
 
 export const labelKey = (s) => String(s ?? '').normalize('NFKC').toLowerCase().replace(/\((?:required|optional)\)|\*/g, ' ').replace(/\s+/g, ' ').trim().replace(/[\s?!.:;,]+$/g, '');
