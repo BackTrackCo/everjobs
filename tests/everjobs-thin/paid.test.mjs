@@ -243,3 +243,9 @@ test('P3 a job that was left out is not read for money', () => {
   assert.equal(t.j('paid', 'searches', '--read', 'a').why, 'left_out');
   assert.equal(t.calls(), 0);
 });
+
+test('P4 the first line of the resume is taken as the name', () => {
+  const t = setup({ resume: 'Robin Vale\nBackend engineer.\n' });
+  assert.equal(t.search([{ tool: 'openwebninja-jsearch', input: { query: 'Robin Vale backend' } }]).why, 'bad_file');
+  assert.equal(t.calls(), 0);
+});
