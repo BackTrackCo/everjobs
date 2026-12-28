@@ -1,6 +1,6 @@
 # Moving an older setup
 
-1. `J older` prints the old settings. `widest` is the most they allowed.
+1. `J older` prints old settings. `widest` is the most they allowed.
 2. Write them into the document or `template` in the person's words. Drop nothing, add nothing. What fits nowhere goes under "What fits me" as it stands. There too:
    - A limit in `unattended` or `emailMinScore`: such a job was not sent alone. Their search places are not one.
    - `applyMode` `open_only`: they only want to see jobs, fill none unasked.
