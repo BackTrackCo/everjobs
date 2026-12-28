@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fakeFetch, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
-
+import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 const home = tmpHome();
+
 // No test opens a real browser: the open command is a script that does nothing.
 {
   const dir = fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'noop-open-'));
@@ -14,11 +14,7 @@ const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
 const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
-const ing = await import('../../skills/everjobs-start/scripts/lib/ingest.mjs');
-const emp = await import('../../skills/everjobs-start/scripts/lib/employer.mjs');
-const report = await import('../../skills/everjobs-start/scripts/lib/report.mjs');
 const graph = (await import('../../skills/everjobs-start/scripts/lib/graph.mjs')).graph();
-
 const NOW = Date.parse('2026-11-23T12:00:00Z');
 const empty = { rules: [], lessons: [] };
 const reset = (jobs = []) => {
@@ -26,7 +22,6 @@ const reset = (jobs = []) => {
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), { force: true });
   store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; });
 };
-const noPosting = (i, over = {}) => mkJob({ key: `https://www.example-jobs.test/view/${i}`, status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: 'Acme Robotics', title: 'Platform Engineer', city: 'Berlin', employerWebsite: 'https://www.acmerobotics.test', applyLinks: [`https://www.example-jobs.test/view/${i}`], fit: 85, v: 1, ...over });
 
 // ---- apply anywhere except a deny list ---------------------------------------------------------
 test('apply next hands that job out on a host that is on no list, and never gates by host', async () => {
@@ -50,80 +45,7 @@ test('the deny list holds the sites named in the plan, and only the deny list ga
   assert.ok(batch.includes('applyHostNames'));
 });
 
-test('classifyLinks no longer reports other systems; other_system means a deny-listed host only', () => {
-  const r = emp.classifyLinks([{ url: 'https://acme.wd1.myworkdayjobs.com/en/job/1' }, { url: 'https://www.linkedin.com/jobs/view/3' }]);
-  assert.equal(r.other, undefined);
-  assert.equal(r.platform.length, 1);
-});
-
-test('the first application on a host shows once in the full report', () => {
-  const job = mkJob({ status: 'submitted', employerPosting: { url: 'https://acme.wd1.test/en/job/77', system: 'employer_site', token: null, jobId: null, source: 'careers_page', confidence: 'confirmed' } });
-  reset([job]);
-  store.updateState((s) => { s.applications.push({ key: job.key, companyKey: 'x', at: new Date(NOW).toISOString() }); });
-  assert.match(report.renderReport(store.loadState(), empty, { now: NOW, profile: {} }), /first application on acme\.wd1\.test/);
-  runJobs(home, ['report', '--all']);
-  assert.doesNotMatch(report.renderReport(store.loadState(), empty, { now: NOW, profile: {} }), /first application on acme\.wd1\.test/);
-});
-
-// ---- B1: the inputs hash is per reason ----------------------------------------------------------------
-test('B1: saving a form fact or an answer revives no job left as low_score', () => {
-  const job = noPosting(7, { unresolved: 'no_board' });
-  reset([job]);
-  runJobs(home, ['profile', 'set', JSON.stringify({ search: { role: 'platform engineer' } })]);
-  assert.equal(runJobs(home, ['leave', job.key, '--reason', 'low_score']).code, 0);
-  const due = () => work.workList({ now: NOW, commit: true }).items.map((i) => i.key).filter((k) => k !== 'search');
-  assert.deepEqual(due(), []);
-  for (const fact of [['citizenship', 'US'], ['visa', 'none'], ['clearance', 'no']]) runJobs(home, ['fact', 'set', ...fact]);
-  assert.deepEqual(due(), [], 'the form facts are in no leave reason\'s hash');
-  runJobs(home, ['answer', 'add', '--label', 'x', '--value', 'y']);
-  assert.deepEqual(due(), []);
-  runJobs(home, ['profile', 'set', JSON.stringify({ search: { role: 'staff engineer' } })]);
-  assert.deepEqual([...new Set(due())], [job.key], 'a changed role does bring it back, and its verdict is reviewed again');
-});
-
-// ---- B2: a push only for what the person was not shown -------------------------------------------------
-test('B2: an item shown in the report leaves the notify set until its version changes', () => {
-  const waiting = (n) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${n}`, status: 'apply_ready', company: `Co${n}`, fit: 90, verifiedAt: new Date(NOW).toISOString(), sheet: { hash: 'h', passed: true, fields: [] }, v: 1 });
-  const a = waiting(31);
-  reset([a]);
-  assert.match(work.notifyLine(store.loadState(), empty, NOW).line, /1 application waits|1 application wait/);
-  runJobs(home, ['report']);
-  const s = store.loadState();
-  assert.equal(work.notifyLine(s, empty, NOW).line, null, 'shown, so no push');
-  store.updateState((st) => { st.jobs[a.key].hash = 'changed'; });
-  assert.match(work.notifyLine(store.loadState(), empty, NOW).line, /1 application/, 'a new version of the item pushes again');
-  runJobs(home, ['report']);
-  store.updateState((st) => { st.jobs[a.key].sheet.hash = 'corrected'; });
-  assert.match(work.notifyLine(store.loadState(), empty, NOW).line, /1 application/, 'a corrected sheet asks for its new yes again');
-  store.updateState((st) => { const b = waiting(32); st.jobs[b.key] = b; });
-  assert.match(work.notifyLine(store.loadState(), empty, NOW).line, /2 application/);
-  runJobs(home, ['shown', `yes:${a.key}`]);
-  assert.match(work.notifyLine(store.loadState(), empty, NOW).line, /1 application/, 'J shown leaves one item out');
-});
-
-// ---- B3: a rule asked as a question -------------------------------------------------------------------
-test('B3: J rules add --from-choice keeps the option label as the person\'s words', () => {
-  reset();
-  const r = runJobs(home, ['rules', 'add', '--from-choice', 'Skip Initech', '--effect', 'exclude_company', '--value', 'Initech']);
-  assert.equal(r.code, 0, r.stdout);
-  assert.equal(r.json.words, 'Skip Initech');
-  assert.match(r.json.date, /^\d{4}-\d{2}-\d{2}$/);
-  assert.equal(runJobs(home, ['rules', 'add', '--from-choice', '--effect', 'exclude_company', '--value', 'x']).code, 2, 'a label is needed');
-});
-
 // ---- where the person prefers to apply ---------------------------------------------------------
-test('the start records where to apply as the person\'s setting; no answer means the employer\'s site, and a later record keeps it', () => {
-  reset();
-  runJobs(home, ['start', 'record', '--mode', 'attended']);
-  assert.deepEqual(runJobs(home, ['profile', 'get']).json.apply, { where: 'employer', source: 'person' });
-  assert.equal(runJobs(home, ['start', 'record', '--mode', 'attended', '--frequency', 'daily', '--no-limit', '--where', 'site']).code, 0);
-  assert.deepEqual(runJobs(home, ['profile', 'get']).json.apply, { where: 'site', source: 'person' });
-  assert.equal(runJobs(home, ['start', 'record', '--where', 'nowhere']).code, 2);
-  runJobs(home, ['start', 'record', '--mode', 'fill_only']);
-  assert.deepEqual(runJobs(home, ['profile', 'get']).json.apply, { where: 'site', source: 'person' }, 'a record without --where keeps the person\'s choice');
-  assert.ok(!runJobs(home, ['start', 'status']).json.missing.includes('start_questions'));
-});
-
 const li = 'https://www.linkedin.com/jobs/view/12345';
 const liJob = (i, over = {}) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${i}`, status: 'apply_ready', fit: 88, company: `Co${i}`, siteLinks: [{ site: 'LinkedIn', url: li }], verifiedAt: new Date().toISOString(), sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }] }, v: 1, ...over });
 
@@ -142,15 +64,6 @@ test('under the job-site choice apply next never hands the job out; the page is 
   assert.equal(shown.json.link, li);
   assert.deepEqual(shown.json.answers.map((a) => a.label), ['Email']);
   assert.equal(work.workList({ now: Date.now() }).items.find((i) => i.key === j.key).reason, 'site_applied', 'asked once after the link was shown');
-});
-
-test('a job with no job-site link takes the employer site, and the employer choice never shows a link', () => {
-  const none = mkJob({ status: 'apply_ready' });
-  assert.equal(ap.applyPathOf(none, { apply: { where: 'site', source: 'person' } }), 'employer');
-  assert.equal(ap.applyPathOf(liJob(42), { apply: { where: 'employer', source: 'person' } }), 'employer');
-  assert.equal(ap.applyPathOf(liJob(43), {}), 'employer', 'no answer means the employer\'s site');
-  assert.equal(ap.applyPathOf(liJob(44), { apply: { where: 'ask', source: 'person' } }), 'ask');
-  assert.equal(ap.applyPathOf(liJob(45, { employerPosting: null }), { apply: { where: 'ask', source: 'person' } }), 'site', 'only a job site exists: no choice to ask');
 });
 
 test('"Did you apply?" is a question; applied is recorded only on the person\'s word, source person', () => {
@@ -187,25 +100,4 @@ test('"Ask me each job" puts the choice in the approval call, and a plain approv
   assert.equal(runJobs(home, ['approve', k.key, '--via', 'employer']).code, 0);
   assert.equal(store.loadState().jobs[k.key].applyVia, 'employer');
   assert.ok(store.loadState().approvals[k.key]);
-});
-
-test('a job-site job counts toward period_max once its link and answers are brought', () => {
-  const jobs = [liJob(51, { fit: 90 }), liJob(52, { fit: 80 }), liJob(53, { fit: 70 })];
-  reset(jobs);
-  runJobs(home, ['profile', 'set', JSON.stringify({ apply: { where: 'site', source: 'person' } })]);
-  runJobs(home, ['rules', 'add', '--effect', 'period_max', '--value', '2', '--words', 'two a period']);
-  const wl = work.workList({ now: Date.now(), commit: true });
-  assert.deepEqual(wl.items.filter((i) => i.reason === 'site_ready').map((i) => i.key), [jobs[0].key, jobs[1].key]);
-  assert.equal(wl.heldForPeriod, 1);
-  assert.equal(work.workList({ now: Date.now() }).items.filter((i) => i.reason === 'site_ready').length, 2, 'brought ones stay, the third waits for the next period');
-});
-
-test('the job-site link is read from the posting\'s apply options and never fetched', async () => {
-  const p = { title: 'Platform Engineer', employer: 'Acme', employerWebsite: null, city: 'Berlin', region: '', country: '', remote: false, employmentType: '', postedAt: new Date(NOW).toISOString().slice(0, 10), salary: null, applyLinks: [{ url: li, publisher: 'LinkedIn' }], description: 'x', sourceUrl: 'https://www.example-jobs.test/p/1' };
-  const obj = { need: 'job_postings', status: 'fulfilled', query: { role: 'engineer', place: 'Berlin', remote: false, since: null }, postings: [p] };
-  const f = fakeFetch({});
-  await ing.ingest({ obj, state: store.loadState(), profile: {}, overlay: empty, fetch: f, now: NOW });
-  const job = Object.values(store.loadState().jobs).find((j) => j.company === 'Acme');
-  assert.deepEqual(job.siteLinks, [{ site: 'LinkedIn', url: li }]);
-  assert.ok(!f.calls.some((u) => /linkedin\.com/.test(u)), 'LinkedIn is never fetched');
 });

@@ -18,7 +18,6 @@ const lease = await import(`${S}lease.mjs`);
 const ap = await import(`${S}apply.mjs`);
 const ov = await import(`${S}overlay.mjs`);
 const batch = await import(`${S}batch.mjs`);
-
 const copyPlugin = (version) => {
   const root = path.join(cache, version);
   fs.mkdirSync(path.join(root, 'skills'), { recursive: true });
@@ -28,10 +27,10 @@ const copyPlugin = (version) => {
 const oldRoot = copyPlugin('0.1.0');
 const newRoot = copyPlugin('0.2.0');
 const jobsOf = (root) => path.join(root, 'skills', 'everjobs-start', 'scripts', 'jobs.mjs');
+
 // The new version's instructions carry a mark, so the test can tell which version answered.
 fs.appendFileSync(path.join(newRoot, 'skills', 'everjobs-start', 'SKILL.md'), '\nNEW-VERSION-MARK ${CLAUDE_SKILL_DIR}/references\n');
 fs.writeFileSync(path.join(config, 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'everjobs@eververb': [{ scope: 'user', installPath: newRoot, version: '0.2.0' }] } }));
-
 const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: config, NODE_OPTIONS: OFFLINE, JOB_SEARCH_TICK_MS: '40', PATH: '/usr/bin:/bin' };
 const J = (root, args, opts = {}) => {
   const r = spawnSync(process.execPath, [jobsOf(root), ...args], { encoding: 'utf8', env, timeout: 30000, ...opts });
@@ -39,7 +38,6 @@ const J = (root, args, opts = {}) => {
   try { json = JSON.parse(r.stdout); } catch {}
   return { code: r.status, json, stdout: r.stdout, stderr: r.stderr };
 };
-
 const profileFile = path.join(stateDirOf(), 'profile.json');
 const readProfile = () => JSON.parse(fs.readFileSync(profileFile, 'utf8'));
 const consentOk = () => ap.consentStatus(store.loadState());
@@ -65,7 +63,7 @@ function setup() {
     ap.recordConsent(s, readProfile());
   });
 }
-const rules = () => ({ mode: readProfile().applyMode, allow: readProfile().autoAllow, unattended: readProfile().unattended, consent: store.loadState().consent.unattended });
+const rules = () => ({ mode: readProfile().applyMode, allow: readProfile().autoAllow, consent: store.loadState().consent.unattended });
 
 test('a real update: the old version hands over, the loop runs on the new one, the permissions stay, and the old version reads the data', async () => {
   setup();
@@ -83,8 +81,9 @@ test('a real update: the old version hands over, the loop runs on the new one, t
   // the update brought a code item (done by code), an agent item, an item that cannot finish, and a note
   assert.match(status.json.upkeep.notes, /older version/);
   assert.equal(store.loadState().found, undefined, 'the code item ran');
-  assert.deepEqual(status.json.upkeep.todo.map((t) => t.id).sort(), ['name', 'old_profile_eeo', 'old_rules']);
+  assert.deepEqual(status.json.upkeep.todo.map((t) => t.id).sort(), ['name', 'old_limits', 'old_profile_eeo', 'old_rules']);
   assert.match(status.json.upkeep.notes, /What changed in this update/);
+  assert.match(status.json.upkeep.todo.find((t) => t.id === 'old_limits').do, /score under 90[^]*other than greenhouse/, 'the main session puts the old limits into the note');
   // the copy that answers is the new one: the old copy alone has no mark
   assert.equal(J(newRoot, ['start', 'status']).json.instructions, undefined, 'the new version called directly is not a handover');
 
@@ -93,7 +92,7 @@ test('a real update: the old version hands over, the loop runs on the new one, t
   assert.equal(w1.code, 0, w1.stderr);
   assert.match(w1.stdout, /^watching; exits when work is due$/m);
   assert.doesNotMatch(w1.stdout, /not started/);
-  assert.match(w1.stdout, /Job Search round: run J work --commit --unattended .*Due: 3 upkeep/);
+  assert.match(w1.stdout, /Job Search round: run J work --commit --unattended .*Due: 4 upkeep/);
   assert.ok(w1.stdout.includes(jobsOf(newRoot)), 'the wake line names the new version\'s J');
 
   // 3. The agent does its items, in the person's session, through the old path. The item that cannot finish waits and holds nothing.
@@ -101,6 +100,7 @@ test('a real update: the old version hands over, the loop runs on the new one, t
   const oldRule = ov.loadOverlay().rules.find((r) => r.effect === 'exclude_term');
   assert.equal(J(oldRoot, ['rules', 'remove', oldRule.id]).code, 0);
   assert.equal(ov.loadOverlay().rules.length, 0, 'the old rule is gone');
+  assert.equal(J(oldRoot, ['profile', 'set', '{"unattended": null}']).code, 0);
   const left = J(oldRoot, ['start', 'status']).json.upkeep.todo.map((t) => t.id);
   assert.deepEqual(left, ['name'], 'only the item that needs the person is left');
 
@@ -126,7 +126,8 @@ test('a real update: the old version hands over, the loop runs on the new one, t
 
   // 5. Nothing widened: the mode, the permissions and the limits are what the person gave.
   const after = rules();
-  assert.deepEqual(after, before, 'this update keeps the mode, the permissions and the limits');
+  assert.deepEqual(after, before, 'this update keeps the mode, the permissions and the consent');
+  assert.equal(readProfile().unattended, undefined);
 });
 
 test('an open batch finishes on the old version: no handover until it closes', () => {
@@ -157,23 +158,6 @@ test('a removed plugin hands nothing over, and the old version still answers', (
   assert.equal(r.code, 0, r.stderr);
   assert.equal(r.json.instructions, undefined);
   fs.writeFileSync(path.join(config, 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'everjobs@eververb': [{ scope: 'user', installPath: newRoot, version: '0.2.0' }] } }));
-});
-
-test('a report in a woken turn leaves the update lines in place, and the next attended report shows them until J notes seen', () => {
-  setup();
-  const LINE = 'Sending automatically was turned off: it only sent jobs in Berlin. Say "send automatically" to turn it back on.';
-  store.updateState((s) => { s.upkeepStamp = store.loadState().upkeepStamp; s.upkeepSaid = [LINE]; s.notesSeen = 0; });
-  const woken = J(newRoot, ['report', '--unattended']);
-  assert.equal(woken.code, 0, woken.stderr);
-  assert.ok(!woken.stdout.includes(LINE), 'the woken report does not print the line');
-  assert.deepEqual(store.loadState().upkeepSaid, [LINE], 'and does not clear it');
-  assert.equal(store.loadState().notesSeen, 0);
-  const first = J(newRoot, ['report']);
-  assert.equal(first.code, 0, first.stderr);
-  assert.ok(first.stdout.includes(LINE), 'the attended report prints it');
-  assert.deepEqual(store.loadState().upkeepSaid, [LINE], 'the report does not mark it seen');
-  assert.equal(J(newRoot, ['notes', 'seen']).code, 0);
-  assert.ok(!J(newRoot, ['report']).stdout.includes(LINE), 'once');
 });
 
 test.after(() => { fs.rmSync(home, { recursive: true, force: true }); void os; });

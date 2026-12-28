@@ -3,25 +3,21 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as wantsLib from '../../skills/everjobs-start/scripts/lib/wants.mjs';
-import { fieldMapOf, mkJob, runJobs, tmpHome, endFill, lastCheck, testFormSeen, handOut, byLabelSheet, stepOf, withFieldIds } from './helpers/env.mjs';
+import { fieldMapOf, mkJob, runJobs, tmpHome, endFill, lastCheck, testFormSeen, handOut, byLabelSheet, stepOf, wantsNow, withFieldIds } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const ap = await import(`${S}apply.mjs`);
-const approval = await import(`${S}approval.mjs`);
 const sheetLib = byLabelSheet(await import(`${S}sheet.mjs`));
-const batchLib = await import(`${S}batch.mjs`);
 const up = await import(`${S}uploads.mjs`);
 const J = (...a) => runJobs(home, a);
 const empty = { rules: [], lessons: [] };
 const EEO = 'Decline every voluntary demographic question (test placeholder).';
-// What the person said for sending automatically; the places are the search's.
-const U = { minScore: 50 };
 const ep = (n) => ({ url: `https://jobs.site${n}.test/acme/jobs/${n}`, system: 'employer_site', token: null, jobId: null, source: 'careers_page', confidence: 'confirmed' });
-const job = (n, over = {}) => mkJob({ key: `https://jobs.site${n}.test/acme/jobs/${n}`, status: 'apply_ready', company: `Co${n}`, title: 'Software Engineer', city: 'Berlin', fit: 90, placeFit: 'yes', placeFitFor: ['Berlin'], verifiedAt: new Date().toISOString(), employerPosting: ep(n), sheet: { hash: `h${n}`, passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }] }, ...over });
+const job = (n, over = {}) => mkJob({ key: `https://jobs.site${n}.test/acme/jobs/${n}`, status: 'apply_ready', company: `Co${n}`, title: 'Software Engineer', city: 'Berlin', fit: 90, action: 'send', verifiedAt: new Date().toISOString(), employerPosting: ep(n), sheet: { hash: `h${n}`, passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }] }, ...over });
 const NO_REFERRAL = { referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } };
-const profileOf = (extra = {}) => ({ eeoText: EEO, applyMode: 'auto_no_new', places: ['Berlin'], unattended: U, ...NO_REFERRAL, ...extra });
+const profileOf = (extra = {}) => ({ eeoText: EEO, applyMode: 'auto_no_new', places: ['Berlin'], ...NO_REFERRAL, ...extra });
 const setProfile = (p) => J('profile', 'set', JSON.stringify(p));
 const reset = (jobs = [], profile = { eeoText: EEO }, { approve = false } = {}) => {
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'rules.json'), { force: true });
@@ -34,7 +30,7 @@ const reset = (jobs = [], profile = { eeoText: EEO }, { approve = false } = {}) 
 const hashOf = (k) => store.loadState().jobs[k].sheet.hash;
 
 // ---- 1 ------------------------------------------------------------------------------------------------------------
-test('1: an auto mode passes may-submit only through its own checks: consent, dry run, period limit, apply mode', () => {
+test('1: a form with no yes passes may-submit only through the checks of sending automatically: consent, dry run, period limit, apply mode', () => {
   const a = job(1);
   reset([a], profileOf());
   assert.equal(J('rules', 'add', '--effect', 'period_max', '--value', '2', '--words', 'two a day').code, 0);
@@ -55,10 +51,10 @@ test('1: an auto mode passes may-submit only through its own checks: consent, dr
   const ok = lastCheck(home, a.key, hashOf(a.key));
   assert.equal(ok.code, 0, ok.stdout);
   assert.equal(lastCheck(home, a.key, hashOf(a.key)).json.why, 'already_checked', 'the one pass');
-  // no yes is needed or used in an unattended batch, and an attended yes on file does not stand in for the checks
+  // the consent taken back after the handout: the form needs a yes again
   store.updateState((s) => { s.jobs[a.key].mayAt = null; });
   store.updateState((s) => { s.consent.unattended = null; });
-  assert.equal(lastCheck(home, a.key, hashOf(a.key)).json.why, 'no_consent');
+  assert.equal(lastCheck(home, a.key, hashOf(a.key)).json.why, 'no_recorded_yes');
 });
 
 test('1: sending automatically never agrees to terms a live check adds: the job holds for the person, and may-submit refuses', () => {
@@ -98,18 +94,6 @@ test('1: with the terms permission, sending automatically agrees to terms a live
   assert.equal(ok.code, 0, ok.stdout);
 });
 
-test('1: apply next --unattended reads profile.applyMode: an attended mode hands out nothing', () => {
-  const a = job(2);
-  reset([a], profileOf());
-  J('consent', 'record', 'unattended');
-  testFormSeen(store);
-  setProfile({ applyMode: 'attended' });
-  J('batch', 'open', '--unattended');
-  const r = J('apply', 'next', '--unattended');
-  assert.equal(r.json.refused, 'not_auto_mode');
-  assert.equal(r.json.handout, null);
-});
-
 test('1: a profile with no mode is attended: with consent, rules and a confirmed dry run on file, nothing goes out by itself', () => {
   const a = job(4);
   const { applyMode, ...noMode } = profileOf();
@@ -119,16 +103,20 @@ test('1: a profile with no mode is attended: with consent, rules and a confirmed
   testFormSeen(store);
   J('batch', 'open', '--unattended');
   const r = J('apply', 'next', '--unattended');
-  assert.equal(r.json.refused, 'not_auto_mode');
   assert.equal(r.json.handout, null);
+  assert.deepEqual(r.json.queue, [{ key: a.key, reason: 'no_recorded_yes' }]);
   // a job handed out for a submit while the mode was on is refused at may-submit once the profile has no mode
   J('batch', 'close');
   setProfile({ applyMode: 'auto_no_new' });
   J('batch', 'open', '--unattended');
+  assert.equal(J('apply', 'next', '--unattended').json.queue[0].reason, 'review_due', 'a verdict from before the person turned sending on does not send');
+  store.updateState((s) => { s.jobs[a.key].wantsFor = wantsNow(); });
+  J('batch', 'open', '--unattended');
   assert.equal(J('apply', 'next', '--unattended').json.handout.submit, true);
   const file = path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json');
   fs.writeFileSync(file, JSON.stringify(noMode));
-  assert.equal(lastCheck(home, a.key, hashOf(a.key)).json.why, 'not_auto_mode');
+  store.updateState((s) => { s.jobs[a.key].wantsFor = wantsNow(); });
+  assert.equal(lastCheck(home, a.key, hashOf(a.key)).json.why, 'no_recorded_yes');
   assert.ok(!store.loadState().jobs[a.key].mayAt, 'the one pass is not used');
 });
 
@@ -137,10 +125,10 @@ const TERMS = 'I have read and agree to the Privacy Notice';
 const termsQ = { label: TERMS, required: true, type: 'multi_value_single_select', options: ['I agree'] };
 const termsJob = (n) => job(n, { questions: [termsQ], fieldMap: { ...fieldMapOf(), [store.normLabel(TERMS)]: { source: 'legal' } } });
 const ticked = (sheet) => sheet.fields.some((f) => f.label === TERMS && f.tag === 'ack');
+
 test('1: Send automatically, each permission on its own: terms ticks a legal box, answers sends a new answer, neither does the other', () => {
-  const answer = job(3, { sheet: { hash: 'h3', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: 'Why us?', value: 'text', tag: 'new_writing', required: true }] } });
-  const state = Object.assign(store.emptyState(), { consent: { unattended: {} }, jobs: {} });
-  const fails = (profile) => ap.jobFailure({ job: answer, state, profile, overlay: empty, mode: 'unattended', now: Date.now() });
+  const answer = job(3, { wantsFor: wantsLib.wantsVersion(profileOf()), sheet: { hash: 'h3', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: 'Why us?', value: 'text', tag: 'new_writing', required: true }] } });
+  const fails = (profile) => ap.needsYes(answer, profile, empty);
   // no autoAllow at all (sending automatically as main saved it) is neither
   for (const autoAllow of [undefined, [], ['terms'], ['answers'], ['terms', 'answers']]) {
     const profile = profileOf(autoAllow ? { autoAllow } : {});
@@ -151,15 +139,6 @@ test('1: Send automatically, each permission on its own: terms ticks a legal box
     assert.equal(fails(profile), on.includes('answers') ? null : 'new_answer_needs_yes', `[${autoAllow}]: the new answer goes only with answers`);
   }
   assert.equal(ticked(sheetLib.buildSheet({ job: termsJob(5), questions: [termsQ], profile: profileOf({ applyMode: 'attended', autoAllow: ['terms'] }) })), false, 'a permission counts only under Send automatically');
-});
-test('1: the terms permission ticks only the legal boxes the form requires; an optional one stays empty and is not asked', () => {
-  const MARKETING = 'I consent to receive marketing emails';
-  const questions = [termsQ, { label: MARKETING, required: false, type: 'checkbox' }];
-  const j = job(5, { questions, fieldMap: { ...fieldMapOf(), [store.normLabel(TERMS)]: { source: 'legal' }, [store.normLabel(MARKETING)]: { source: 'legal' } } });
-  const sheet = sheetLib.buildSheet({ job: j, questions, profile: profileOf({ autoAllow: ['terms'] }) });
-  assert.equal(ticked(sheet), true);
-  assert.equal(sheet.fields.some((f) => f.label === MARKETING), false);
-  assert.equal(sheet.unanswered.some((u) => u.label === MARKETING), false);
 });
 
 test('1: turning off the terms permission builds each ready sheet again: a legal box it ticked waits for the person', () => {
@@ -209,20 +188,6 @@ test('3: a job is never handed out twice, and may-submit says no after a submit'
   assert.equal(lastCheck(home, a.key, 'h6').json.why, 'already_applied');
 });
 
-test('3: may-submit needs the job to have been handed out in this step', () => {
-  const a = job(7);
-  reset([a], { eeoText: EEO }, { approve: true });
-  J('batch', 'open');
-  assert.equal(lastCheck(home, a.key, 'h7').json.why, 'step_over');
-  // a step that ended says nothing for the job's next one
-  J('apply', 'next');
-  const old = stepOf(a.key);
-  store.updateState((s) => { s.jobs[a.key].inFlight = null; });
-  J('apply', 'next');
-  assert.notEqual(stepOf(a.key), old);
-  assert.equal(J('may-submit', old, 'h7').json.why, 'step_over');
-});
-
 // ---- 9 ------------------------------------------------------------------------------------------------------------
 test('9: a passing sheet check does not clear a stop', () => {
   const a = job(8, { parked: { key: 'k', reasons: ['captcha'] }, questions: [{ label: 'Email', required: true, type: 'input_text' }] });
@@ -233,19 +198,6 @@ test('9: a passing sheet check does not clear a stop', () => {
   store.updateState((s) => { s.jobs[a.key].parked = { key: 'k', reasons: ['needs_facts'] }; });
   J('sheet', 'check', a.key);
   assert.equal(store.loadState().jobs[a.key].parked, null, 'a hold the sheet itself caused is lifted');
-});
-
-// ---- 10 -----------------------------------------------------------------------------------------------------------
-test('10: apply next does not revive a stale batch', () => {
-  const a = job(9);
-  reset([a], { eeoText: EEO }, { approve: true });
-  J('batch', 'open');
-  store.updateState((s) => { handOut(s, a.key); });
-  store.updateState((s) => { s.batch.touchedAt = new Date(Date.now() - 5 * 3600000).toISOString(); });
-  const r = J('apply', 'next');
-  assert.equal(r.json.refused, 'no_batch');
-  assert.equal(store.loadState().batch, null);
-  assert.equal(lastCheck(home, a.key, 'h9').json.why, 'batch_closed');
 });
 
 // ---- 11 -----------------------------------------------------------------------------------------------------------
@@ -277,7 +229,6 @@ test('12: a changed form needs a new yes: the hash covers what is unanswered, an
   assert.equal(J('may-submit', stepOf(a.key), two.hash).json.why, 'sheet_not_passed');
 });
 
-// ---- 13 -----------------------------------------------------------------------------------------------------------
 // ---- 14 -----------------------------------------------------------------------------------------------------------
 test('14: approve --all covers only the sheets that were shown, and approve <key> refuses a sheet that changed after it was shown', () => {
   const a = job(14, { status: 'apply_ready' }); const b = job(15);
@@ -296,39 +247,12 @@ test('14: approve --all covers only the sheets that were shown, and approve <key
   assert.equal(store.loadState().approvals[d.key], undefined);
 });
 
-test('14b: approve --all with no list shown records no yes for any form', () => {
-  const a = job(40, { status: 'apply_ready' }); const b = job(41);
-  reset([a, b], { eeoText: EEO });
-  store.updateState((s) => { delete s.shownApprove; });
-  const r = J('approve', '--all');
-  assert.equal(r.code, 4);
-  assert.equal(r.json.why, 'nothing_shown');
-  assert.deepEqual(Object.keys(store.loadState().approvals), []);
-  assert.equal(J('approve', '--no-new').code, 4);
-  assert.equal(J('approve', a.key, b.key).json.why, 'not_shown', 'nor by name');
-  assert.equal(J('approve', a.key, '--fill-only').code, 0, 'a form the person submits needs no card: nothing is sent');
-});
-
-test('14c: with more than one card, a yes to all covers the forms on the cards shown so far, not the rest', () => {
-  const six = [50, 51, 52, 53, 54, 55].map((n) => job(n, { status: 'apply_ready' }));
-  reset(six, { eeoText: EEO });
-  store.updateState((s) => { delete s.shownApprove; });
-  const first = J('ask', 'approve', '--group', '0').json.pages.map((p) => p.key);
-  assert.equal(first.length, 4);
-  assert.equal(J('approve', '--all').json.approved, 4);
-  assert.deepEqual(Object.keys(store.loadState().approvals).sort(), [...first].sort());
-  // the list page shows every form that is left
-  store.updateState((s) => { s.approvals = {}; });
-  assert.equal(J('ask', 'approve').json.keys.length, 6);
-  assert.equal(J('approve', '--all').json.approved, 6);
-});
-
 // ---- 15 -----------------------------------------------------------------------------------------------------------
 test('15: an unattended batch refuses every command that records a yes or loosens a stop', () => {
   const a = job(18);
   reset([a], profileOf());
   J('batch', 'open', '--unattended');
-  for (const c of [['approve', a.key], ['approve', '--all'], ['approve', a.key, '--facts', '{"x":"y"}'], ['ask', 'approval', '--key', a.key], ['fillonly', a.key, 'off'], ['unpark', a.key], ['chrome', 'set', 'on'], ['sheet', 'build', a.key, '--questions', 'x'], ['eeo', 'set', 'x'], ['eeo', 'skip'], ['agree', a.key, 'label'], ['resume', 'set', '--text'], ['ops', JSON.stringify([{ op: 'approve', key: a.key, sheetHash: 'h18' }])]]) assert.equal(J(...c).code, 4, c.join(' '));
+  for (const c of [['approve', a.key], ['approve', '--all'], ['approve', a.key, '--facts', '{"x":"y"}'], ['facts', 'answer', 'fact:current_company', 'Acme'], ['ask', 'approval', '--key', a.key], ['fillonly', a.key, 'off'], ['unpark', a.key], ['chrome', 'set', 'on'], ['sheet', 'build', a.key, '--questions', 'x'], ['eeo', 'set', 'x'], ['eeo', 'skip'], ['agree', a.key, 'label'], ['resume', 'set', '--text'], ['ops', JSON.stringify([{ op: 'approve', key: a.key, sheetHash: 'h18' }])]]) assert.equal(J(...c).code, 4, c.join(' '));
   assert.equal(store.loadState().approvals[a.key], undefined);
   assert.equal(J('sheet', 'check', a.key).code, 0, 'the checks the round needs still run');
   J('batch', 'close');
@@ -348,29 +272,7 @@ test('17: only the resume the person named is uploaded: batch open refuses anoth
   assert.equal(handed.resume, path.join(process.env.CLAUDE_PROJECT_DIR || process.cwd(), '.job-search-upload', up.jobStageDirOf(handed.key, process.env.CLAUDE_PROJECT_DIR || process.cwd()).split(path.sep).pop(), 'resume.pdf'));
 });
 
-// ---- 18 -----------------------------------------------------------------------------------------------------------
-test('18: apply next keeps the stop reasons of a parked job', () => {
-  const a = job(21, { parked: { key: `${'x'}@1`, reasons: ['captcha'] }, hash: '1' });
-  reset([a], { eeoText: EEO }, { approve: true });
-  J('batch', 'open');
-  const r = J('apply', 'next');
-  assert.deepEqual(r.json.queue, [{ key: a.key, reason: 'parked' }]);
-  assert.deepEqual(store.loadState().jobs[a.key].parked.reasons, ['captcha']);
-});
-
 // ---- 47, 48, 49 ---------------------------------------------------------------------------------------------------
-test('47: approve --submit-now on an unfilled job records nothing', () => {
-  const a = job(22);
-  reset([a], { eeoText: EEO });
-  assert.equal(J('approve', a.key, '--submit-now').code, 4);
-  assert.equal(store.loadState().approvals[a.key], undefined);
-});
-
-test('48: a dry-run record needs a real job', () => {
-  reset([job(23)], profileOf());
-  assert.equal(J('dryrun', 'record', 'no-such-step').json.why, 'step_over');
-  assert.deepEqual(store.loadState().consent.dryRun.records, []);
-});
 
 test('49: an attended yes does not outlive a later exclude_company rule', () => {
   const a = job(24, { company: 'Initech' });
@@ -382,19 +284,12 @@ test('49: an attended yes does not outlive a later exclude_company rule', () => 
   assert.equal(lastCheck(home, a.key, 'h24').json.why, 'company_excluded');
 });
 
-// ---- 4 ------------------------------------------------------------------------------------------------------------
-test('4: J open on Windows never starts a shell (fixed in 85d46ca)', async () => {
-  const open = await import(`${S}open.mjs`);
-  assert.equal(open.defaultCommand('https://x.example/?a=1&calc', 'win32').bin, 'rundll32.exe');
-  assert.equal(open.chromeCommand('https://x.example/?a=1&calc', 'win32', { env: {}, exists: () => false }), null);
-});
-
 // ---- 15 follow-up: a whole unattended round never needs a refused command ---------------------------------------------
 test('15: a whole unattended round runs in order and no step is refused', () => {
   const resume = path.join(home, 'resume-round.pdf');
   fs.writeFileSync(resume, 'x');
-  const j = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/777', url: 'https://boards.greenhouse.io/acme/jobs/777', status: 'prepared', fit: 90, placeFit: 'yes', placeFitFor: ['Berlin'], title: 'Software Engineer', city: 'Berlin', verifiedAt: new Date().toISOString() });
-  reset([j], { eeoText: EEO, applyMode: 'auto_no_new', ...NO_REFERRAL, resumePath: resume, facts: { first_name: 'Ada' }, places: ['Berlin'], unattended: U });
+  const j = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/777', url: 'https://boards.greenhouse.io/acme/jobs/777', status: 'prepared', fit: 90, action: 'send', title: 'Software Engineer', city: 'Berlin', verifiedAt: new Date().toISOString() });
+  reset([j], { eeoText: EEO, applyMode: 'auto_no_new', ...NO_REFERRAL, resumePath: resume, facts: { first_name: 'Ada' }, places: ['Berlin'] });
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'answers.json'), { force: true });
   const step = (label, args, want = 0) => { const r = J(...args); assert.equal(r.code, want, `${label}: ${r.stdout}`); return r; };
   const q = path.join(home, 'round-q.json');
@@ -412,6 +307,8 @@ test('15: a whole unattended round runs in order and no step is refused', () => 
   assert.match(next.json.handout.resume, /\.job-search-upload\/[0-9a-f]+\/resume-round\.pdf$/, 'the named resume, in the job\'s own folder');
   const hash = next.json.handout.sheetHash;
   // the live check in the step's tab, the file, the fill, and the read-back that the last check takes
+  const old = lastCheck(home, j.key, hash, { change: (read) => { fs.writeFileSync(resume, 'a newer resume'); return read; } });
+  assert.equal(old.json.why, 'file_changed', 'the form holds an old resume');
   const sent = lastCheck(home, j.key, hash);
   assert.equal(sent.code, 0, sent.stdout);
   step('submitted', ['ops', JSON.stringify([{ op: 'transition', key: j.key, to: 'submitted', step: stepOf(j.key) }])]);

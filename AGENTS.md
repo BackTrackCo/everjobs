@@ -44,6 +44,6 @@ When uncertain, hold that action and explain why. Never automatically retry a po
 - Check [#30](https://github.com/BackTrackCo/everjobs/issues/30) for planned replacements, and name the relevant step before fixing a bug.
 - In the PR, add the `part:` label of every part whose behavior changes, and list removed logic under `Deletes:`.
 - `J` starts at `skills/everjobs-start/scripts/jobs.mjs`. For incompatible saved state, add one repair in `skills/everjobs-start/scripts/lib/upkeep.mjs`.
-- Test what can break. A harmless rewrite should pass. A broken rule should fail. Check text directly only when it defines what ships, a format shared by code and instructions, or a safeguard that no behavior test covers. Use a [focused model evaluation](evals/README.md#run) to check interpretation.
-- Run `npm test`, or `node --test tests/job-search/<file>.test.mjs` for one file, then `npm run check:skills` and `npm run check:dashes`.
+- Test what can break. A harmless rewrite should pass. A broken rule should fail. Extend the test that already covers a rule instead of adding another. Check text directly only when it defines what ships, a format shared by code and instructions, or a safeguard that no behavior test covers. Use a [focused model evaluation](evals/README.md#run) to check interpretation.
+- While you work, run only the test files for what you change (`node --test tests/job-search/<file>.test.mjs`); GitHub runs the full set on every push. Then run `npm run check:skills` and `npm run check:dashes`.
 - For reviews and replies, use `.claude/skills/review-everjobs/SKILL.md`.
