@@ -1,5 +1,6 @@
 // G97 to G116: the repairs after the smoke test and after rounds 2 and 3. A page that gives orders, a field that takes a number, the text behind a box.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { test } from 'node:test';
 import { ANSWERS, doc, field, FIELDS, home, seen, WHY } from './helpers/env.mjs';
 
@@ -297,6 +298,15 @@ test('a drawn list comes with its options or as a long one, and its answer is co
   assert.deepEqual(h.check('a', s, { page: page.map(({ value, ...f }) => (f.drawn ? f : { ...f, value })) }).problems.map((p) => [p.label, p.why]), [['Country', 'not read'], ['School', 'not read']]);
   assert.deepEqual(h.check('a', s, { page: h.filled(s, fields, { country: 'Canada', school: '' }) }).problems.map((p) => p.label), ['Country', 'School']);
   assert.equal(h.check('a', s, { page }).ok, true);
+});
+test('a long list shows the option that its question names for an answer that is not listed, and the record keeps both', () => {
+  const h = home();
+  const fields = [...FIELDS, field('school', 'Your school? Select "Other" if it is not listed.', { type: 'multi_value_single_select', many: 3301 })];
+  h.ready('a', { fields, answers: [...ANSWERS, { id: 'school', kind: 'fact', by: 'words', value: 'Robin Vale', words: 'Robin Vale' }] });
+  const step = h.send('a', { fields, over: { school: 'Other - Not Listed' } });
+  const { body } = JSON.parse(fs.readFileSync(h.record(step.step), 'utf8'));
+  const kept = body.fields.find((f) => f.label.startsWith('Your school'));
+  assert.deepEqual([kept.answer, kept.value], ['Robin Vale', 'Other - Not Listed']);
 });
 test('an optional list without the answer stays empty and the person is told, a required one stops', () => {
   const answers = [...ANSWERS, { id: 'school', kind: 'fact', by: 'words', value: 'Robin Vale', words: 'Robin Vale' }];
