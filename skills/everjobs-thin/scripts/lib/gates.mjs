@@ -29,6 +29,8 @@ export function personNow(state, block) {
 // Of the saved facts only where they live and their words on the right to work count, so a new form answer sends no job back.
 export const wantsOf = (note, { facts, ...person }) => hashOf({ note, person: { ...person, location: facts.location || null, work: facts.work_status || null } });
 export const wantsNow = (state, block) => { const person = personNow(state, block); return person ? wantsOf(noteText(), person) : undefined; };
+// A yes is tied to the words and the person only: the line `Send` changes neither.
+export const yesNow = (state, block) => { const person = personNow(state, block); return person ? wantsOf(noteText(), { ...person, applying: undefined }) : undefined; };
 // A score that was made for older words of "What fits me" or for an older person. A job stored with a score has no `wants`.
 export const oldScore = (j, wants) => Boolean(wants && j.wants && j.wants !== wants);
 // A hold that came with the reader's answer lasts until its next answer. Every other hold stays.
@@ -50,7 +52,7 @@ export function look(state, now = Date.now()) {
   }
   const any = log.length > 0 || Object.values(state.jobs).some((j) => j.end && ['sent', 'unknown'].includes(j.end.outcome));
   const block = readBlock(any);
-  return { now, log, block, wants: wantsNow(state, block), openLimits: state.openLimits, text: sources(), out: running(state), ordered: Object.values(state.jobs).filter((j) => j.stop && j.stop.kind === 'page_gives_orders') };
+  return { now, log, block, wants: wantsNow(state, block), yesWants: yesNow(state, block), openLimits: state.openLimits, text: sources(), out: running(state), ordered: Object.values(state.jobs).filter((j) => j.stop && j.stop.kind === 'page_gives_orders') };
 }
 export const blockError = (b) => ({ ok: false, why: 'block', say: blockSay(b), line: b.line, problem: b.problem, allowed: b.allowed });
 
@@ -78,7 +80,7 @@ export function end(state, job, { outcome, words = '', kind = null, by = 'skill'
 }
 
 // What needs a "send it" from the person, tied to the exact answers they saw.
-export function needsYes(job, { block, log, now, wants, openLimits }) {
+export function needsYes(job, { block, log, now, wants, yesWants, openLimits }) {
   const why = [];
   const shown = [];
   const email = Boolean(job.form && job.form.email);
@@ -91,7 +93,8 @@ export function needsYes(job, { block, log, now, wants, openLimits }) {
   if (like) why.push(`the name looks like ${like.name}, which is under "Never"`);
   if (holdsOf(job).length) why.push(holdsOf(job).join('; '));
   // A yes that was given for other words about what fits covers the job only after a read for the new words says to send it.
-  if (job.ok?.wants && wants && job.ok.wants !== wants && !(job.wants === wants && job.action === 'send')) why.push(job.wants === wants ? `a newer read says it is not for them: ${job.line}` : 'their words about what fits them changed, and the job was not read for the new words');
+  if (job.ok?.wants && yesWants && job.ok.wants !== yesWants && !(job.wants === wants && job.action === 'send')) why.push(job.wants !== wants ? 'their words about what fits them changed, and the job was not read for the new words'
+    : job.action === 'skip' ? `a newer read says it is not for them: ${job.line}` : 'their words changed, and by the new ones they want to see it first');
   // These hold only what goes out with no word from them: their yes covers it, also after a new read.
   if (job.action !== 'send') shown.push(job.action === 'prepare' ? 'they want to see this kind before it goes out' : job.action === 'show' ? 'they only want to see this kind' : job.action === 'skip' ? `not for them: ${job.line}` : 'it is not marked as a job that fits');
   if (job.askFirst) shown.push('you said to see this one before it goes out');

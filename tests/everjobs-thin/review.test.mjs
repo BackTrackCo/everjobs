@@ -152,7 +152,7 @@ test('T2 the same posting under another key does not go out while a failed send 
 });
 test('T3 a yes for older words covers the job only after a new read says to send it', async () => {
   const { needsYes } = await import('../../skills/everjobs-thin/scripts/lib/gates.mjs');
-  const why = (job) => needsYes({ company: 'Acme', key: 'a', line: 'x', holdWarnings: [], answers: { items: [], waits: [] }, form: { fields: [] }, ok: { wants: 'old', told: [] }, ...job }, { block: { ok: true, send: 'on my own', askFirst: [], never: [] }, log: [], wants: 'new' }).why;
+  const why = (job) => needsYes({ company: 'Acme', key: 'a', line: 'x', holdWarnings: [], answers: { items: [], waits: [] }, form: { fields: [] }, ok: { wants: 'old', told: [] }, ...job }, { block: { ok: true, send: 'on my own', askFirst: [], never: [] }, log: [], wants: 'new', yesWants: 'new' }).why;
   assert.equal(why({ wants: 'old', action: 'send' }).length, 1);
   assert.equal(why({ wants: 'new', action: 'show' }).length, 1);
   assert.deepEqual(why({ wants: 'new', action: 'send' }), []);
@@ -203,4 +203,16 @@ test('E1 an email form says what to do when the post gives orders to an AI', () 
   const h = home();
   h.add('a', { desc: 'We hire. Apply by email to jobs@acme.example.org.' });
   assert.match(h.must('form', 'a', '--email', 'jobs@acme.example.org').say, /--stop page_gives_orders/);
+});
+test('U2 a change of `Send` keeps the yes, and the reason says what the new words ask', async () => {
+  const { needsYes } = await import('../../skills/everjobs-thin/scripts/lib/gates.mjs');
+  const why = (action) => needsYes({ company: 'Acme', key: 'a', line: 'x', holdWarnings: [], answers: { items: [], waits: [] }, form: { fields: [] }, ok: { wants: 'old', told: [] }, wants: 'new', action }, { block: { ok: true, send: 'on my own', askFirst: [], never: [] }, log: [], wants: 'new', yesWants: 'new' }).why[0];
+  assert.match(why('prepare'), /they want to see it first/);
+  assert.match(why('show'), /they want to see it first/);
+  assert.match(why('skip'), /not for them/);
+  const h = home({ document: doc({ send: 'show you first' }) });
+  h.must('read', '--person', h.file({ role: null, roleWords: [], remote: null, freelance: null, places: [] }));
+  h.ok(h.ready('a'));
+  h.write(doc({ send: 'on my own' }));
+  assert.equal(h.start('a').ok, true);
 });

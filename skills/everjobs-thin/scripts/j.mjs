@@ -7,7 +7,7 @@ import { flat, hasWords, perText, strayLines, wantsForm } from './lib/block.mjs'
 import { emailForm, labelKey, makeAnswers, makeForm, readBack, resumeFile, shaFile, stage, stageLetter, unstage } from './lib/form.mjs';
 import { contentHash } from './lib/content.mjs';
 import { CLOSED_STOPS, setFound } from './lib/find/results.mjs';
-import { applyingOf, blockError, end, look, mayGo, needsYes, oldScore, outdated, periodStart, placesTaken, settle, stageOf, STEP_MS, wantsNow, writeSend } from './lib/gates.mjs';
+import { applyingOf, blockError, end, look, mayGo, needsYes, oldScore, outdated, periodStart, placesTaken, settle, stageOf, STEP_MS, wantsNow, writeSend, yesNow } from './lib/gates.mjs';
 import { findCommands } from './lib/find.mjs';
 import { moveOlder, oldCopy, SHOW_WRITTEN } from './lib/older.mjs';
 import { paidCommands, spent } from './lib/paid.mjs';
@@ -49,7 +49,7 @@ function noteDocument(state, now, { wishes }) {
   const copy = historyFile(iso(now));
   if (text) writeAtomic(copy, text);
   if (d.wishes !== wishes) Object.assign(d, { was: d.wishes, wishes });
-  Object.assign(d, { wantsWas: d.wants, hash: sha(text), before: d.copy, copy: text ? copy : null });
+  Object.assign(d, { wantsWas: d.wants, yesWas: d.yes, hash: sha(text), before: d.copy, copy: text ? copy : null });
 }
 // The fields that J add takes: the thin names, then what a board said.
 const ADDED = ['company', 'title', 'url', 'desc', 'place', 'website', 'salary', 'posted', 'warnings', 'holdWarnings', 'fit', 'mark', 'action', 'office', 'line', 'city', 'region', 'country', 'rawLocation', 'remote', 'type', 'openConfirmed', 'ats', 'board', 'sourceId', 'siteLinks', 'foundBy', 'alsoFoundBy', 'alsoAt', 'firstSeen', 'lastSeen', 'snippet'];
@@ -63,6 +63,7 @@ const write = (fn) => updateState((state) => {
   state.applying = applyingOf(state, ctx.block);
   const out = fn(state, now, ctx);
   state.doc.wants = wantsNow(state, ctx.block);
+  state.doc.yes = yesNow(state, ctx.block);
   for (const [j, file] of letters) if (!j.step && !j.filled) unstage(file); // a filled page still holds its files
   return out;
 });
@@ -279,7 +280,10 @@ const commands = {
     // The scores are good for these words too, so a typo costs no new read.
     // Only a score that was good for the version just before: one for older words stays so.
     const wants = o.all && state.person ? (state.person.fits = personKey(), wantsNow(state, block)) : null;
-    for (const x of wants ? Object.values(state.jobs).flatMap((j) => [j, j.ok]) : []) if (x?.wants && x.wants === state.doc.wantsWas) x.wants = wants;
+    for (const j of wants ? Object.values(state.jobs) : []) {
+      if (j.wants && j.wants === state.doc.wantsWas) j.wants = wants;
+      if (j.ok?.wants && j.ok.wants === state.doc.yesWas) j.ok.wants = yesNow(state, block);
+    }
     return { ok: true, kept: kept.map((j) => j.key) };
   }),
 
@@ -309,7 +313,7 @@ const commands = {
       if (j.answers.waits.length) return { key: j.key, ok: false, why: 'question', waits: j.answers.waits.map((w) => w.ask) };
       const { why } = needsYes({ ...j, ok: null }, ctx);
       if (why.length && !o.told) return { key: j.key, ok: false, why: 'tell_first', tell: why, say: 'Tell the person this too. If they still want it, add --told.' };
-      j.ok = { hash: j.answers.hash, words: o.words, told: why, at: iso(now), wants: ctx.wants }; // the words that this yes was given under
+      j.ok = { hash: j.answers.hash, words: o.words, told: why, at: iso(now), wants: ctx.yesWants }; // the words that this yes was given under
       delete j.askFirst;
       return { key: j.key, ok: true, ...(why.length ? { told: why } : {}) };
     }) };
