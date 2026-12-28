@@ -69,6 +69,17 @@ test('a slice helper gets the command with its own file', async () => {
   await new Fn('agent', 'parallel', 'phase', 'log', 'args', fs.readFileSync(find, 'utf8').replace('export const meta', 'const meta'))(async (p) => { prompts.push(p); }, parallel, () => {}, () => {}, { skillDir: '/s', agents: [{ kind: 'slice', file: '/f.json' }] });
   assert.match(prompts[0], /J read --file \/f\.json\n/);
 });
+test('a skill folder with a space in its path is quoted for every helper, and any other stays as it is', async () => {
+  const Fn = Object.getPrototypeOf(async () => {}).constructor;
+  for (const [name, args] of [['apply', { jobs: [job(1, 'fill')] }], ['find', { agents: [{ kind: 'slice', file: '/f.json' }] }]]) {
+    const body = fs.readFileSync(new URL(`../../skills/everjobs-start/workflows/${name}.js`, import.meta.url), 'utf8').replace('export const meta', 'const meta');
+    for (const [skillDir, line] of [['/a b/s', 'J is node "/a b/s/scripts/j.mjs", written'], ['/s', 'J is node /s/scripts/j.mjs, written']]) {
+      const prompts = [];
+      await new Fn('agent', 'parallel', 'phase', 'log', 'args', body)(async (p) => { prompts.push(p); return { outcome: 'sent' }; }, parallel, () => {}, () => {}, { ...args, skillDir });
+      assert.ok(prompts[0].startsWith(line), prompts[0]);
+    }
+  }
+});
 test('a fill helper in "you press submit" gets no task to submit or send', async () => {
   const prompts = [];
   await run([{ ...job(1, 'fill'), fillOnly: true }], async (p) => { prompts.push(p); return { outcome: 'filled' }; });

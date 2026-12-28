@@ -169,7 +169,7 @@ const commands = {
     const open = rows((g) => g.sentAt === undefined && (!g.desc || g.appliedAt !== undefined));
     if (open) throw usage(`Did they apply to these? Then give sentAt: the date as they said it, or null when they do not know it. A job they did not apply to needs its posting as desc. Nothing was stored. Rows: ${open}.`);
     for (const g of list) {
-      let key = String(g.key || g.url);
+      let key = String(g.key || g.url).replace(/\s*[\r\n]+\s*/g, ' ').trim(); // it is typed in a command
       // Two applications can share one link, such as a general form: each stays a job and a record of its own.
       if (g.sentAt !== undefined && Object.hasOwn(state.jobs, key) && sameJobKey(state.jobs[key]) !== sameJobKey(g)) key += `#${sha(sameJobKey(g)).slice(0, 8)}`;
       if (!Object.hasOwn(state.jobs, key)) { state.jobs[key] = { key, addedAt: iso(now), firstSeen: iso(now) }; out.added++; }
