@@ -1,5 +1,5 @@
 // A page made of plain objects, with as much of a browser as read-form.js uses, so that the script runs with no browser.
-// `h('input', { id: 'a', required: '' })` makes an element. `$` has what only a browser knows: { hidden, invisible, inline, size: [w, h], at: [x, y], value, checked }.
+// `h('input', { id: 'a', required: '' })` makes an element. `$` has what only a browser knows: { hidden, value, checked }.
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -44,7 +44,6 @@ class El {
   getAttribute(a) { return this.attrs[a] ?? null; }
   get id() { return this.attrs.id ?? ''; }
   get name() { return this.attrs.name ?? ''; }
-  get title() { return this.attrs.title ?? ''; }
   get type() { return this.attrs.type ?? (this.tag === 'input' ? 'text' : this.tag); }
   get placeholder() { return this.attrs.placeholder ?? ''; }
   get required() { return 'required' in this.attrs; }
@@ -58,16 +57,14 @@ class El {
   get options() { return this.all.filter((o) => o.tag === 'option'); }
   get selectedOptions() { const o = this.options.filter((x) => x.$.checked); return o.length || this.multiple ? o : this.options.slice(0, 1); }
   get labels() { return this.root.all.filter((l) => l.tag === 'label' && (l.attrs.for ? l.attrs.for === this.id : l.contains(this))); }
-  checkVisibility(o = {}) { return !this.$.hidden && !(o.visibilityProperty && this.$.invisible) && !(o.opacityProperty && this.$.clear) && (this.parentElement ? this.parentElement.checkVisibility(o) : true); }
-  getBoundingClientRect() { const [width, height] = this.$.size ?? [100, 20]; const [left, top] = this.$.at ?? [0, 0]; return { left, top, width, height, right: left + width, bottom: top + height }; }
+  checkVisibility() { return !this.$.hidden && (this.parentElement ? this.parentElement.checkVisibility() : true); }
 }
 export const h = (tag, attrs, ...kids) => new El(tag, attrs ?? {}, kids);
 const INLINE = ['span', 'a', 'b', 'label', 'input', 'button'];
-// What the script gives back for a page with these elements in its body, as the browser tool hands it on: `cut` is where that tool stops.
+// What the script gives back for a page with these elements in its body, as the browser tool hands it on.
 export function readForm(...body) {
   const page = h('body', {}, body);
   const document = { body: page, querySelectorAll: (s) => page.querySelectorAll(s), getElementById: (id) => page.all.find((e) => e.id === id) ?? null };
   const getComputedStyle = (e, part) => (part ? { content: 'none' } : { display: e.$.hidden ? 'none' : INLINE.includes(e.tag) ? 'inline' : 'block' });
-  const text = JSON.stringify(vm.runInNewContext(fs.readFileSync(path.join(SKILL, 'references/read-form.js'), 'utf8'), { document, getComputedStyle, TextEncoder, scrollX: 0, scrollY: 0 }));
-  return { text, ...(({ fields, frames }) => ({ fields, frames }))(JSON.parse(text)) };
+  return JSON.parse(JSON.stringify(vm.runInNewContext(fs.readFileSync(path.join(SKILL, 'references/read-form.js'), 'utf8'), { document, getComputedStyle })));
 }
