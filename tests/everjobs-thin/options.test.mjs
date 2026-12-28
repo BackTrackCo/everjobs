@@ -87,9 +87,9 @@ test('a slip in the command line is never the word of the person, and nothing is
   const h = home({ document: doc({ send: 'show you first' }) });
   const a = h.ready('a'), b = h.ready('b');
   const { step } = (h.ok(b), h.begin('b'));
-  h.add('c'); h.must('form', 'c', '--stop', 'bot_check', '--words', 'no');
+  h.add('b c'); h.add('c'); h.must('form', 'c', '--stop', 'bot_check', '--words', 'no');
   const before = tree(h.dir);
-  const slips = ['', ' ', '-', '--', '-x', '--file', '--tab', '...', '\u200b', 'a', a];
+  const slips = ['', ' ', '-', '--', '-x', '--file', '--tab', '...', '\u200b', 'a', a, 'b c#1', `b c#${'0'.repeat(12)}`];
   for (const slip of slips) {
     for (const args of [['ok', a, '--words', slip], ['ok', 'c', '--again', '--words', slip], ['ok', '--go-on', '--words', slip], ['ok', '--site', 'x.example', '--again', '--words', slip], ['result', step, 'sent', '--person', slip], ['leave', 'a', '--why', slip]]) {
       assert.deepEqual([h.j(...args).why], ['usage'], args.join(' '));

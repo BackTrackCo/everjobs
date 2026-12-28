@@ -28,9 +28,9 @@ const OPTIONS = {
 const SAID = { ok: ['words'], result: ['words', 'person'], leave: ['why'] };
 function said(command, name, value) {
   if (command === 'result' && name === 'words' && !value.trim()) return; // a page that said nothing: nobody can tell
-  if (!/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(value) || /^\s*-\S*\s*$/.test(value) || /^\S+#[0-9a-f]{6,}$/.test(value.trim())) throw usage(`--${name} needs the words that were said, not "${short(value)}".`);
+  if (!/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(value) || /^\s*-\S*\s*$/.test(value)) throw usage(`--${name} needs the words that were said, not "${short(value)}".`);
 }
-const notKey = (state, ...values) => { for (const v of values) if (v !== undefined && Object.hasOwn(state.jobs, v.trim())) throw usage(`"${short(v)}" is a job, not what was said. Put the words right after their option.`); };
+const notKey = (state, ...values) => { for (const v of values) if (v !== undefined && [v.trim(), v.trim().replace(/#[^#]*$/, '')].some((k) => Object.hasOwn(state.jobs, k))) throw usage(`"${short(v)}" is a job, not what was said. Put the words right after their option.`); };
 function parse(argv, command) {
   const takes = new Map((OPTIONS[command] || '').split(' ').map((f) => [f.replace('=', ''), f.endsWith('=')]));
   const o = { _: [] };
