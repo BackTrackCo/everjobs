@@ -1,6 +1,6 @@
 # Plan a search
 
-You plan, helpers find and read. Read `J searches` first: the person, their words, the searches of the last 30 days with what each brought, and what waits. When it has a `tell`, write that to the person before you run or hand out any search.
+You plan, helpers find and read. Read `J searches` first: the person, their words, the searches of the last 30 days with what each brought, and what waits. When it has a `tell`, this is their first search: hand it out to helpers in the background, and end the turn with that text as your reply, as it stands.
 
 **The aim:** the best fitting jobs of the day are shown that day, from a mix of sources. Read all that was found. Never stop reading because enough jobs fit, and never drop a job for its title without a read.
 

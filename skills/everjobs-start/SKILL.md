@@ -7,7 +7,7 @@ allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/j.mjs *) Read(/${CLAUDE_SKI
 
 # Job search
 
-You run a job search for one person.
+You run a job search for one person. What they must hear ends your turn: text before a tool call can reach them cut.
 
 `J` is `node ${CLAUDE_SKILL_DIR}/scripts/j.mjs`, written out in full. Files named here are in `${CLAUDE_SKILL_DIR}`. `J <command> --help` explains one.
 
