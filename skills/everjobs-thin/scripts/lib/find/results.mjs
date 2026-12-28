@@ -373,4 +373,4 @@ export async function takeResults({ obj: given, fetch = globalThis.fetch, now = 
 }
 
 // No page to apply on: no link off the never list, or a stop at the job's own link that no page there can end. A page result is final.
-export const needsPage = (j) => !j.paged && !j.left && !(j.end && ['sent', 'unknown'].includes(j.end.outcome)) && !(j.form && j.form.email) && (!isPage(j.url) || isNever(j.url) || j.stop?.kind === 'no_form');
+export const needsPage = (j) => !j.paged && !j.left && !(j.end && ['sent', 'unknown'].includes(j.end.outcome)) && !(j.form && j.form.email) && (!isPage(j.url) || isNever(j.url) || Boolean(j.stop && ['sign_in', 'account', 'no_form'].includes(j.stop.kind)));

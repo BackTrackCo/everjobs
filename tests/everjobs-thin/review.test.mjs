@@ -26,15 +26,15 @@ test('R2 a failed send and every sticky stop stay through J form, J answers and 
   const step = h.begin('a');
   h.check('a', step);
   h.result(step.step, 'not_sent');
-  const held = (key) => {
-    const again = [h.j('form', key, h.file(seen(FIELDS)), '--url', h.url[key]), h.answers(key), h.j('page', key, 'https://acme.example.org/apply')];
-    assert.deepEqual(again.map((r) => r.why), ['stopped', 'stopped', 'stopped'], key);
+  const held = (key, page = true) => {
+    const again = [h.j('form', key, h.file(seen(FIELDS)), '--url', h.url[key]), h.answers(key), ...(page ? [h.j('page', key, 'https://acme.example.org/apply')] : [])];
+    assert.deepEqual(again.map((r) => r.why), again.map(() => 'stopped'), key);
   };
   held('a');
   for (const kind of ['sign_in', 'account', 'email_code', 'bot_check', 'page_gives_orders']) {
     h.ready(kind);
     h.must('form', kind, '--stop', kind, '--words', 'stop');
-    held(kind);
+    held(kind, !['sign_in', 'account'].includes(kind)); // those two take another page, see below
   }
   h.must('ok', 'a', '--again', '--words', 'try it again');
   h.form('a');
@@ -122,4 +122,15 @@ test('R9 a private field stops the job only when it is seen to be required', () 
   h.form('a', [...FIELDS, field('id', 'ID number', { required: 'unseen' })]);
   const r = h.answers('a');
   assert.deepEqual([r.ok, r.waits], [true, []]);
+});
+test('a job whose own link wants a sign-in still gets the search for another page, and the new page ends the stop', async () => {
+  const { needsPage } = await import('../../skills/everjobs-thin/scripts/lib/find/results.mjs');
+  const h = home();
+  for (const kind of ['sign_in', 'account']) {
+    h.add(kind);
+    h.must('form', kind, '--stop', kind, '--words', 'stop');
+    assert.equal(needsPage(h.show(kind)), true);
+    assert.equal(h.must('page', kind, `https://acme.example.org/apply/${kind}`).ok, true);
+    assert.equal(h.show(kind).stop, undefined);
+  }
 });
