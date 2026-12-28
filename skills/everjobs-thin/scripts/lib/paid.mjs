@@ -27,7 +27,7 @@ const left = (state, block, now) => Number((block.paid.usd - spent(state, block.
 // The gate and the record alone, for a paid call that is made elsewhere.
 function record(o, { write, usage }) {
   return write((state, now, { block }) => {
-    if (o.settle) { const s = state.spend.find((x) => x.id === o.settle && !x.settled); const usd = Number(o._[0]); if (!s || !(usd >= 0) || !Number.isFinite(usd)) throw usage('J paid <USD it cost> --settle <id>, once'); Object.assign(s, { usd, settled: true }); return { ok: true, id: s.id, usd }; }
+    if (o.settle) { const s = state.spend.find((x) => x.id === o.settle && !x.settled); const usd = o._[0]?.trim() ? Number(o._[0]) : NaN; if (!s || !(usd >= 0) || !Number.isFinite(usd)) throw usage('J paid <USD it cost> --settle <id>, once'); Object.assign(s, { usd, settled: true }); return { ok: true, id: s.id, usd }; }
     const [what, price] = o._;
     const usd = Number(price);
     if (!PAID_FOR.includes(what) || !(usd > 0) || !Number.isFinite(usd)) throw usage(`J paid ${PAID_FOR.join('|')} <price in USD>. Without a known price nothing is paid.`);

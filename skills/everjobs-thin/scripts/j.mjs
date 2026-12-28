@@ -25,10 +25,10 @@ const OPTIONS = {
   older: 'done', page: 'why=', read: 'person= dir= again file=', list: 'mark= days= count=', paid: 'read= page= settle= id=',
 };
 // Words that count as the person's, or as the page's, have to be words. A forgotten value would else take the next flag or job for a yes.
-const SAID = { ok: ['words'], result: ['words', 'person'], leave: ['why'] };
+const SAID = { ok: ['words'], result: ['words', 'person'], leave: ['why'], resume: ['for'] };
 function said(command, name, value) {
   if (command === 'result' && name === 'words' && !value.trim()) return; // a page that said nothing: nobody can tell
-  if (!/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(value) || /^\s*-\S*\s*$/.test(value)) throw usage(`--${name} needs the words that were said, not "${short(value)}".`);
+  if (!/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(value) || /^\s*-\S*\s*$/.test(value) || /#[0-9a-f]{12}(?![\p{L}\p{N}])/u.test(value)) throw usage(`--${name} needs the words that were said, not "${short(value)}".`);
 }
 const notKey = (state, ...values) => { for (const v of values) if (v !== undefined && [v.trim(), v.trim().replace(/#[^#]*$/, '')].some((k) => Object.hasOwn(state.jobs, k))) throw usage(`"${short(v)}" is a job, not what was said. Put the words right after their option.`); };
 function parse(argv, command) {
@@ -250,7 +250,7 @@ const commands = {
   },
 
   leave: (o) => write((state, now) => {
-    if (!o._.length || (!o.back && !o.why)) throw usage('J leave <key> ... --why "<reason>", or --back');
+    if (!o._.length || Boolean(o.back) === Boolean(o.why)) throw usage('J leave <key> ... --why "<reason>", or --back');
     notKey(state, o.why);
     for (const j of o._.map((k) => jobOf(state, k))) { if (o.back) delete j.left; else { j.left = { why: o.why, at: iso(now) }; delete j.ok; delete j.kept; } } // leaving ends the yes and the pick
     return { ok: true, [o.back ? 'back' : 'left']: o._ };

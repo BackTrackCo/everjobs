@@ -224,6 +224,7 @@ test('the gate alone still takes and settles an amount', () => {
   const t = setup({ paid: 'at most 1 USD a day' });
   const a = t.must('paid', 'contacts', '0.4');
   assert.equal(a.left, 0.6);
+  for (const none of ['', ' ']) assert.equal(t.j('paid', none, '--settle', a.id).why, 'usage'); // a forgotten amount is not 0
   assert.equal(t.must('paid', '0.1', '--settle', a.id).usd, 0.1);
   assert.equal(t.j('paid', 'contacts', '0.95').why, 'amount');
   assert.equal(t.j('paid', 'contacts', 'unknown').why, 'usage');

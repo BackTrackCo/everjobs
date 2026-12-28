@@ -89,7 +89,7 @@ test('a slip in the command line is never the word of the person, and nothing is
   const { step } = (h.ok(b), h.begin('b'));
   h.add('b c'); h.add('c'); h.must('form', 'c', '--stop', 'bot_check', '--words', 'no');
   const before = tree(h.dir);
-  const slips = ['', ' ', '-', '--', '-x', '--file', '--tab', '...', '\u200b', 'a', a, 'b c#1', `b c#${'0'.repeat(12)}`];
+  const slips = ['', ' ', '-', '--', '-x', '--file', '--tab', '...', '\u200b', 'a', a, 'b c#1', `b c#${'0'.repeat(12)}`, `gone#${'0'.repeat(12)}`, `${a} ${b}`];
   for (const slip of slips) {
     for (const args of [['ok', a, '--words', slip], ['ok', 'c', '--again', '--words', slip], ['ok', '--go-on', '--words', slip], ['ok', '--site', 'x.example', '--again', '--words', slip], ['result', step, 'sent', '--person', slip], ['leave', 'a', '--why', slip]]) {
       assert.deepEqual([h.j(...args).why], ['usage'], args.join(' '));
@@ -97,6 +97,8 @@ test('a slip in the command line is never the word of the person, and nothing is
   }
   assert.equal(h.j('result', step, 'sent', '--words', '--tab').why, 'usage');
   assert.equal(h.j('status', 'x', '-h').why, 'usage');
+  assert.equal(h.j('leave', 'a', '--why', 'x', '--back').why, 'usage');
+  for (const none of ['', ' ']) assert.equal(h.j('resume', 'x.pdf', '--text', 'x.txt', '--for', none).why, 'usage'); // it would replace the main resume
   assert.deepEqual(tree(h.dir), before);
   for (const words of ['-- yes, send it --', '--yes send it', '1', '\u{1F44D}', '\u0434\u0430']) assert.ok(h.must('ok', a, '--words', words).jobs[0].ok, words);
 });
