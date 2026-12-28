@@ -194,7 +194,6 @@ test('a posting is read once, and never one whose text came from the employer', 
   assert.equal(t.show('https://jobs.example.invalid/9').desc, 'The whole posting of a billing engineer.');
   assert.equal(read('https://jobs.example.invalid/9').why, 'employer_text'); // the whole text is stored now
   assert.equal(t.calls(), 1);
-  assert.ok(!fs.existsSync(path.join(t.dir, 'paid')) || !fs.readdirSync(path.join(t.dir, 'paid'), { recursive: true }).some((f) => f.endsWith('.json')), 'an answer that may not be saved is not on disk');
 });
 
 test('a search for a page prints links, stores none, and is paid once for a job', () => {

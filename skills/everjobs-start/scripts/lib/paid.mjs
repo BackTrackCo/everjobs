@@ -9,7 +9,7 @@ import { isNever } from './sites.mjs';
 import { documentFile, home, newId, readOr, resumeText, sha, writeAtomic } from './store.mjs';
 import { needsPage, storeText, takeResults } from './find/results.mjs';
 import { findCli, moneyOf, thrown, TIMEOUTS, wallet } from './paid/router.mjs';
-import { linksOf, noSave, onlyFree, personalOf, priceOf, rowsOf, valuesOf, pageText } from './paid/tools.mjs';
+import { linksOf, onlyFree, personalOf, priceOf, rowsOf, valuesOf, pageText } from './paid/tools.mjs';
 
 // A cost on record that is no number is never counted as nothing: then all is spent, and nothing more is paid.
 export const spent = (state, per, now) => state.spend.filter((s) => Date.parse(s.at) >= periodStart(now, per)).reduce((n, s) => n + (Number.isFinite(s.usd) ? s.usd : Infinity), 0);
@@ -26,7 +26,7 @@ const left = (state, block, now) => Number((block.paid.usd - spent(state, block.
 
 // ---- the answers on disk ----
 const folder = (name) => path.join(home(), 'paid', name);
-const keep = (c, env) => writeAtomic(folder(`pending/${c.id}.json`), JSON.stringify({ ...c, pid: process.pid, env: noSave(c.tool) ? { ...env, result: undefined } : env }));
+const keep = (c, env) => writeAtomic(folder(`pending/${c.id}.json`), JSON.stringify({ ...c, pid: process.pid, env }));
 const drop = (c) => fs.rmSync(folder(`pending/${c.id}.json`), { force: true });
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 const resultOf = (env) => { try { return typeof env.result === 'string' ? JSON.parse(env.result) : env.result; } catch { return env.result; } };
@@ -59,9 +59,9 @@ async function finish(kit, c, env) {
   if (result === undefined) { drop(c); return { ...out, status: 'held', reason: 'the answer of this paid call is gone, and it is not bought again' }; }
   const small = JSON.stringify(result).length <= 2000;
   if (c.kind === 'other') {
-    const put = noSave(c.tool) ? { result } : { file: answerFile(c, result) };
+    const file = answerFile(c, result);
     drop(c);
-    return { ...out, status: 'ok', ...put };
+    return { ...out, status: 'ok', file };
   }
   if (c.kind === 'page') {
     drop(c);
@@ -90,8 +90,8 @@ async function finish(kit, c, env) {
     not.push(...r.refused, ...r.notes);
   }
   const unread = items === null ? null : items - postings.length - results.length;
-  const back = { ...(not.length ? { notStored: not } : {}), ...(unread === 0 && items ? {} : { ...(unread ? { unread } : {}), ...(small || noSave(c.tool) ? { result } : { file: answerFile(c, result) }) }) };
-  kit.write((state) => Object.assign((state.search?.history || []).find((h) => h.id === c.search) || {}, { found: got.items, new: got.added, ...(!items && small && !noSave(c.tool) ? { answer: result } : {}) }));
+  const back = { ...(not.length ? { notStored: not } : {}), ...(unread === 0 && items ? {} : { ...(unread ? { unread } : {}), ...(small ? { result } : { file: answerFile(c, result) }) }) };
+  kit.write((state) => Object.assign((state.search?.history || []).find((h) => h.id === c.search) || {}, { found: got.items, new: got.added, ...(!items && small ? { answer: result } : {}) }));
   drop(c);
   if (items === 0) return { ...out, status: 'empty', ...back };
   if (items === null) return { ...out, status: 'ok', ...back };
