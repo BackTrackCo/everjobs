@@ -5,7 +5,7 @@
    - What was not sent alone, each limit that `widest.alone` names as a line of its own that such a job or form is shown to them first: a job marked `possible` (always), a job outside a limit in `unattended` (`minScore`, `excludeLevels`, `hosts`) or under `emailMinScore`, a form with a legal box when `autoAllow` has no `terms`, a form with a text that you wrote when it has no `answers`. Their search places are not such a limit.
    - `applyMode` `open_only`: they only want to see jobs, fill none unasked. `Send` is not "you press submit".
 
-   The line "Not asked yet" of the template goes: they were asked before.
+   The line "Not asked yet" of the template goes: they were asked before. So does `First list`, but with `widest.pick` it stays: their pick from the first list still waits (`references/first.md`, 5).
 
    Each saved answer with its question. One with `perJob` holds for the job in `givenFor` alone, so write that job with it. Another one holds for every job, but when it depends on a place or a country, write the one in `givenFor` with it. Leave out one with `firstOption`, and a `perJob` answer on pay or the right to work. What they allowed (legal boxes, written answers): "Boxes I tick", "My goal and pace". The `writing` files: "How I write". `contacts` and `events`: `tools/people.md`, by people.md.
 3. Set the five lines no wider than `widest`, then `J older --done`. It names a wider line. `widest.paid` names what they paid for before and no amount: write `free only`. `Send` is never "on my own" here, whatever they had: only a new sentence from them turns that on, as for a new person.

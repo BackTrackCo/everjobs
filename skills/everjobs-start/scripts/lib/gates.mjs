@@ -1,5 +1,5 @@
 // What may go out. `mayGo` is the one list of gates: `J start` and `J check` both run all of it, each time with the document as it is now.
-import { blockSay, flat, perText, readBlock, sources, wantsForm } from './block.mjs';
+import { blockSay, flat, perText, readBlock, sources, waitsForPick, wantsForm } from './block.mjs';
 import { noteText } from './content.mjs';
 import { resumeFile, resumeOf, resumes, shaFile, textFile, unstage, wordsGone } from './form.mjs';
 import { companyMatch, isNever, isPage, onePosting, sameJobKey, samePlainPage } from './sites.mjs';
@@ -48,7 +48,7 @@ export function look(state, now = Date.now()) {
   }
   const any = log.length > 0 || Object.values(state.jobs).some((j) => j.end && ['sent', 'unknown'].includes(j.end.outcome));
   // Until the document of a moved setup is checked, no line of it counts for a send or a payment.
-  const block = state.older ? OLDER : readBlock(any);
+  const block = state.older ? { ...OLDER, pick: state.older.pick } : readBlock(any);
   return { now, log, block, wants: wantsNow(state, block), yesWants: yesNow(state, block), text: sources(), out: running(state), ordered: Object.values(state.jobs).filter((j) => j.stop && j.stop.kind === 'page_gives_orders') };
 }
 export const blockError = (b) => ({ ok: false, why: b.error || 'block', say: b.say || blockSay(b), line: b.line, problem: b.problem, allowed: b.allowed });
@@ -128,6 +128,7 @@ export function mayGo(state, job, ctx, step = null) {
   if (twin) return no('out', `The same company and title is in work as ${twin.key}.`);
   const never = block.never.find((e) => companyMatch(e, job) === 'same');
   if (never) return no('never', `"Never" names ${never.name}.`);
+  if (waitsForPick(job, block)) return no('first_pick', 'This job waits for the person\'s pick from the first list (references/first.md, 5).');
   if (job.reread) return no('posting_changed', 'The posting changed after it was read. Read it again first.');
   const old = outdated(job);
   if (old) return no(`no_${old}`, old === 'form' ? 'The form was not read yet, or the posting changed since.' : 'The answers are missing, or the form or the posting changed since.');
@@ -160,6 +161,7 @@ export function stageOf(state, job, ctx) {
   if (job.step) return 'out';
   if (job.filled) return 'filled';
   const over = job.left || job.stop || job.reread || (job.end && ['sent', 'unknown'].includes(job.end.outcome));
+  if (!over && waitsForPick(job, ctx.block)) return 'first_pick';
   const old = over ? null : outdated(job) || (job.answers.wishes !== ctx.text.wishes ? 'answers' : null);
   const go = mayGo(state, job, ctx);
   if (old && ['no_form', 'no_answers', 'question', 'words_changed', 'paused', 'block', 'older_setup', 'older_batch', 'unchecked_send'].includes(go.why)) return old;

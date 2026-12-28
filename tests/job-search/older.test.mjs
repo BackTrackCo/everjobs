@@ -45,6 +45,27 @@ test('never on my own, and stricter where the old setup was', () => {
   assert.deepEqual(widest({ rules: [{ effect: 'fill_only', value: 'all', words: 'w' }] }).askFirst, []);
 });
 
+test('a pick that waited in the old setup still waits, and a finished one never comes back', () => {
+  const pending = (more = {}) => old({ st: state({ jobs: jobs(job(1)), start: { pick: { status: 'pending' } } }), ...more });
+  const read = (h) => h.must('add', h.file([{ key: url(1), url: url(1), company: 'Company 1', title: 'Backend Engineer', desc: 'Go services.', fit: 90, mark: 'fit' }])); // a moved job is read again
+  const h = pending();
+  h.must('status');
+  read(h);
+  assert.deepEqual([h.must('next').jobs, h.must('next').waiting], [[], { first_pick: 1 }], 'before the document is written');
+  assert.match(h.check({}).say, /First list: you pick/);
+  assert.equal(h.check({ extra: 'First list: you pick' }).ok, true);
+  assert.equal(h.must('next').waiting.first_pick, 1);
+  assert.equal(h.must('next', url(1)).jobs.length, 1);
+  const seeOnly = pending({ profile: { ...PROFILE, applyMode: 'open_only' } });
+  seeOnly.must('status');
+  assert.equal(seeOnly.check({}).ok, true);
+  const done = old({ st: state({ jobs: jobs(job(1)) }) });
+  done.must('status');
+  assert.equal(done.check({}).ok, true);
+  read(done);
+  assert.equal(done.must('next').jobs.length, 1);
+});
+
 test('a file that cannot be read: never on my own', () => {
   for (const name of ['state.json', 'profile.json', 'rules.json', 'prefs.json', 'answers.json']) {
     const h = old({ files: { [name]: 'nope' } });

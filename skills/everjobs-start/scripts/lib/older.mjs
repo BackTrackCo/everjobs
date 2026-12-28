@@ -227,7 +227,8 @@ function widest({ bad, state, profile, rules, lessons }) {
   const pending = Object.entries(obj(profile.referrals)).filter(([, r]) => obj(r).status === 'pending').map(([k, r]) => r.company || k);
   const askFirst = [...fill, ...[...pending, ...lessons.filter((l) => l.effect === 'company_attended').map((l) => l.subject)].map((name) => ({ name, sites: [] }))];
   const real = (e) => /[\p{L}\p{N}]/u.test(str(e.name)); // a name with no letter or digit names nobody
-  return { send, alone, most, paid: { on }, never: never.filter(real), askFirst: askFirst.filter(real), why };
+  const pick = obj(obj(state.start).pick).status === 'pending' && profile.applyMode !== 'open_only'; // their pick from the first list still waits
+  return { send, alone, ...(pick ? { pick } : {}), most, paid: { on }, never: never.filter(real), askFirst: askFirst.filter(real), why };
 }
 
 function moveResume(state, profile) {
@@ -339,6 +340,7 @@ function wider(block, was) {
   const out = [];
   const add = (line, stands, most) => out.push(`"${line}" is "${stands}". The most is "${most}".`);
   if (!['paused', was.send].includes(block.send)) add('Send', block.send, was.send);
+  if (was.pick && !block.pick && block.send === 'show you first') out.push('Their pick from the first list still waits, and the line "First list: you pick" is missing.');
   const { most } = block;
   // Neither a faster rate nor a bigger lot at once.
   if (was.most && (!most || most.n > was.most.n || rate(most) > rate(was.most))) add('Most', most ? perText(most) : 'no number', perText(was.most));

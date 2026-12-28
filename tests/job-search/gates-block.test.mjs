@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { home, doc, FREE } from './helpers/env.mjs';
+import { home, doc, FIELDS, FREE, seen } from './helpers/env.mjs';
 
 const BROKEN = {
   'G43 block: missing': `${FREE}\n`,
@@ -86,6 +86,38 @@ test('G51 with no document, and with the template as it stands, it is show first
   assert.deepEqual([h.must('status').block.most, h.must('status').block.send, h.must('next').room], [five, 'show you first', 5]);
   h.write(doc({ most: 'no number' }));
   assert.equal(h.must('next').room, undefined);
+});
+
+const LIST = 'First list: you pick';
+test('the first list waits for the pick: no job of it is handed out, prepared or started before, and a picked one is', () => {
+  const h = home(); h.ready('a'); h.add('b');
+  h.write(doc({ send: 'show you first', extra: LIST }));
+  assert.deepEqual([h.must('next').jobs, h.must('next').waiting], [[], { first_pick: 2 }]);
+  assert.equal(h.j('form', 'b', h.file(seen(FIELDS)), '--url', h.url.b).why, 'first_pick');
+  assert.equal(h.start('a').why, 'first_pick');
+  assert.deepEqual(h.must('next', 'b').jobs.map((x) => x.key), ['b']);
+  h.form('b');
+  assert.equal(h.answers('b').next, 'yes');
+  assert.equal(h.start('a').why, 'first_pick', 'the pick of one job is no pick of the other');
+});
+
+test('no pick is asked once the line First list is gone, or when their words send or have them press submit', () => {
+  const h = home(); h.ready('a'); h.add('b');
+  for (const lines of [{ send: 'show you first' }, { extra: LIST }, { send: 'on my own, emails too', extra: LIST }, { send: 'you press submit', extra: LIST }]) {
+    h.write(doc(lines));
+    assert.ok(h.must('next').jobs.some((x) => x.key === 'b'), JSON.stringify(lines));
+  }
+  h.write(doc({ extra: LIST }));
+  h.begin('a');
+});
+
+test('the first list still waits when its line cannot be read, and with no document', () => {
+  const h = home(); h.add('a');
+  h.write(doc({ send: 'show you first', extra: 'First list: maybe later' }));
+  assert.equal(h.must('status').block.line, 'First list: maybe later');
+  assert.deepEqual(h.must('next').jobs, []);
+  h.removeDocument();
+  assert.deepEqual(h.must('next').jobs, []);
 });
 
 test('the line Paid is handed on as it is written, never stops a send, and says free only when it is empty or gone', () => {

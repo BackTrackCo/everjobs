@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { flat, perText, strayLines, wantsForm } from './lib/block.mjs';
+import { flat, perText, strayLines, waitsForPick, wantsForm } from './lib/block.mjs';
 import { complete, emailForm, labelKey, makeAnswers, makeForm, readBack, resumeFile, resumeOf, resumes, shaFile, stage, stageLetter, textFile, unstage } from './lib/form.mjs';
 import { contentHash } from './lib/content.mjs';
 import { listOptions } from './lib/boards.mjs';
@@ -83,7 +83,7 @@ const write = (fn) => updateState((state) => {
   for (const [j, file] of letters) if (!j.step && !j.filled) unstage(file); // a filled page still holds its files
   return out;
 });
-const lines = (b) => (b.ok ? { send: b.send, most: b.most ? perText(b.most) : 'no number', paid: b.paid || 'free only', never: b.never.map((e) => e.name), askFirst: b.askFirst.map((e) => e.name), ...(b.defaults ? { from: 'defaults: there is no document yet' } : {}) } : blockError(b));
+const lines = (b) => (b.ok ? { send: b.send, most: b.most ? perText(b.most) : 'no number', paid: b.paid || 'free only', never: b.never.map((e) => e.name), askFirst: b.askFirst.map((e) => e.name), ...(b.pick ? { firstList: 'you pick' } : {}), ...(b.defaults ? { from: 'defaults: there is no document yet' } : {}) } : blockError(b));
 const upload = (state, j) => (j.answers?.items.some((x) => x.value === '<resume>') ? { upload: resumeOf(state, j)?.name || null } : {}); // the resume file that goes up
 const others = (state) => state.resumes.map((r) => ({ name: r.name, for: r.for, text: textFile(r) }));
 const boxes = (fields) => (fields || []).filter((f) => f.by !== 'none' && ['legal', 'attest'].includes(f.kind)).map((f) => `${f.label}: ${f.by === 'words' ? [].concat(f.answer ?? f.value).join(', ') : f.by}. "${f.text}"`);
@@ -302,6 +302,7 @@ const commands = {
       return { ok: false, why: 'not_wanted', say: j.fit === undefined ? 'Nobody read this job for the person yet: read it first (J read).' : `The person's words rule this job out, or it is only to be shown. When they want it, J next ${j.key} records their pick.` };
     }
     if (quote) return { ...ORDERS, quote };
+    if (waitsForPick(j, ctx.block)) throw new Refused('first_pick', `Nothing of the first list is made ready before the person picks (references/first.md, 5). J next ${j.key} records their pick.`);
     const form = { ...(o.email ? emailForm(j, o.email) : makeForm(j, o.url, complete(list))), posting: j.hash, at: iso(now) };
     if (o.place) j.place = o.place;
     const never = takeForm(j, form, now);

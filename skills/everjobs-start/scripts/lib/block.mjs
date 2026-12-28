@@ -10,12 +10,13 @@ export const ALLOWED = {
   Paid: 'free only | at most <n> USD a day, week or month [on searches, contacts]',
   Never: '<company> (<its site>), <company>, <site>, or nothing. Only commas separate, and a name with "and" takes "&"',
   'Ask first': '<company> (<reason>), <company>, or nothing. Only commas separate, and a name with "and" takes "&"',
+  'First list': 'you pick, or no such line',
 };
 const sendOf = (v) => (/^(show you first|you press submit|paused|on my own(, emails too)?)$/.test(v) ? { send: v } : null);
 export const perText = ({ n, per }) => `${n} ${per === 'hour' ? 'an' : 'a'} ${per}`;
 // The jobs that a form is written for.
 export const wantsForm = (job) => Boolean(job.ok || job.kept) || ['send', 'prepare'].includes(job.action);
-export const DEFAULTS = { send: 'show you first', most: { n: 5, per: 'day' }, paid: null, never: [], askFirst: [] };
+export const DEFAULTS = { send: 'show you first', most: { n: 5, per: 'day' }, paid: null, never: [], askFirst: [], pick: true };
 
 const isSite = (s) => /^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(s);
 // "Acme (acme.com), Globex": commas inside brackets do not split. A site in the brackets is the company's, anything else there is a reason.
@@ -40,6 +41,7 @@ const READ = {
   Paid: (v) => ({ paid: /^(free only)?$/i.test(v) ? null : v }), // the person's words on paid work: handed on, never judged here
   Never: (v) => { const never = companies(v); return never && { never }; },
   'Ask first': (v) => { const askFirst = companies(v); return askFirst && { askFirst }; },
+  'First list': (v) => (/^you pick$/i.test(v) ? { pick: true } : null),
 };
 const no = (line, problem, name) => ({ ok: false, line, problem, allowed: name ? { [name]: ALLOWED[name] } : { first: FIRST, ...ALLOWED, last: LAST } });
 
@@ -64,16 +66,19 @@ export function parseBlock(text) {
     if (!got) return no(line, 'I cannot read this value', name);
     Object.assign(out, got);
   }
-  const missing = Object.keys(READ).find((n) => n !== 'Paid' && !seen.has(n));
+  const missing = Object.keys(READ).find((n) => !['Paid', 'First list'].includes(n) && !seen.has(n));
   return missing ? no(null, `the line "${missing}:" is missing`, missing) : { ok: true, ...out };
 }
-// Lines that look like the five but stand outside the block: they do nothing, and `J status` names them.
+// Lines that look like those of the block but stand outside the block: they do nothing, and `J status` names them.
 export function strayLines() {
   const lines = (readOr(documentFile()) || '').split(/\r?\n/).map((l) => l.trim());
   const first = lines.indexOf(FIRST);
   const end = lines.indexOf(LAST, first);
   return lines.filter((l, i) => (first < 0 || end < 0 || i < first || i > end) && Object.keys(READ).some((n) => l.toLowerCase().startsWith(`${n.toLowerCase()}:`)));
 }
+// Does a job wait for the person's pick from the first list? The line goes when they picked. Their own sentence about sending or pressing submit needs no pick, and
+// with a block that cannot be read the pick stands.
+export const waitsForPick = (job, block) => (block.ok ? Boolean(block.pick) && ['show you first', 'paused'].includes(block.send) : block.pick || theirLines().some((l) => /^first list:/i.test(l.trim()))) && wantsForm(job) && !job.kept && !job.ok;
 export function readBlock(anySends) {
   const text = readOr(documentFile());
   if (text !== null) return parseBlock(text);

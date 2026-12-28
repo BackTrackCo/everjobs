@@ -4,6 +4,7 @@ Most: 5 a day          (<number> an hour, a day or a week | no number)
 Paid: free only        (free only | at most <n> USD a day, week or month [on searches, contacts])
 Never:
 Ask first:
+First list: you pick   (you pick, or no such line)
 END
 
 <!-- The lines above are read by code before each send. The rest is for people and for Claude. Text in these marks is a hint, not your words: replace it or leave it. Leave out a heading that has nothing yet. -->
