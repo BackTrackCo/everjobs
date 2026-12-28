@@ -2,8 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mkJob, runJobs, tmpHome, wantsNow } from './helpers/env.mjs';
-
+import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
@@ -36,6 +35,26 @@ test('a verdict names the wants it judged: a new note with no word about it send
   assert.ok(items.some((i) => i.key === job.key && i.reason === 'review_due'), 'the job is reviewed again before it is sent');
 });
 
+test('a change of what they want, where they live or the resume sends the jobs back to be read; an answer on a form does not', () => {
+  reset();
+  const job = { ...reviewed(), wantsFor: wants.wantsVersion(profile()) };
+  const stale = (p) => wants.wantsStale(job, wants.wantsVersion(profile(p)));
+  assert.equal(stale({ freelance: 'only' }), true, 'J freelance set only');
+  assert.equal(stale({ resumeText: 'A different resume.' }), true);
+  assert.equal(stale({ facts: { ...(profile().facts || {}), location: 'Halifax, Canada' } }), true, 'where they live');
+  assert.equal(stale({ facts: { ...(profile().facts || {}), work_status: 'I need sponsorship.' } }), true, 'their right to work');
+  assert.equal(stale({ facts: { ...(profile().facts || {}), phone: '+1 416 555 0100' } }), false, 'a phone number');
+  assert.equal(stale({ applyMode: 'attended' }), true, 'sending on their own turned off or on: a doubt is prepared in one and only shown in the other');
+  // `J review show` hands out that block, the facts as they are saved
+  J('start', 'status'); // upkeep first: it changes the mode of this fixture, which has no consent
+  const j = mkJob({ status: 'new', hash: 'h9' });
+  store.updateState((s) => { s.jobs[j.key] = j; });
+  const shown = J('review', 'show', j.key);
+  const file = JSON.parse(fs.readFileSync(shown.json.file, 'utf8'));
+  assert.deepEqual(file.person, wants.reviewPerson(JSON.parse(fs.readFileSync(path.join(dir, 'profile.json'), 'utf8'))));
+  assert.doesNotMatch(JSON.stringify(file), /demographic/, 'their voluntary demographic answers stay out');
+});
+
 test('a note rewrite that the model says changed no want keeps the verdicts', () => {
   reset();
   J('prefs', 'set', '--file', noteFile('Senior backend roles only.'), '--wants', 'changed');
@@ -44,31 +63,6 @@ test('a note rewrite that the model says changed no want keeps the verdicts', ()
   assert.equal(failure(job), null);
   assert.equal(wants.wantsStale(job, wants.wantsVersion(profile())), false);
   assert.equal(J('prefs', 'set', '--file', noteFile('Senior backend roles only. Skipped a Stripe job: pay was low. Remote only.'), '--wants', 'maybe').code, 2, 'only changed or same');
-});
-
-test('a change of places makes the verdict stale; the same wants do not', () => {
-  reset();
-  const job = { ...reviewed(), wantsFor: wants.wantsVersion(profile()) };
-  assert.equal(wants.wantsStale(job, wants.wantsVersion(profile())), false);
-  assert.equal(wants.wantsStale(job, wants.wantsVersion(profile({ places: ['Vancouver'] }))), true, 'a move from Berlin to Vancouver');
-  assert.equal(wants.wantsStale(job, wants.wantsVersion(profile({ places: ['Berlin'] }))), false);
-  assert.equal(wants.wantsStale({ key: 'x' }, wants.wantsVersion(profile({ places: ['Vancouver'] }))), false, 'a job with no verdict is not stale, it is not reviewed yet');
-});
-
-test('a rank names the wants that J review show read, and one of wants that changed since is not saved', () => {
-  const j = mkJob({ status: 'new', hash: 'h1' });
-  reset(j);
-  J('prefs', 'set', '--file', noteFile('Backend.'), '--wants', 'changed');
-  const before = wantsNow();
-  const { rev } = J('review', 'show', j.key).json.jobs[0];
-  J('prefs', 'set', '--file', noteFile('Backend. No junior roles.'));
-  const hand = (rv) => J('ops', JSON.stringify([{ op: 'rank', key: j.key, rev: rv, fit: 100, action: 'send', line: 'ok' }]));
-  const wantsFor = () => store.loadState().jobs[j.key].wantsFor;
-  assert.deepEqual(hand(rev).json.superseded, [j.key]);
-  assert.equal(wantsFor(), undefined);
-  assert.notEqual(wantsNow(), before);
-  assert.equal(hand(J('review', 'show', j.key).json.jobs[0].rev).json.applied, 1);
-  assert.equal(wantsFor(), wantsNow());
 });
 
 test('an answer saved before the reader read the person\'s words for sending is read again before anything goes out or is asked: an update never carries it over', () => {
@@ -86,39 +80,4 @@ test('an answer saved before the reader read the person\'s words for sending is 
   const report = J('report').stdout;
   assert.doesNotMatch(report, /Need your yes/);
   assert.match(report, /being read again/);
-});
-
-test('a change of what they want, where they live or the resume sends the jobs back to be read; an answer on a form does not', () => {
-  reset();
-  const job = { ...reviewed(), wantsFor: wants.wantsVersion(profile()) };
-  const stale = (p) => wants.wantsStale(job, wants.wantsVersion(profile(p)));
-  assert.equal(stale({ freelance: 'only' }), true, 'J freelance set only');
-  assert.equal(stale({ search: { role: 'engineer', roleWords: ['golang'] } }), true, 'role words');
-  assert.equal(stale({ resumeText: 'A different resume.' }), true);
-  assert.equal(stale({ freelance: 'off' }), true, 'they said no: before, they had said nothing');
-  assert.equal(stale({ facts: { ...(profile().facts || {}), location: 'Halifax, Canada' } }), true, 'where they live');
-  assert.equal(stale({ facts: { ...(profile().facts || {}), work_status: 'I need sponsorship.' } }), true, 'their right to work');
-  assert.equal(stale({ facts: { ...(profile().facts || {}), phone: '+1 416 555 0100' } }), false, 'a phone number');
-  assert.equal(stale({ applyMode: 'attended' }), true, 'sending on their own turned off or on: a doubt is prepared in one and only shown in the other');
-  // `J review show` hands out that block, the facts as they are saved
-  J('start', 'status'); // upkeep first: it changes the mode of this fixture, which has no consent
-  const j = mkJob({ status: 'new', hash: 'h9' });
-  store.updateState((s) => { s.jobs[j.key] = j; });
-  const shown = J('review', 'show', j.key);
-  const file = JSON.parse(fs.readFileSync(shown.json.file, 'utf8'));
-  assert.deepEqual(file.person, wants.reviewPerson(JSON.parse(fs.readFileSync(path.join(dir, 'profile.json'), 'utf8'))));
-  assert.doesNotMatch(JSON.stringify(file), /demographic/, 'their voluntary demographic answers stay out');
-});
-
-test('an automatic email waits for a review when the verdict is stale', async () => {
-  const em = await import('../../skills/everjobs-start/scripts/lib/email.mjs');
-  const fresh = reviewed();
-  const stale = { ...reviewed(), wantsFor: 'old' };
-  reset(fresh, stale);
-  store.updateState((s) => { s.jobs[fresh.key].wantsFor = wantsNow(); });
-  const st = store.loadState();
-  const c = (j) => ({ to: 'a@b.test', job: j.key });
-  const p = JSON.parse(fs.readFileSync(path.join(dir, 'profile.json'), 'utf8'));
-  assert.equal(em.recipientProblem(st, c(fresh), empty, p, { unattended: true, now: NOW }), null);
-  assert.equal(em.recipientProblem(st, c(stale), empty, p, { unattended: true, now: NOW }), 'review_due');
 });

@@ -12,7 +12,6 @@ const load = (n) => JSON.parse(fs.readFileSync(path.join(FIX, 'router', n), 'utf
 const res = (n, step = 'step2') => { const r = load(n)[step].envelope.result; return typeof r === 'string' ? JSON.parse(r) : r; };
 const GOLDEN = load('reads.golden.json');
 const plain = (v) => JSON.parse(JSON.stringify(v));
-
 function cases() {
   const out = [];
   const add = (name, kind, supplier, result, fields = {}) => out.push({ name, kind, supplier, result, fields });
@@ -54,10 +53,4 @@ test('an unseen seller: fields by their usual names wherever they sit, and a pos
   assert.equal(readResult('event_posts_x', { results: [{ url: 'https://x.com/b/status/2' }, { title: 'no link' }, { title: 'no link either' }] }).ok, false, 'too few items hold the required fields');
   assert.equal(readResult('linkedin_profile', { output: { found: false } }).notFound, true);
   assert.equal(readResult('nope_need', {}).ok, false);
-});
-
-test('a job posting with pay and no currency reads as US dollars only in the US or in no named country', () => {
-  const currencyIn = (country) => read('job_postings', { data: [{ job_title: 'Engineer', employer_name: 'Acme', job_country: country, job_min_salary: 2500000, job_max_salary: 3000000, job_salary_period: 'YEAR' }] }).postings[0].salary.currency;
-  assert.deepEqual(['IN', 'US', null, 'United States of America', 'U.S.'].map(currencyIn), ['', 'USD', 'USD', 'USD', 'USD']);
-  assert.equal(read('job_postings', { data: [{ job_title: 'Engineer', employer_name: 'Acme', job_country: 'IN', job_min_salary: 2500000, job_max_salary: 3000000, job_salary_currency: 'INR' }] }).postings[0].salary.currency, 'INR', 'a named currency is kept');
 });

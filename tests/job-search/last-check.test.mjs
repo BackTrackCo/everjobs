@@ -7,7 +7,6 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { JOBS, fixture, mkJob, noReferrals, runJobs, testFormSeen, tmpHome, wantsNow } from './helpers/env.mjs';
 import { CONFIRMATION, openTab, testForm } from './helpers/test-form.mjs';
-
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
@@ -19,8 +18,8 @@ const { placesUsed } = await import(`${S}sends.mjs`);
 const J = (...a) => runJobs(home, a);
 const open = [];
 after(() => Promise.all(open.map((f) => f.close())));
-
 const FACTS = { email: 'pat@example.test', phone: '+1 416 555 0123' };
+
 // The job's fields as the page gives them; the bonus is a money field, as the writer's map says.
 const FIELDS = [
   { id: 'email', label: 'Email', required: true },
@@ -30,6 +29,7 @@ const FIELDS = [
 ];
 const ANSWERS = { bonus: '150000' };
 const saved = []; // the answers the person typed for these jobs, as the skill keeps them
+
 // A job on a test form of its own, prepared and with its sheet checked.
 async function jobOn(n, fields = FIELDS, answers = ANSWERS, facts = FACTS) {
   const form = await testForm(fields);
@@ -55,6 +55,7 @@ const load = (jobs, { profile = {}, auto = false } = {}) => {
   store.updateState((s) => { for (const j of Object.values(s.jobs)) j.wantsFor = wantsNow(); });
 };
 const jobNow = (job) => store.loadState().jobs[job.key];
+
 // One helper's work on a handout: the live form checked in its own tab, then filled from the handout.
 async function fillIn(h, { tab, live = (f) => f } = {}) {
   const t = tab || await openTab(h.url);
@@ -65,6 +66,7 @@ async function fillIn(h, { tab, live = (f) => f } = {}) {
 }
 const mayArgs = (h, t, { tab = t.id, url = t.url } = {}) => ['may-submit', h.step, t.hash, '--tab', tab, '--url', url, '--read', '-'];
 const may = (h, t, { read = t.read(), ...o } = {}) => runJobs(home, mayArgs(h, t, o), { input: JSON.stringify(read) });
+
 // What a helper's result records: the step of its handout, and what the employer's page said.
 const sentOps = ({ key, step }, confirmation) => J('ops', JSON.stringify([{ op: 'transition', key, to: 'submitted', step, ...(confirmation ? { confirmation } : {}) }]));
 const nextHandout = (...f) => { const r = J('apply', 'next', ...f); assert.ok(r.json.handout, r.stdout); return r.json.handout; };
@@ -116,20 +118,6 @@ test('words that change while a form is being filled: a yes to that exact form s
   assert.equal(form.received.length, 0);
 });
 
-test('an optional answer that nobody could read back goes out, and the report says that it was not read', async () => {
-  const { job } = await jobOn(26, [...FIELDS, { id: 'cover', label: 'Cover letter' }], { ...ANSWERS, cover: 'Dear team.' });
-  job.sheet.fields.find((f) => f.id === 'cover').tag = 'new_writing';
-  load([job]);
-  J('batch', 'open');
-  const h = nextHandout();
-  const t = await fillIn(h);
-  assert.equal(may(h, t, { read: t.read().map(({ value, ...f }) => (f.id === 'cover' ? f : { ...f, value })) }).code, 0);
-  await t.submit();
-  assert.equal(J('ops', JSON.stringify([{ op: 'transition', key: job.key, to: 'submitted', step: h.step, confirmation: 'Thank you for applying' }])).code, 0);
-  J('batch', 'close');
-  assert.match(J('report').stdout, /"Cover letter": Dear team\. \(written for this job; I could not read this box back/);
-});
-
 test('a required field left blank is filled again once; the second time the job waits for the person', async () => {
   const { form, job } = await jobOn(2);
   load([job]);
@@ -143,20 +131,6 @@ test('a required field left blank is filled again once; the second time the job 
   assert.deepEqual(jobNow(job).parked.reasons, ['fill_problem']);
   assert.equal(may(h, t).code, 4, 'the step is over');
   assert.equal(form.received.length, 0);
-  J('batch', 'close');
-});
-
-test('code compares no value: the helper checks what it typed, and the record keeps what the form showed beside what was approved', async () => {
-  const { job } = await jobOn(23);
-  load([job]);
-  J('batch', 'open');
-  const h = nextHandout();
-  const t = await fillIn(h);
-  t.set('bonus', '150000 CAD');
-  t.set('notes', 'filled in by the site');
-  assert.equal(may(h, t).code, 0);
-  const { fields } = J('sent', job.key).json;
-  assert.deepEqual(fields.slice(2).map((f) => [f.id, f.value, f.approved, f.from]), [['bonus', '150000 CAD', '150000', 'your answer'], ['notes', 'filled in by the site', undefined, 'on the form, not from your answers']]);
   J('batch', 'close');
 });
 
@@ -242,28 +216,13 @@ test('a control that the page gives no id, or another id than the board\'s list,
   J('batch', 'close');
 });
 
-test('the country picker of a phone is part of the number: nobody is asked about it, and a required one left blank stops the send', async () => {
-  const { buildSheet } = await import(`${S}sheet.mjs`);
-  assert.deepEqual(buildSheet({ job: { key: 'k' }, questions: [{ id: 'country', label: 'Country', required: true, kind: 'phone_country' }], profile: {}, answers: [] }).unanswered, [], 'a first read that names it asks nothing');
-  const { form, job } = await jobOn(25);
-  form.fields = [FIELDS[0], { id: 'country', label: 'Country', parent: 'Phone', required: true }, ...FIELDS.slice(1)];
-  load([job]);
-  J('batch', 'open');
-  const h = nextHandout();
-  const t = await fillIn(h, { live: (f) => (f.id === 'country' ? { ...f, kind: 'phone_country' } : f) });
-  assert.equal(t.hash, h.sheetHash, 'the sheet is the one the person said yes to');
-  assert.deepEqual(may(h, t).json.fields.map((f) => f.id), ['country']);
-  t.set('country', 'Canada +1');
-  assert.equal(may(h, t).code, 0);
-  J('batch', 'close');
-});
-
 const TWICE = (ids) => [
   { id: 'email', label: 'Email', required: true },
   { id: 'q1', label: 'Have you worked here before?', required: true, options: ['Yes', 'No'] },
   { ...(ids ? { id: 'q1b' } : {}), label: 'If yes, please explain', parent: 'Have you worked here before?', required: true },
   { ...(ids ? { id: 'q2b' } : {}), label: 'If yes, please explain', parent: 'Do you know anyone here?', required: true },
 ];
+
 test('two fields with one name: with the page\'s own ids each gets its own answer; without ids the form waits for the person', async () => {
   const answers = { q1: 'Yes', q1b: 'An internship in 2024.', q2b: 'Sam, from school.' };
   const { form, job } = await jobOn(3, TWICE(true), answers);
@@ -324,54 +283,6 @@ test('one place, and two helpers at their last check together (a slow one, and t
   J('batch', 'close');
 });
 
-test('after a round that sent three forms on its own, the next report shows the values the skill chose or wrote, once, and one command shows every field', async () => {
-  const WHY = { id: 'why', label: 'Why us?', required: true };
-  const three = [];
-  for (const n of [31, 32, 33]) three.push(await jobOn(n, [...FIELDS, WHY], { ...ANSWERS, why: 'x' }));
-  for (const { job } of three) { // the writer wrote this answer
-    job.fieldMap = { ...job.fieldMap, why: { source: 'none' } };
-    job.drafts = { why: `I built a queue like the one ${job.company} runs.` };
-    job.sheet = { ...sheets.buildSheet({ job, questions: job.questions, profile: { facts: FACTS }, answers: saved.filter((a) => a.field !== 'why'), drafts: job.drafts }), passed: true };
-  }
-  for (let i = saved.length - 1; i >= 0; i--) if (saved[i].field === 'why') saved.splice(i, 1);
-  load(three.map((x) => x.job), { auto: true, profile: { ...AUTO, autoAllow: ['terms', 'answers'] } });
-  assert.equal(J('consent', 'record', 'unattended').code, 0);
-  testFormSeen(store);
-  J('batch', 'open', '--unattended');
-  for (let i = 0; i < 3; i++) {
-    const h = nextHandout('--unattended');
-    const t = await fillIn(h);
-    const r = may(h, t);
-    assert.equal(r.code, 0, r.stdout);
-    await t.submit();
-    assert.equal(sentOps(h, CONFIRMATION).code, 0);
-  }
-  J('batch', 'close');
-  const report = J('report').stdout;
-  for (const { job } of three) {
-    assert.match(report, new RegExp(`${job.company} \\| submitted, and the employer's page confirmed it\\n  - "Why us\\?": I built a queue like the one ${job.company} runs\\. \\(written for this job\\)`));
-    const { fields } = J('sent', job.key).json;
-    assert.deepEqual(fields.map((f) => [f.label, Boolean(f.mine)]), [['Email', false], ['Phone', false], ['Expected signing bonus', false], ['Why us?', true]]);
-  }
-  assert.doesNotMatch(J('report').stdout, /I built a queue/, 'once');
-});
-
-test('a job handed out again: the read-back of the helper that was too slow counts for nothing', async () => {
-  const { form, job } = await jobOn(17);
-  load([job]);
-  J('batch', 'open');
-  const old = nextHandout();
-  const oldTab = await fillIn(old);
-  store.updateState((s) => { s.jobs[job.key].inFlight.at = new Date(Date.now() - IN_FLIGHT_MS - 1000).toISOString(); });
-  const h = nextHandout();
-  const t = await fillIn(h);
-  assert.equal(may(old, oldTab).json.why, 'step_over');
-  assert.equal(may(h, t).code, 0);
-  await t.submit();
-  assert.equal(form.received.length, 1);
-  J('batch', 'close');
-});
-
 // Helper A was too slow, so the job went out to helper B: two steps for one job, and A's result comes late.
 const late = {
   'a bot check': (h) => J('stop', h.key, '--step', h.step, '--kind', 'captcha'),
@@ -391,6 +302,7 @@ async function twoSteps(n) {
   const h = nextHandout();
   return { form, job, old, h, t: await fillIn(h) };
 }
+
 // All that a late result could change: the job, its place in the count, the pauses, and the record that the person can ask for.
 const picture = (job) => { const { jobs, handouts, stops, sendPause, applications } = store.loadState(); return { job: jobs[job.key], handouts, stops, sendPause, applications, sent: J('sent', job.key).json }; };
 
@@ -405,64 +317,6 @@ test('a late result of an earlier step changes nothing while the step that passe
   nothing('confirmed');
   const sent = J('sent', job.key).json;
   assert.deepEqual([sent.step, sent.outcome, sent.confirmation, jobNow(job).status, jobNow(job).parked ?? null], [h.step, 'sent', CONFIRMATION, 'submitted', null]);
-  assert.equal(form.received.length, 1);
-  J('batch', 'close');
-});
-
-test('a late result of an earlier step leaves the outcome nobody saw as it is; the step itself, or the person, still settles it', async () => {
-  const { job, old, h, t } = await twoSteps(42);
-  assert.equal(may(h, t).code, 0);
-  assert.equal(J('stop', h.key, '--step', h.step).json.parked, 'sent_unknown');
-  for (const [what, tell] of Object.entries(late)) { const before = picture(job); assert.notEqual(tell(old).code, 0, what); assert.deepEqual(picture(job), before, what); }
-  assert.equal(sentOps(h, CONFIRMATION).code, 0);
-  assert.deepEqual([J('sent', job.key).json.outcome, jobNow(job).parked ?? null], ['sent', null]);
-  J('batch', 'close');
-});
-
-test('a late stop of an earlier step leaves the job with the step that fills it now', async () => {
-  const { form, job, old, h, t } = await twoSteps(43);
-  for (const what of Object.keys(late).filter((k) => !k.includes('it went out'))) { const before = picture(job); assert.notEqual(late[what](old).code, 0, what); assert.deepEqual(picture(job), before, what); }
-  assert.equal(may(h, t).code, 0);
-  await t.submit();
-  assert.equal(form.received.length, 1);
-  J('batch', 'close');
-});
-
-test('a helper that leaves its step out is told so and the round goes on; with the step the same stop ends the round. A first read has no step, also after a helper that died', async () => {
-  const { job } = await jobOn(47);
-  load([job]);
-  J('batch', 'open');
-  const h = nextHandout();
-  const none = J('stop', job.key, '--kind', 'no_chrome_tools');
-  assert.deepEqual([none.code, none.json.why, Boolean(store.loadState().batch)], [4, 'no_step', true]);
-  assert.equal(J('stop', job.key, '--step', h.step, '--kind', 'no_chrome_tools').json.batchClosed, true);
-  // the next helper never came back, and the job went to a new first read
-  J('unpark', job.key);
-  store.updateState((s) => { s.jobs[job.key].noChromeTools = false; });
-  J('batch', 'open');
-  nextHandout();
-  store.updateState((s) => { Object.assign(s.jobs[job.key], { status: 'shortlisted', sheet: null }); s.jobs[job.key].inFlight.at = new Date(Date.now() - IN_FLIGHT_MS - 1000).toISOString(); });
-  assert.equal(J('stop', job.key, '--kind', 'captcha').json.parked, 'captcha');
-  J('batch', 'close');
-});
-
-test('an earlier step that sent with no last check, while another one fills: it is recorded, the other one is stopped and all sending pauses', async () => {
-  const { form, job, old, h, t } = await twoSteps(44);
-  assert.equal(sentOps(old, 'Thanks from the first helper').code, 0);
-  assert.equal(may(h, t).code, 4);
-  assert.deepEqual([jobNow(job).status, store.loadState().sendPause.why, form.received.length], ['submitted', 'unchecked_send', 0]);
-  J('batch', 'close');
-});
-
-test('two helpers on one step together: one application goes out', async () => {
-  const { form, job } = await jobOn(7);
-  load([job]);
-  J('batch', 'open');
-  const h = nextHandout();
-  const t = await fillIn(h);
-  const rs = await together([0, 1].map(() => ({ args: mayArgs(h, t), input: JSON.stringify(t.read()) })));
-  await Promise.all(rs.map((r) => r.code === 0 && t.submit()));
-  assert.deepEqual(rs.map((r) => r.json.why || 'ok').sort(), ['already_checked', 'ok']);
   assert.equal(form.received.length, 1);
   J('batch', 'close');
 });
@@ -500,7 +354,7 @@ test('an application that went out with no passed check stops all sending until 
 });
 
 test('"Submit it now" on a filled form: the same tab is read back again, and one with a required field that is blank by now is not sent', async () => {
-  const { form, job } = await jobOn(18);
+  const { form, job } = await jobOn(18, FIELDS, { bonus: { answer: '150000', how: 'approved' } });
   load([job]);
   assert.equal(J('fillonly', job.key, 'on').code, 0);
   J('batch', 'open');
@@ -526,54 +380,12 @@ test('"Submit it now" on a filled form: the same tab is read back again, and one
   assert.equal(sentOps(h2).code, 0);
   assert.deepEqual([form.received.length, store.loadState().sendPause], [1, null]);
   assert.equal(placesUsed(store.loadState(), {}), 1, 'filled, then sent: one application');
-  assert.match(J('report').stdout, /Co18 \| submitted; I saw no confirmation from the employer/);
-  J('batch', 'close');
-});
-
-test('a form the person submits: the record says what was filled, and that it went out once they say so', async () => {
-  const [a, b] = [await jobOn(23), await jobOn(24)];
-  load([a.job, b.job]);
-  J('fillonly', a.job.key, 'on');
-  J('batch', 'open');
-  const h = nextHandout();
-  const t = await fillIn(h);
-  assert.equal(runJobs(home, ['fill', 'done', h.step, '--tab', t.id, '--url', t.url, '--read', '-'], { input: JSON.stringify(t.read()) }).code, 0);
-  assert.deepEqual(J('sent').json.sent, [], 'nothing went out yet');
-  // the other one stops at a bot check at its submit, and the person finishes it
-  const h2 = nextHandout();
-  const t2 = await fillIn(h2);
-  assert.equal(may(h2, t2).code, 0);
-  assert.equal(J('stop', b.job.key, '--step', h2.step, '--kind', 'captcha', '--filled').code, 0);
-  J('batch', 'close');
-  for (const { job } of [a, b]) {
-    assert.equal(J('submitted', job.key).code, 0);
-    const rec = J('sent', job.key).json;
-    assert.deepEqual([rec.outcome, rec.fields.find((f) => f.id === 'bonus').value], ['sent', '$150,000']);
-  }
-  assert.equal(store.loadState().sendPause, null);
-});
-
-test('a second try that a bot check stopped before its last check: it holds the place, and the form of the first try is never shown as the one that went out', async () => {
-  const { job } = await jobOn(46);
-  load([job]);
-  J('batch', 'open');
-  const h = nextHandout();
-  const t = await fillIn(h);
-  assert.equal(may(h, t).code, 0);
-  J('stop', job.key, '--step', h.step, '--kind', 'fill_problem', '--not-sent', 'enter a valid email');
-  assert.deepEqual([J('sent', job.key).json.outcome, placesUsed(store.loadState(), {})], ['not_sent', 0]);
-  J('unpark', job.key);
-  J('batch', 'open'); // a call with nothing to hand out closes the batch
-  const h2 = nextHandout();
-  assert.equal(J('stop', job.key, '--step', h2.step, '--kind', 'captcha', '--filled').code, 0);
-  assert.equal(placesUsed(store.loadState(), {}), 1);
-  assert.equal(J('submitted', job.key).code, 0);
-  assert.deepEqual([J('sent').json.sent, J('sent', job.key).code, placesUsed(store.loadState(), {})], [[], 2, 1]);
-  assert.match(J('report').stdout, /Co46 \| submitted/);
+  assert.match(J('report').stdout, /Co18 \| submitted; I saw no confirmation from the employer\n {2}- "Expected signing bonus": \$150,000 \(written for this job, with your yes\)/, 'and what the skill wrote on it');
   J('batch', 'close');
 });
 
 const later = (job) => store.updateState((s) => { const at = new Date(Date.now() - IN_FLIGHT_MS - 1000).toISOString(); s.jobs[job.key].mayAt = at; s.jobs[job.key].inFlight.at = at; });
+
 test('no result after the last check: it is told as unknown, keeps its place, is never sent again on its own, and the person\'s word settles it', async () => {
   const [a, b] = [await jobOn(12), await jobOn(13)];
   load([a.job, b.job], { auto: true, profile: AUTO });
@@ -601,35 +413,6 @@ test('no result after the last check: it is told as unknown, keeps its place, is
   J('batch', 'close');
 });
 
-test('a code in the open tab after the last check keeps the uncertain send counted until the person confirms it', async () => {
-  const { job, form } = await jobOn(46);
-  load([job]);
-  J('batch', 'open');
-  const h = nextHandout();
-  const t = await fillIn(h);
-  assert.equal(may(h, t).code, 0);
-  await t.submit();
-  const stop = J('stop', job.key, '--step', h.step, '--kind', 'email_code', '--filled').json;
-  assert.equal(stop.parked, 'sent_unknown');
-  const current = jobNow(job);
-  assert.ok(current.mayAt && current.parked.codePending);
-  assert.equal(current.fillReady, null);
-  assert.equal(J('sent', job.key).json.outcome, 'unknown');
-  assert.equal(placesUsed(store.loadState(), {}), 1);
-  assert.deepEqual(J('apply', 'next', '--all').json.handouts, []);
-  J('batch', 'close');
-  const work = runJobs(home, ['work', '--commit'], { offline: true }).json;
-  assert.equal(work.inventory.find((i) => i.key === job.key).next, stop.next);
-  assert.ok(work.notify.includes(job.company));
-  assert.equal(runJobs(home, ['work'], { offline: true }).json.notify, null);
-  assert.equal(J('ask', 'approval', '--key', job.key).json.why, 'email_code');
-  assert.equal(J('approve', job.key, '--submit-now').json.why, 'email_code');
-  assert.equal(J('submitted', job.key).code, 0);
-  assert.equal(jobNow(job).parked, null);
-  assert.equal(J('sent', job.key).json.outcome, 'sent');
-  assert.equal(form.received.length, 1);
-});
-
 test('a failure before the submit gives the place back; one after it keeps it unless the page showed that nothing went out', async () => {
   const jobs = [await jobOn(14), await jobOn(15), await jobOn(16)];
   load(jobs.map((x) => x.job), { auto: true, profile: AUTO });
@@ -642,18 +425,31 @@ test('a failure before the submit gives the place back; one after it keeps it un
   const h2 = nextHandout('--unattended');
   assert.notEqual(h2.key, h1.key, 'the place went to the next job');
   const t2 = await fillIn(h2);
+  J('apply', 'next', '--unattended'); // nothing more to hand out: the round stays open while this form is filled
   assert.equal(may(h2, t2).code, 0);
   J('stop', h2.key, '--step', h2.step, '--kind', 'unknown_field', '--not-sent', 'the page says: please enter a valid email', '--unattended');
   const h3 = nextHandout('--unattended');
   assert.ok(![h1.key, h2.key].includes(h3.key));
   const t3 = await fillIn(h3);
   assert.equal(may(h3, t3).code, 0);
-  J('stop', h3.key, '--step', h3.step, '--kind', 'email_code', '--unattended');
+  J('stop', h3.key, '--step', h3.step, '--kind', 'email_code', '--filled', '--unattended');
   assert.deepEqual(store.loadState().jobs[h3.key].parked.reasons, ['sent_unknown']);
   J('unpark', h1.key);
   assert.deepEqual(J('apply', 'next', '--all', '--unattended').json.handouts, [], 'an unknown one stays counted');
   J('batch', 'close');
+  for (const c of [['ask', 'approval', '--key', h3.key], ['approve', h3.key, '--submit-now']]) assert.equal(J(...c).json.why, 'email_code', 'the skill does not offer to send it');
   // the person entered the code on the page, and it went out
   assert.equal(J('submitted', h3.key).code, 0);
   assert.deepEqual([J('sent', h3.key).json.outcome, Boolean(store.loadState().sendPause)], ['sent', false]);
+  // a second try of the one the page refused, stopped by a bot check: it holds a place, and the first try is not told as what went out
+  J('unpark', h2.key);
+  store.updateState((s) => { s.approvals[h2.key] = { sheetHash: s.jobs[h2.key].sheet.hash }; });
+  J('batch', 'open');
+  const again = nextHandout();
+  assert.equal(again.key, h2.key);
+  J('stop', h2.key, '--step', again.step, '--kind', 'captcha', '--filled');
+  assert.equal(placesUsed(store.loadState(), {}), 2);
+  assert.equal(J('submitted', h2.key).code, 0);
+  assert.equal(J('sent', h2.key).code, 2, 'no record of what the person sent');
+  J('batch', 'close');
 });

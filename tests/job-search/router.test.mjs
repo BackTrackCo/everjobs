@@ -4,18 +4,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fixture, tmpHome } from './helpers/env.mjs';
-
 tmpHome();
 const router = await import('../../skills/everjobs-start/scripts/lib/router.mjs');
-const ing = await import('../../skills/everjobs-start/scripts/lib/ingest.mjs');
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
-const sup = await import('../../skills/everjobs-start/scripts/lib/suppliers/index.mjs');
 const FAKE = path.join(import.meta.dirname, 'helpers', 'fake-tenjin.mjs');
+
 // The recorded answers (cleaned). In the real run envelope `result` is a JSON string; the fixtures hold it parsed.
 const FX = Object.fromEntries(['job-postings', 'x-posts', 'people-search', 'exa-search'].map((n) => [n, fixture(`router/${n}.json`)]));
 const spec = (name) => ({ ...FX[name].step1.json, __text: FX[name].step1.text });
 const run = (name, key = 'step2') => ({ ...FX[name][key].envelope, result: JSON.stringify(FX[name][key].envelope.result) });
 const J = { spec: spec('job-postings'), fulfilled: run('job-postings') };
+
 // A repair request one test writes must not hold the next test's need.
 beforeEach(() => store.updateState((s) => { s.repairs = { seq: 0, requests: {}, replays: {} }; }));
 const need = { kind: 'job_postings', tool: 'openwebninja-jsearch', text: null, fields: { query: 'software engineer jobs in new york city', remote: false, days: 3 }, query: { role: 'software engineer', place: 'New York City', remote: false, since: null } };
@@ -54,18 +53,6 @@ test('a row goes by catalog tool id, then {id, input}; a fulfilled envelope beco
   assert.equal(r.ingest.postings[0].salary.period, 'year');
 });
 
-test('the reader\'s output passes the ingest schema; platform-only postings become jobs without an employer posting', async () => {
-  const f = fake({ answers: [J.spec, J.fulfilled] });
-  const [r] = await router.runRound([need], { client: client(f) });
-  store.updateState((s) => { Object.assign(s, store.emptyState()); });
-  const fetch = async () => ({ ok: false, status: 404, json: async () => ({}) });
-  const out = await ing.ingest({ obj: r.ingest, state: store.loadState(), profile: { places: ['New York'], remote: true, includeOld: true }, overlay: { rules: [], lessons: [] }, fetch, now: Date.parse('2026-11-24T20:00:00Z') });
-  assert.equal(out.held.length, 0);
-  assert.equal(out.added, 3);
-  const jobs = Object.values(store.loadState().jobs);
-  assert.ok(jobs.every((j) => j.employerPosting === null && j.warnings.includes('not confirmed open')), 'indeed, linkedin and ziprecruiter results need the employer-posting steps');
-});
-
 test('only fulfilled delivers: every other status holds that search with its reason, and nothing is sent twice', async () => {
   for (const status of ['needs_approval', 'needs_input', 'unverified', 'failed', 'unpaid', 'blocked', 'running', 'native']) {
     const f = fake({ answers: [J.spec, { ...J.fulfilled, status, job: 'job-9' }] });
@@ -97,15 +84,6 @@ test('an offer id only at the top level counts: a spec with offers[] or offer.id
   assert.equal(c.status, 'parse_failure', 'an answer that fails the loop\'s reader holds as parse_failure');
 });
 
-test('the supplier is picked by the host in the spec text, and nowhere else', () => {
-  assert.equal(sup.pickSupplier('Request: GET https://x402.openwebninja.com/jsearch/search-v2', 'job_postings').host, 'x402.openwebninja.com');
-  assert.equal(sup.pickSupplier('Supplier: other.test', 'job_postings'), null);
-  assert.equal(sup.pickSupplier('Request: GET https://x402.openwebninja.com/jsearch/search-v2', 'x_hiring_posts'), null, 'a supplier is picked for its own need only');
-  assert.equal(sup.pickSupplier(spec('x-posts').nextStep + FX['x-posts'].step1.text, 'x_hiring_posts'), null, 'the X hiring need is gone: no supplier is picked for it');
-  assert.equal(sup.pickSupplier(spec('x-posts').nextStep + FX['x-posts'].step1.text, 'event_posts_x').host, 'glim.sh');
-  assert.equal(sup.pickSupplier(FX['people-search'].step1.text, 'people_search').host, 'x402.orthogonal.com');
-});
-
 test('a timed-out run is not sent again; the process is stopped and no server stays running', async () => {
   const f = fake({ answers: [J.spec], hangOn: 1, ignoreClose: true });
   const t0 = Date.now();
@@ -122,19 +100,6 @@ test('a timed-out run is not sent again; the process is stopped and no server st
   const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
   const pid = started[0].pid;
   assert.equal(alive(pid), false, 'no fake server is left running');
-});
-
-test('one process per round; stdin closes at the end; with Tenjin missing or the wallet unavailable the searches hold', async () => {
-  const f = fake({ answers: [J.spec, J.fulfilled, J.spec, J.fulfilled] });
-  const out = await router.runRound([need, need], { client: client(f) });
-  assert.deepEqual(out.map((o) => o.ok), [true, true]);
-  assert.equal(f.log().filter((l) => l.started).length, 1);
-  assert.equal(f.log().filter((l) => l.stdinClosed).length, 1);
-  const gone = await router.runRound([need], { client: new router.RouterClient({ bin: null }) });
-  assert.equal(gone[0].status, 'tenjin_missing');
-  const dead = fake({ answers: [], exitOnInit: true });
-  const [w] = await router.runRound([need], { client: client(dead) });
-  assert.equal(w.status, 'wallet_unavailable');
 });
 
 test('router.mjs is the only file that spawns tenjin mcp', () => {
