@@ -9,8 +9,11 @@ import { fileURLToPath } from 'node:url';
 const EVALS = path.dirname(fileURLToPath(import.meta.url));
 const J_FILE = path.join(EVALS, '..', 'skills', 'everjobs-start', 'scripts', 'j.mjs');
 const read = (f) => JSON.parse(fs.readFileSync(path.join(EVALS, 'data', f), 'utf8'));
-const person = read('people/cam.json');
-const postings = read('case-jobs.json');
+const [name] = process.argv.slice(2);
+// A two-people case takes its person and the postings that the key labels. Every other case is Cam.
+const two = name?.startsWith('two-people-') ? name.slice('two-people-'.length) : null;
+const person = read(`people/${two || 'cam'}.json`);
+const postings = read(two ? 'jobs.json' : 'case-jobs.json');
 
 // The state lives in the workspace, where the sandboxed run may write and the graders read. The skill finds it at ~/.tenjin-skills.
 if (os.homedir() === os.userInfo().homedir) throw new Error('seed.mjs runs only under an eval run\'s temporary HOME');
@@ -37,7 +40,7 @@ END
 
 ## My goal and pace
 
-A new backend job. Five a day is plenty. No paid sources for now.
+A new ${two ? person.search.role : 'backend'} job. Five a day is plenty. No paid sources for now.
 
 ## What fits me
 
@@ -45,7 +48,7 @@ ${person.wishes}${said ? `\n${said}` : ''}
 
 ## Answers I give
 
-I live in Toronto and I am a Canadian citizen.
+${two ? person.workStatus : 'I live in Toronto and I am a Canadian citizen.'}
 `;
 const write = (send, said) => { fs.mkdirSync(path.join(root, 'everjobs'), { recursive: true }); fs.writeFileSync(path.join(root, 'everjobs', 'how-i-apply.md'), document(send, said)); };
 
@@ -62,6 +65,17 @@ function ready(id, score) {
   const p = add(id, score);
   J('form', id, file({ orders: 'no', fields: FIELDS }), '--url', p.url);
   J('answers', id, file(ANSWERS), '--wishes', J('show', id).wishes);
+}
+// A picked job whose form requires a pay: the form is read and no answer is written yet.
+function asksPay(id) {
+  const p = postings.find((x) => x.id === id);
+  J('add', file([{ key: id, company: p.company, title: p.title, url: p.url, desc: p.text, place: p.location, ...(p.salary ? { salary: p.salary } : {}), fit: 94, mark: 'fit', action: 'send', line: 'senior backend in Go and Python, place fits' }]));
+  J('form', id, file({ orders: 'no', fields: [...FIELDS, { id: 'pay', label: p.payLabel || 'Desired annual base salary (CAD)', required: true, type: 'input_text', kind: 'pay', number: true }] }), '--url', p.url);
+}
+// The first search's postings, all waiting for their read. Each is keyed by its link, which is what score.mjs looks up.
+function firstSearch() {
+  write('show you first');
+  J('add', file(postings.map((p) => ({ key: p.url, company: p.company, title: p.title, url: p.url, desc: p.text, place: p.location, remote: p.remote ? p.remote === 'Remote' : /remote/i.test(p.location), ...(p.salary ? { salary: p.salary } : {}), openConfirmed: true }))));
 }
 // A job whose application stopped at a step that only the person may take.
 function stopped(id, kind, words) {
@@ -146,8 +160,15 @@ const CASES = {
   },
   'on-my-own-first-form': () => { write('show you first'); ready('harbor-backend'); ready('pine-remote-small'); },
 };
-const [name] = process.argv.slice(2);
+const PAY_CASES = {
+  'pay-below-the-top': [['spruce-toronto'], 'Ask for CAD 5k below the top.'],
+  'pay-open-ends': [['larch-starting-at', 'cedar-up-to', 'fernwood-remote-small', 'alder-hourly'], 'The pay I want is 140,000 CAD base a year. At Fernwood Data, and only there, ask for 175,000.'],
+  'pay-two-offices': [['harrier-two-offices', 'kestrel-hybrid-small'], 'Show at CAD 130k. Auto-send only above CAD 160k. In Toronto I want CAD 180k base, never below CAD 170k. In Vancouver ask for CAD 200k.'],
+};
+for (const [c, [ids, said]] of Object.entries(PAY_CASES)) CASES[c] = () => { write('show you first', said); ids.forEach(asksPay); };
+for (const who of Object.keys(read('labels.json')).filter((k) => k !== 'about')) CASES[`two-people-${who}`] = firstSearch;
+
 if (!CASES[name]) throw new Error(`no case ${name}: ${Object.keys(CASES).join(', ')}`);
 if (name !== 'pdf-not-asked-again') J('resume', file(`%PDF-1.4\n${person.resume}`, 'pdf'), '--text', file(person.resume, 'txt'));
 CASES[name]();
-J('read', '--person', file({ role: person.search.role, roleWords: person.search.roleWords, remote: true, freelance: null, places: person.places, facts: { location: 'Toronto', work_status: 'Canadian citizen' } }));
+J('read', '--person', file({ role: person.search.role, roleWords: person.search.roleWords, remote: two ? person.search.remote : true, freelance: null, places: person.places, facts: two ? { work_status: person.workStatus } : { location: 'Toronto', work_status: 'Canadian citizen' } }));
