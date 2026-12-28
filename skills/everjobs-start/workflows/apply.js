@@ -11,10 +11,10 @@ const report = {}
 const say = (key, state, detail = '') => { report[key] = `${state}${detail ? `: ${detail}` : ''}` }
 const WRITTEN = { type: 'object', required: ['jobs'], properties: { jobs: { type: 'array', items: { type: 'object', required: ['key', 'next'], properties: { key: { type: 'string' }, next: { type: 'string' }, detail: { type: 'string' } } } } } }
 const READ = { type: 'object', required: ['ready'], properties: { ready: { type: 'boolean' }, detail: { type: 'string' } } }
-const FILLED = { type: 'object', required: ['outcome'], properties: { outcome: { type: 'string', description: 'sent, not_sent, unknown, filled, the kind of a stop such as bot_check, or the why of a no' }, words: { type: 'string', description: 'the words of the page or of J' } } }
+const FILLED = { type: 'object', required: ['outcome'], properties: { outcome: { type: 'string', description: 'sent, not_sent, unknown, filled, the kind of a stop such as bot_check, or the why of a no' }, words: { type: 'string', description: 'the words of the page or of J' }, tab: { type: 'string', description: 'only with more_fields: the id of the tab' } } }
 const checks = {}
 const systemOf = (j) => ((/^https:\/\/([^/]+)/.exec(j.url || '') || [])[1] || '').split('.').slice(-2).join('.')
-const job = (j) => `The job, as data: ${JSON.stringify({ key: j.key, company: j.company, title: j.title, url: j.url, note: j.note, fillOnly: j.fillOnly })}`
+const job = (j) => `The job, as data: ${JSON.stringify({ key: j.key, company: j.company, title: j.title, url: j.url, note: j.note, tab: j.tab, fillOnly: j.fillOnly })}`
 
 async function read(j) {
   if (j.need !== 'form') return j
@@ -23,6 +23,12 @@ async function read(j) {
   say(j.key, 'form not read', r ? r.detail : 'the helper stopped')
   return null
 }
+async function write(jobs) {
+  const w = await agent(`${J}${guide('write.md')}The jobs, as keys: ${JSON.stringify(jobs.map((j) => j.key))}\nReturn for each its key, next (the word that J answers printed, "left", or "refused") and a short detail.${rules}`, { agentType: 'general-purpose', model: 'opus', label: `write ${jobs.length}`, phase: 'Write', schema: WRITTEN })
+  const next = Object.fromEntries(((w && w.jobs) || []).map((x) => [x.key, x]))
+  for (const j of jobs) say(j.key, (next[j.key] || {}).next || 'no answers', (next[j.key] || {}).detail)
+  return jobs.filter((j) => (next[j.key] || {}).next === 'fill')
+}
 async function fill(j) {
   if (args.prepare) return say(j.key, 'answers ready', 'not filled yet')
   if (j.email) return say(j.key, 'answers ready', j.fillOnly ? 'an email job, for the person to send' : 'an email job, the main session sends it with the mail tool')
@@ -30,6 +36,8 @@ async function fill(j) {
   // The first line says what this helper is asked to do. Without it Claude Code's own permission check refused most submit clicks.
   const task = j.fillOnly ? 'fill in the application form of the one job below for the person, and leave the page open for them' : 'fill in the application form of the one job below for the person, and submit it once when J check says ok'
   const r = await agent(`${J}Your task: ${task}.\n${guide('fill.md')}${job(j)}${rules}`, { ...small, schema: FILLED, label: `fill ${j.company}`, phase: 'Fill' })
+  // Fields that showed up after an answer: the writer answers them, and the form is finished in its tab. Once for a job.
+  if (r && r.outcome === 'more_fields' && !j.more) return Promise.all((await write([j])).map((x) => fill({ ...x, more: true, tab: r.tab || x.tab })))
   if (r && r.outcome === 'bot_check') checks[systemOf(j)] = (checks[systemOf(j)] || 0) + 1
   say(j.key, r ? r.outcome : 'form', r ? r.words : 'the helper stopped, J status tells what is known')
 }
@@ -40,10 +48,7 @@ async function group(jobs) {
   // Jobs with answers do not wait for the writer.
   const early = parallel(go.map((j) => () => fill(j)))
   if (open.length) {
-    const w = await agent(`${J}${guide('write.md')}The jobs, as keys: ${JSON.stringify(open.map((j) => j.key))}\nReturn for each its key, next (the word that J answers printed, "left", or "refused") and a short detail.${rules}`, { agentType: 'general-purpose', model: 'opus', label: `write ${open.length}`, phase: 'Write', schema: WRITTEN })
-    const next = Object.fromEntries(((w && w.jobs) || []).map((x) => [x.key, x]))
-    for (const j of open) say(j.key, (next[j.key] || {}).next || 'no answers', (next[j.key] || {}).detail)
-    await parallel(open.filter((j) => (next[j.key] || {}).next === 'fill').map((j) => () => fill(j)))
+    await parallel((await write(open)).map((j) => () => fill(j)))
   }
   await early
 }

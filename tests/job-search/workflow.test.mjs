@@ -49,6 +49,17 @@ test('after two bot checks on one hiring system its other forms wait, and other 
   const all = await run([1, 2, 3].map((n) => at(n, 'one.example')), async () => ({ outcome: 'harmful_page', words: '' }));
   assert.ok(all.every((x) => /harmful_page/.test(x)));
 });
+test('a form that shows more fields gets their answers and is finished in its tab, one time', async () => {
+  const calls = [];
+  const out = await run([job(1, 'fill')], async (p, o) => {
+    calls.push([o.phase, /"tab":"t9"/.test(p)]);
+    return o.phase === 'Write' ? { jobs: [{ key: 'k1', next: 'fill' }] } : { outcome: 'more_fields', tab: 't9' };
+  });
+  assert.deepEqual(calls, [['Fill', false], ['Write', false], ['Fill', true]]);
+  assert.match(out[0], /more_fields/);
+  const held = await run([job(1, 'fill')], async (p, o) => (o.phase === 'Write' ? { jobs: [{ key: 'k1', next: 'yes' }] } : { outcome: 'more_fields', tab: 't9' }));
+  assert.match(held[0], /yes/);
+});
 test('a note travels with the job, and an email job gets no form helper', async () => {
   const prompts = {};
   await run([{ ...job(1, 'form'), note: 'new_field: Which visa?' }, job(2, 'fill')], async (p, o) => { prompts[o.phase] = p; return o.phase === 'Read' ? { ready: false } : { outcome: 'sent' }; });

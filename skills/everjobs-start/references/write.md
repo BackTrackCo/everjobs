@@ -6,7 +6,7 @@ For each job:
 
 **1. Does it still fit?** The person's words may be newer than the pick. If they rule the job out ("only remote", "no agencies"), run `J leave <key> --why "<their words>"` and go on. If they want to see such a job first ("show me Series A companies first"), add `--show-first "<their exact words in the document>"` in step 3.
 
-**2. Answer every field.** One entry each: `{"id", "kind", "by", "words", "value"}`.
+**2. Answer every field.** With `added` in `form`, only the fields that it names: the other answers stand. One entry each: `{"id", "kind", "by", "words", "value"}`.
 - `"by": "words"`: a fact. `words` is an exact quote from the document or the resume that says it. `value` is what goes on the form, and may be the option that means the same. Quote enough that a stranger would agree. Years with a tool, a degree, a title, a date: only when the quote says it.
 - `"by": "written"` with `"kind": "open"`: an open question, in your words.
 - `"by": "found"`: how they heard about the job. `words` quotes the job's `found`.
@@ -14,6 +14,7 @@ For each job:
 - `"by": "letter"` with `"kind": "file"`: a file field that asks for a cover letter. `value` is the letter, and `name` is the person's name as the resume has it. It goes up as a file. Never put `resume` there.
 - `"by": "agree"`: a box that the form requires. A statement that the information is true needs no more. A legal one needs `words`: the quote with which the person allows required terms.
 - `"by": "decline"`: the form's own "No" to a legal box, with that option as `value` and the person's `words` for it.
+- `"by": "today"`: the date beside a signature or a statement.
 - `"by": "none"`: an optional field with nothing to say. Also a required one that nothing answers, or a list where no option says what is true, which `back` of the job can name too: add `"ask"`, the question to the person in plain words that makes sense for every form ("Do you need a visa to work in Canada?").
 
 Name the `kind` when a field is `ai_use`, `legal`, `demographic`, `work_right`, `pay` or `attest`, also when the reader missed it:

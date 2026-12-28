@@ -10,13 +10,13 @@ import { isNever, isPage, hostsOf, postingOf } from './sites.mjs';
 const KINDS = {
   private: ['none'],
   ai_use: ['words', 'none'],
-  legal: ['agree', 'decline', 'words', 'none'],
-  demographic: ['words', 'none'],
+  legal: ['agree', 'decline', 'words', 'today', 'none'],
+  demographic: ['words', 'today', 'none'],
   work_right: ['words', 'none'],
   pay: ['words', 'none'],
-  attest: ['agree', 'words', 'none'],
+  attest: ['agree', 'words', 'today', 'none'],
   file: ['resume', 'letter', 'none'],
-  fact: ['words', 'found', 'resume', 'none'],
+  fact: ['words', 'found', 'resume', 'today', 'none'],
   open: ['words', 'found', 'written', 'none'],
 };
 const ORDER = Object.keys(KINDS);
@@ -116,6 +116,7 @@ function answerOne(f, a, text) {
   // Employers would get the plain text file, so it goes up only by the person's words for it.
   if (by === 'resume' && kind === 'file' && text.onlyText) return hasWords(text.document, a.words) ? { item: { ...base, value: '<resume>', words: String(a.words), in: 'document' } } : { bad: 'their resume on file is only a text file. Quote in words where the document says that it may go to employers, else use none and ask for the PDF or Word file' };
   if (by === 'resume') return kind === 'file' ? { item: { ...base, value: '<resume>' } } : fits(f, text.whole) || { item: { ...base, value: text.whole } };
+  if (by === 'today') return fits(f, '<today>') || { item: { ...base, value: '<today>' } }; // the day of signing: J start gives the date
   // A box is the person's own act: legal ones only with their words. "This is true" needs none when the reader too saw it as that.
   const quoted = by === 'words' || by === 'found' || by === 'decline' || (by === 'agree' && !(kind === 'attest' && f.kind === 'attest'));
   if (by === 'agree' && f.required !== true) return { bad: 'agree is only for a box that the form is seen to require: leave it empty (none), or quote the words of the person' };
@@ -200,12 +201,13 @@ export function readBack(job, items, list, file, letter) {
     if (item && item.value === '<resume>' && x && x.value && ![].concat(x.value).every((v) => path.basename(String(v).replace(/\\/g, '/')) === file)) add(f, `another file than ${file}`);
     if (item && item.value === '<letter>' && x && x.value && ![].concat(x.value).every((v) => path.basename(String(v).replace(/\\/g, '/')) === letter)) add(f, `another file than ${letter}`);
   }
+  const fresh = more.filter((x) => x.required !== false && (x.value === undefined || x.value === null || blank(x.value)));
   for (const x of more) {
-    if (x.required !== false && (x.value === undefined || x.value === null || blank(x.value))) add(x, 'a required field that nobody answered');
+    if (fresh.includes(x)) { add(x, 'a required field that nobody answered'); problems.at(-1).fresh = true; }
     else if ((PRIVATE.test(x.label) || GUARDED.includes(x.kind)) && x.value !== undefined && x.value !== null && !blank(x.value)) add(x, 'must stay empty: clear it');
   }
   const shown = pairs.map(({ f, item, x }) => ({ label: f.label, ...(f.text ? { text: f.text } : {}), ...(f.parent ? { parent: f.parent } : {}), kind: item ? item.kind : f.kind, by: item ? item.by : 'none', ...(item && item.words ? { words: item.words } : {}), ...(item && item.posting ? { posting: item.posting } : {}), ...(item && item.gap ? { gap: item.gap } : {}), ...(item && item.own ? { own: true } : {}), ...(item && item.letter ? { letter: item.letter } : {}), value: x ? x.value ?? null : null, ...(item && item.by !== 'none' ? { answer: item.value } : {}) }));
-  return { problems, fields: [...shown, ...more.map((x) => ({ label: x.label, by: 'the page', value: x.value ?? null }))] };
+  return { problems, fresh, fields: [...shown, ...more.map((x) => ({ label: x.label, by: 'the page', value: x.value ?? null }))] };
 }
 
 // ---- the resume file ----

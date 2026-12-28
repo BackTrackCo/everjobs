@@ -51,7 +51,7 @@ const USAGE = {
     ['`J start <key> --tab <id>`', 'Opens one step. An email needs no tab', '`step`, `url`, `tab`, `fill` [{`id`, `label`, `parent`, `value`}], `leaveEmpty`, `file`, `minutes`, with `you press submit` also `fillOnly` and `tell` (say it when you hand the tab over). A cover letter is an entry of `fill` with its own `file`, `<name> cover letter.txt`. Email: `to`, `subject`, `text`'],
   ],
   check: [
-    ['`J check <step> <file> --tab <id> --url <page> [--no-file "<what happened>"]`', 'The last check of the filled form: the same object, `orders` answered again, `fields` with what each field shows now in `value` (`["Resume.pdf"]` for a file). Email: the file is `{"to","subject","text"}`', '`next`. Or `why`, with `problems` (repair and check again) or `over: true` (the step is over). `why: file`: all is right but a file that is not there. `why: filled` (only with `you press submit`): all is right, the job is `filled`, leave the tab open. With `--no-file` also when only the file is missing: `add` names its fields, and the person adds it'],
+    ['`J check <step> <file> --tab <id> --url <page> [--no-file "<what happened>"]`', 'The last check of the filled form: the same object, `orders` answered again, `fields` with what each field shows now in `value` (`["Resume.pdf"]` for a file). Email: the file is `{"to","subject","text"}`', '`next`. Or `why`, with `problems` (repair and check again) or `over: true` (the step is over). `why: more_fields`: the form shows required fields (`labels`) that it did not have before. The step is over, the job goes to the writer for these (`added` in its form), and then back to its `tab`. Once for a job. `why: file`: all is right but a file that is not there. `why: filled` (only with `you press submit`): all is right, the job is `filled`, leave the tab open. With `--no-file` also when only the file is missing: `add` names its fields, and the person adds it'],
   ],
   result: [
     ['`J result <step> <outcome> --words "<page>" [--kind <k>] [--url <page>]`', '`sent`, `not_sent`, `unknown` or `stopped`. `--person "<words>"` in place of `--words` when the person says it. `J result <key> sent --person "<w>"`: they sent it or applied themselves, for any saved job, also a `filled` one', '`recorded`, `halt`'],
@@ -107,25 +107,26 @@ const FIELDS = [
   '| `letter` | A cover letter that goes up as a file. `value`: the letter. `name`: the person, the file is named after it. `gap` | As `written`. `name` stands in the resume or the document. Not a field whose label names a resume and no cover letter |',
   '| `agree` | A box that the form requires | `required` is `true`, not `"unseen"`. A quote of the document in `words`, except for an `attest` box that the reader also named so |',
   '| `decline` | The form\'s own "No" to required terms | It is one of the options, with a quote of the document in `words` |',
+  '| `today` | The day of signing, beside a signature | `J start` gives the date. Not for a list |',
   '| `none` | Stays empty | Required: the job waits with the question in `ask` |',
   '| Kind, strictest first | Takes |',
   '| --- | --- |',
   '| `private` (ID number, birth date, bank, password; also found by a word pattern) | `none`. Required: the job stops |',
   '| `ai_use` (says that the person did not use AI) | `words` of the document, `none` |',
-  '| `legal` | `agree`, `decline`, `words` of the document, `none` |',
-  '| `demographic` | `words` of the document (an answer, or "decline these" with the option for it), `none` |',
+  '| `legal` | `agree`, `decline`, `words` of the document, `today`, `none` |',
+  '| `demographic` | `words` of the document (an answer, or "decline these" with the option for it), `today`, `none` |',
   '| `work_right` | `words`, `none` |',
   '| `pay` | `words` of the document, `none` |',
-  '| `attest` (the information is true) | `agree`, `words`, `none` |',
+  '| `attest` (the information is true) | `agree`, `words`, `today`, `none` |',
   '| `file` | `resume`, `letter`, `none` |',
-  '| `fact` (when nobody names a kind) | `words`, `found`, `resume`, `none` |',
+  '| `fact` (when nobody names a kind) | `words`, `found`, `resume`, `today`, `none` |',
   '| `open` | `words`, `found`, `written`, `none` |',
   'Reader and writer both name the kind. The stricter one counts. So a writer names `open` for a field that it writes, and that works only when the reader named nothing stricter.',
   'At the check a guarded field (the first six kinds) with `none` must be read and empty, and a `decline` must show its option.',
   'A stop has one of these kinds: `closed`, `other_job`, `no_form`, `new_field`, `other_site`, `upload`, `browser`, `sign_in`, `account`, `email_code`, `bot_check`, `page_gives_orders`, `harmful_page`, `refused`. Of them `sign_in`, `account`, `email_code`, `bot_check`, `page_gives_orders`, `harmful_page` and `refused` end only with `J ok --again`, as do `private_data` and `not_sent`, which code sets. After that the same words on the page do not stop the job again (`heard`), other words do. An orders stop also holds another job with the same posting. After `private_data` the form is read again from the page, and a form that requires such a field stops again. Others end when the form or the answers come in again, or with `J ok --again`. The first `new_field`, `upload` or `browser` of a job does not stop it: it goes back to `J next` with a `note`, and for a new field the form is read again. A stop after the `ok` of `J check` is recorded as `unknown`, but a `bot_check` with its words as `not_sent`: the form waits in its tab.',
   `No form is opened on: ${NEVER_HOSTS.join(', ')}.`,
 ];
-const WHY = '`why` of `start` and `check`: `older_setup`, `older_batch`, `block`, `unchecked_send`, `paused`, `left_out`, `stopped`, `sent`, `unknown`, `out`, `never`, `posting_changed`, `no_form`, `no_answers`, `site_not_allowed`, `question`, `words_changed`, `words_gone`, `resume_changed`, `needs_yes` (with `reasons` and `ref`), `most`, `filled`. Only `check`: `no_such_step`, `checked_before`, `answers_changed`, `other_tab`, `other_page`, `other_file`, `other_email`, `form`, `file`. With exit code 2: `fields_missing` (with `missing`).';
+const WHY = '`why` of `start` and `check`: `older_setup`, `older_batch`, `block`, `unchecked_send`, `paused`, `left_out`, `stopped`, `sent`, `unknown`, `out`, `never`, `posting_changed`, `no_form`, `no_answers`, `site_not_allowed`, `question`, `words_changed`, `words_gone`, `resume_changed`, `needs_yes` (with `reasons` and `ref`), `most`, `filled`. Only `check`: `no_such_step`, `checked_before`, `answers_changed`, `other_tab`, `other_page`, `other_file`, `other_email`, `form`, `file`, `more_fields`. With exit code 2: `fields_missing` (with `missing`).';
 const PARTS = {
   status: ['`Most` counts what the skill sent, not filled pages. An hour starts on the hour, a day at midnight, a week on Monday, in the time of this computer. `notRead`: lines outside the block that look like one of the five and do nothing.'],
   form: FIELDS, answers: FIELDS, start: [WHY], check: [WHY, ...FIELDS],
