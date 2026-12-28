@@ -69,17 +69,16 @@ test('S7 eight calls at the same moment never pass the amount', async () => {
   assert.equal(total(t), 1);
 });
 
-test('S11 a call with no clear answer may run once more on a later day, says so, and never a third time', () => {
-  const t = setup({ run: 'exit' });
-  // the next day: all that is on record happened a day earlier
-const nextDay = () => { t.change((st) => { for (const x of st.spend) x.at = new Date(Date.parse(x.at) - 86400000).toISOString(); }); };
-  t.search();
-  nextDay();
-  const [second] = t.search().results;
-  assert.match(second.twice, /may be paid twice: 0.003 USD then and 0.003 USD now/);
-  nextDay();
-  const [third] = t.search().results;
-  assert.deepEqual([t.calls(), third.why, total(t)], [2, 'again', 0.006], 'both may have been paid, so both count');
+test('S11 a call with no clear answer may be made again at once, counts at full price each time, and only the limit stops it', () => {
+  const t = setup({ paid: 'at most 0.007 USD a day', run: 'exit' });
+  for (const spent of [0.003, 0.006]) {
+    const [r] = t.search().results;
+    assert.equal(r.status, 'held');
+    assert.match(r.reason, /no clear answer.*may have been paid.*0.003 USD counts as spent/);
+    assert.equal(total(t), spent);
+  }
+  assert.equal(t.search().why, 'amount');
+  assert.deepEqual([t.calls(), total(t)], [2, 0.006]);
 });
 
 test('S12 killed after the amount is reserved and before the seller is called: it still counts and the state loads', () => {

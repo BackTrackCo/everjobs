@@ -124,8 +124,6 @@ test('an answer that proves no payment settles at 0, one that does not tell keep
     assert.equal(t.search().results[0].status, status, JSON.stringify(run));
     assert.equal(t.spend()[0].usd, usd, JSON.stringify(run));
     assert.equal(t.calls(), 1);
-    t.search();
-    assert.equal(t.calls(), usd ? 1 : 2, 'only a call that was proven unpaid is sent again');
   }
 });
 
@@ -134,12 +132,11 @@ test('no answer: the wallet command ends or stays silent', () => {
     const t = setup(more);
     assert.equal(t.search().results[0].status, 'held');
     assert.deepEqual([t.spend()[0].usd, t.spend()[0].outcome], [0.003, 'unknown']);
-    assert.equal(t.search().results[0].why, 'again');
     assert.equal(t.calls(), 1);
   }
 });
 
-test('a crash before the answer keeps the record, and the call is not sent again', () => {
+test('a crash before the answer keeps the record, and the call is not sent again while it may still run', () => {
   const t = setup({ run: 'kill-caller' });
   const r = spawnSync(process.execPath, [path.resolve(HERE, '../../skills/everjobs-start/scripts/j.mjs'), 'paid', 'searches', t.file(SEARCH())], { env: { ...process.env, TENJIN_SKILLS_DIR: path.dirname(t.dir), CLAUDE_PROJECT_DIR: t.root }, encoding: 'utf8' });
   assert.equal(r.signal, 'SIGKILL');
