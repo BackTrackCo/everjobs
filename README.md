@@ -60,7 +60,7 @@ Before it starts sending on its own, everjobs tells you which jobs, where and ho
 
 Before it submits a form, the form is read back and checked. If a required field is still blank, everjobs doesn't submit. Ask "what did you send?" to see what went out. Say "pause" to stop all sending, emails included. Say "show me each one first" to return to single yeses.
 
-everjobs looks for the employer's application page. It never applies on LinkedIn, Indeed or other [excluded sites](skills/everjobs-start/INTERFACE.md). It stops at sign-ins, account creation and bot checks. It records submissions to avoid duplicates.
+everjobs looks for the employer's application page. It never applies on LinkedIn, Indeed or other [excluded sites](skills/everjobs-start/scripts/lib/sites.mjs). It stops at sign-ins, account creation and bot checks. It records submissions to avoid duplicates.
 
 ## Where your data goes
 

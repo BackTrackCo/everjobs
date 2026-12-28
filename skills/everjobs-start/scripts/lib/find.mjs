@@ -1,4 +1,4 @@
-// The search: the free reads, the hand-ins of the finders and of the post review, and the pages to apply on. INTERFACE.md has each command.
+// The search: the free reads, the hand-ins of the finders and of the post review, and the pages to apply on. help.mjs has each command.
 import { noteText } from './content.mjs';
 import { wantsForm } from './block.mjs';
 import { look, periodStart } from './gates.mjs';

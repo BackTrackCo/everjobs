@@ -11,11 +11,11 @@ const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer
 const SKILL = 'skills/everjobs-start';
 
 const lines = (text) => (text.match(/\n/g) || []).length + (text && !text.endsWith('\n') ? 1 : 0);
-// The J commands: one row of the tables in INTERFACE.md each, counted by their first word. A ref from before the rewrite of the skill has
+// The J commands: one row or more of scripts/lib/help.mjs each, counted by their first word. A ref from before the rewrite of the skill has
 // none, and there every command is one method of the `commands` object in jobs.mjs, at two spaces of indent.
 const commandCount = (files, read) => {
-  if (files.includes(`${SKILL}/INTERFACE.md`) && files.includes(`${SKILL}/scripts/j.mjs`)) {
-    return new Set([...read(`${SKILL}/INTERFACE.md`).matchAll(/^\| `J ([a-z]+)/gm)].map((m) => m[1])).size;
+  if (files.includes(`${SKILL}/scripts/lib/help.mjs`)) {
+    return new Set([...read(`${SKILL}/scripts/lib/help.mjs`).matchAll(/^ *\['`J ([a-z]+)/gm)].map((m) => m[1])).size;
   }
   if (!files.includes(`${SKILL}/scripts/jobs.mjs`)) return null;
   const src = read(`${SKILL}/scripts/jobs.mjs`);

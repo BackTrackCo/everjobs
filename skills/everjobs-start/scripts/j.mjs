@@ -1,5 +1,7 @@
 #!/usr/bin/env node
-// J: the memory, the gates and the send records of the job search. INTERFACE.md has each command. Every command prints one JSON object.
+// J: the memory, the gates and the send records of the job search. lib/help.mjs has each command.
+// Every command prints one JSON object. `ok: false` with exit code 0 is a gate that says no: `why` is a stable word, `say` a sentence. Exit code 2
+// is a wrong call, or a hand-in that is refused whole.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +11,7 @@ import { contentHash } from './lib/content.mjs';
 import { CLOSED_STOPS, setFound } from './lib/find/results.mjs';
 import { applyingOf, blockError, end, look, mayGo, needsYes, OLD_BATCH, oldScore, outdated, periodStart, placesTaken, settle, stageOf, STEP_MS, wantsNow, writeSend, yesNow } from './lib/gates.mjs';
 import { findCommands } from './lib/find.mjs';
+import { help, OPTIONS } from './lib/help.mjs';
 import { moveOlder, oldBatch, oldCopy, olderCommand } from './lib/older.mjs';
 import { paidCommands, spent } from './lib/paid.mjs';
 import { foundCounts, personKey, readCommands, short, waiting as unread } from './lib/read.mjs';
@@ -19,13 +22,6 @@ const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const usage = (say) => new Refused('usage', say);
 const WHOLE = 28000; // Claude Code gives a session the first 2 KB of an output over 30,000 characters
 const ANSWER_MS = 5000; // no person reads a form and answers in less: J show and J ok ran in one go
-// The options that each command takes, and no other. A "=" marks one that takes a value.
-const OPTIONS = {
-  resume: 'text= for=', next: 'count=', leave: 'why= back', form: 'url= email= stop= words= place=', answers: 'wishes= place= show-first= resume=', same: 'wishes= all',
-  show: 'to-write', ok: 'words= go-on site= again withdraw told', start: 'tab=', check: 'tab= url=', result: 'words= kind= url= person=', sent: 'days=',
-  'find boards': 'words= only= count past-limit', 'find hn': 'words= budget=', 'find yc': 'role= place= budget=', 'find web': 'slice=',
-  older: 'done', page: 'why=', read: 'person= dir= again file=', list: 'mark= days= count=', paid: 'read= page= settle= id=',
-};
 // Words that count as the person's, or as the page's, have to be words. A forgotten value would else take the next flag or job for a yes.
 const SAID = { ok: ['words'], result: ['words', 'person'], leave: ['why'], resume: ['for'] };
 function said(command, name, value) {
@@ -510,24 +506,12 @@ Object.assign(commands, readCommands(kit), findCommands(kit), paidCommands(kit),
 const { paid } = commands;
 commands.paid = (o) => { moveOlder(); return paid(o); }; // no payment before an older setup is seen
 
-// The help of one command is its row in INTERFACE.md, with the part that explains its fields. It reads that file and nothing else.
-const FIELDS = '## A form field and an answer';
-const WHY = '`why` of `start` and `check`';
-const PARTS = { form: [FIELDS], answers: [FIELDS], start: [WHY], check: [WHY, FIELDS], paid: ['`status`:'], find: ['The note of a sweep'] };
-function help(name, sub) {
-  if (!Object.hasOwn(commands, name || '')) return { commands: Object.keys(commands), say: 'Your guide has the commands you need. `J <command> --help` explains one.' };
-  const all = readOr(path.join(SKILL, 'INTERFACE.md')) || '';
-  const rows = (of) => all.split('\n').filter((l) => l.startsWith('| `J ') && [' ', '`'].some((end) => l.split(' | ')[0].includes(`\`J ${of}${end}`)));
-  const part = (from) => { const text = all.slice(all.indexOf(from)); return text.slice(0, text.indexOf(from.startsWith('#') ? '\n## ' : '\n\n')); };
-  const own = sub ? rows(`${name} ${sub}`) : [];
-  return { help: [...(own.length ? own : rows(name)), ...(PARTS[name] || []).flatMap((p) => part(p).split('\n').filter(Boolean))] };
-}
 // Runs one command. Gives its answer, or a promise of it when the command waits.
 export function run(argv) {
   const [name, ...rest] = argv;
-  if (!name || argv.includes('--help') || argv.slice(0, 2).includes('-h')) return { ok: true, ran: false, ...help(name, rest[0]) }; // before anything is read or written
+  if (!name || argv.includes('--help') || argv.slice(0, 2).includes('-h')) return { ok: true, ran: false, ...help(commands, name, rest[0]) }; // before anything is read or written
   oldOpen = oldBatch();
-  const failed = (e) => { process.exitCode = 2; return e instanceof Refused ? { ...(e.out.why === 'usage' ? help(name, rest[0]) : {}), ...e.out } : { ok: false, why: 'error', say: e.message }; };
+  const failed = (e) => { process.exitCode = 2; return e instanceof Refused ? { ...(e.out.why === 'usage' ? help(commands, name, rest[0]) : {}), ...e.out } : { ok: false, why: 'error', say: e.message }; };
   try {
     if (!Object.hasOwn(commands, name)) throw usage(`There is no command ${name}.`);
     const command = name === 'find' && /^[a-z]/.test(rest[0] || '') ? `${name} ${rest[0]}` : name;

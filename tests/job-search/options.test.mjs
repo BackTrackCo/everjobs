@@ -5,6 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { run } from '../../skills/everjobs-start/scripts/j.mjs';
+import { OPTIONS } from '../../skills/everjobs-start/scripts/lib/help.mjs';
 import { doc, home, tmp, within } from './helpers/env.mjs';
 
 const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../skills/everjobs-start');
@@ -66,6 +67,10 @@ test('--help on every command, in any place, explains it and reads or writes no 
     assert.match(say('start', '--help').help.join(' '), /`needs_yes`/);
     assert.match(say('find', 'hn', '--help').help[0], /J find hn/);
     assert.deepEqual(all(), before);
+    for (const [command, options] of Object.entries(OPTIONS)) {
+      const help = say(...command.split(' '), '--help').help.join(' ');
+      for (const o of options.split(' ')) assert.match(help, new RegExp(`--${o.replace('=', '')}(?![\\w-])`), `J ${command} takes --${o}, and its help does not name it`);
+    }
   }
   assert.match(h.j('next', '--nope').help[0], /J next/); // a wrong argument gets the help of its command
 });
@@ -106,7 +111,7 @@ test('a slip in the command line is never the word of the person, and nothing is
 
 test('every command with an option that the guides and the code write takes it', () => {
   const files = (dir, ends) => fs.readdirSync(path.join(SKILL, dir), { recursive: true }).filter((f) => ends.test(f) && !f.includes('vendor')).map((f) => path.join(SKILL, dir, f));
-  const texts = [path.join(SKILL, 'SKILL.md'), path.join(SKILL, 'INTERFACE.md'), ...files('references', /\.md$/), ...files('workflows', /\.js$/), ...files('scripts', /\.mjs$/)];
+  const texts = [path.join(SKILL, 'SKILL.md'), ...files('references', /\.md$/), ...files('workflows', /\.js$/), ...files('scripts', /\.mjs$/)];
   const written = new Map();
   for (const file of texts) {
     // one mention: from "J <command>" to the end of its code span or line, or to the next mention
