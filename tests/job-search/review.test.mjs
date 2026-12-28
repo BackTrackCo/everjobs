@@ -183,7 +183,7 @@ test('L1 a job keeps its place until something is recorded for it, whatever was 
   const keys = Array.from({ length: 60 }, (_, i) => `j${String(i).padStart(2, '0')}`);
   h.must('add', h.file(keys.map((key, i) => ({ key, company: `Company ${key}`, title: 'Engineer', url: `https://acme.example.org/${key}`, desc: 'Go services.', fit: 99 - i, mark: 'fit' }))));
   h.url = Object.fromEntries(keys.map((k) => [k, `https://acme.example.org/${k}`]));
-  const day = () => { h.change((s) => { for (const j of Object.values(s.jobs)) for (const x of Object.values(j)) if (x?.at) x.at = new Date(Date.parse(x.at) - 86_400_000).toISOString(); }); return h.must('next').jobs.map((j) => j.key); };
+  const day = () => { h.change((s) => { for (const j of Object.values(s.jobs)) for (const x of Object.values(j)) if (typeof x?.at === 'string') x.at = new Date(Date.parse(x.at) - 86_400_000).toISOString(); }); return h.must('next').jobs.map((j) => j.key); };
   for (let n = 0; n < 4; n++) assert.deepEqual(day(), keys.slice(0, 30), `day ${n}, only looked at`);
   for (const pair of [[25, 26], [27, 28], [22, 23]]) { // only jobs from far down are worked on
     for (const i of pair) h.form(keys[i]);
