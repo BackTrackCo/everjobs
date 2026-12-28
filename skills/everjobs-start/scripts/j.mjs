@@ -476,8 +476,8 @@ const commands = {
       if (never && !j.desc) j.left = { why: 'you did not apply there', at: iso(now) };
       return done(j);
     }
-    // An application from before the move, with no job behind it: they did not make it after all.
-    const theirs = person && said === 'not_sent' && sends().find((s) => s.step === id && s.by === 'before' && !s.changedOutside);
+    // An application from before the move that they brought in, with no job behind it: they did not make it after all. An email was sent by the skill.
+    const theirs = person && said === 'not_sent' && sends().find((s) => s.step === id && s.by === 'before' && !s.email && !s.changedOutside);
     if (theirs) { writeRecord({ ...theirs, outcome: 'not_sent', page: words, outcomeAt: iso(now) }); return { ok: true, key: theirs.key, recorded: 'not_sent' }; }
     if (!person || said !== 'sent') throw new Refused('no_such_step', `There is no step ${id}.`);
     j = jobOf(state, id); // the person applied on their own

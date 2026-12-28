@@ -484,12 +484,16 @@ test('the old contacts and events come with J older, so nobody is written to twi
 });
 
 test('an application brought into the earlier skill is taken back by their word, and stays so when that skill writes once more', () => {
-  const st = state({ applications: [{ key: 'import:x:0', companyKey: 'brindle works|field analyst', at: AT, source: 'import' }] });
+  const st = state({ applications: [{ key: 'import:x:0', companyKey: 'brindle works|field analyst', at: AT, source: 'import' }], emails: { sent: { 'jobs@example.org': AT }, log: [{ to: 'jobs@example.org', how: 'sent' }] } });
   const h = old({ st });
   h.move();
   assert.equal(h.check().ok, true); h.write({ send: 'on my own' });
   h.ready('a', { company: 'Brindle Works', title: 'Field Analyst' });
-  const [{ step }] = h.must('sent').sends;
+  const sends = h.must('sent').sends;
+  const mail = sends.find((s) => s.key === 'email:jobs@example.org');
+  const { step } = sends.find((s) => s !== mail);
+  assert.equal(h.j('result', mail.step, 'not_sent', '--person', 'I never applied there').ok, false, 'the earlier skill sent this email');
+  assert.equal(h.must('sent', mail.step).sends[0].outcome, 'sent');
   assert.equal(h.j('result', step, 'not_sent', '--words', 'no').ok, false, 'only their word does it');
   h.must('result', step, 'not_sent', '--person', 'I never applied there');
   h.put('state.json', { ...st, touched: 1 });
