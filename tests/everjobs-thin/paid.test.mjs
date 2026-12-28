@@ -223,3 +223,9 @@ test('the gate alone still takes and settles an amount', () => {
   assert.equal(t.j('paid', 'writing', 'unknown').why, 'usage');
   assert.equal(t.calls(), 0);
 });
+
+test('P1 the same input in another order is not bought twice', () => {
+  const t = setup({ run: { status: 'fulfilled', cost: ['provider price 0.01 USD'], result: { people: [] } }, price: 'Price: $0.01 per call' });
+  for (const input of [{ query: 'engineering manager Example Widgets', limit: 5 }, { limit: 5, query: 'engineering manager Example Widgets' }]) t.j('paid', 'contacts', t.file([{ tool: 'people-tool', input }]));
+  assert.equal(t.calls(), 1);
+});

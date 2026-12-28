@@ -174,7 +174,9 @@ async function buy(kit, client, c) {
   } catch (e) { return { status: 'held', usd, reason: `paid, and not stored yet: ${e.message}. The next paid run stores it and pays nothing.` }; }
 }
 
-const sigOf = (...parts) => sha(JSON.stringify(parts).toLowerCase()).slice(0, 16);
+// The same input in another order is the same call.
+const inOrder = (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v);
+const sigOf = (...parts) => sha(JSON.stringify(parts, inOrder).toLowerCase()).slice(0, 16);
 const personal = () => personalOf(readOr(resumeText()) || '', readOr(documentFile()) || '');
 
 // The calls of one command: each {kind, ...} of `buy`, or a result that stands already.
