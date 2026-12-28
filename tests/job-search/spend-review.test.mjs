@@ -151,9 +151,10 @@ test('56: after tenjin mcp exits, the next calls fail at once instead of waiting
 });
 
 // ---- the paid read of a posting ------------------------------------------------------------------------------------------------
-const HELD = 'posting not read';
+const HELD = 'posting not read'; // the reader's own
+const FEE = 'Application fee requested'; // from the live page
 const calls = (f) => f.log().filter((l) => l.call).map((l) => l.call);
-const heldJob = (n) => { const j = mkJob({ key: `https://jobs.example-board.test/view/${n}`, ats: null, status: 'reviewed', mark: 'fit', fit: 90, placeFit: 'yes', desc: 'a snippet', warnings: [HELD], holdWarnings: [HELD] }); j.hash = dedupe.contentHash(j); j.reviewedHash = j.hash; j.reviewRead = { wants: null, at: new Date(NOW).toISOString() }; return j; };
+const heldJob = (n) => { const j = mkJob({ key: `https://jobs.example-board.test/view/${n}`, ats: null, status: 'reviewed', mark: 'fit', fit: 90, action: 'send', desc: 'a snippet', warnings: [FEE], holdWarnings: [FEE], readHolds: [HELD] }); j.hash = dedupe.contentHash(j); j.reviewedHash = j.hash; j.reviewRead = { wants: null, at: new Date(NOW).toISOString() }; return j; };
 const contents = (id, results) => [{ status: 'spec', id, cost: ['provider price 0.001 USD'], __text: 'Exa contents\nRequest: POST https://api.exa.ai/contents\nInputs:\n- urls (array, required); one link\n- text (boolean)\n' }, { status: 'fulfilled', supplier: 'api.exa.ai', cost: ['provider price 0.001 USD'], result: JSON.stringify({ results }) }];
 // ---- J route --read: the same paid read, for one job, for the reader that could not read the page free -------------
 const readOne = (j, f) => routed.routeRead({ key: j.key, profile: prof, fetch: fakeFetch({}), client: client(f) });
@@ -167,7 +168,7 @@ test('J route --read with paid sources on makes the one read, stores the text an
   assert.deepEqual(calls(f).find((c) => c.input).input, { urls: [j.url], text: true });
   const got = store.loadState().jobs[j.key];
   assert.equal(got.desc, r.text);
-  assert.equal(got.holdWarnings, undefined);
+  assert.deepEqual(store.holdsOf(got), [FEE], 'the new text ends the hold of the reader that lacked it, and no other');
   assert.equal(got.routedTried.posting_read, true);
   assert.equal(readCalls(), 1);
   const g = fake({ answers: [] });
@@ -193,19 +194,19 @@ test('J route --read that fails or returns no text prints a line, keeps the text
   const ra = await readOne(a, fake({ answers: [contents('p72', [])[0], { status: 'failed', reason: 'the provider failed' }] }));
   assert.deepEqual([ra.spent, typeof ra.why, ra.text], [true, 'string', undefined]);
   let got = store.loadState().jobs[a.key];
-  assert.deepEqual([got.desc, got.holdWarnings, got.routedTried.posting_read], ['a snippet', [HELD], true]);
+  assert.deepEqual([got.desc, store.holdsOf(got), got.routedTried.posting_read], ['a snippet', [FEE, HELD], true]);
   reset([b]);
   const rb = await readOne(b, fake({ answers: contents('p73', [{ url: b.url, text: '' }]) }));
   assert.equal(rb.text, undefined);
   got = store.loadState().jobs[b.key];
-  assert.deepEqual([got.desc, got.holdWarnings, got.routedTried.posting_read], ['a snippet', [HELD], true]);
+  assert.deepEqual([got.desc, store.holdsOf(got), got.routedTried.posting_read], ['a snippet', [FEE, HELD], true]);
 });
 
 // ---- the reader's score after J route --read ---------------------------------------------------------------------
 // A new job as the reader meets it: no hold warning yet (the reader adds it only after `J route --read` printed no posting), handed out by `J review show`.
-const newJob = (n) => { const j = heldJob(n); j.status = 'new'; delete j.reviewRead; delete j.warnings; delete j.holdWarnings; delete j.reviewedHash; delete j.mark; delete j.fit; delete j.placeFit; return j; };
+const newJob = (n) => { const j = heldJob(n); j.status = 'new'; delete j.reviewRead; delete j.warnings; delete j.holdWarnings; delete j.readHolds; delete j.reviewedHash; delete j.mark; delete j.fit; return j; };
 const J = (...a) => runJobs(home, a);
-const rankAll = (jobs, revs) => JSON.stringify(jobs.map((j) => ({ op: 'rank', key: j.key, fit: 80, line: 'ok', rev: revs[j.key] })));
+const rankAll = (jobs, revs) => JSON.stringify(jobs.map((j) => ({ op: 'rank', key: j.key, fit: 80, action: 'send', line: 'ok', rev: revs[j.key] })));
 const show = (jobs) => Object.fromEntries(J('review', 'show', ...jobs.map((j) => j.key)).json.jobs.map((x) => [x.key, x.rev]));
 test('the score of a job that the reader read with J route --read is saved by the J ops that follows, with the others of the pack', async () => {
   const jobs = [newJob(80), newJob(81), newJob(82)];

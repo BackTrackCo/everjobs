@@ -7,8 +7,6 @@ import { SKILL, mkJob, tmpHome } from './helpers/env.mjs';
 tmpHome();
 const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
 const { runJobs } = await import('./helpers/env.mjs');
-const DAY = 864e5;
-const NOW = Date.parse('2026-11-23T12:00:00Z');
 
 test('a rule keeps the words and the date', () => {
   const r = ov.addRule({ effect: 'exclude_company', value: 'Acme', words: 'never apply to Acme', date: '2026-11-23' });
@@ -19,40 +17,6 @@ test('a rule keeps the words and the date', () => {
 
 test('an effect outside the vocabulary is refused, including any that would grant consent', () => {
   for (const effect of ['unattended', 'unattended_consent', 'grant_consent', 'disable_batch_rules', 'host_add']) assert.throws(() => ov.addRule({ effect, value: true, words: 'sure' }), /vocabulary/);
-});
-
-test('a loosening lesson is refused; tightening ones are written from a template with evidence ids', () => {
-  for (const effect of ['add_host', 'unattended_on', 'relax_gate', 'raise_score_floor_down']) assert.throws(() => ov.addLesson({ effect, subject: 'x', evidence: ['e1'] }), /not tighten-only/);
-  for (const effect of ['host_attended', 'host_last']) assert.throws(() => ov.addLesson({ effect, subject: 'greenhouse', evidence: ['k1'] }), /not tighten-only/, 'the bot-check lessons are gone');
-  const l = ov.addLesson({ effect: 'company_attended', subject: 'Globex', evidence: ['k1', 'k2'], now: NOW });
-  assert.match(l.text, /Globex/);
-  assert.match(l.text, /k1, k2/);
-});
-
-test('lessons expire after 14 days and renew for 30, then 60', () => {
-  const t0 = NOW;
-  const a = ov.addLesson({ effect: 'fewer_queries', subject: 'sweep', evidence: ['e'], now: t0 });
-  assert.equal(a.days, 14);
-  assert.equal(ov.addLesson({ effect: 'fewer_queries', subject: 'sweep', evidence: ['e'], now: t0 + DAY }).id, a.id, 'a live lesson is not duplicated');
-  const t1 = t0 + 15 * DAY;
-  assert.equal(ov.activeLessons(ov.loadOverlay(), t1).some((l) => l.id === a.id), false);
-  const b = ov.addLesson({ effect: 'fewer_queries', subject: 'sweep', evidence: ['e'], now: t1 });
-  assert.equal(b.days, 30);
-  const c = ov.addLesson({ effect: 'fewer_queries', subject: 'sweep', evidence: ['e'], now: t1 + 31 * DAY });
-  assert.equal(c.days, 60);
-  const d = ov.addLesson({ effect: 'fewer_queries', subject: 'sweep', evidence: ['e'], now: t1 + 31 * DAY + 61 * DAY });
-  assert.equal(d.days, 60, 'stays at the last step');
-});
-
-test('triggers: a broken form makes a lesson; captcha stops make none (dry queries are shown in report, not auto-dropped)', () => {
-  const state = { stops: [
-    { key: 'a', kind: 'captcha', host: 'lever', at: new Date(NOW - DAY).toISOString() },
-    { key: 'b', kind: 'captcha', host: 'lever', at: new Date(NOW - 2 * DAY).toISOString() },
-    { key: 'c', kind: 'captcha', host: 'ashby', at: new Date(NOW - 20 * DAY).toISOString() },
-    { key: 'd', kind: 'form_broke', host: 'greenhouse', company: 'Globex', at: new Date(NOW).toISOString() },
-  ] };
-  const made = ov.deriveLessons(state, NOW).map((l) => `${l.effect}:${l.subject}`).sort();
-  assert.deepEqual(made, ['company_attended:Globex']);
 });
 
 test('the only rule that drops a job is a company the person named, on an exact match: a near match waits for the person, one matcher everywhere', async () => {
@@ -69,20 +33,17 @@ test('the only rule that drops a job is a company the person named, on an exact 
   assert.equal(ap.guardNearMatch(mkJob({ company: 'Acmetron' }), overlay), false);
   // The person excluded "Meta": Meta is never applied to, "Meta Platforms, Inc." waits for a yes in every mode, Metabase is another company.
   const meta = { rules: [{ id: '2', effect: 'exclude_company', value: 'Meta' }], lessons: [] };
-  const rules = { places: ['Berlin'], unattended: { minScore: 50 } };
+  const rules = { places: ['Berlin'] };
   for (const [company, exact, near] of [['Meta', true, false], ['Meta Platforms, Inc.', false, true], ['Metabase', false, false]]) {
-    const job = mkJob({ company, fit: 95, placeFit: 'yes' });
+    const job = mkJob({ company, fit: 95, action: 'send' });
     assert.equal(ov.applyRulesToJob(job, meta).drops.length > 0, exact, `screen: ${company}`);
     assert.equal(ap.companyExcluded(job, {}, meta), exact, `apply: ${company}`);
     assert.equal(ap.guardNearMatch(job, meta), near, `near: ${company}`);
-    assert.equal(ap.unattendedRuleFailure(job, rules, meta), near ? 'guard_near_match' : null, `unattended: ${company}: the excluded company itself is refused before this check (jobFailure, maySubmit)`);
-    assert.equal(ap.unattendedNeedsYes(job, meta), near, `waits for the yes: ${company}`);
+    assert.equal(ap.needsYes(job, rules, meta), near ? 'guard_near_match' : null, `waits for the yes: ${company}; the excluded company itself is refused before this check`);
   }
   // resolved once: the exact name, an alias and the domain are exact, a longer name is not
   const resolved = { rules: [{ id: '3', effect: 'exclude_company', value: { name: 'Meta Platforms', aliases: ['Meta', 'Facebook'], domains: ['meta.com'] } }] };
   for (const [job, exact] of [[mkJob({ company: 'Meta Platforms, Inc.' }), true], [mkJob({ company: 'Facebook' }), true], [mkJob({ company: 'Reality Labs', employerWebsite: 'https://www.meta.com/careers' }), true], [mkJob({ company: 'Metabase', employerWebsite: 'metabase.com' }), false]]) assert.equal(ap.companyExcluded(job, {}, resolved), exact, job.company);
-  // the settings list is not read any more: the rule is the one home
-  assert.equal(ap.companyExcluded(mkJob({ company: 'Meta' }), { unattended: { excludeCompanies: ['Meta'] } }, { rules: [] }), false);
 });
 
 test('J rules add resolves a company rule, returns its facts, and a rule for a name without a company is refused', () => {

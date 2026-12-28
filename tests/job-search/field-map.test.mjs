@@ -127,7 +127,7 @@ test('round: the writer answers a work question for the job\'s place from the pe
   fs.writeFileSync(result, JSON.stringify({ map: { [j.key]: { [SPONSOR]: 'work', [TRUE]: 'attest', [TERMS]: 'legal' } }, answers: { [j.key]: { [SPONSOR]: 'Yes' } } }));
   assert.equal(J('write-result', '--round', '--result', result, ...partId(home)).code, 0);
   const after = store.loadState().jobs[j.key].sheet;
-  assert.deepEqual(after.fields.filter((f) => f.label !== 'First name').map((f) => [f.label, f.value, f.tag]), [[SPONSOR, 'Yes', 'new_writing'], [TRUE, 'checked', 'ack']], 'the writer\'s answer for this place, and the attestation the approval covers');
+  assert.deepEqual(after.fields.filter((f) => f.label !== 'First name').map((f) => [f.label, f.value, f.tag]), [[SPONSOR, 'Yes', 'fact'], [TRUE, 'checked', 'ack']], 'the writer\'s answer for this place, and the attestation the approval covers');
   assert.deepEqual(after.unanswered.map((u) => [u.label, u.ack]), [[TERMS, 'legal']], 'legal terms wait for the person\'s own yes');
 });
 

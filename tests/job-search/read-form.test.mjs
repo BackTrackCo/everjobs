@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { mkJob, runJobs, SKILL, tmpHome } from './helpers/env.mjs';
+import { mkJob, partId, runJobs, SKILL, tmpHome } from './helpers/env.mjs';
 
 const chrome = [process.env.CHROME_BIN, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => p && fs.existsSync(p));
 const skip = chrome ? false : 'no Chrome on this machine';
@@ -194,8 +194,10 @@ test('a value from the page is never taken in as an answer, and the last check r
   J('sheet', 'build', job.key, '--questions', file(filled()));
   assert.ok(!store.loadState().jobs[job.key].questions.some((q) => 'value' in q));
   assert.equal(store.loadState().jobs[job.key].sheet.fields.length, 0);
-  for (const [label, value] of [['Name', 'Ada'], ['Why us?', why], ['Office', 'London'], ['Sponsorship?', 'No'], ['Relocate?', 'Yes']]) assert.equal(J('answer', 'add', '--key', job.key, '--label', label, '--value', value).code, 0);
+  for (const [label, value] of [['Name', 'Ada'], ['Why us?', why], ['Office', 'London'], ['Relocate?', 'Yes']]) assert.equal(J('answer', 'add', '--key', job.key, '--label', label, '--value', value).code, 0);
   J('sheet', 'build', job.key, '--questions', file(read(form).result));
+  assert.deepEqual(J('fact', 'set', 'work_status', 'No sponsorship needed.').json.readAgain, [job.key]); // the writer answers this one from what they said
+  assert.equal(J('write-result', '--round', '--result', file({ map: { [job.key]: { visa: 'work' } }, answers: { [job.key]: { visa: 'No' } } }), ...partId(home, { prompt: true })).code, 0);
   assert.equal(store.loadState().jobs[job.key].sheet.fields.length, 5);
   const back = filled().filter((f) => !['Days', 'Note'].includes(f.label));
   const { readBack } = await import('../../skills/everjobs-start/scripts/lib/sends.mjs');

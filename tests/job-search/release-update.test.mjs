@@ -65,7 +65,7 @@ function setup() {
     ap.recordConsent(s, readProfile());
   });
 }
-const rules = () => ({ mode: readProfile().applyMode, allow: readProfile().autoAllow, unattended: readProfile().unattended, consent: store.loadState().consent.unattended });
+const rules = () => ({ mode: readProfile().applyMode, allow: readProfile().autoAllow, consent: store.loadState().consent.unattended });
 
 test('a real update: the old version hands over, the loop runs on the new one, the permissions stay, and the old version reads the data', async () => {
   setup();
@@ -83,8 +83,9 @@ test('a real update: the old version hands over, the loop runs on the new one, t
   // the update brought a code item (done by code), an agent item, an item that cannot finish, and a note
   assert.match(status.json.upkeep.notes, /older version/);
   assert.equal(store.loadState().found, undefined, 'the code item ran');
-  assert.deepEqual(status.json.upkeep.todo.map((t) => t.id).sort(), ['name', 'old_profile_eeo', 'old_rules']);
+  assert.deepEqual(status.json.upkeep.todo.map((t) => t.id).sort(), ['name', 'old_limits', 'old_profile_eeo', 'old_rules']);
   assert.match(status.json.upkeep.notes, /What changed in this update/);
+  assert.match(status.json.upkeep.todo.find((t) => t.id === 'old_limits').do, /score under 90[^]*other than greenhouse/, 'the main session puts the old limits into the note');
   // the copy that answers is the new one: the old copy alone has no mark
   assert.equal(J(newRoot, ['start', 'status']).json.instructions, undefined, 'the new version called directly is not a handover');
 
@@ -93,7 +94,7 @@ test('a real update: the old version hands over, the loop runs on the new one, t
   assert.equal(w1.code, 0, w1.stderr);
   assert.match(w1.stdout, /^watching; exits when work is due$/m);
   assert.doesNotMatch(w1.stdout, /not started/);
-  assert.match(w1.stdout, /Job Search round: run J work --commit --unattended .*Due: 3 upkeep/);
+  assert.match(w1.stdout, /Job Search round: run J work --commit --unattended .*Due: 4 upkeep/);
   assert.ok(w1.stdout.includes(jobsOf(newRoot)), 'the wake line names the new version\'s J');
 
   // 3. The agent does its items, in the person's session, through the old path. The item that cannot finish waits and holds nothing.
@@ -101,6 +102,7 @@ test('a real update: the old version hands over, the loop runs on the new one, t
   const oldRule = ov.loadOverlay().rules.find((r) => r.effect === 'exclude_term');
   assert.equal(J(oldRoot, ['rules', 'remove', oldRule.id]).code, 0);
   assert.equal(ov.loadOverlay().rules.length, 0, 'the old rule is gone');
+  assert.equal(J(oldRoot, ['profile', 'set', '{"unattended": null}']).code, 0);
   const left = J(oldRoot, ['start', 'status']).json.upkeep.todo.map((t) => t.id);
   assert.deepEqual(left, ['name'], 'only the item that needs the person is left');
 
@@ -126,7 +128,8 @@ test('a real update: the old version hands over, the loop runs on the new one, t
 
   // 5. Nothing widened: the mode, the permissions and the limits are what the person gave.
   const after = rules();
-  assert.deepEqual(after, before, 'this update keeps the mode, the permissions and the limits');
+  assert.deepEqual(after, before, 'this update keeps the mode, the permissions and the consent');
+  assert.equal(readProfile().unattended, undefined);
 });
 
 test('an open batch finishes on the old version: no handover until it closes', () => {

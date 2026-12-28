@@ -34,14 +34,12 @@ const FX = {
   people: fixture('router/people-search.json'),
 };
 const EEO = 'Decline every voluntary demographic question (test placeholder).';
-// What the person said for sending automatically; the places are the search's.
-const U = { minScore: 50 };
 const NOW = Date.parse('2026-11-25T12:00:00Z');
 const empty = { rules: [], lessons: [] };
 const stateDir = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search');
 const profileFile = () => JSON.parse(fs.readFileSync(path.join(stateDir(), 'profile.json'), 'utf8'));
 
-function reset(jobs = [], profile = { eeoText: EEO, applyMode: 'auto_no_new', places: ['Berlin'], unattended: U }) {
+function reset(jobs = [], profile = { eeoText: EEO, applyMode: 'auto_no_new', places: ['Berlin'] }) {
   fs.rmSync(path.join(stateDir(), 'rules.json'), { force: true });
   fs.rmSync(path.join(stateDir(), 'profile.json'), { force: true });
   store.updateState((s) => {
@@ -59,8 +57,7 @@ const mkReadyJob = (n, company, over = {}) => mkJob({
   title: 'Software Engineer',
   city: 'Berlin',
   fit: 90,
-  placeFit: 'yes',
-  placeFitFor: ['Berlin'],
+  action: 'send',
   verifiedAt: new Date().toISOString(),
   employerPosting: { url: `https://jobs.site${n}.test/${encodeURIComponent(company)}/jobs/${n}`, system: 'employer_site', token: null, jobId: null, source: 'careers_page', confidence: 'confirmed' },
   sheet: { hash: `h${n}`, passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [] },
@@ -68,7 +65,7 @@ const mkReadyJob = (n, company, over = {}) => mkJob({
 });
 
 function setupAuto(jobs, extraProf = {}) {
-  reset(jobs, { eeoText: EEO, applyMode: 'auto_no_new', places: ['Berlin'], unattended: U, ...extraProf });
+  reset(jobs, { eeoText: EEO, applyMode: 'auto_no_new', places: ['Berlin'], ...extraProf });
   J('rules', 'add', '--effect', 'period_max', '--value', '5', '--words', 'five');
   J('consent', 'record', 'unattended');
   testFormSeen(store);
@@ -198,7 +195,7 @@ test('R3 #2: referral without, remove and name rebuild sheets and drop stale app
     { label: 'Referred by', required: true, type: 'input_text' },
   ];
   const b = mkReadyJob(4, 'Beta Placeholder', { status: 'prepared', questions: reqQs });
-  reset([b], { eeoText: EEO, applyMode: 'auto_no_new', places: ['Berlin'], unattended: U, facts: { first_name: 'Ada' } });
+  reset([b], { eeoText: EEO, applyMode: 'auto_no_new', places: ['Berlin'], facts: { first_name: 'Ada' } });
   J('referral', 'list', 'set', '--words', 'Beta Placeholder (Pat)', '--json', '[{"company": "Beta Placeholder", "referrer": "Pat"}]');
   fs.writeFileSync(qFile, JSON.stringify(reqQs));
   J('sheet', 'build', b.key, '--questions', qFile);
@@ -344,7 +341,7 @@ test('R3 #8: routeWarmPaths looks up each unique past employer once across all t
 });
 
 // ---- Finding 9: country-wide & state-wide place matching ---------------------------------------------------------
-test('R3 #9: unattended place guard fails closed on review placeFit verdict, validates rank placeFit, and invalidates on a places change', () => {
+test('R3 #9: code guesses nothing about a place, and an answer names the wants it judged', () => {
   // No city/country heuristic warnings in screenJob; only exact fact "no place named".
   const usProf = { search: { place: 'United States', remote: false }, includeOld: true };
   for (const loc of [{ city: 'SF Bay Area' }, { city: 'Palo Alto, CA' }, { city: 'NYC' }, { city: 'London, UK' }]) {
@@ -353,31 +350,16 @@ test('R3 #9: unattended place guard fails closed on review placeFit verdict, val
   }
   assert.deepEqual(verify.screenJob(mkJob({ city: '', region: '', country: '', remote: false }), usProf, [], NOW).warnings, ['no place named']);
 
-  // Fail-closed unattended guard: Paris TX, London ON, Cambridge MA never slip through without review placeFit === "yes".
-  const parisRule = { places: ['Paris, France'], unattended: U };
-  const londonRule = { places: ['London, UK'], unattended: U };
-  const cambridgeRule = { places: ['Cambridge, UK'], unattended: U };
-  assert.equal(apply.unattendedRuleFailure(mkReadyJob(11, 'Acme', { city: 'Paris, TX', country: 'US', placeFit: undefined }), parisRule, empty, NOW), 'place_not_in_rules');
-  assert.equal(apply.unattendedRuleFailure(mkReadyJob(12, 'Acme', { city: 'Paris, TX', country: 'US', placeFit: 'no' }), parisRule, empty, NOW), 'place_not_in_rules');
-  assert.equal(apply.unattendedRuleFailure(mkReadyJob(13, 'Acme', { city: 'Paris, TX', country: 'US', placeFit: 'unsure' }), parisRule, empty, NOW), 'place_not_in_rules');
-  assert.equal(apply.unattendedRuleFailure(mkReadyJob(14, 'Acme', { city: 'London, ON', country: 'CA', placeFit: undefined }), londonRule, empty, NOW), 'place_not_in_rules');
-  assert.equal(apply.unattendedRuleFailure(mkReadyJob(15, 'Acme', { city: 'Cambridge, MA', country: 'US', placeFit: 'unsure' }), cambridgeRule, empty, NOW), 'place_not_in_rules');
-  assert.equal(apply.unattendedRuleFailure(mkReadyJob(16, 'Acme', { city: 'Paris, France', placeFit: 'yes' }), parisRule, empty, NOW), null);
-  assert.equal(apply.unattendedRuleFailure(mkReadyJob(17, 'Acme', { city: '', remote: true, placeFit: undefined }), { ...parisRule, search: { remote: true } }, empty, NOW), 'place_not_in_rules', 'a remote job needs a yes too');
-
-  // rank op records and validates placeFit and the wants it judged; a later change of the person's places makes the verdict stale.
-  const j = mkReadyJob(18, 'Acme', { status: 'new', placeFit: undefined, wantsFor: undefined });
-  reset([j], { eeoText: EEO, applyMode: 'auto_no_new', places: ['United States'], unattended: U });
-  store.updateState((s) => { s.jobs[j.key].reviewRead = { wants: wants.wantsVersion({ places: ['United States'] }), at: '2026-12-01T00:00:00Z' }; });
-  assert.equal(J('ops', JSON.stringify([{ op: 'rank', key: j.key, fit: 100, placeFit: 'maybe', line: 'x' }])).code, 2, 'invalid placeFit refused');
-  assert.equal(J('ops', JSON.stringify([{ op: 'rank', key: j.key, fit: 100, placeFit: 'yes', line: 'US match' }])).code, 0);
+  const j = mkReadyJob(18, 'Acme', { status: 'new', action: undefined, wantsFor: undefined });
+  const prof = { eeoText: EEO, applyMode: 'auto_no_new', places: ['United States'] };
+  reset([j], prof);
+  J('review', 'show', j.key);
+  assert.equal(J('ops', JSON.stringify([{ op: 'rank', key: j.key, fit: 100, action: 'send', line: 'US match' }])).code, 0);
   const ranked = store.loadState().jobs[j.key];
-  assert.equal(ranked.placeFit, 'yes');
-  assert.equal(ranked.wantsFor, wants.wantsVersion({ places: ['United States'] }), 'the verdict names the wants it judged');
-  assert.notEqual(ranked.wantsFor, wants.wantsVersion({ places: ['Paris, France'] }), 'other places are other wants');
-  const usRule = { places: ['United States'], unattended: U };
-  assert.equal(apply.unattendedRuleFailure({ ...ranked, fit: 92 }, usRule, empty, NOW), null);
-  assert.equal(apply.jobFailure({ job: { ...ranked, fit: 92 }, state: store.loadState(), profile: { ...usRule, places: ['Paris, France'] }, overlay: empty, mode: 'unattended', now: NOW }), 'review_due', 'a verdict judged for other places waits for a new review');
+  assert.equal(ranked.wantsFor, wants.wantsVersion(prof), 'the answer names the wants it judged');
+  const next = (places) => { const state = store.loadState(); apply.recordConsent(state, prof); state.jobs[j.key].status = 'apply_ready'; return apply.applyNext({ state, profile: { ...prof, places, referralList: { answeredAt: 'x', words: 'none' } }, overlay: empty, batchOpen: true }); };
+  assert.equal(next(['United States']).handout.key, j.key);
+  assert.deepEqual(next(['Paris, France']).queue, [{ key: j.key, reason: 'review_due' }], 'an answer for other places waits for a new read');
 });
 
 // ---- Finding 10: company context in writing prompts & generic draft specificity flag -----------------------------
