@@ -231,6 +231,18 @@ test('taking it back stops a form that would go out on its own, one or all, also
   }
 });
 
+test('a yes taken back stays taken back, also when they only wanted to see the job and a later read of the posting says send', async () => {
+  const { key, goes } = await filledForm();
+  say('Just show me jobs in New York.');
+  assert.equal(answer(key, show(key), { action: 'show', line: 'New York' }).code, 0);
+  J('ask', 'approval', '--key', key);
+  assert.equal(J('approve', key).code, 0);
+  assert.equal(J('approve', key, '--withdraw').code, 0);
+  store.updateState((s) => { s.jobs[key].hash = 'moved'; });
+  assert.equal(answer(key, show(key), { action: 'send', line: 'now in Toronto' }).code, 0);
+  assert.equal(goes(), false);
+});
+
 test('they turn on sending automatically: a yes from before goes out, a pick of a job they would look at first is asked about, and neither leaves the plan', async () => {
   for (const said of ['yes', 'pick']) {
     const { key, goes } = await filledForm('attended');
