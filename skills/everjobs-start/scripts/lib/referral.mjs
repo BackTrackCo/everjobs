@@ -49,13 +49,11 @@ export const delayDays = (overlay) => { const v = Number(ruleValue(overlay || { 
 export const referralListAnswered = (profile) => Boolean(profile && profile.referralList && profile.referralList.answeredAt);
 // The question is the Referrals page of the card after the pick (J ask after-pick, facts.mjs referralPages). It asks about the companies
 // of the jobs being got ready: the kept ones once the pick is answered; with no pick (`--no-pick`, or a person from before the pick),
-// every planned one. In an auto mode a job waits for the answer, with no time limit, only while the page asks about its company, so
-// with nothing kept nothing waits, and a job found after the pick waits only at a kept company. The other modes never wait on it.
+// every planned one. No job waits for the answer.
 const unanswered = (profile) => String((profile && profile.applyMode) || '').startsWith('auto') && !referralListAnswered(profile);
 const pickAnswered = (state) => ((state.start || {}).pick || {}).status === 'done';
-export const referralListHolds = (state, profile, job) => unanswered(profile) && (!pickAnswered(state) || keptLive(state).some((k) => referralCompanyMayMatch(k.company, job.company)));
 export const referralListWaiting = (state, profile) => unanswered(profile) && (!pickAnswered(state) || keptLive(state).length > 0);
-export const REFERRAL_LIST_LINE = 'Sending automatically waits for one answer: which companies can refer you, or none?';
+export const REFERRAL_LIST_LINE = 'One question is still open: which companies can refer you, or none?';
 
 // The list the model read from the person's own words: [{company, referrer}] with the referrer's name only when they gave one, and []
 // for none. Which part of their message is a company and which a name is the model's reading; code checks the shape and dedupes.

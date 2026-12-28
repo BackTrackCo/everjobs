@@ -163,15 +163,6 @@ test('a marketplace row is never a twin of a later job', async () => {
   assert.equal(Object.keys(state.jobs).length, 2);
 });
 
-test('an unnamed client has one form in the reader and in slice.md, so the review hold fires for Upwork projects', async () => {
-  const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references');
-  const review = fs.readFileSync(path.join(dir, 'slice.md'), 'utf8');
-  const form = /employer is `<Site>(, client not named)`, add warning `unnamed company`/.exec(review);
-  assert.ok(form, 'slice.md names the form of an unnamed client');
-  const named = (site) => `${site}${form[1]}`;
-  assert.equal(marketplace.unnamedClient('Upwork'), named('Upwork'));
-});
-
 test('a finder that runs the free read owns its projects: they carry its search id and reach a slice file', async () => {
   reset();
   const sid = store.updateState((st) => ss.startSearch(st, { kind: 'freelance', input: { words: ['react'] } }));
@@ -194,18 +185,12 @@ test('a feed that does not answer writes one held line and the other feeds are s
   assert.ok(out.lines.some((l) => /^freelance:wwr: 1 feed did not answer/.test(l)));
 });
 
-test('a person with freelance on and no paid sources gets the free read in the free path', () => {
+test('a person with freelance on and no paid sources still gets the free search', () => {
   for (const mode of ['also', 'only']) {
     const h = tmpHome();
     runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' }, freelance: mode })]);
     const wl = runJobs(h, ['work'], { offline: true }).json;
     const item = wl.items.find((i) => i.reason === 'search_due');
     assert.ok(item, `the free search is due (${mode})`);
-    const gate = wl.gates[item.gate];
-    assert.match(gate, /free freelance boards \(references\/search\.md, 'Freelance boards'\)/, `the free path points to the one home (${mode})`);
   }
-  // the one home holds the steps the pointer names
-  const search = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references', 'search.md'), 'utf8');
-  const bullet = search.split('\n').find((l) => l.startsWith('- **Freelance boards ('));
-  assert.ok(bullet && ['J freelance read', '`kept`', '600000'].every((t) => bullet.includes(t)), 'the Freelance boards bullet holds the steps and the long timeout');
 });

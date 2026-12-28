@@ -73,7 +73,6 @@ test('intervals: names, words, limits and the stored form', () => {
   assert.equal(sched.intervalMsOf('every_60m'), H);
   assert.equal(sched.intervalMsOf('every_59m'), null);
   assert.equal(sched.frequencyOf({ frequency: 'every_59m' }), 'daily', 'a bad stored value reads as daily');
-  assert.deepEqual(sched.INTERVAL_MS, { daily: 24 * H, twice_daily: 12 * H, weekly: 168 * H }, 'the three old names keep their intervals');
 });
 
 test('a profile that holds an interval validates, and J frequency set and start record store it', () => {

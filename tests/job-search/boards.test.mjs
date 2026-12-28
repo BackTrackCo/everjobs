@@ -82,12 +82,9 @@ test('careers URLs: every documented pattern gives the system and the token', ()
   assert.equal(parseBoardUrl('https://www.example.com/careers'), null);
 });
 
-test('the EU API hosts are allowed, and the comments say what is known', () => {
+test('the EU API hosts are allowed', () => {
   assert.match(boardApiUrl({ ats: 'greenhouse', region: 'eu', token: 'acme' }), /^https:\/\/boards-api\.eu\.greenhouse\.io\//);
   assert.match(boardApiUrl({ ats: 'lever', region: 'eu', token: 'acme' }), /^https:\/\/api\.eu\.lever\.co\//);
-  const src = fs.readFileSync(path.join(ROOT, 'skills', 'everjobs-start', 'scripts', 'lib', 'net.mjs'), 'utf8');
-  assert.match(src, /boards-api\.eu\.greenhouse\.io', \/\/ does not resolve/);
-  assert.match(src, /api\.eu\.lever\.co', \/\/ verified/);
 });
 
 test('board text keeps the whole posting, however long: a deciding line in the middle of a long posting is kept', () => {

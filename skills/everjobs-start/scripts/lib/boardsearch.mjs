@@ -47,7 +47,7 @@ const retryLater = (e, now) => Boolean(e && e.failedAt && now - Date.parse(e.fai
 
 // ---- the search box ----------------------------------------------------------------------------------------------------------
 // {"title": [...], "place": [...], "remote": true, "text": [...]}. Title words are required. See `jobMatches` for the
-// place rule. No country is judged here: the review gives the place verdict.
+// place rule. No country is judged here.
 export function parseWords(raw) {
   const list = (k) => {
     const v = raw[k];
@@ -91,8 +91,6 @@ export function rowMatches(row, w) {
   return w.remote && isRemote;
 }
 
-// A recruiter post is the review's call from the posting (references/slice.md): no list of names in code, so no company is flagged by a
-// word inside its name.
 // The demo and non-job boards (isFakeBoard, isFakeJob) live in sweep.mjs.
 export { isFakeBoard, isFakeJob };
 
