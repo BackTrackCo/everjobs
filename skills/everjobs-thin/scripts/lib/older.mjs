@@ -311,7 +311,6 @@ function documentOf({ state, profile, prefs, rules, lessons, answers, bad }) {
   ].filter(Boolean);
   const where = whereOf(profile);
   if (auto && ['site', 'ask'].includes(where)) why.push('you had chosen where to apply for a job site, which I do not do on my own');
-  if (auto && copy.length) why.push(`your automatic sending had its own copy of the search and only sent jobs ${andList(copy)}`);
   if (neverLine.failed.length + askLine.failed.length) why.push('the block cannot hold the name of a company that you named');
   if (bad.includes('state.json')) why.push('the record of what went out could not be read');
   const fillOnly = profile.applyMode === 'fill_only' || rules.some((r) => r.effect === 'fill_only' && (r.value === true || r.value === 'all'));
@@ -335,6 +334,7 @@ function documentOf({ state, profile, prefs, rules, lessons, answers, bad }) {
     ...(person.places.length ? [`Places: ${own(person.places.join(', '))}`] : []),
     ...(remoteOf(profile) === null ? [] : [remoteOf(profile) ? 'Remote jobs are fine.' : 'No remote jobs: in person or hybrid only.']),
     ...(!person.freelance || person.freelance === 'off' ? [] : [person.freelance === 'only' ? 'Freelance and contract work only.' : 'Freelance and contract work too.']),
+    ...(copy.length ? [`Before, only these went out on their own: jobs ${andList(copy)}.`] : []),
     ...(str(prefs.note) ? [own(prefs.note)] : []),
     ...(where === 'ask' ? ['Ask me where to apply.'] : where === 'site' ? ['Apply on the job site, not at the employer.'] : []),
     ...words(['place', 'remote', 'exclude_term', 'require_term', 'min_pay', 'employment_type', 'note']),
@@ -356,7 +356,7 @@ function documentOf({ state, profile, prefs, rules, lessons, answers, bad }) {
   for (const [name, value] of Object.entries(block)) head = head.replace(new RegExp(`^${name}:.*$`, 'm'), () => `${name}: ${value}`.trimEnd() + (['Send', 'Most', 'Paid'].includes(name) ? `   (${ALLOWED[name]})` : ''));
   const text = `${head}${sections.map(([title, body]) => `## ${title}\n\n${body}\n`).join('\n')}`;
   if (!parseBlock(text).ok) throw new Error('the new document does not read back, so nothing was moved');
-  return { text, send, why, limits, noLimit: on.length && !limit ? on : null, excluded: never, person: person.role ? person : null };
+  return { text, send, why, limits, copied: auto && copy.length > 0, noLimit: on.length && !limit ? on : null, excluded: never, person: person.role ? person : null };
 }
 
 // What the earlier setup paid today still counts. A search with no cost on record counts its full price.
@@ -433,11 +433,12 @@ export function moveOlder() {
     if (have === null) writeAtomic(documentFile(), doc.text);
     const noResume = moveResume(state, profile);
     if (doc.limits.length) state.openLimits = doc.limits;
-    // A score comes over only when the new document says what the old setup wanted, and no limit was added to it by this move.
+    // A score comes over only when the new document says what the old setup wanted, and no limit was added to it by this move. A copy of
+    // the search that differed is in the words now, so each job is read with it before anything goes out alone.
     let wants = null;
     if (!kept && doc.person && !bad.includes('profile.json') && !bad.includes('prefs.json')) {
       state.person ||= { ...doc.person, fits: personKey() };
-      if (!doc.limits.length) wants = wantsNow(state, parseBlock(doc.text));
+      if (!doc.limits.length && !doc.copied) wants = wantsNow(state, parseBlock(doc.text));
     }
     const counts = verdictTest(profile, prefs);
     let jobs = 0;
