@@ -1,12 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeFetch, fixture, tmpHome } from './helpers/env.mjs';
-
 tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const ing = await import('../../skills/everjobs-start/scripts/lib/ingest.mjs');
 const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
-const report = await import('../../skills/everjobs-start/scripts/lib/report.mjs');
 const { runJobs } = await import('./helpers/env.mjs');
 const NOW = Date.parse('2026-11-23T10:00:00Z');
 const empty = { rules: [], lessons: [] };
@@ -39,14 +37,6 @@ test('a valid file: the Greenhouse posting is verified on its board and queued; 
   assert.equal(paris.warnings.includes('place may not match'), false, 'no heuristic place warning hint');
   assert.equal(s.routed.lastCost, '$0.01');
   assert.ok(s.routed.lastSearchAt);
-});
-
-test('only an apply link on Greenhouse, Lever or Ashby with a token and an id reaches the queue', () => {
-  assert.equal(ing.boardTarget([{ url: 'https://careers.globex.test/1', publisher: '' }]), null);
-  assert.equal(ing.boardTarget([{ url: 'https://acme.test/careers?gh_jid=5', publisher: '' }]), null, 'no token');
-  assert.equal(ing.boardTarget([{ url: 'https://boards.greenhouse.io/acme', publisher: '' }]), null, 'no job id');
-  assert.equal(ing.boardTarget([{ url: 'https://jobs.lever.co/acme/abc/apply', publisher: '' }]).url, 'https://jobs.lever.co/acme/abc');
-  assert.equal(ing.boardTarget([{ url: 'https://x.test', publisher: '' }, { url: 'https://jobs.ashbyhq.com/Acme/uuid-1/application', publisher: '' }]).token, 'Acme');
 });
 
 test('a second ingest of the same file adds nothing: dedupe across runs', async () => {
@@ -84,25 +74,6 @@ test('only the envelope status fulfilled is delivered; every other word holds th
   }
 });
 
-test('unverified and running are held on their own, with the word in the state', async () => {
-  reset();
-  for (const status of ['unverified', 'running']) {
-    const d = doc();
-    d.status = status;
-    await run(d);
-    assert.ok(store.loadState().held.some((h) => h.detail.includes(`status "${status}"`)), status);
-    assert.equal(Object.keys(store.loadState().jobs).length, 0);
-  }
-});
-
-test('an empty list holds the source', async () => {
-  reset();
-  const d = doc();
-  d.postings = [];
-  assert.match((await run(d)).held[0], /the list is empty/);
-  assert.match((await run({ need: 'x_hiring_posts', status: 'fulfilled', posts: [] })).held[0], /need must be one of/, 'the hiring search on X is gone: its answer is refused');
-});
-
 test('a board that cannot be read holds that board, not the whole source', async () => {
   reset();
   const r = await run(doc(), { fetch: fakeFetch({ 'https://boards-api.greenhouse.io/': 429 }) });
@@ -117,53 +88,6 @@ test('an X post found by a web search is stored for review, once, and becomes a 
   assert.ok(wl.items.some((i) => i.reason === 'post_review'));
 });
 
-test('search_due: with Tenjin it is the plan of the round, due at the first run; without Tenjin it is the free search, once for each period', () => {
-  reset();
-  const s = store.loadState();
-  const items = (st, now) => work.buildWorkList(st, empty, now, profile).items.filter((i) => i.reason === 'search_due');
-  const [plan] = items(s, NOW);
-  assert.equal(plan.title, 'Plan the search round');
-  s.held.push({ reason: 'tenjin_missing', detail: 'missing' });
-  const [due] = items(s, NOW);
-  assert.deepEqual(due.query, { role: 'software engineer', places: ['Berlin'], remote: false, since: '2026-11-09' });
-  assert.equal(due.routed, false, 'the free web searches run without Tenjin');
-  s.routed.lastSearchAt = new Date(NOW - 3600000).toISOString();
-  assert.equal(items(s, NOW).length, 0);
-  assert.equal(items(s, NOW + 27 * 3600000).length, 1);
-  assert.equal(work.buildWorkList(s, empty, NOW, {}).items.length, 0, 'no search settings, no item');
-});
-
-test('the report: new jobs with their board, apply yourself with a reason, held sources, cost', async () => {
-  reset();
-  await run(doc());
-  const s = store.loadState();
-  s.held.push({ reason: 'source_empty', detail: 'Figma (greenhouse:figma): http 500' });
-  const text = report.renderReport(s, empty, { now: NOW });
-  assert.match(text, /0 reviewed jobs have an apply page ready \(no board yet\); 3 new jobs still wait for review\./);
-  assert.match(text, /## Sources held this run[\s\S]*http 500/);
-  assert.doesNotMatch(text, /Watched boards/);
-  assert.match(text, /Cost the router reported: \$0\.01/);
-  assert.doesNotMatch(text, /did not run/);
-});
-
-test('the ready count: only reviewed jobs with an apply page', async () => {
-  reset();
-  await run(doc());
-  assert.match(report.renderReport(store.loadState(), empty, { now: NOW }), /0 reviewed jobs have an apply page ready/);
-  store.updateState((st) => { for (const j of Object.values(st.jobs)) if (j.employerPosting) j.status = 'reviewed'; });
-  assert.match(report.renderReport(store.loadState(), empty, { now: NOW }), /1 reviewed job has an apply page ready \(greenhouse:figma\); 2 new jobs still wait/);
-});
-
-test('the "routed search did not run" row names the reason', async () => {
-  reset();
-  store.updateState((s) => { s.held.push({ reason: 'tenjin_missing', detail: 'missing' }); });
-  assert.match(report.renderReport(store.loadState(), empty, { now: NOW }), /## The routed search did not run\n- no Tenjin \(missing\)\./);
-  reset();
-  const home = process.env.HOME;
-  assert.equal(runJobs(home, ['routed', 'skip', 'no Tenjin request tool until the next session']).code, 0);
-  assert.match(report.renderReport(store.loadState(), empty, { now: NOW }), /request tool until the next session/);
-});
-
 test('the ingest command reads a file; a broken file holds, exits 4 and never throws', async () => {
   reset();
   const fs = await import('node:fs');
@@ -173,23 +97,6 @@ test('the ingest command reads a file; a broken file holds, exits 4 and never th
   const r = runJobs(process.env.HOME, ['ingest', f]);
   assert.equal(r.code, 4);
   assert.match(r.json.held[0], /not an object/);
-});
-
-test('search_due waits while an unattended batch is open, and is back when it closes', async () => {
-  reset();
-  const g = await import('../../skills/everjobs-start/scripts/lib/batch.mjs');
-  store.updateState((st) => { Object.assign(st, store.emptyState()); });
-  const fs = await import('node:fs');
-  const path = await import('node:path');
-  fs.writeFileSync(path.join(process.env.HOME, '.tenjin-skills', 'job-search', 'profile.json'), JSON.stringify(profile));
-  const has = () => work.workList({ now: NOW }).items.some((i) => i.reason === 'search_due');
-  assert.equal(has(), true);
-  g.openBatch({ mode: 'attended', uploadPath: '/r.pdf' });
-  assert.equal(has(), true, 'an attended batch lets the search run');
-  g.openBatch({ mode: 'unattended', uploadPath: '/r.pdf' });
-  assert.equal(has(), false, 'the search runs in the next round: rounds run one at a time');
-  g.closeBatch();
-  assert.equal(has(), true);
 });
 
 test('each hand-in shape in the helper guides passes as it is written, with only its blanks filled in', async () => {

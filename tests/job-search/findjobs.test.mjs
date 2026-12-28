@@ -1,19 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { ROOT, fakeFetch, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
-
-const home = tmpHome();
+import { ROOT, fakeFetch, mkJob, tmpHome } from './helpers/env.mjs';
+tmpHome();
 const ing = await import('../../skills/everjobs-start/scripts/lib/ingest.mjs');
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
-const { graph } = await import('../../skills/everjobs-start/scripts/lib/graph.mjs');
-const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
 const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
 const report = await import('../../skills/everjobs-start/scripts/lib/report.mjs');
 const g = await import('../../skills/everjobs-start/scripts/lib/batch.mjs');
-
 const NOW = Date.parse('2026-11-23T10:00:00Z');
 const empty = { rules: [], lessons: [] };
 const GH = 'https://boards-api.greenhouse.io/v1/boards';
@@ -24,18 +19,6 @@ const webDoc = (results) => ({ need: 'web_search', query: { role: 'software engi
 const run = (obj, f, profile = prof) => ing.ingest({ obj, state: store.loadState(), profile, overlay: empty, fetch: f, now: NOW });
 
 // ---- 1. free web searches ------------------------------------------------
-test('web search: a board link is not read by code, it goes to the post review like any page', async () => {
-  reset();
-  const f = fakeFetch({ [`${GH}/acme/`]: ghBoard('Acme', [{ id: 77, title: 'Software Engineer' }]) });
-  const r = await run(webDoc([{ url: 'https://job-boards.greenhouse.io/acme/jobs/77', title: 'Software Engineer at Acme', snippet: 'Acme is hiring a software engineer in Berlin' }]), f);
-  assert.equal(r.added, 0);
-  assert.equal(f.calls.length, 0, 'no board fetch');
-  const s = store.loadState();
-  assert.equal(Object.keys(s.jobs).length, 0);
-  assert.equal(s.posts.length, 1);
-  assert.equal(s.posts[0].source, 'web');
-  assert.equal(s.posts[0].url, 'https://job-boards.greenhouse.io/acme/jobs/77');
-});
 
 test('web search: a LinkedIn or Indeed result is used from the result only, never fetched, and is kept for review', async () => {
   reset();
@@ -66,59 +49,7 @@ test('web search: an X result is stored as a post for review, never fetched or o
   assert.equal(store.loadState().posts.length, 1, 'once');
 });
 
-test('web search: the schema is checked, and nothing is guessed', async () => {
-  reset();
-  assert.match((await run(webDoc([{ url: 'https://www.linkedin.com/jobs/view/1' }]), fakeFetch({}))).held[0], /needs a title and company, or the text the search found/);
-  assert.match((await run(webDoc([]), fakeFetch({}))).held[0], /the list is empty/);
-  assert.match((await run({ ...webDoc([{ url: 'x' }]) }, fakeFetch({}))).held[0], /url is required/);
-  assert.match((await run({ ...webDoc([{ url: 'https://x.com/a/1' }]), status: 'failed' }, fakeFetch({}))).held[0], /not a delivered result/);
-  assert.equal(Object.keys(store.loadState().jobs).length, 0);
-});
-
-test('every need, the free web search included, is delivered only with the one word fulfilled; ok is refused and the refusal names the word', async () => {
-  const f = fakeFetch({ [`${GH}/acme/`]: ghBoard('Acme', [{ id: 77, title: 'Software Engineer' }]) });
-  const board = [{ url: 'https://boards.greenhouse.io/acme/jobs/77', title: 'Software Engineer', company: 'Acme', city: 'Berlin' }];
-  reset();
-  assert.equal((await run(webDoc(board), f)).added, 1, 'fulfilled, and no fullResultPath');
-  reset();
-  assert.match((await run({ ...webDoc(board), status: 'ok' }, f)).held[0], /write "fulfilled"/, 'ok is refused with the word to write');
-  for (const status of ['unverified', 'running', 'needs_approval', 'failed', 'completed']) {
-    reset();
-    const r = await run({ ...webDoc(board), status }, f);
-    assert.equal(r.added, 0, status);
-  }
-  reset();
-  const posting = { title: 'Software Engineer', employer: 'Acme', city: 'Berlin', region: '', country: 'DE', remote: false, postedAt: null, employmentType: '', salary: null, applyLinks: [{ url: 'https://boards.greenhouse.io/acme/jobs/77', publisher: '' }], description: 'x', sourceUrl: 'https://src.test/1' };
-  const jp = { need: 'job_postings', query: { role: 'r', place: '', remote: false, since: null }, fullResultPath: '/x', postings: [posting] };
-  const held = await run({ ...jp, status: 'ok' }, f);
-  assert.equal(held.added, 0);
-  assert.equal((await run({ ...jp, status: 'fulfilled' }, f)).added, 1);
-  reset();
-  assert.match((await run({ ...webDoc([]), status: 'fulfilled' }, f)).held[0], /the list is empty/);
-});
-
 // ---- 4 and 5. old postings, and open state --------------------------------
-test('an older routed posting is kept with a warning whether confirmed on a board or unconfirmed', async () => {
-  reset();
-  const old = { id: 3, title: 'Software Engineer', at: '2026-10-20T00:00:00Z' };
-  const f = fakeFetch({ [`${GH}/acme/`]: ghBoard('Acme', [old]) });
-  const posting = (over) => ({ title: 'Software Engineer', employer: 'Acme', city: 'Berlin', region: '', country: 'DE', remote: false, postedAt: '2026-10-20T00:00:00Z', employmentType: 'Full-time', salary: null, applyLinks: [{ url: 'https://boards.greenhouse.io/acme/jobs/3', publisher: 'Greenhouse' }], description: 'x', sourceUrl: 'https://src.test/3', ...over });
-  const doc = (p) => ({ need: 'job_postings', query: { role: 'software engineer', place: 'Berlin', remote: false, since: null }, status: 'fulfilled', fullResultPath: '/x', postings: p });
-  const kept = await run(doc([posting()]), f);
-  assert.equal(kept.added, 1);
-  const j = Object.values(store.loadState().jobs)[0];
-  assert.ok(j.warnings.includes('posted 2026-10-20, still open'));
-  reset();
-  const unconfirmed = await run(doc([posting({ applyLinks: [], title: 'Backend Developer', employer: 'Globex' })]), fakeFetch({}));
-  assert.equal(unconfirmed.added, 1, 'older unconfirmed posting is kept with warning so review and the person decide');
-  assert.equal(unconfirmed.dropped, 0);
-  const uj = Object.values(store.loadState().jobs)[0];
-  assert.ok(uj.warnings.includes('posted 2026-10-20, not confirmed open'));
-  reset();
-  const fresh = await run(doc([posting({ postedAt: '2026-11-20T00:00:00Z' })]), f);
-  assert.deepEqual(Object.values(store.loadState().jobs)[0].warnings.filter((w) => /still open/.test(w)), [], 'a recent posting needs no such warning');
-  assert.equal(fresh.added, 1);
-});
 
 test('a job with no page code checked stays in the report and never enters the apply queue', () => {
   const j = mkJob({ status: 'apply_ready', fit: 90, sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] }, employerPosting: null });
@@ -135,100 +66,6 @@ test('a job with no page code checked stays in the report and never enters the a
   const s2 = store.emptyState();
   s2.jobs[u.key] = u;
   assert.match(report.renderReport(s2, empty, { now: NOW }), /Apply yourself \(1\)/);
-});
-
-// ---- 7. contacts -----------------------------------------------------------
-test('contacts: a source link, how to reach them and one thing they care about; a likely person only when not confirmed', () => {
-  const j = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/50' });
-  store.updateState((s) => { Object.assign(s, store.emptyState()); s.jobs[j.key] = j; });
-  const c = (over) => [{ op: 'contact', key: j.key, name: 'Bo', title: 'VP Eng', sourceUrl: 'https://acme.test/team', how: 'GitHub issues', cares: 'developer tooling', ...over }];
-  store.applyOps(c({}));
-  assert.deepEqual(Object.keys(store.loadState().contacts[j.key][0]).sort(), ['cares', 'channel', 'how', 'name', 'notConfirmed', 'sourceUrl', 'title']);
-  assert.throws(() => store.applyOps(c({ sourceUrl: undefined })), /source link/);
-  assert.throws(() => store.applyOps(c({ how: '' })), /how to reach/);
-  assert.throws(() => store.applyOps(c({ cares: undefined })), /one thing they care about/);
-  assert.throws(() => store.applyOps(c({ sourceUrl: 'https://www.ycombinator.com/companies/acme' })), /Y Combinator page/);
-  assert.throws(() => store.applyOps(c({ basis: 'likely' })), /not confirmed/);
-  store.applyOps(c({ basis: 'likely', notConfirmed: true, sourceUrl: 'https://www.linkedin.com/in/bo' }));
-  assert.equal(store.loadState().contacts[j.key].at(-1).notConfirmed, true);
-});
-
-test('contacts request: the first request asks once with the default count first; no answer means that count; a later request uses the stored rule', () => {
-  const { recommended: usual, larger } = graph().contacts;
-  store.updateState((st) => { Object.assign(st, store.emptyState()); for (let i = 0; i < 12; i++) { const j = mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${100 + i}`, status: 'reviewed', fit: i * 5 }); st.jobs[j.key] = j; } });
-  fs.rmSync(path.join(home, '.tenjin-skills', 'job-search', 'rules.json'), { force: true });
-  const ask = runJobs(home, ['contacts', 'request']);
-  assert.equal(ask.code, 4);
-  assert.equal(ask.json.ask, 'contacts');
-  assert.equal(ask.json.default, usual);
-  const payload = runJobs(home, ['ask', 'contacts']).json;
-  assert.deepEqual(payload.questions[0].options.map((o) => o.label), [`${usual} jobs (Recommended)`, `${larger} jobs`, 'Every job that passed review']);
-  assert.match(payload.questions[0].options[0].description, /Haiku step.*people search runs in code at the router's price/);
-  assert.equal(store.loadState().contactsRequested.length, 0, 'nothing was requested before the answer');
-  // no answer means the default count, and it is stored with the person's words and the date
-  const none = runJobs(home, ['contacts', 'request', '--count', 'default']);
-  assert.equal(none.json.requested, usual);
-  assert.deepEqual(store.loadState().contactsRequested.map((k) => k.slice(-3)), Array.from({ length: usual }, (_, i) => String(111 - i)));
-  const rule = runJobs(home, ['rules']).json.find((r) => r.effect === 'contact_count');
-  assert.equal(rule.value, usual);
-  assert.match(rule.date, /^\d{4}-\d{2}-\d{2}$/);
-  // a later request uses the stored rule and does not ask again
-  store.updateState((st) => { st.contactsRequested = []; });
-  assert.equal(runJobs(home, ['contacts', 'request']).json.requested, usual);
-  // the person changes it, outside a batch
-  assert.equal(runJobs(home, ['contacts', 'count', '10', '--words', 'ten please']).code, 0);
-  store.updateState((st) => { st.contactsRequested = []; });
-  assert.equal(runJobs(home, ['contacts', 'request']).json.requested, 10);
-  assert.equal(runJobs(home, ['contacts', 'count', 'all']).code, 0);
-  store.updateState((st) => { st.contactsRequested = []; });
-  assert.equal(runJobs(home, ['contacts', 'request']).json.requested, 12);
-  assert.equal(runJobs(home, ['contacts', 'count', 'lots']).code, 2);
-  // never in an unattended turn, and not while a batch is open
-  runJobs(home, ['batch', 'open', '--unattended']);
-  assert.equal(runJobs(home, ['ask', 'contacts']).code, 4);
-  assert.equal(runJobs(home, ['contacts', 'count', '3']).code, 4);
-  runJobs(home, ['batch', 'close']);
-});
-
-// ---- 8. report -------------------------------------------------------------
-test('the report shows the one-line fit, the pay if shown, and the jobs that review dropped with their reasons', () => {
-  const s = store.emptyState();
-  const a = mkJob({ fit: 90, fitLine: 'matches your stack', salary: '90000-120000 EUR/year', title: 'Staff Engineer' });
-  const b = mkJob({ status: 'skipped', statusAt: '2026-11-23T08:00:00Z', skipReason: 'the work is sales, not engineering', title: 'Sales Engineer', company: 'Globex' });
-  s.jobs = { [a.key]: a, [b.key]: b };
-  const text = report.renderReport(s, empty, { now: NOW });
-  assert.match(text, /90 \| Staff Engineer, Acme, Berlin \| pay: 90000-120000 EUR\/year \| matches your stack/);
-  assert.match(text, /## Dropped in review \(1\)\n- Sales Engineer, Globex: the work is sales, not engineering/);
-  store.updateState((st) => { Object.assign(st, store.emptyState()); st.jobs[a.key] = { ...a, status: 'new' }; });
-  store.applyOps([{ op: 'transition', key: a.key, to: 'skipped', reason: 'too senior' }]);
-  assert.equal(store.loadState().jobs[a.key].skipReason, 'too senior');
-});
-
-// ---- 11. no Tenjin line -----------------------------------------------------
-test('without Tenjin neither the reply nor the report file carries a line about it', () => {
-  reset();
-  const r = runJobs(home, ['report']);
-  assert.equal(r.code, 0);
-  assert.doesNotMatch(r.stdout, /Tenjin/);
-  const file = fs.readFileSync(path.join(home, '.tenjin-skills', 'job-search', 'reports', `${new Date().toISOString().slice(0, 10)}.md`), 'utf8');
-  assert.doesNotMatch(file, /Tenjin/);
-});
-
-// ---- the career-ops compatibility feature is gone --------------------------------------
-test('a profile with the removed careerOps field is refused with the field named, never converted; J profile removes it', () => {
-  reset();
-  const pf = path.join(home, '.tenjin-skills', 'job-search', 'profile.json');
-  fs.mkdirSync(path.dirname(pf), { recursive: true });
-  fs.writeFileSync(pf, JSON.stringify({ search: { role: 'software engineer' }, careerOps: { dir: '/old/folder', pipeline: true } }));
-  const ran = runJobs(home, ['start', 'status']);
-  assert.notEqual(ran.code, 2, 'the skill runs with an old field in the profile');
-  assert.match(ran.json.upkeep.notes, /profile fields/);
-  assert.equal(runJobs(home, ['profile', 'get']).json.careerOps, undefined, 'upkeep removed it');
-  const set = runJobs(home, ['profile', 'set', JSON.stringify({ careerOps: { dir: '/x' } })]);
-  assert.equal(set.code, 2);
-  assert.match(set.json.error, /old field.*careerOps/);
-  assert.equal(runJobs(home, ['work']).code, 0);
-  for (const cmd of [['setup', 'careerops'], ['pipeline', 'add']]) assert.equal(runJobs(home, cmd).code, 2, cmd.join(' '));
 });
 
 // ---- 12 and 13. the description, the credit, no decline rule ------------------

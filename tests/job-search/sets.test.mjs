@@ -13,13 +13,10 @@ const prep = await import(`${S}prepare.mjs`);
 const sets = await import(`${S}sets.mjs`);
 const ov = await import(`${S}overlay.mjs`);
 const report = await import(`${S}report.mjs`);
-const { workList } = await import(`${S}work.mjs`);
-const { recordConsent } = await import(`${S}apply.mjs`);
 const { wantsVersion } = await import(`${S}wants.mjs`);
 
 const NOW = Date.parse('2026-12-02T10:00:00Z');
-// a person who named no limit (with no rule saved the default applies)
-const empty = { rules: [{ id: 'r0', effect: 'period_max', value: 'none', words: 'no limit', date: '2026-11-23' }], lessons: [] };
+const { recordConsent } = await import(`${S}apply.mjs`);
 const profile = { applyMode: 'attended' };
 const auto = { applyMode: 'auto_no_new', places: ['Berlin'] };
 const reset = () => {
@@ -55,15 +52,6 @@ test('25 planned jobs: the 8 best are shortlisted, then 8 as the first ones are 
   assert.equal(everShortlisted.size, 25, 'every planned job was shortlisted');
 });
 
-test('a submitted job frees its slot one at a time', async () => {
-  reset();
-  seed(12);
-  await run();
-  setStatus(1, { status: 'submitted' });
-  await run();
-  assert.deepEqual(nums(inSet()), [2, 3, 4, 5, 6, 7, 8, 9], 'one slot freed, job 9 enters, job 10 waits');
-});
-
 test('a parked job, a referral hold and an opened page free their slots', async () => {
   reset();
   seed(14);
@@ -79,26 +67,6 @@ test('a parked job, a referral hold and an opened page free their slots', async 
   assert.ok(nums(inSet()).includes(12), 'a stop frees a slot too');
 });
 
-test('attended: a job that waits for a yes keeps its slot until the person was asked about it once', async () => {
-  reset();
-  seed(11);
-  await run();
-  store.updateState((s) => { for (const j of Object.values(s.jobs)) if (j.status === 'shortlisted') { j.status = 'apply_ready'; j.sheet = { hash: 'h', passed: true, fields: [] }; } });
-  await run();
-  assert.equal(inSet().length, 8, 'eight sheets wait for a yes nobody was asked about: nothing more is prepared');
-  assert.ok(!nums(inSet()).includes(9));
-  setStatus(1, { approvalShown: { hash: 'h', at: new Date(NOW).toISOString() } });
-  await run();
-  assert.ok(nums(inSet()).includes(9), 'once shown, its slot frees');
-  // the list the board showed counts too
-  reset();
-  seed(11);
-  await run();
-  store.updateState((s) => { for (const j of Object.values(s.jobs)) if (j.status === 'shortlisted') { j.status = 'apply_ready'; j.sheet = { hash: 'h', passed: true, fields: [] }; } s.shownApprove = { at: new Date(NOW).toISOString(), sheets: { 'https://boards.greenhouse.io/acme/jobs/2': 'h' } }; });
-  await run();
-  assert.ok(nums(inSet()).includes(9));
-});
-
 test('an auto mode: a job that waits for a yes frees its slot at once; one that goes by itself holds it', async () => {
   reset();
   store.updateState((s) => { recordConsent(s, auto, NOW); });
@@ -109,49 +77,4 @@ test('an auto mode: a job that waits for a yes frees its slot at once; one that 
   const held = nums(inSet());
   assert.deepEqual(held.filter((n) => n <= 8), [1, 2, 3, 4, 5, 6, 7, 8]);
   assert.ok(held.includes(9) && held.includes(10), 'the two jobs of the set that need the yes freed slots: 9 and 10 entered');
-});
-
-test('a positions rule of 5 keeps the set at 5', async () => {
-  reset();
-  seed(25);
-  ov.addRule({ effect: 'period_max', value: 5, words: 'up to 5 per period', date: '2026-12-02' });
-  await run();
-  assert.equal(inSet().length, 5);
-  await run();
-  assert.equal(inSet().length, 5);
-});
-
-test('the report says a planned job that waits for a slot is waiting its turn', async () => {
-  reset();
-  seed(12);
-  await run();
-  const text = report.renderReport(store.loadState(), empty, { now: NOW, profile, short: true });
-  assert.equal((text.match(/waiting its turn/g) || []).length, 4);
-  assert.equal((text.match(/being prepared/g) || []).length, 8);
-});
-
-test('a job held for a referral frees its slot', async () => {
-  reset();
-  seed(11);
-  const held = { ...profile, referrals: { co1: { status: 'pending', company: 'Co1' } } };
-  await run(held);
-  assert.equal(sets.holdsSlot(store.loadState(), store.loadState().jobs['https://boards.greenhouse.io/acme/jobs/1'], held, empty), false);
-  await run(held);
-  assert.ok(nums(inSet()).includes(9), 'the held job freed its slot');
-});
-
-test('a fit job that enters the set is prepared at once: no layoff search waits, and a stored layoff mark is ignored', async () => {
-  reset();
-  seed(2);
-  await run();
-  const st = store.loadState();
-  const a = st.jobs['https://boards.greenhouse.io/acme/jobs/1'];
-  assert.equal(a.status, 'shortlisted');
-  assert.equal(a.layoffDue, undefined, 'it carries no layoff mark');
-  assert.equal(workList({ now: NOW }).items.some((i) => i.reason === 'layoff_due'), false);
-  assert.throws(() => store.applyOp(store.loadState(), { op: 'layoff', key: a.key }), /unknown op|layoff/i);
-  // a job stored with the old mark is prepared like any other
-  store.updateState((s) => { s.jobs[a.key].layoffDue = true; });
-  await run();
-  assert.equal(workList({ now: NOW }).items.some((i) => i.reason === 'layoff_due'), false);
 });

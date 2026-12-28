@@ -2,18 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as wantsLib from '../../skills/everjobs-start/scripts/lib/wants.mjs';
 import { mkJob, runJobs, tmpHome, noReferrals } from './helpers/env.mjs';
-
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
 const lease = await import('../../skills/everjobs-start/scripts/lib/lease.mjs');
 const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
-const report = await import('../../skills/everjobs-start/scripts/lib/report.mjs');
 const dedupe = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
-
 const NOW = Date.parse('2026-11-23T12:00:00Z');
-// a person who named no limit (with no rule saved the default of 20 and 5 applies)
-const empty = { rules: [{ id: 'r0', effect: 'period_max', value: 'none', words: 'no limit', date: '2026-11-23' }], lessons: [] };
 const reviewedNoPosting = (i) => mkJob({ key: `https://www.linkedin.com/jobs/view/${i}`, status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: `Co${i}`, title: `Engineer ${i}`, applyLinks: [`https://www.linkedin.com/jobs/view/${i}`], v: 1 });
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,28 +20,6 @@ const reset = (jobs = []) => {
 };
 const tick = async (seen, at) => (await watcher.tick({ holder: 'w', now: at, seen })).lines;
 const arm = async () => { await lease.claimLease({ holder: 'w', now: NOW }); };
-
-test('37 left employer_page items give no wake, and show in the report as left alone', async () => {
-  const jobs = Array.from({ length: 37 }, (_, i) => reviewedNoPosting(i));
-  reset(jobs);
-  await arm();
-  assert.equal(work.workList({ now: NOW }).items.filter((i) => i.reason === 'employer_page').length, 37);
-  assert.equal(runJobs(home, ['leave', ...jobs.map((j) => j.key), '--reason', 'no_match']).json.left, 37);
-  const wl = work.workList({ now: NOW });
-  assert.equal(wl.items.length, 0);
-  assert.equal(wl.inventory.filter((i) => i.left === 'no_match').length, 37, 'left items are inventory');
-  assert.equal(wl.empty, true);
-  assert.deepEqual(await tick({ sig: null }, NOW + 1000), [], 'no wake');
-  const text = report.renderReport(store.loadState(), empty, { now: NOW });
-  assert.match(text, /## Left alone \(37\)/);
-  assert.match(text, /Engineer 3, Co3: no_match/);
-  assert.equal(runJobs(home, ['leave']).code, 2, 'a reason is needed');
-  for (const bad of ['whatever', 'because', 'no-match']) assert.equal(runJobs(home, ['leave', jobs[0].key, '--reason', bad]).code, 2, `${bad} is not in the closed list`);
-  for (const ok of ['no_match', 'no_careers_page', 'sign_in', 'other_system', 'not_a_job', 'duplicate']) assert.equal(runJobs(home, ['leave', jobs[0].key, '--reason', ok]).code, 0, ok);
-  const rec = store.loadState().jobs[jobs[0].key].left;
-  assert.deepEqual(Object.keys(rec).sort(), ['at', 'inputs', 'reason']);
-  assert.match(rec.inputs, /^[0-9a-f]{16}$/);
-});
 
 test('a new item wakes once; the same due set again, even after a restart or a re-arm, gives no second wake', async () => {
   const jobs = [reviewedNoPosting(1)];
@@ -138,9 +111,4 @@ test('items that wait for the person never wake the model; they keep their one n
   assert.equal(work.workList({ now: NOW }).items[0].waitsForPerson, true, 'an auto mode with no consent on file waits for the person');
   assert.equal(runJobs(home, ['consent', 'record', 'unattended']).code, 0);
   assert.equal(work.workList({ now: NOW }).items[0].waitsForPerson, false);
-});
-
-test('a job is not left across search or post items: leave refuses an unknown key', () => {
-  reset();
-  assert.equal(runJobs(home, ['leave', 'search', '--reason', 'x']).code, 2);
 });

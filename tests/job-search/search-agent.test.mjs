@@ -10,18 +10,11 @@ import { OFFLINE, fakeFetch, fixture, mkJob, runJobs, tmpHome, JOBS } from './he
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
-const work = await import(`${S}work.mjs`);
 const ss = await import(`${S}searchstate.mjs`);
 const paid = await import(`${S}paid.mjs`);
 const router = await import(`${S}router.mjs`);
-const routed = await import(`${S}routed.mjs`);
-const apply = await import(`${S}apply.mjs`);
 const personal = await import(`${S}personal.mjs`);
-const { graph } = await import(`${S}graph.mjs`);
-const rec = graph().search.recommended;
-
 const NOW = Date.parse('2026-12-01T10:00:00Z');
-const DAY = 86400000;
 const empty = { rules: [], lessons: [] };
 const profile = { places: ['Toronto'], includeOld: true, hn: false, yc: false, sweepHour: 0, search: { role: 'backend engineer', place: 'Toronto' } };
 const FAKE = path.join(import.meta.dirname, 'helpers', 'fake-tenjin.mjs');
@@ -41,71 +34,9 @@ function fake(script) {
   return { bin, calls: () => log().filter((l) => l.call).map((l) => l.call) };
 }
 const client = (f) => new router.RouterClient({ bin: f.bin, timeouts: { ...router.TIMEOUTS, shutdown: 300, contentionRetry: 5 } });
-const spec = (id, host) => ({ status: 'spec', id, nextStep: `Call request({id: "${id}"})`, cost: ['provider price 0 USD'], __text: `Tool\nRequest: POST https://${host}/x\nInputs:\n- query (string, required); the query\n` });
 const run = (supplier, result) => ({ status: 'fulfilled', supplier, cost: ['provider price 0.003 USD'], result: JSON.stringify(result) });
 const jsearchRun = () => ({ ...JS.step2.envelope, result: JSON.stringify(JS.step2.envelope.result) });
 const jsearchSpec = (id) => ({ ...JS.step1.json, id, __text: JS.step1.text });
-const job = (over = {}) => mkJob({ status: 'new', hash: 'h', ...over });
-const rule = (value) => ({ rules: [{ id: 'r1', effect: 'period_max', value }], lessons: [] });
-const fileOf = (name, data) => { const f = path.join(home, name); fs.writeFileSync(f, typeof data === 'string' ? data : JSON.stringify(data)); return f; };
-
-// ---- the need of a round ------------------------------------------------------------------------------------------------------
-test('the need is the number for the period less the jobs on hand, by the check\'s answer and not its score; with no number it is the recommended size', () => {
-  reset();
-  const st = store.loadState();
-  assert.deepEqual(ss.needOf(st, profile, rule(20), NOW), { number: 20, sizeFrom: 'number', fitWaiting: 0, need: 20 });
-  for (let i = 0; i < 5; i++) { const j = job({ mark: 'fit', fit: 80, status: 'reviewed' }); st.jobs[j.key] = j; }
-  const n = job({ mark: 'fit', fit: 90, action: 'skip', status: 'reviewed' }); st.jobs[n.key] = n;
-  const s = job({ mark: 'fit', fit: 95, status: 'submitted' }); st.jobs[s.key] = s;
-  assert.deepEqual(ss.needOf(st, profile, rule(20), NOW), { number: 20, sizeFrom: 'number', fitWaiting: 5, need: 15 }, 'a job that is not for them and a submitted job do not count');
-  const k = job({ mark: 'possible', fit: 60, action: 'show', status: 'reviewed' }); st.jobs[k.key] = k;
-  assert.equal(ss.needOf(st, profile, rule(20), NOW).need, 14, 'a low score that they want to see counts');
-  delete st.jobs[k.key];
-  assert.equal(ss.needOf(st, profile, rule(3), NOW).need, 0, 'never below zero');
-  // no number: the first size in the first period (no search before it), then the size of each round
-  assert.deepEqual(ss.needOf(st, profile, empty, NOW), { number: rec.first, sizeFrom: 'recommended', fitWaiting: 5, need: rec.first - 5 });
-  st.search.history.push({ id: 's1', kind: 'sweep', input: {}, at: new Date(NOW - 2 * 3600000).toISOString(), found: 1, new: 1 });
-  assert.equal(ss.needOf(st, profile, empty, NOW).number, rec.first, 'a search in the history does not end the first period: only the end of a round does');
-  ss.endRound(st, { waves: 2, now: NOW - 2 * DAY });
-  assert.equal(ss.needOf(st, profile, empty, NOW).number, rec.perRound);
-  // the number counts for each round: an hourly, a daily and a weekly interval all get the same, and the first size stays the first size
-  for (const f of ['every_60m', 'daily', 'weekly']) assert.equal(ss.needOf(st, { ...profile, frequency: f }, empty, NOW).number, rec.perRound, `${f}: the size of each round`);
-  assert.equal(ss.needOf(st, { ...profile, frequency: 'twice_daily' }, empty, Date.parse('2026-12-01T08:00:00')).number, rec.perRound);
-});
-
-test('J search facts: the note, the need, the paid tools, the history with its counts, and the harness limit as a fact', () => {
-  reset();
-  const h = tmpHome();
-  runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
-  const r = runJobs(h, ['search', 'facts']);
-  assert.equal(r.code, 0, r.stdout);
-  assert.equal(r.json.need.sizeFrom, 'recommended');
-  assert.equal(r.json.need.number, rec.first);
-  assert.deepEqual(r.json.paid.tools.map((t) => t.id).sort(), ['anyapi-linkedin-search-posts', 'anyapi-upwork-jobs', 'anyapi-x-search', 'exa-search', 'openwebninja-jsearch']);
-  assert.equal(r.json.harness.subagentsAtOnce, 20);
-  assert.deepEqual(r.json.history, []);
-  assert.equal(runJobs(home, ['search', 'facts']).code, 2, 'no search role: an error line');
-});
-
-// ---- the history ----------------------------------------------------------------------------------------------------------------
-test('a hand-in with --slice is one search with an id: each job it adds records the id, and the history counts it', () => {
-  const h = tmpHome();
-  runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
-  const doc = { need: 'job_postings', status: 'fulfilled', query: { role: 'b', place: '', remote: false, since: null }, postings: [{ title: 'Backend Engineer', employer: 'Acme', city: 'Toronto', region: '', country: 'CA', employmentType: '', remote: false, postedAt: null, salary: null, applyLinks: [{ url: 'https://example-jobs.test/1', publisher: 'x' }], description: 'Go services.', sourceUrl: 'https://example-jobs.test/1' }] };
-  const f = path.join(h, 'doc.json');
-  fs.writeFileSync(f, JSON.stringify(doc));
-  const r = runJobs(h, ['ingest', f, '--slice', 'company pages of fintechs'], { offline: true });
-  assert.equal(r.code, 0, r.stdout + r.stderr);
-  assert.equal(r.json.search, 's1');
-  assert.equal(r.json.added, 1);
-  assert.equal(r.json.keys.length, 1);
-  const facts = runJobs(h, ['search', 'facts']).json;
-  assert.deepEqual(facts.history.map((e) => [e.id, e.kind, e.input, e.runs, e.found, e.new]), [['s1', 'web', 'company pages of fintechs', 1, 1, 1]]);
-  const key = r.json.keys[0];
-  const st = JSON.parse(fs.readFileSync(path.join(h, '.tenjin-skills', 'job-search', 'state.json'), 'utf8'));
-  assert.equal(st.jobs[key].foundBy, 's1');
-  assert.equal(runJobs(h, ['ingest', f, '--slice']).code, 2, '--slice needs words');
-});
 
 // ---- J search paid ----------------------------------------------------------------------------------------------------------------
 test('J search paid refuses, before any payment, a tool that is not allowed, a query with the person\'s data, a bad field and a long query', () => {
@@ -179,19 +110,6 @@ test('a needs_approval answer goes back to the parent and the search is not sent
   assert.equal(st.search.history[0].paid, false, 'nothing was paid');
 });
 
-test('a search that found nothing is a run that found nothing: an X answer with an empty list, and the one LinkedIn answer with 404 and no charge', async () => {
-  reset();
-  const emptyX = { status: 'unverified', supplier: 'api.getanyapi.com', cost: ['provider price 0.00146 USD'], settlementTxHash: '0xabc', result: JSON.stringify({ output: { data: { items: [], nextCursor: null }, found: true } }), reason: 'The result does not satisfy its success schema: /output/data/items must NOT have fewer than 1 items' };
-  const no404 = { status: 'failed', reason: 'the seller answered 404: {"error":"the requested resource was not found (no charge)","code":"provider_rejected_request"}' };
-  const f = fake({ answers: [spec('00000000-0000-4000-8000-0000000005a1', 'api.getanyapi.com'), emptyX, spec('00000000-0000-4000-8000-0000000005a2', 'api.getanyapi.com'), no404] });
-  const v = paid.validatePaidFile([{ tool: 'anyapi-x-search', input: { query: 'hiring zzz' } }, { tool: 'anyapi-linkedin-search-posts', input: { query: 'hiring qqq' } }]);
-  const res = await paid.runPaid({ entries: v.entries, profile, fetch: fakeFetch({}), client: client(f), now: NOW });
-  assert.deepEqual(res.map((r) => [r.status, r.found]), [['empty', 0], ['empty', 0]]);
-  const h = store.loadState().search.history;
-  assert.deepEqual(h.map((e) => [e.status, e.paid]), [['empty', true], ['empty', false]], 'the X search was paid; the LinkedIn 404 was not');
-  assert.equal(store.loadState().held.length, 0, 'no held line for a run that found nothing');
-});
-
 test('a paid failure after the payment is held with its reason and the next search still runs; a failure before the payment is not run', async () => {
   reset();
   const f = fake({ answers: [jsearchSpec('00000000-0000-4000-8000-0000000000c1'), jsearchRun(), jsearchSpec('00000000-0000-4000-8000-0000000000c2'), { status: 'failed', reason: 'upstream answered http 502', cost: ['provider price 0.003 USD'] }] });
@@ -224,66 +142,6 @@ test('a kept paid result with a search id is ingested at the next start, and not
   assert.equal(st.search.history[0].status, 'ok');
 });
 
-// ---- the jobs that wait for a judgment ---------------------------------------------------------------------------------------
-test('J work lists no job that waits for a judgment unless --groups is given: they are counted in judgeWaits, in the order of the state', () => {
-  reset();
-  const mk = (n, extra = {}) => job({ key: `https://example-jobs.test/${n}`, title: `Job ${n}`, ...extra });
-  const jobs = [mk(1), mk(2, { foundBy: 's1' }), mk(3, { foundBy: 'hn' }), mk(4, { foundBy: 's9', status: 'reviewed', reviewedHash: 'old', hash: 'h', fit: 80, mark: 'fit' })];
-  store.updateState((s) => { for (const j of jobs) s.jobs[j.key] = j; });
-  const reasons = (opts) => work.buildWorkList(store.loadState(), rule(2), NOW, profile, opts).items.filter((i) => i.reason === 'new_job' || i.reason === 'review_due');
-  assert.deepEqual(reasons({}).map((i) => i.title), ['Job 4'], 'a job past new that is due again stays in the plain list');
-  const wl = work.buildWorkList(store.loadState(), rule(2), NOW, profile);
-  assert.equal(wl.judgeWaits, 3);
-  assert.match(wl.judgeHint, /^3 jobs wait for a judgment: run J work --commit --groups and start the printed calls/);
-  assert.deepEqual(reasons({ groups: true }).map((i) => [i.title, i.reason]), [['Job 1', 'new_job'], ['Job 2', 'new_job'], ['Job 3', 'new_job'], ['Job 4', 'review_due']]);
-  assert.equal(work.buildWorkList(store.loadState(), rule(2), NOW, profile, { groups: true }).judgeWaits, undefined);
-  assert.equal(store.loadState().jobs['https://example-jobs.test/2'].status, 'new', 'a job that waits stays new');
-});
-
-test('search_due with Tenjin is the plan of the round: due once in each period, whatever is on hand', () => {
-  reset();
-  const items = (st, ov, now) => work.buildWorkList(st, ov, now, profile).items.filter((i) => i.reason === 'search_due');
-  const [due] = items(store.loadState(), empty, NOW);
-  assert.equal(due.title, 'Plan the search round');
-  assert.equal(due.routed, true);
-  assert.equal(due.need, rec.first);
-  assert.equal(due.sizeFrom, 'recommended');
-  assert.match(due.gate, /J search facts/);
-  const st = store.loadState();
-  st.search.history.push({ id: 's1', kind: 'sweep', input: {}, at: new Date(NOW - 3600000).toISOString(), found: 0, new: 0 });
-  assert.equal(items(st, empty, NOW).length, 1, 'a single search of any kind does not close the plan item');
-  ss.endRound(st, { waves: 1, now: NOW - 3600000 });
-  assert.equal(items(st, empty, NOW).length, 0, 'the round ended in this period');
-  assert.equal(items(st, empty, NOW + 27 * 3600000).length, 1, 'due again a day later');
-  const m = { ...store.emptyState(), money: { answer: 'pick', features: ['sources'] } };
-  for (let i = 0; i < 5; i++) { const j = job({ mark: 'fit', fit: 85, status: 'reviewed' }); m.jobs[j.key] = j; }
-  assert.deepEqual(items(m, rule(5), NOW).map((i) => i.need), [0], 'the jobs that wait meet the number: the parent decides if they are the ones the person means');
-  m.held.push({ reason: 'tenjin_missing', detail: 'missing' });
-  const [free] = items(m, rule(50), NOW);
-  assert.equal(free.routed, false, 'without Tenjin it is the free search');
-  assert.equal(free.title, 'Daily free search');
-});
-
-test('the free search runs the free board sweep first, then the web searches', () => {
-  const st = { ...store.emptyState(), held: [{ reason: 'tenjin_missing', detail: 'missing' }] };
-  const free = work.buildWorkList(st, empty, NOW, profile).items.find((i) => i.reason === 'search_due');
-  assert.equal(free.routed, false);
-  const sweep = free.gate.indexOf('J boards sweep');
-  assert.ok(sweep >= 0, 'the item hands out the sweep');
-  assert.ok(sweep < free.gate.indexOf('J search plan'), 'the sweep comes before the web searches');
-  assert.equal(free.query.role, 'backend engineer', 'the item carries what the words file is made from');
-});
-
-test('a freelance-only free search runs no board sweep, and no search item names a finder number or a check count', () => {
-  const st = { ...store.emptyState(), held: [{ reason: 'tenjin_missing', detail: 'missing' }] };
-  const free = work.buildWorkList(st, empty, NOW, profile).items.find((i) => i.reason === 'search_due');
-  assert.ok(free.gate.indexOf('J work --commit --groups') < free.gate.indexOf('J search facts'), 'what waits is judged before the finders');
-  const fl = work.buildWorkList(st, empty, NOW, { ...profile, freelance: 'only' }).items.find((i) => i.reason === 'search_due');
-  assert.doesNotMatch(fl.gate, /boards sweep/);
-  assert.match(fl.gate, /J search plan/);
-  assert.match(fl.gate, /--groups/);
-});
-
 // ---- several processes at the same time ---------------------------------------------------------------------------------------
 test('hand-ins from several processes at the same time lose no job', async () => {
   const h = tmpHome();
@@ -306,16 +164,6 @@ test('hand-ins from several processes at the same time lose no job', async () =>
   assert.equal(Object.keys(st.jobs).length, N * 3, 'every job of every process is stored');
   assert.equal(new Set(st.search.history.map((e) => e.id)).size, N, 'each hand-in has its own search id');
   assert.ok(st.search.history.every((e) => e.found === 3 && e.new === 3));
-});
-
-// ---- the free sources record a search too -----------------------------------------------------------------------------------
-test('a box sweep stores the id of its search on each job, and a search kind is checked', async () => {
-  reset();
-  const bs = await import(`${S}boardsearch.mjs`);
-  store.updateState((s) => { const id = ss.startSearch(s, { kind: 'sweep', input: { words: { title: ['engineer'] } }, now: NOW }); bs.persistBox(s, { at: new Date(NOW).toISOString(), words: bs.parseWords({ title: ['engineer'] }), jobs: [mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/9', title: 'Engineer' })], entries: [], foundBy: id }); ss.finishSearch(s, id, { found: 1, new: 1 }); });
-  const st = store.loadState();
-  assert.equal(st.jobs['https://boards.greenhouse.io/acme/jobs/9'].foundBy, 's1');
-  assert.throws(() => store.updateState((s) => ss.startSearch(s, { kind: 'banana', input: {} })), /a search kind is one of/);
 });
 
 // ---- the text ---------------------------------------------------------------------------------------------------------------

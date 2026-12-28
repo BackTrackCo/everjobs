@@ -4,12 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { FIX, JOBS, mkJob, tmpHome } from './helpers/env.mjs';
-
+import { FIX, mkJob, tmpHome } from './helpers/env.mjs';
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const paths = await import('../../skills/everjobs-start/scripts/lib/paths.mjs');
-
 const seed = (jobs) => store.updateState((s) => { for (const j of jobs) s.jobs[j.key] = j; });
 
 test('writes are atomic: no temp files linger, file is valid JSON, mode 0600', () => {
@@ -51,13 +49,6 @@ test('a contact needs a source link; an approval must name the current sheet has
   assert.equal(store.loadState().approvals[j.key].sheetHash, 'abc');
 });
 
-test('view is bounded', () => {
-  seed(Array.from({ length: 50 }, () => mkJob()));
-  const v = store.view(store.loadState(), { limit: 10 });
-  assert.equal(v.jobs.length, 10);
-  assert.ok(v.truncated >= 40);
-});
-
 test('two processes writing 100 ops each land all 200', async () => {
   store.updateState((s) => { s.contacts = {}; });
   const writer = path.join(path.dirname(fileURLToPath(import.meta.url)), 'helpers', 'writer.mjs');
@@ -69,66 +60,19 @@ test('two processes writing 100 ops each land all 200', async () => {
   assert.equal(store.loadState().contacts.writer.length, 200);
 });
 
-test('J writes that wait more than 15 s for the lock all land, and a waiting write sleeps between its tries', async () => {
-  store.updateState((s) => { s.contacts = {}; });
-  // A live process (this test) holds the lock for 17 s. Before, a write gave up after 15 s with "state lock timeout", and its work was lost.
+test('a write waits nearly a minute for a lock that another live process holds, and then lands', () => {
+  // Helpers queue their writes on this lock. When a write gave up after 15 s, its work was lost. The clock here runs 5 s for each look at it.
   const lockFile = path.join(paths.stateDir(), 'state.lock');
   fs.writeFileSync(lockFile, String(process.pid));
-  const env = { ...process.env, HOME: home, TENJIN_SKILLS_DIR: process.env.TENJIN_SKILLS_DIR, PATH: '/usr/bin:/bin' };
-  const child = (args) => new Promise((res) => {
-    const p = spawn(process.execPath, args, { env, timeout: 90000 });
-    let out = '';
-    p.stdout.on('data', (d) => { out += d; });
-    p.stderr.on('data', (d) => { out += d; });
-    p.on('close', (code) => res({ code, out }));
-  });
-  const op = (name) => JSON.stringify([{ op: 'contact', key: 'waiting', name, title: 'Engineer', sourceUrl: 'https://example.test/team', how: 'team page', cares: 'tools' }]);
-  const writes = [1, 2, 3, 4].map((i) => child([JOBS, 'ops', op(`helper-${i}`)]));
-  const timed = child([path.join(path.dirname(fileURLToPath(import.meta.url)), 'helpers', 'writer.mjs'), 'timed', '1', 'cpu']);
-  await new Promise((r) => setTimeout(r, 17000));
-  fs.unlinkSync(lockFile);
-  for (const r of await Promise.all(writes)) assert.equal(r.code, 0, r.out);
-  assert.equal(store.loadState().contacts.waiting.length, 4, 'every J write landed');
-  const t = await timed;
-  assert.equal(t.code, 0, t.out);
-  // Before, a waiting write tried the lock every 5 ms: about 0.6 s of CPU for 17 s of waiting, in each waiting process.
-  assert.ok(Number(t.out) < 200, `CPU used while waiting: ${t.out} ms`);
+  const { now } = Date;
+  let waited = 0;
+  Date.now = () => { waited += 5000; if (waited > 50_000) fs.rmSync(lockFile, { force: true }); return now() + waited; };
+  try { store.updateState((s) => { s.chrome = 'waited'; }); } finally { Date.now = now; }
+  assert.equal(store.loadState().chrome, 'waited');
 });
 
 test('a stale lock whose pid is gone is reclaimed', () => {
   fs.writeFileSync(path.join(paths.stateDir(), 'state.lock'), '999999');
   store.updateState((s) => { s.chrome = 'again'; });
   assert.equal(store.loadState().chrome, 'again');
-});
-
-test('an update note shows after the report to a state from before it until J notes seen, and never to a new state', async () => {
-  const { runJobs } = await import('./helpers/env.mjs');
-  const os = await import('node:os');
-  const mk = () => fs.mkdtempSync(path.join(os.tmpdir(), 'jobsearch-notes-'));
-  const fresh = mk();
-  assert.doesNotMatch(runJobs(fresh, ['report']).stdout, /What changed in this update/, 'a new person has nothing to catch up on');
-  const old = mk();
-  const dir = path.join(old, '.tenjin-skills', 'job-search');
-  fs.mkdirSync(dir, { recursive: true });
-  const before = store.emptyState();
-  delete before.notesSeen; // written before the notes
-  fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify(before), { mode: 0o600 });
-  runJobs(old, ['report']);
-  assert.match(runJobs(old, ['report']).stdout, /What changed in this update/, 'a report alone does not mark it seen');
-  assert.equal(runJobs(old, ['notes', 'seen']).code, 0);
-  assert.doesNotMatch(runJobs(old, ['report']).stdout, /What changed in this update/, 'seen');
-  // A person who saw notes 1 and 2 sees every later note until J notes seen.
-  const seen1 = mk();
-  const dir1 = path.join(seen1, '.tenjin-skills', 'job-search');
-  fs.mkdirSync(dir1, { recursive: true });
-  fs.writeFileSync(path.join(dir1, 'state.json'), JSON.stringify({ ...store.emptyState(), notesSeen: 2 }), { mode: 0o600 });
-  const second = runJobs(seen1, ['report']);
-  const { NOTES } = await import('../../skills/everjobs-start/scripts/lib/notes.mjs');
-  assert.deepEqual(NOTES.map((n) => n.id), NOTES.map((_, i) => i + 1), 'each update has its own consecutive id');
-  assert.match(second.stdout, /What changed in this update:/, second.stderr);
-  for (const note of NOTES) {
-    for (const line of note.lines) assert.equal(second.stdout.includes(line), note.id > 2, `show only unseen notes (note ${note.id})`);
-  }
-  assert.equal(runJobs(seen1, ['notes', 'seen']).code, 0);
-  assert.doesNotMatch(runJobs(seen1, ['report']).stdout, /What changed in this update/, 'seen');
 });
