@@ -10,7 +10,7 @@ For each job:
 - `"by": "words"`: a fact. `words` is an exact quote from the document or the resume that says it. `value` is what goes on the form, and may be the option that means the same. Quote enough that a stranger would agree. Years with a tool, a degree, a title, a date: only when the quote says it.
 - `"by": "written"` with `"kind": "open"`: an open question, in your words.
 - `"by": "found"`: how they heard about the job. `words` quotes the job's `found`.
-- `"by": "resume"`: the resume field.
+- `"by": "resume"`: the resume field. With `resumes` in `J show`, the document says in their words which kind of job gets which. For such a job read that `text` in place of the main one, quote only from it and from the document, and add `--resume "<its name>"` in step 3.
 - `"by": "letter"` with `"kind": "file"`: a file field that asks for a cover letter. `value` is the letter, and `name` is the person's name as the resume has it. It goes up as a file. Never put `resume` there.
 - `"by": "agree"`: a box that the form requires. A statement that the information is true needs no more. A legal one needs `words`: the quote with which the person allows required terms.
 - `"by": "decline"`: the form's own "No" to a legal box, with that option as `value` and the person's `words` for it.

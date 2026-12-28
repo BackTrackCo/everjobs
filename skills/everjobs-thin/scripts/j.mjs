@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { flat, perText, strayLines, wantsForm } from './lib/block.mjs';
-import { emailForm, labelKey, makeAnswers, makeForm, readBack, resumeFile, shaFile, stage, stageLetter, unstage } from './lib/form.mjs';
+import { emailForm, labelKey, makeAnswers, makeForm, readBack, resumeFile, resumeOf, resumes, shaFile, stage, stageLetter, textFile, unstage } from './lib/form.mjs';
 import { contentHash } from './lib/content.mjs';
 import { CLOSED_STOPS, setFound } from './lib/find/results.mjs';
 import { applyingOf, blockError, end, look, mayGo, needsYes, OLD_BATCH, oldScore, outdated, periodStart, placesTaken, settle, stageOf, STEP_MS, wantsNow, writeSend, yesNow } from './lib/gates.mjs';
@@ -19,7 +19,7 @@ const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const usage = (say) => new Refused('usage', say);
 // The options that each command takes, and no other. A "=" marks one that takes a value.
 const OPTIONS = {
-  resume: 'text=', next: 'count=', leave: 'why= back', form: 'url= email= stop= words= place=', answers: 'wishes= place= show-first=', same: 'wishes= all',
+  resume: 'text= for=', next: 'count=', leave: 'why= back', form: 'url= email= stop= words= place=', answers: 'wishes= place= show-first= resume=', same: 'wishes= all',
   ok: 'words= go-on site= again withdraw told', start: 'tab=', check: 'tab= url=', result: 'words= kind= url= person=', sent: 'days=',
   'find boards': 'words= only= count past-limit', 'find hn': 'words= budget=', 'find yc': 'role= place= budget=', 'find web': 'slice=',
   older: 'done', page: 'why=', read: 'person= dir= again file=', list: 'mark= days= count=', paid: 'read= page= settle=',
@@ -77,6 +77,7 @@ const write = (fn) => updateState((state) => {
   return out;
 });
 const lines = (b) => (b.ok ? { send: b.send, most: b.most ? perText(b.most) : 'no number', paid: b.paid ? `at most ${b.paid.usd} USD a ${b.paid.per} on ${b.paid.on.join(', ')}` : 'free only', never: b.never.map((e) => e.name), askFirst: b.askFirst.map((e) => e.name), ...(b.defaults ? { from: 'defaults: there is no document yet' } : {}) } : blockError(b));
+const others = (state) => state.resumes.map((r) => ({ name: r.name, for: r.for, text: textFile(r) }));
 const boxes = (fields) => (fields || []).filter((f) => f.by !== 'none' && ['legal', 'attest'].includes(f.kind)).map((f) => `${f.label}: ${f.by === 'words' ? [].concat(f.answer ?? f.value).join(', ') : f.by}. "${f.text}"`);
 const letters = (s) => flat(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const OWN_TEXT = ['written', 'letter']; // the skill's own words
@@ -139,7 +140,7 @@ const commands = {
       out: jobs.filter((j) => j.step).map((j) => ({ ...line(j), step: j.step.id, since: j.step.at, checked: Boolean(j.step.checkedAt) })),
       unknown: jobs.filter((j) => j.end && j.end.outcome === 'unknown').map((j) => ({ ...line(j), step: j.end.step, at: j.end.at, checked: Boolean(j.end.checkedAt) })),
       stopped: jobs.filter((j) => j.stop && (!j.left || j.stop.kind === ORDERS.why)).map((j) => ({ ...line(j), ...j.stop })),
-      resume: state.resume ? { name: state.resume.name, text: resumeText() } : null,
+      resume: state.resume ? { name: state.resume.name, text: resumeText() } : null, ...(state.resumes ? { resumes: others(state) } : {}),
       spentThisMonth: Number(spent(state, 'month', now).toFixed(4)), tools: toolsDir(),
     };
   }); },
@@ -187,12 +188,16 @@ const commands = {
     const [file] = o._;
     if (!file || !o.text) throw usage('J resume <file> --text <file with its plain text>');
     if (!/\.(pdf|docx?|odt|rtf|txt)$/i.test(file) || !fs.statSync(file).isFile()) throw new Refused('not_a_resume', 'A resume is a pdf, doc, docx, odt, rtf or txt file.');
-    const to = resumeFile({ name: path.basename(file) });
+    const r = { name: path.basename(file), ...(o.for ? { for: o.for } : {}) };
+    const to = resumeFile(r);
+    if (resumes(state).some((x) => x.name.toLowerCase() === r.name.toLowerCase() && !x.for !== !r.for)) throw new Refused('same_name', 'Their other resume has this file name. Give this one another name first.');
     fs.mkdirSync(path.dirname(to), { recursive: true, mode: 0o700 });
     if (path.resolve(file) !== to) fs.copyFileSync(file, to);
-    writeAtomic(resumeText(), fs.readFileSync(o.text === '-' ? 0 : o.text, 'utf8'));
-    state.resume = { name: path.basename(to), sha: shaFile(to) };
-    return { ok: true, resume: state.resume.name };
+    writeAtomic(textFile(r), fs.readFileSync(o.text === '-' ? 0 : o.text, 'utf8'));
+    r.sha = shaFile(to);
+    if (r.for) state.resumes = [...(state.resumes || []).filter((x) => x.name !== r.name && x.for !== r.for), r];
+    else state.resume = r;
+    return { ok: true, resume: r.name, ...(r.for ? { for: r.for } : {}) };
   }),
 
   next: (o) => { moveOlder(); return write((state, now, ctx) => {
@@ -232,7 +237,7 @@ const commands = {
     if (!o._.length) throw usage('J show <key> ...');
     const state = loadState();
     const jobs = o._.map((k) => { const j = jobOf(state, k); return { ...j, desc: j.desc, ref: refOf(j), ok: undefined, sendIt: j.ok && j.answers && j.ok.hash === j.answers.hash ? j.ok.words : null }; });
-    return { ok: true, document: documentFile(), wishes: look(state).text.wishes, resume: resumeText(), jobs };
+    return { ok: true, document: documentFile(), wishes: look(state).text.wishes, resume: resumeText(), ...(state.resumes ? { resumes: others(state) } : {}), jobs };
   },
 
   leave: (o) => write((state, now) => {
@@ -269,7 +274,9 @@ const commands = {
     if (!j.form || j.form.posting !== j.hash) throw new Refused('no_form', 'The form was not read yet, or the posting changed since. Read it first.');
     sticky(j);
     sameWishes(o, ctx.text);
-    const { bad, again, answers } = makeAnswers(j, given, ctx.text, state.resume, { place: o.place, showFirst: o['show-first'] });
+    const resume = o.resume ? (state.resumes || []).find((r) => r.name === o.resume) : state.resume;
+    if (o.resume && !resume) throw new Refused('no_such_resume', `--resume takes the name of one of \`resumes\` in J show.`);
+    const { bad, again, answers } = makeAnswers(j, given, ctx.text, resume, { place: o.place, showFirst: o['show-first'] });
     if (Object.keys(again).length) { // the reader missed what these are: the next reading must give their text
       j.named = { ...j.named, ...again };
       delete j.form;
@@ -338,7 +345,7 @@ const commands = {
     const { email } = j.form;
     if (!email && !o.tab) throw usage('Open the form in a new tab first, then J start <key> --tab <its id>.');
     const step = { id: newId(), at: iso(now), hash: j.answers.hash, ...(email ? {} : { tab: String(o.tab) }) };
-    if (!email && j.answers.items.some((x) => x.value === '<resume>')) step.file = stage(step.id, state.resume);
+    if (!email && j.answers.items.some((x) => x.value === '<resume>')) step.file = stage(step.id, resumeOf(state, j));
     const letter = j.answers.items.find((x) => x.value === '<letter>');
     if (letter) step.letter = stageLetter(step.id, letter);
     j.step = step;
@@ -375,7 +382,7 @@ const commands = {
     } else {
       if (String(o.tab) !== step.tab) return { ok: false, why: 'other_tab', say: `This step fills tab ${step.tab}.` };
       if (!samePage(j.form.url, o.url)) return { ok: false, why: 'other_page', say: `This page is not the form of this job (${j.form.url}).` };
-      if (step.file && shaFile(step.file) !== state.resume.sha) return { ok: false, why: 'other_file', say: 'The file for this upload changed or is gone. Stop this step.' };
+      if (step.file && shaFile(step.file) !== j.answers.resume) return { ok: false, why: 'other_file', say: 'The file for this upload changed or is gone. Stop this step.' };
       if (step.letter && readOr(step.letter) !== j.answers.items.find((x) => x.value === '<letter>').letter) return { ok: false, why: 'other_file', say: 'The file for this upload changed or is gone. Stop this step.' };
       const back = readBack(j, j.answers.items, read.fields, step.file ? path.basename(step.file) : null, step.letter ? path.basename(step.letter) : null);
       if (back.problems.length) return { ok: false, why: 'form', say: 'Put these right, read the whole form again and check again. If you have no answer for one, stop the step.', problems: back.problems };
@@ -389,7 +396,7 @@ const commands = {
       return FILLED;
     }
     step.checkedAt = iso(now);
-    writeSend(j, step, { outcome: 'pending', by: 'skill', place: j.answers.place, fields, ...(step.file ? { file: path.basename(step.file), fileSha: state.resume.sha } : {}), sendIt: go.asked ? j.ok.words : null });
+    writeSend(j, step, { outcome: 'pending', by: 'skill', place: j.answers.place, fields, ...(step.file ? { file: path.basename(step.file), fileSha: j.answers.resume } : {}), sendIt: go.asked ? j.ok.words : null });
     return { ok: true, next: j.form.email ? 'Send this email now, once. Then J result.' : 'Click submit now, once. Then J result with the words of the page.' };
   }); },
 

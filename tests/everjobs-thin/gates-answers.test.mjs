@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { home, doc, field, words, FIELDS, ANSWERS, FREE, PERSON, seen } from './helpers.mjs';
+import fs from 'node:fs';
+import { home, doc, field, words, FIELDS, ANSWERS, FREE, PERSON, RESUME, seen } from './helpers.mjs';
 
 const refused = (h, r, label = '') => {
   assert.equal(r.ok, false, `${label} ${JSON.stringify(r)}`);
@@ -177,4 +178,34 @@ test('G69 the place goes with the answers, the send record and the yes', () => {
   assert.equal(h.show('b').answers.place, 'New York');
   const r = h.start('b');
   assert.equal(r.why, 'needs_yes', JSON.stringify(r));
+});
+
+test('a second resume goes only to the job that names it, with its own words, and a change of it stops the send', () => {
+  const h = home();
+  h.ready('a'); h.ready('b');
+  const pdf = h.file('second file', 'pdf');
+  const plain = `${RESUME.replace('Backend engineer. Built billing services in Go.', 'Support lead. Ran a help desk of nine.')}`;
+  const second = h.must('resume', pdf, '--text', h.file(plain, 'txt'), '--for', 'support jobs').resume;
+  assert.deepEqual(h.must('show', 'b').resumes.map((r) => [r.name, r.for]), [[second, 'support jobs']]);
+  const { wishes } = h.must('show', 'b');
+  const list = h.show('b').form.fields.map((f) => ANSWERS.find((x) => x.id === f.id));
+  const quoted = (words) => h.file(list.map((x) => (x.id === 'why' ? { id: 'why', kind: 'open', by: 'words', value: words, words } : x)));
+  const give = (words, ...more) => h.j('answers', 'b', quoted(words), '--wishes', wishes, ...more);
+  assert.equal(give('Ran a help desk of nine').why, 'refused'); // the main resume does not say it
+  assert.equal(give('Built billing services in Go', '--resume', second).why, 'refused');
+  assert.equal(give('Ran a help desk of nine', '--resume', 'other.pdf').why, 'no_such_resume');
+  assert.equal(give('Ran a help desk of nine', '--resume', second).ok, true);
+  h.must('same', '--all', '--wishes', wishes);
+  const sent = (key) => { const r = h.j('start', key, '--tab', key); assert.equal(r.ok, true, JSON.stringify(r)); return fs.readFileSync(r.file, 'utf8'); };
+  assert.equal(sent('b'), 'second file');
+  assert.notEqual(sent('a'), 'second file');
+  h.ready('c', { company: 'Third' });
+  const c = h.must('show', 'c');
+  assert.equal(h.j('answers', 'c', h.file(ANSWERS), '--wishes', c.wishes, '--resume', second).ok, true);
+  h.must('resume', h.file('third file', 'pdf'), '--text', h.file(plain, 'txt'), '--for', 'support jobs');
+  h.must('same', '--all', '--wishes', wishes);
+  assert.equal(h.j('start', 'c', '--tab', 'c').why, 'resume_changed');
+  const main = h.file('main file', 'pdf');
+  h.must('resume', main, '--text', h.file(plain, 'txt'));
+  assert.equal(h.j('resume', main, '--text', h.file(plain, 'txt'), '--for', 'x').why, 'same_name');
 });

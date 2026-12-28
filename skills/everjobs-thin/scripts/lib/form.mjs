@@ -143,10 +143,11 @@ export function makeAnswers(job, given, text, resume, { place = null, showFirst 
   const was = (job.answers || {}).showFirst;
   if (showFirst === null && was && hasWords(text.document, was)) showFirst = was;
   if (showFirst !== null && !hasWords(text.document, showFirst)) throw new Refused('words_not_there', 'The words that hold this job are not in the document. Quote them exactly.');
+  if (resume?.for) text = { ...text, resume: flat(readOr(textFile(resume))) };
   const { fields } = job.form;
   const stray = given.find((a) => !a || !fields.some((f) => f.id === a.id));
   if (stray !== undefined) throw new Refused('unknown_field', 'This form has no such field.', { id: stray && stray.id });
-  const got = fields.map((f) => ({ f, ...answerOne(f, given.findLast((a) => a.id === f.id) || { by: 'none' }, { ...text, found: flat(job.found), whole: readOr(resumeText()) || '', posting: [job.desc, job.salary, ...fields.flatMap((x) => [x.label, x.text])].filter(Boolean).join('\n') }) }));
+  const got = fields.map((f) => ({ f, ...answerOne(f, given.findLast((a) => a.id === f.id) || { by: 'none' }, { ...text, found: flat(job.found), whole: readOr(textFile(resume)) || '', posting: [job.desc, job.salary, ...fields.flatMap((x) => [x.label, x.text])].filter(Boolean).join('\n') }) }));
   const bad = got.filter((g) => g.bad).map((g) => ({ id: g.f.id, label: g.f.label, problem: g.bad }));
   const items = got.flatMap((g) => (g.item ? [g.item] : []));
   if (!resume && items.some((x) => x.by === 'resume')) throw new Refused('no_resume', 'There is no resume on file yet (J resume).');
@@ -195,6 +196,10 @@ export function readBack(job, items, list, file, letter) {
 // ---- the resume file ----
 export const shaFile = (file) => { try { return sha(fs.readFileSync(file)); } catch { return null; } };
 export const resumeFile = (r) => path.join(home(), 'resume', r.name);
+// The main resume, and one more for each kind of job that the person gave one for (`for`: their words). The writer picks it by the document.
+export const resumes = (state) => [state.resume, ...(state.resumes || [])].filter(Boolean);
+export const textFile = (r) => (r && r.for ? `${resumeFile(r)}.plain` : resumeText());
+export const resumeOf = (state, job) => resumes(state).find((r) => r.sha === job.answers?.resume) || null;
 // The browser takes a file only from the session's own folder, so each step gets a copy there, under the file's own name.
 const stageRoot = () => path.join(process.env.CLAUDE_PROJECT_DIR || process.cwd(), '.everjobs-upload');
 function staged(step, name) {

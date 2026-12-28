@@ -1,7 +1,7 @@
 // What may go out. `mayGo` is the one list of gates: `J start` and `J check` both run all of it, each time with the document as it is now.
 import { blockSay, flat, perText, readBlock, sources, wantsForm } from './block.mjs';
 import { noteText } from './content.mjs';
-import { resumeFile, shaFile, unstage, wordsGone } from './form.mjs';
+import { resumeFile, resumeOf, resumes, shaFile, textFile, unstage, wordsGone } from './form.mjs';
 import { companyMatch, isNever, isPage, onePosting, sameJobKey, samePlainPage } from './sites.mjs';
 import { hashOf, readOr, resumeText, sends, writeRecord } from './store.mjs';
 
@@ -24,7 +24,7 @@ export const applyingOf = (state, block) => (block.ok && block.send !== 'paused'
 export function personNow(state, block) {
   if (!state.person) return null;
   const { role, roleWords, remote, freelance, places, facts = {} } = state.person;
-  return { role, roleWords, remote, freelance, applying: applyingOf(state, block), places, facts, resume: (readOr(resumeText()) || '').trim() || null };
+  return { role, roleWords, remote, freelance, applying: applyingOf(state, block), places, facts, resume: resumes(state).map((r) => `${r.for ? `\nTheir other resume, for ${r.for}:\n` : ''}${readOr(textFile(r)) || ''}`).join('\n').trim() || null };
 }
 // Of the saved facts only where they live and their words on the right to work count, so a new form answer sends no job back.
 export const wantsOf = (note, { facts, ...person }) => hashOf({ note, person: { ...person, location: facts.location || null, work: facts.work_status || null } });
@@ -133,9 +133,10 @@ export function mayGo(state, job, ctx, step = null) {
   if (!job.form.email && (!isPage(job.form.url) || isNever(job.form.url))) return no('site_not_allowed', 'I never open a form on this site.');
   if (job.answers.waits.length) return no('question', 'A required field has no answer yet.', { waits: job.answers.waits });
   if (job.answers.wishes !== text.wishes) return no('words_changed', 'The person\'s words in the document changed after these answers were made. The writer looks at this job again.');
-  const gone = wordsGone(job.answers.items, { ...text, found: flat(job.found) });
+  const resume = resumeOf(state, job);
+  const gone = wordsGone(job.answers.items, { ...text, ...(resume?.for ? { resume: flat(readOr(textFile(resume))) } : {}), found: flat(job.found) });
   if (gone.length) return no('words_gone', 'Answers rest on words that are no longer in their source. Write them again.', { words: gone });
-  if (job.answers.items.some((x) => x.by === 'resume') && !(state.resume && state.resume.sha === job.answers.resume && shaFile(resumeFile(state.resume)) === state.resume.sha)) return no('resume_changed', 'The resume changed after these answers were written. Hand the answers in again.');
+  if (job.answers.items.some((x) => x.by === 'resume') && !(resume && shaFile(resumeFile(resume)) === resume.sha)) return no('resume_changed', 'The resume changed after these answers were written. Hand the answers in again.');
   // Nothing goes out in this mode: a step never gets an ok, and a start needs no yes.
   if (block.send === 'you press submit' && (step || wantsForm(job))) {
     if (step) return no('you_press_submit', 'The person presses submit. Do not click it.');
