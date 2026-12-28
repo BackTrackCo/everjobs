@@ -508,6 +508,7 @@ commands.paid = (o) => { moveOlder(); return paid(o); }; // no payment before an
 
 // Runs one command. Gives its answer, or a promise of it when the command waits.
 export function run(argv) {
+  if (argv[0] === 'help') return run([...argv.slice(1), '--help']);
   const [name, ...rest] = argv;
   if (!name || argv.includes('--help') || argv.slice(0, 2).includes('-h')) return { ok: true, ran: false, ...help(commands, name, rest[0]) }; // before anything is read or written
   oldOpen = oldBatch();

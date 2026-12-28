@@ -57,6 +57,7 @@ test('--help on every command, in any place, explains it and reads or writes no 
     const { commands } = say();
     assert.ok(commands.length > 20);
     assert.deepEqual(say('--help').commands, commands);
+    for (const args of [[], ['next'], ['find', 'hn']]) assert.deepEqual(say('help', ...args), say(...args, '--help'));
     for (const name of commands) {
       for (const args of [[name, '--help'], [name, '-h'], [name, 'a', '--words', '--help'], [name, 'searches', '-', '--help', '--count']]) {
         const r = say(...args);
