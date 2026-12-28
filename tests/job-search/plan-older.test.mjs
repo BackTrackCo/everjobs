@@ -242,6 +242,7 @@ test('the note tells that waiting forms are made new and their yes is gone, and 
   const others = [job(4, { status: 'apply_ready', sheet, unknownSend: AT }), job(6, { status: 'submitted', sheet }), job(7, { status: 'skipped', sheet })]; // may be out, went out, left out
   const note = (st) => { const h = old({ st: state(st) }); h.move(); return h.check({}).note; };
   for (const [n, count] of [[0, 1], [1, 1], [2, 0]]) assert.equal(note({ jobs: jobs(waiting[n]) }).counts.waitingForms, count, `shape ${n}`);
+  assert.equal(note({ jobs: jobs(job(8, { status: 'shortlisted' })), approvals: { [url(8)]: { sheetHash: 'h', at: AT } } }).counts.waitingForms, 1, 'their yes, with the form not made yet');
   const moved = note({ jobs: jobs(...waiting, ...others), approvals: Object.fromEntries([1, 5, 7].map((n) => [url(n), { sheetHash: 'h', at: AT }])) });
   assert.equal(moved.counts.waitingForms, 3, 'the finished one, the one that waits for a fact, and the one with their yes');
   assert.ok(moved.tell.some((t) => /waited for you: 3\b.*made new.*yes.*no longer counts/.test(t)), JSON.stringify(moved.tell));

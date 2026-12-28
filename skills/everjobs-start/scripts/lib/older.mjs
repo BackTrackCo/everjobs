@@ -282,7 +282,7 @@ function summary({ bad, state }) {
   const coming = oldSends(state);
   const gone = new Set(coming.map((s) => s.key));
   // As the earlier version told them apart: a finished form, one that also waits for a fact of theirs, and any form that has their yes.
-  const waiting = Object.entries(obj(state.jobs)).filter(([key, j]) => j && !gone.has(key) && ((j.status === 'apply_ready' && j.sheet) || (j.status === 'prepared' && j.awaitingApproval) || (obj(state.approvals)[key] && ['prepared', 'apply_ready'].includes(j.status)))).length;
+  const waiting = Object.entries(obj(state.jobs)).filter(([key, j]) => j && !gone.has(key) && ((j.status === 'apply_ready' && j.sheet) || (j.status === 'prepared' && j.awaitingApproval) || (obj(state.approvals)[key] && ['shortlisted', 'prepared', 'apply_ready'].includes(j.status)))).length;
   const count = (outcome) => coming.filter((s) => s.outcome === outcome).length;
   return {
     counts: { jobs: Object.values(obj(state.jobs)).filter((j) => j && typeof j === 'object').length, sent: count('sent'), mayHaveBeenSent: count('unknown'), waitingForms: waiting, unreadableRecords: oldRecords().corrupt, unreadableFiles: bad },

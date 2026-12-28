@@ -363,12 +363,6 @@ test('a job with no posting text and no word on whether they applied is refused,
   assert.match(both.say, /Rows: 1 \(Engineer, Acme\), 3 \(Designer, Globex\)/);
 });
 
-test('a date under the name that the earlier version used counts too, also beside a posting text', () => {
-  const h = home();
-  h.must('add', h.file([{ key: 'x', company: 'Acme', title: 'Backend Engineer', desc: 'Go services.', appliedAt: '2026-01-02' }]));
-  assert.deepEqual(h.sends().map((s) => [s.at, s.by]), [['2026-01-02', 'before']]);
-});
-
 test('two applications from before at one general link each hold their own job', () => {
   const h = home();
   const url = 'https://acme.com/apply';

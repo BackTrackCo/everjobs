@@ -113,7 +113,7 @@ const STICKY = [...CLOSED_STOPS, 'sign_in', 'account'];
 const ONCE = ['new_field', 'upload', 'browser'];
 const goBack = (j) => { if (ONCE.includes(j.stop.kind)) j.back = { kind: j.stop.kind, words: j.stop.words }; if (['new_field', 'private_data'].includes(j.stop.kind)) delete j.form; delete j.stop; }; // the page is read again
 const sticky = (j) => { if (j.stop && STICKY.includes(j.stop.kind)) throw new Refused('stopped', `This job stopped: ${j.stop.kind}. Only the person's word starts it again.`); };
-const sameWishes = (o, text) => { if (o.wishes !== text.wishes) throw new Refused('words_changed', 'Read the document now, then give the `wishes` that J show prints: the person\'s words changed, or you did not say which you read.', { wishes: text.wishes }); };
+const sameWishes = (o, text) => { if (o.wishes !== text.wishes) throw new Refused('words_changed', 'Read the document now, then give the `wishes` that J show --to-write prints: the person\'s words changed, or you did not say which you read.', { wishes: text.wishes }); };
 
 const commands = {
   status: () => { moveOlder(); const copy = oldCopy(); return write((state, now, ctx) => {
@@ -164,9 +164,8 @@ const commands = {
   }),
 
   // Stores jobs and what a reader said of them.
-  add: (o) => { const given = input(o._[0]); return write((state, now) => {
-    if (!Array.isArray(given)) throw usage('Give a JSON array of jobs.');
-    const list = given.map((g) => (g && g.sentAt === undefined && g.appliedAt !== undefined ? { ...g, sentAt: g.appliedAt } : g)); // the name that the earlier version used
+  add: (o) => { const list = input(o._[0]); return write((state, now) => {
+    if (!Array.isArray(list)) throw usage('Give a JSON array of jobs.');
     const out = { ok: true, added: 0, changed: [] };
     const rows = (bad) => list.flatMap((g, i) => (bad(g) ? [`${i + 1}${g?.company || g?.title ? ` (${short(g.title)}, ${short(g.company)})` : ''}`] : [])).join(', ');
     const bare = rows((g) => !g || !g.company || !g.title || !(g.key || g.url));
@@ -260,13 +259,22 @@ const commands = {
     const row = (j) => ({ ...j, shown: undefined, desc: j.desc, ref: refOf(j), ...upload(state, j), ok: undefined, sendIt: j.ok && j.answers && j.ok.hash === j.answers.hash ? j.ok.words : null });
     const out = { ok: true, document: documentFile(), wishes: look(state).text.wishes, resume: resumeText(), resumeFile: state.resume?.name || null, ...(state.resumes ? { resumes: others(state) } : {}), jobs: o._.map((k) => row(jobOf(state, k))) };
     if (o['to-write']) return out;
-    const rest = [];
-    while (out.jobs.length > 1 && Buffer.byteLength(JSON.stringify(out, null, 1)) > WHOLE) rest.unshift(out.jobs.pop().key);
-    const over = Buffer.byteLength(JSON.stringify(out, null, 1)) - WHOLE;
-    if (over > 0) { const [j] = out.jobs; j.desc = j.desc.slice(0, Math.max(0, j.desc.length - over - 100)); j.descCut = true; } // a long posting gives way to the answers
-    const fresh = (s) => out.jobs.map((j) => jobOf(s, j.key)).filter((j) => j.answers && j.shown?.hash !== j.answers.hash);
+    const fits = () => Buffer.byteLength(JSON.stringify(out, null, 1)) <= WHOLE;
+    while (out.jobs.length > 1 && !fits()) Object.assign(out, { next: 'One call prints no more than this. Run J show again for the jobs in notPrinted.', notPrinted: [out.jobs.pop().key, ...(out.notPrinted || [])] });
+    const [one] = out.jobs;
+    // One job that is too long: the lists of options give way first, as the answers have what was picked, then the end of the posting.
+    if (!fits() && one.form) one.form = { ...one.form, fields: one.form.fields.map(({ options, ...f }) => ({ ...f, ...(options?.length ? { optionsCut: options.length } : {}) })) };
+    if (!fits() && one.desc) {
+      const text = one.desc;
+      let [most, over] = [0, text.length];
+      one.descCut = true;
+      while (over - most > 1) { const n = (most + over) >> 1; one.desc = text.slice(0, n); if (fits()) most = n; else over = n; }
+      one.desc = text.slice(0, most);
+    }
+    // A session gets only the start of a print that is still too long, so it counts for no yes.
+    const fresh = (s) => (fits() ? out.jobs : []).map((j) => jobOf(s, j.key)).filter((j) => j.answers && j.shown?.hash !== j.answers.hash);
     if (fresh(state).length) updateState((s) => { for (const j of fresh(s)) j.shown = { hash: j.answers.hash, at: iso(Date.now()) }; });
-    return { ...out, ...(rest.length ? { notPrinted: rest, next: 'One call prints no more than this. Run J show again for the jobs in notPrinted.' } : {}) };
+    return out;
   },
 
   leave: (o) => write((state, now) => {
@@ -305,7 +313,7 @@ const commands = {
     sticky(j);
     sameWishes(o, ctx.text);
     const resume = o.resume ? (state.resumes || []).find((r) => r.name === o.resume) : state.resume;
-    if (o.resume && !resume) throw new Refused('no_such_resume', `--resume takes the name of one of \`resumes\` in J show.`);
+    if (o.resume && !resume) throw new Refused('no_such_resume', `--resume takes the name of one of \`resumes\` in J show --to-write.`);
     const { bad, again, answers } = makeAnswers(j, given, ctx.text, resume, { place: o.place, showFirst: o['show-first'] });
     if (Object.keys(again).length) { // the reader missed what these are: the next reading must give their text
       j.named = { ...j.named, ...again };
@@ -360,8 +368,9 @@ const commands = {
       }
       if (!ctx.block.ok) return { key: j.key, ...blockError(ctx.block) }; // no yes is taken while no line counts
       if (ref !== refOf(j)) return { key: j.key, ok: false, why: 'other_answers', say: 'This names no answers, or not the ones on file now. Show them, then use their ref.', ref: refOf(j) };
-      if (j.shown?.hash !== j.answers.hash) return { key: j.key, ok: false, why: 'not_shown', say: 'J show has not printed these answers. Print them, show the person the job and every answer, and end your turn: their yes comes after that.' };
-      if (now - Date.parse(j.shown.at) < ANSWER_MS) return { key: j.key, ok: false, why: 'not_shown', say: 'These answers were printed only now, so the person has not seen them. Show them the job and every answer and end your turn: their yes comes after that.' };
+      if (j.shown?.hash !== j.answers.hash) return { key: j.key, ok: false, why: 'not_shown', say: 'J show has not printed these answers whole, and a print with --to-write does not count. Run J show without it, show the person the job and every answer, and end your turn: their yes comes after that.' };
+      const age = now - Date.parse(j.shown.at); // below zero when the clock was set back
+      if (age >= 0 && age < ANSWER_MS) return { key: j.key, ok: false, why: 'not_shown', say: 'These answers were printed only now, so the person has not seen them. Show them the job and every answer and end your turn: their yes comes after that.' };
       if (j.answers.waits.length) return { key: j.key, ok: false, why: 'question', waits: j.answers.waits.map((w) => w.ask) };
       const { why } = needsYes({ ...j, ok: null }, ctx);
       if (why.length && !o.told) return { key: j.key, ok: false, why: 'tell_first', tell: why, say: 'Tell the person this too. If they still want it, add --told.' };

@@ -140,6 +140,10 @@ test('G63 a yes counts only for answers that J show printed before it: none unpr
   assert.deepEqual(say(...all), ['not_shown', 'not_shown']);
   h.must('show', 'a');
   assert.deepEqual(say(all[0]), ['not_shown'], 'nobody read it in no time');
+  for (const [age, yes] of [[2000, 'not_shown'], [6000, true], [-3600000, true]]) { // the last: the clock was set back
+    h.change((s) => { s.jobs.a.shown.at = new Date(Date.now() - age).toISOString(); });
+    assert.deepEqual(say(all[0]), [yes], `${age} ms`);
+  }
   h.printed('a');
   h.must('show', 'a'); // a second look does not start the time again
   assert.deepEqual(say(...all), [true, 'not_shown']);
@@ -153,7 +157,7 @@ test('G63 the look of the writer counts for no yes', () => {
   const h = home({ document: doc({ send: 'show you first' }) });
   const ref = h.ready('a');
   assert.ok(h.must('show', 'a', '--to-write').jobs[0].answers);
-  assert.match(h.must('ok', ref, '--words', 'send it').jobs[0].say, /has not printed/);
+  assert.match(h.must('ok', ref, '--words', 'send it').jobs[0].say, /has not printed.*--to-write/);
 });
 
 test('G63 one print stays within what a session gets whole, and only the jobs in it can get a yes', () => {
@@ -161,15 +165,36 @@ test('G63 one print stays within what a session gets whole, and only the jobs in
   const keys = ['a', 'b', 'c', 'd', 'e', 'f'];
   const refs = keys.map((k) => h.ready(k, { desc: `Go services. ${'We build tools for teams. '.repeat(240)}` }));
   const r = h.must('show', ...keys);
-  const { code, ...printed } = r;
-  assert.ok(JSON.stringify(printed, null, 1).length < 30000);
+  const size = ({ code, ...printed }) => Buffer.byteLength(JSON.stringify(printed, null, 1));
+  assert.ok(size(r) <= 28000);
   assert.deepEqual([...r.jobs.map((j) => j.key), ...r.notPrinted], keys);
   assert.ok(r.jobs.length > 1 && r.notPrinted.length > 0);
   const why = h.must('ok', ...refs, '--words', 'send them').jobs.map((j) => /only now/.test(j.say));
   assert.deepEqual(why, keys.map((k) => !r.notPrinted.includes(k)));
   h.ready('long', { desc: 'We build tools for teams. '.repeat(1500) });
-  const { code: _, ...one } = h.must('show', 'long');
-  assert.ok(JSON.stringify(one, null, 1).length < 30000 && one.jobs[0].descCut && one.jobs[0].answers, 'one long posting is cut and the answers stay');
+  const one = h.must('show', 'long');
+  assert.ok(size(one) <= 28000 && one.jobs[0].descCut && one.jobs[0].answers, 'one long posting is cut and the answers stay');
+  h.ready('wide', { desc: '\u041c\u044b \u0434\u0435\u043b\u0430\u0435\u043c \u{1F6E0}. '.repeat(3000) });
+  const wide = h.must('show', 'wide');
+  assert.ok(size(wide) <= 28000 && size(wide) > 27000, `${size(wide)}: as much of the posting as there is room for`);
+  const many = Array.from({ length: 60 }, (_, i) => `a-short-job-with-a-long-key-${i}-${'k'.repeat(60)}`);
+  for (const k of many) h.add(k);
+  const short = h.must('show', ...many);
+  assert.ok(size(short) <= 28000 && short.notPrinted.length > 10, `${size(short)}: the names of the others count too`);
+});
+
+test('G63 long lists of options give way to the answers, and a print that is still too long counts for no yes', () => {
+  const h = home({ document: doc({ send: 'show you first' }) });
+  const list = (id) => field(id, `Which one, ${id}?`, { required: false, type: 'select', options: Array.from({ length: 250 }, (_, i) => `Option number ${i} of ${id}`) });
+  const lists = ['l1', 'l2', 'l3', 'l4', 'l5', 'l6'].map(list);
+  const ref = h.ready('a', { fields: [...FIELDS, ...lists] });
+  const r = h.must('show', 'a');
+  assert.ok(Buffer.byteLength(JSON.stringify(r, null, 1)) <= 28100 && r.jobs[0].answers && r.jobs[0].form.fields.at(-1).optionsCut === 250);
+  assert.match(h.must('ok', ref, '--words', 'send it').jobs[0].say, /only now/);
+  h.ready('b', { fields: [...FIELDS, field('more', 'More', { type: 'textarea' })], answers: [...ANSWERS, { id: 'more', kind: 'open', by: 'written', value: 'We made tools for teams. '.repeat(1300), gap: '' }] });
+  h.change((s) => { delete s.jobs.b.text; }); // no stored posting to cut either
+  const b = h.must('show', 'b').jobs[0];
+  assert.match(h.must('ok', b.ref, '--words', 'send it').jobs[0].say, /has not printed/);
 });
 
 test('G63 no approve-all and no yes without the answers hash', () => {
