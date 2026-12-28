@@ -16,7 +16,7 @@ const sendOf = (v) => (/^(show you first|you press submit|paused|on my own(, ema
 export const perText = ({ n, per }) => `${n} ${per === 'hour' ? 'an' : 'a'} ${per}`;
 // The jobs that a form is written for.
 export const wantsForm = (job) => Boolean(job.ok || job.kept) || ['send', 'prepare'].includes(job.action);
-export const DEFAULTS = { send: 'show you first', most: null, paid: null, never: [], askFirst: [] };
+export const DEFAULTS = { send: 'show you first', most: { n: 5, per: 'day' }, paid: null, never: [], askFirst: [] };
 
 const isSite = (s) => /^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(s);
 // "Acme (acme.com), Globex": commas inside brackets do not split. A site in the brackets is the company's, anything else there is a reason.

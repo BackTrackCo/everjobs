@@ -60,7 +60,7 @@ test('G51 a new person gets the defaults', () => {
   const h = home({ document: null, resume: false });
   const s = h.must('status');
   assert.equal(s.block.send, 'show you first', JSON.stringify(s.block));
-  assert.match(JSON.stringify(s.block.most), /no number|null/);
+  assert.equal(s.block.most, '5 a day');
   assert.match(JSON.stringify(s.block.paid), /free/);
 });
 
@@ -110,4 +110,14 @@ test('G70 a dated copy of each version of the document', () => {
   for (const v of versions) assert.ok(copies.includes(v), `no copy of ${v.split('\n').at(-2)} among ${fs.readdirSync(dir).join(', ')}`);
   assert.ok(last.documentBefore, JSON.stringify(last));
   assert.equal(fs.readFileSync(path.resolve(dir, last.documentBefore), 'utf8'), versions[1]);
+});
+
+test('with no document, and with the template as it stands, it is 5 a day, and a person who said no number has none', () => {
+  const h = home({ document: null });
+  const five = '5 a day';
+  assert.deepEqual(h.must('status').block.most, five);
+  h.write(fs.readFileSync(h.must('status').template, 'utf8'));
+  assert.deepEqual([h.must('status').block.most, h.must('status').block.send, h.must('next').room], [five, 'show you first', 5]);
+  h.write(doc({ most: 'no number' }));
+  assert.equal(h.must('next').room, undefined);
 });

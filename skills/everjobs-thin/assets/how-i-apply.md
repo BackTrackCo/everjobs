@@ -1,6 +1,6 @@
 CHECKED BEFORE EACH SEND AND PAYMENT
 Send: show you first   (show you first | on my own[, emails too] | you press submit | paused)
-Most: no number        (<number> an hour, a day or a week | no number)
+Most: 5 a day          (<number> an hour, a day or a week | no number)
 Paid: free only        (free only | at most <n> USD a day, week or month [on searches, contacts, writing])
 Never:
 Ask first:
@@ -34,4 +34,6 @@ END
 
 ## How to steer me
 
-<!-- Say it in your own words at any time: "pause", "only remote from now on", "nothing more to Acme", "send them yourself", "show me first". -->
+<!-- Say it in your own words at any time: "pause", "only remote from now on", "nothing more to Acme", "send them yourself", "as many as you can". -->
+
+<!-- Not asked yet: first pick, earlier applications, a text in their voice, new versions -->

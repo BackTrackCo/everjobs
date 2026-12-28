@@ -19,7 +19,7 @@ END
 | Line | Forms |
 | --- | --- |
 | `Send` | `show you first`, `on my own`, `you press submit`, `paused`. `on my own` also with `, emails too`. With `you press submit`, `J start` needs no yes and `J check` never says ok. What goes out alone follows the reader's `action`: `send`. A job with no action, or one they want to see first (`askFirst`), never does |
-| `Most` | `<whole number> an hour`, `a day` or `a week`, `no number`. It counts what the skill sends, not filled pages |
+| `Most` | `<whole number> an hour`, `a day` or `a week`, `no number`. It counts what the skill sends, not filled pages. With no document: 5 a day |
 | `Paid` | `free only`, `at most <n> USD a day`, `week` or `month`, then nothing or `on` with some of `searches, contacts, writing` |
 | `Never` | companies and sites with commas between: `Acme (acme.com), Globex, initech.com`. Empty means nobody. Only a comma separates |
 | `Ask first` | the same. Words in brackets that are no site are a reason: `Initech (a friend refers me)` |
