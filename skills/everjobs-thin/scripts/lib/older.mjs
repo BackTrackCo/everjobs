@@ -120,6 +120,7 @@ function moveJob(o, key, { state, counts, wants }) {
   if (o.employerWebsite) j.website = o.employerWebsite;
   if (o.via === 'web') j.snippet = true;
   for (const f of ['kept', 'askFirst', 'readHolds']) if (o[f] !== undefined) j[f] = o[f];
+  if (bySite(o.applyVia) === 'site') j.askFirst = true; // their choice for this one job
   const found = foundOf({ ...o, key }, list(state.posts));
   if (found) j.found = found;
 
@@ -155,7 +156,6 @@ function moveJob(o, key, { state, counts, wants }) {
 // ---- the old setup's own rules, copied ----
 const bySite = (v) => (v === 'linkedin' ? 'site' : v); // an older name of the job-site choice
 const whereOf = (p) => bySite(obj(p.apply).where);
-const onSite = (o) => bySite(o.applyVia) === 'site' || o.linkedinUrl !== undefined;
 const placesOf = (p) => (Array.isArray(p.places) ? p.places : obj(p.search).place ? [p.search.place] : []);
 const remoteOf = (p) => (typeof obj(p.search).remote === 'boolean' ? p.search.remote : typeof p.remote === 'boolean' ? p.remote : null);
 const canonical = (v) => (Array.isArray(v) ? `[${v.map(canonical).join(',')}]` : v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}` : JSON.stringify(v));
@@ -310,8 +310,7 @@ function documentOf({ state, profile, prefs, rules, lessons, answers, bad }) {
     u.roles !== undefined && !list(u.roles).some((r) => str(r).toLowerCase() === str(s.role).toLowerCase()) && `for these roles: ${andList(list(u.roles))}`,
   ].filter(Boolean);
   const where = whereOf(profile);
-  const jobSite = ['site', 'ask'].includes(where) || Object.values(obj(state.jobs)).some((o) => onSite(obj(o)));
-  if (auto && jobSite) why.push('you had chosen where to apply for a job site, which I do not do on my own');
+  if (auto && ['site', 'ask'].includes(where)) why.push('you had chosen where to apply for a job site, which I do not do on my own');
   if (auto && copy.length) why.push(`your automatic sending had its own copy of the search and only sent jobs ${andList(copy)}`);
   if (neverLine.failed.length + askLine.failed.length) why.push('the block cannot hold the name of a company that you named');
   if (bad.includes('state.json')) why.push('the record of what went out could not be read');
@@ -337,7 +336,7 @@ function documentOf({ state, profile, prefs, rules, lessons, answers, bad }) {
     ...(remoteOf(profile) === null ? [] : [remoteOf(profile) ? 'Remote jobs are fine.' : 'No remote jobs: in person or hybrid only.']),
     ...(!person.freelance || person.freelance === 'off' ? [] : [person.freelance === 'only' ? 'Freelance and contract work only.' : 'Freelance and contract work too.']),
     ...(str(prefs.note) ? [own(prefs.note)] : []),
-    ...(where === 'ask' ? ['Ask me where to apply.'] : where === 'site' ? ['Apply on the job site, not at the employer.'] : jobSite ? ['For some jobs I apply on the job site, not at the employer.'] : []),
+    ...(where === 'ask' ? ['Ask me where to apply.'] : where === 'site' ? ['Apply on the job site, not at the employer.'] : []),
     ...words(['place', 'remote', 'exclude_term', 'require_term', 'min_pay', 'employment_type', 'note']),
     ...[...neverLine.failed, ...askLine.failed].map((n) => item(`Do not apply without asking me: ${n}`)),
     ...limits.map(item),

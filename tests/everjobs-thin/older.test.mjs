@@ -349,12 +349,12 @@ test('a setup that applies on a job site shows each one first, says why, and hol
     assert.match(h.doc(), line);
     assert.equal(h.job(1).askFirst, undefined);
   }
-  for (const own of [{ applyVia: 'site' }, { linkedinUrl: 'https://jobs.example.org/1' }]) {
-    const h = old({ st: state({ jobs: jobs(job(1, own)) }) });
+  for (const [own, held] of [[{ applyVia: 'site' }, true], [{ applyVia: 'linkedin' }, true], [{ linkedinUrl: 'https://jobs.example.org/1' }, undefined]]) {
+    const h = old({ st: state({ jobs: jobs(job(1, own), job(2)) }) });
     h.move();
-    assert.equal(h.block().send, 'show you first', JSON.stringify(own));
-    assert.match(h.doc(), /For some jobs I apply on the job site/);
-    assert.equal(h.job(1).askFirst, undefined);
+    assert.equal(h.block().send, 'on my own', JSON.stringify(own));
+    assert.doesNotMatch(h.doc(), /on the job site/);
+    assert.deepEqual([h.job(1).askFirst, h.job(2).askFirst], [held, undefined], JSON.stringify(own));
   }
 });
 
