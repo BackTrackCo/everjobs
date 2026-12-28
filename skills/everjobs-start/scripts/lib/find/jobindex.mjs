@@ -3,9 +3,9 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { guardedFetch } from './net.mjs';
-import { readRleBitPackedHybrid } from './vendor/hyparquet/encoding.js';
-import { readOffsetIndex } from './vendor/hyparquet/indexes.js';
-import { deserializeTCompactProtocol } from './vendor/hyparquet/thrift.js';
+import { readRleBitPackedHybrid } from '../vendor/hyparquet/encoding.js';
+import { readOffsetIndex } from '../vendor/hyparquet/indexes.js';
+import { deserializeTCompactProtocol } from '../vendor/hyparquet/thrift.js';
 import { SYSTEM_NAMES } from './systems/index.mjs';
 
 // The daily job files. This module is the only code that reads them, so a different reader can replace it. It asks for the columns it
@@ -22,10 +22,10 @@ const SYSTEM = /^[a-z0-9_]+$/;
 export const FOOTER_FETCH = 65536;
 export const INDEX_COLUMNS = ['url', 'title', 'company', 'location', 'country_iso', 'is_remote', 'posted_at', 'is_stale'];
 
-// Node 20 has no ZSTD in node:zlib, so there the copy of fzstd (vendor/fzstd) gives the same bytes. It is loaded only then. A test sets
+// Node 20 has no ZSTD in node:zlib, so there the copy of fzstd (lib/vendor/fzstd) gives the same bytes. It is loaded only then. A test sets
 // `zstdIn.zlib` to false to read the fzstd way on a newer Node.
 export const zstdIn = { zlib: typeof zlib.zstdDecompressSync === 'function' };
-const fzstd = () => import('./vendor/fzstd/index.mjs');
+const fzstd = () => import('../vendor/fzstd/index.mjs');
 
 // The `compressors` of hyparquet, for whole pages.
 export async function compressors() {
@@ -88,7 +88,7 @@ export async function readJobIndex(host, { fetch = globalThis.fetch, footerFetch
   if (!INDEX_HOSTS.includes(host)) return { ok: false, reason: `no index for ${host}` };
   const stats = { bytes: 0, requests: 0 };
   try {
-    const { parquetMetadataAsync, parquetReadObjects } = await import('./vendor/hyparquet/index.js');
+    const { parquetMetadataAsync, parquetReadObjects } = await import('../vendor/hyparquet/index.js');
     const file = await remoteFile(`${INDEX_BASE}/${host}/jobs.parquet`, fetch, stats);
     const metadata = await parquetMetadataAsync(file, { initialFetchSize: footerFetch });
     const have = new Set((metadata.schema || []).map((s) => s.name));
@@ -280,7 +280,7 @@ async function readValues(file, group, chunk, optional, wanted, keepFile) {
 // dictionary pages that were read are kept there, so that another search of the day does not download them again.
 export async function openJobFile(host, { fetch = globalThis.fetch, footerFetch = FOOTER_FETCH, keep = null } = {}) {
   if (!SYSTEM.test(host)) throw new Error(`not a system name: ${host}`);
-  const { parquetMetadataAsync, parquetReadObjects } = await import('./vendor/hyparquet/index.js');
+  const { parquetMetadataAsync, parquetReadObjects } = await import('../vendor/hyparquet/index.js');
   const stats = { bytes: 0, requests: 0 };
   const file = await remoteFile(`${INDEX_BASE}/${host}/jobs.parquet`, fetch, stats);
   const metadata = await parquetMetadataAsync(file, { initialFetchSize: footerFetch });
