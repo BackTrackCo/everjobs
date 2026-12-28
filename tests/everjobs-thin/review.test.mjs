@@ -277,6 +277,15 @@ test('the last check takes a choice only word for word', async () => {
   const f = { id: 'c', label: 'Choice', required: true, options: codes, kind: 'fact', nth: 1 };
   assert.equal(readBack({ form: { fields: [f] } }, [{ id: 'c', kind: 'fact', by: 'words', value: codes[0] }], [{ ...f, value: '+1' }]).problems[0].why, 'must say Canada (+1), the page shows +1');
 });
+test('the last check compares a choice when only the field on the page lists the options', async () => {
+  const { readBack } = await import('../../skills/everjobs-thin/scripts/lib/form.mjs');
+  const f = { id: 'c', label: 'Choice', required: true, options: [], kind: 'fact', nth: 1 };
+  const problems = (value, shown, options) => readBack({ form: { fields: [f] } }, [{ id: 'c', kind: 'fact', by: 'words', value }], [{ ...f, options, value: shown }]).problems;
+  assert.deepEqual(problems('No', 'Yes', ['Yes', 'No']).map((p) => p.why), ['must say No, the page shows Yes']);
+  assert.deepEqual(problems('No', 'No', ['Yes', 'No']), []);
+  // A type-ahead: the answer is none of the page's options, so the site writes it its own way.
+  assert.deepEqual(problems('Toronto', 'Toronto, ON, Canada', ['Toronto, ON, Canada', 'Toronto, OH, USA']), []);
+});
 test('a choice that is not word for word an option is refused at its hand-in', () => {
   const h = home({ document: doc({ text: 'I like small teams. My answer is yes.' }) });
   h.add('a');
