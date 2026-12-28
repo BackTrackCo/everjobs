@@ -25,7 +25,7 @@ Use all that can hold their kind of work. A source that brought nothing is said,
 - **Named companies**: companies they like, companies like those, and companies in the news for a new round: `J find companies`, then `J find boards --only`.
 - **Hacker News** (`J find hn`) and **Y Combinator** (`J find yc`): software and startup work.
 - **Freelance** (`J find freelance`): when they take contract work. With `only`, leave out the board sweeps.
-- **Web search** by a finder: the exact queries, for the boards of hiring systems that no list has, startup programs (for example `site:speedrun.a16z.com`), and job platforms.
+- **Web search** by a finder: the exact queries, for the boards of hiring systems that no list has, startup programs (for example `site:speedrun.a16z.com`), and job platforms. In each wave one of them also reads the free job search site of `references/find.md`: name it in the task.
 - **Paid searches**: only when the line `Paid` allows them, else see `references/paid.md`. `J searches` lists each with its id, what it finds and its price. They are for what the free reads do not reach: job platforms, posts on social sites, freelance marketplaces. Short queries, never the person's name. Write them as a file for `J paid searches`, one finder for one file: `[{"tool": "<id>", "input": {"query": "..", "remote": true, "days": 7}}]`. `days` is how far back it looks, and `host` and `country` go only with the tools that name them. `not_run` was not paid. `held` may have been paid and is not sent again. When the wallet asks for an approval, tell the person what for and how much.
 
 In a new day repeat the searches that brought fits, then add new ones. The same words again on the same day find nothing new.
