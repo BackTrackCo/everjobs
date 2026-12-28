@@ -13,7 +13,6 @@ import { applyingOf, blockError, end, look, mayGo, needsYes, OLD_BATCH, oldScore
 import { findCommands } from './lib/find.mjs';
 import { help, OPTIONS } from './lib/help.mjs';
 import { moveOlder, oldBatch, oldCopy, olderCommand } from './lib/older.mjs';
-import { paidCommands, spent } from './lib/paid.mjs';
 import { foundCounts, personKey, readCommands, short, waiting as unread } from './lib/read.mjs';
 import { companyKey, hostOf, isNever, sameJobKey, samePage } from './lib/sites.mjs';
 import { documentFile, historyFile, loadState, newId, readOr, Refused, resumeText, sends, sha, toolsDir, updateState, writeAtomic, writeRecord } from './lib/store.mjs';
@@ -82,7 +81,7 @@ const write = (fn) => updateState((state) => {
   for (const [j, file] of letters) if (!j.step && !j.filled) unstage(file); // a filled page still holds its files
   return out;
 });
-const lines = (b) => (b.ok ? { send: b.send, most: b.most ? perText(b.most) : 'no number', paid: b.paid ? `at most ${b.paid.usd} USD a ${b.paid.per} on ${b.paid.on.join(', ')}` : 'free only', never: b.never.map((e) => e.name), askFirst: b.askFirst.map((e) => e.name), ...(b.defaults ? { from: 'defaults: there is no document yet' } : {}) } : blockError(b));
+const lines = (b) => (b.ok ? { send: b.send, most: b.most ? perText(b.most) : 'no number', paid: b.paid || 'free only', never: b.never.map((e) => e.name), askFirst: b.askFirst.map((e) => e.name), ...(b.defaults ? { from: 'defaults: there is no document yet' } : {}) } : blockError(b));
 const upload = (state, j) => (j.answers?.items.some((x) => x.value === '<resume>') ? { upload: resumeOf(state, j)?.name || null } : {}); // the resume file that goes up
 const others = (state) => state.resumes.map((r) => ({ name: r.name, for: r.for, text: textFile(r) }));
 const boxes = (fields) => (fields || []).filter((f) => f.by !== 'none' && ['legal', 'attest'].includes(f.kind)).map((f) => `${f.label}: ${f.by === 'words' ? [].concat(f.answer ?? f.value).join(', ') : f.by}. "${f.text}"`);
@@ -148,7 +147,7 @@ const commands = {
       unknown: jobs.filter((j) => j.end && j.end.outcome === 'unknown').map((j) => ({ ...line(j), step: j.end.step, at: j.end.at, checked: Boolean(j.end.checkedAt) })),
       stopped: jobs.filter((j) => j.stop && (!j.left || j.stop.kind === ORDERS.why)).map((j) => ({ ...line(j), ...j.stop })),
       resume: state.resume ? { name: state.resume.name, text: resumeText() } : null, ...(state.resumes ? { resumes: others(state) } : {}),
-      spentThisMonth: Number(spent(state, 'month', now).toFixed(4)), tools: toolsDir(),
+      tools: toolsDir(),
     };
   }); },
 
@@ -177,6 +176,7 @@ const commands = {
       const was = j.hash;
       j.lastSeen = iso(now);
       for (const f of ADDED) if (g[f] !== undefined) j[f] = g[f];
+      if (g.desc !== undefined && !g.snippet) delete j.snippet; // the whole text is here now
       const place = g.rawLocation || [g.city, g.region, g.country].filter(Boolean).join(', ');
       if (g.place === undefined && place) j.place = place;
       setFound(j, g.found);
@@ -496,9 +496,7 @@ const commands = {
   },
 };
 const kit = { write, input, usage, jobOf, line, iso, SKILL, sticky };
-Object.assign(commands, readCommands(kit), findCommands(kit), paidCommands(kit), { older: olderCommand });
-const { paid } = commands;
-commands.paid = (o) => { moveOlder(); return paid(o); }; // no payment before an older setup is seen
+Object.assign(commands, readCommands(kit), findCommands(kit), { older: olderCommand });
 
 // Runs one command. Gives its answer, or a promise of it when the command waits.
 export function run(argv) {

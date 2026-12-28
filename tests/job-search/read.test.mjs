@@ -7,7 +7,7 @@ import { doc, home, RESUME } from './helpers/env.mjs';
 
 const WANT = 'Backend work in Go. No managing.';
 const PERSON = { role: 'backend engineer', roleWords: ['golang'], remote: true, freelance: 'off', places: ['Toronto'] };
-const fitting = (want = WANT) => doc({ text: `## My goal and pace\n\nFive a day.\n\n## What fits me\n\n<!-- a hint -->\n${want}\n\n## Answers I give\n\nNone yet.` });
+const fitting = (want = WANT, more = {}) => doc({ ...more, text: `## My goal and pace\n\nFive a day.\n\n## What fits me\n\n<!-- a hint -->\n${want}\n\n## Answers I give\n\nNone yet.` });
 const fresh = { fit: undefined, mark: undefined, line: undefined, action: undefined };
 const setup = ({ document = fitting() } = {}) => {
   const h = home({ document });
@@ -119,7 +119,7 @@ test('a skip for a job with a form stays possible', () => {
   assert.equal(h.job('a').mark, 'possible');
 });
 test('posts and jobs with no page to apply on get files of their own', () => {
-  const h = setup();
+  const h = setup({ document: fitting(WANT, { paid: 'at most 1 USD a week on searches' }) });
   h.add('a', { url: 'https://www.linkedin.com/jobs/view/1' });
   h.person();
   h.change((s) => { s.posts = [{ url: 'https://news.ycombinator.com/item?id=1', author: 'someone', text: 'We hire a Go engineer. jobs@example.org', status: 'new', source: 'hn' }]; });
@@ -129,6 +129,7 @@ test('posts and jobs with no page to apply on get files of their own', () => {
   assert.deepEqual(file('posts').person, { role: PERSON.role, roleWords: PERSON.roleWords });
   assert.deepEqual(file('pages').jobs.map((j) => j.key), ['a']);
   assert.ok(file('pages').never.includes('linkedin.com'));
+  assert.equal(file('pages').paid, 'at most 1 USD a week on searches');
   assert.deepEqual([h.must('status').found.posts, h.must('status').found.noPage], [1, 1]);
 });
 test('J list gives the best first, with counts and what is not shown', () => {

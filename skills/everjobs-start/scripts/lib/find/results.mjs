@@ -70,14 +70,6 @@ function changedText(job) {
   delete job.readHolds;
   if (job.fit !== undefined || job.form) job.reread = 'posting changed after it was read';
 }
-export function storeText(job, desc) {
-  if (contentHash({ ...job, desc }) === job.hash) return false;
-  job.desc = desc;
-  delete job.snippet;
-  job.hash = contentHash(job);
-  changedText(job);
-  return true;
-}
 const sameJobOnBoard = (a, b) => a.board && a.board === b.board && a.sourceId && a.sourceId === b.sourceId;
 
 // Stores freshly read jobs. A job that is stored keeps its key. Returns the new keys. A job with no `found` came from a read of the employer.
@@ -103,6 +95,8 @@ export function mergeJobs(state, swept, nowIso) {
       existing = state.jobs[key];
     }
     if (existing) {
+      // A search snippet never replaces a whole text that is stored.
+      if (j.snippet && !existing.snippet && existing.desc) { j.desc = existing.desc; delete j.snippet; }
       // A read with no place text or no pay keeps the stored one.
       const loc = j.rawLocation !== undefined ? j.rawLocation : existing.rawLocation;
       const salary = j.salary || existing.salary || null;
@@ -271,7 +265,7 @@ async function jobOfPosting(p, { getBoard, post, now }) {
   const cl = classifyLinks(p.applyLinks);
   const links = { siteLinks: siteLinksOf(p.applyLinks), ...(p.employerWebsite ? { employerWebsite: p.employerWebsite } : {}) };
   // A project on a freelance marketplace has no employer name and no employer board.
-  if (isStr(p.marketplace)) return { job: { ...asJob, url: p.applyLinks[0].url, ats: null, board: null, ...links, warnings: [...screen.warnings, ...(old ? [old] : [])], openConfirmed: false, marketplace: p.marketplace } };
+  if (isStr(p.marketplace)) return { job: { ...asJob, url: (p.applyLinks[0] || { url: p.sourceUrl }).url, ats: null, board: null, ...links, warnings: [...screen.warnings, ...(old ? [old] : [])], openConfirmed: false, marketplace: p.marketplace } };
   if (cl.target) {
     const t = cl.target;
     const b = await getBoard(t);

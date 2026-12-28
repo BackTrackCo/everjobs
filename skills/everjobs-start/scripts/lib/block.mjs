@@ -1,4 +1,4 @@
-// The one document: the five lines that code reads, and the words that an answer quotes. Nothing else of it has a meaning for code.
+// The one document: the lines that code reads, and the words that an answer quotes. Nothing else of it has a meaning for code.
 import { documentFile, hashOf, readOr, resumeText } from './store.mjs';
 import { onlyLegalForm } from './sites.mjs';
 
@@ -11,7 +11,6 @@ export const ALLOWED = {
   Never: '<company> (<its site>), <company>, <site>, or nothing. Only commas separate, and a name with "and" takes "&"',
   'Ask first': '<company> (<reason>), <company>, or nothing. Only commas separate, and a name with "and" takes "&"',
 };
-export const PAID_FOR = ['searches', 'contacts'];
 const sendOf = (v) => (/^(show you first|you press submit|paused|on my own(, emails too)?)$/.test(v) ? { send: v } : null);
 export const perText = ({ n, per }) => `${n} ${per === 'hour' ? 'an' : 'a'} ${per}`;
 // The jobs that a form is written for.
@@ -38,12 +37,7 @@ function companies(text) {
 const READ = {
   Send: (v) => sendOf(v.toLowerCase()),
   Most: (v) => { if (/^no number$/i.test(v)) return { most: null }; const m = /^(\d+) (?:a (day|week)|an (hour))$/i.exec(v); return m && { most: { n: Number(m[1]), per: (m[2] || m[3]).toLowerCase() } }; },
-  Paid: (v) => {
-    if (/^free only$/i.test(v)) return { paid: null };
-    const m = /^at most (\d+(?:\.\d+)?) USD a (day|week|month)(?: on ([a-z, ]+))?$/i.exec(v);
-    const on = m && m[3] ? m[3].toLowerCase().split(/\s*,\s*|\s+and\s+/).map((x) => x.trim()).filter((x) => x !== 'writing') : PAID_FOR; // paid writing is gone, and a line that names it still reads
-    return m && on.every((x) => PAID_FOR.includes(x)) ? { paid: { usd: Number(m[1]), per: m[2].toLowerCase(), on } } : null;
-  },
+  Paid: (v) => ({ paid: /^(free only)?$/i.test(v) ? null : v }), // the person's words on paid work: handed on, never judged here
   Never: (v) => { const never = companies(v); return never && { never }; },
   'Ask first': (v) => { const askFirst = companies(v); return askFirst && { askFirst }; },
 };
@@ -57,7 +51,7 @@ export function parseBlock(text) {
   if (starts.length > 1) return no(FIRST, 'the block is there twice');
   const end = lines.indexOf(LAST, starts[0]);
   if (end < 0) return no(null, `the block has no line "${LAST}"`);
-  const out = {};
+  const out = { paid: null };
   const seen = new Set();
   for (const line of lines.slice(starts[0] + 1, end).filter(Boolean)) {
     const [, name, rest] = /^([^:]+):(.*)$/.exec(line) || [];
@@ -70,7 +64,7 @@ export function parseBlock(text) {
     if (!got) return no(line, 'I cannot read this value', name);
     Object.assign(out, got);
   }
-  const missing = Object.keys(READ).find((n) => !seen.has(n));
+  const missing = Object.keys(READ).find((n) => n !== 'Paid' && !seen.has(n));
   return missing ? no(null, `the line "${missing}:" is missing`, missing) : { ok: true, ...out };
 }
 // Lines that look like the five but stand outside the block: they do nothing, and `J status` names them.
@@ -85,7 +79,7 @@ export function readBlock(anySends) {
   if (text !== null) return parseBlock(text);
   return anySends ? no(null, 'there is no document, and applications have gone out before') : { ok: true, ...DEFAULTS, defaults: true };
 }
-export const blockSay = (b) => `I stopped sending and paying. ${b.line ? `I cannot read the line "${b.line}" in your document: ${b.problem}.` : `In your document, ${b.problem}.`}`;
+export const blockSay = (b) => `I stopped sending. ${b.line ? `I cannot read the line "${b.line}" in your document: ${b.problem}.` : `In your document, ${b.problem}.`}`;
 
 // ---- quoted words ----
 // Comments of the template are ours, not the person's words. The block is for the gates, never a source for an answer.

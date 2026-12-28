@@ -9,7 +9,6 @@ import { runFileSweep } from './find/filejobs.mjs';
 import { runFreelance } from './find/freelance.mjs';
 import { cleanWords, DEFAULT_BUDGET_MS, runHn } from './find/hn.mjs';
 import { mergeJobs, needsPage, takeResults } from './find/results.mjs';
-import { spent } from './paid.mjs';
 import { loadState, normLabel, profileOf, updateState, YC_ROLES } from './find/shim.mjs';
 import { isFakeJob } from './find/sweep.mjs';
 import { DEFAULT_YC_BUDGET_MS, runYc } from './find/yc.mjs';
@@ -248,14 +247,10 @@ export const findCommands = (kit) => ({
     const unread = (j) => (j.fit === undefined || Boolean(j.reread)) && !j.left;
     const history = state.search.history.filter((h) => now - Date.parse(h.at) <= 30 * DAY).map((h) => {
       const mine = jobs.filter((j) => j.foundBy === h.id);
-      return { ...h, input: JSON.stringify(h.input).slice(0, h.kind === 'paid' ? 500 : 110), fit: mine.filter((j) => j.mark === 'fit' && !j.left).length, possible: mine.filter((j) => j.mark === 'possible' && !j.left).length, waiting: mine.filter(unread).length + state.posts.filter((p) => p.foundBy === h.id).length };
+      return { ...h, input: JSON.stringify(h.input).slice(0, h.kind === 'web' ? 500 : 110), fit: mine.filter((j) => j.mark === 'fit' && !j.left).length, possible: mine.filter((j) => j.mark === 'possible' && !j.left).length, waiting: mine.filter(unread).length + state.posts.filter((p) => p.foundBy === h.id).length };
     });
     const { block } = look(state, now);
-    let paid = null;
-    if (block.ok && block.paid) {
-      paid = { ...block.paid, left: Number(Math.max(0, block.paid.usd - spent(state, block.paid.per, now)).toFixed(4)), now: new Date(now).toISOString(), readFree: ALL_SYSTEMS };
-    }
     const { fits, ...person } = state.person || {};
-    return { ok: true, ...(state.search.history.length ? {} : { tell: FIRST_SEARCH }), person: state.person ? person : null, note: noteText(), history, boards: boardsOf(state).length, waiting: { jobs: jobs.filter(unread).length, posts: state.posts.length }, paid };
+    return { ok: true, ...(state.search.history.length ? {} : { tell: FIRST_SEARCH }), person: state.person ? person : null, note: noteText(), history, boards: boardsOf(state).length, waiting: { jobs: jobs.filter(unread).length, posts: state.posts.length }, now: new Date(now).toISOString(), paid: block.paid || null, readFree: ALL_SYSTEMS };
   },
 });

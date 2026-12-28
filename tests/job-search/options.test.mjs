@@ -32,7 +32,6 @@ test('an option that no command has, or that only another command has, is refuse
     [['find', 'hn', '--words', 'go', '--role', 'x'], '--role'],
     [['find', 'freelance', '--budget', '1'], '--budget'],
     [['read', '--page', 'x'], '--page'],
-    [['paid', 'searches', '-', '--tab', 't'], '--tab'],
   ];
   for (const [args, option] of calls) {
     const r = h.j(...args);
