@@ -16,7 +16,7 @@ import { DEFAULT_YC_BUDGET_MS, runYc } from './find/yc.mjs';
 const DAY = 86400000;
 const PAGE_REQUESTS = 9;
 // What the person hears before their first search. `J searches` gives it until a search ran.
-const FIRST_SEARCH = `Got it. I'll look for (the roles) jobs in (the places), (in person, hybrid or remote): up to (20) jobs now, then up to (5) new ones a day. (How I apply, in the way they chose.)
+const FIRST_SEARCH = `Got it. I'll look for (the roles) jobs in (the places), (in person, hybrid or remote): up to (5) new jobs a day. (How I apply, in the way they chose.)
 
 Looking now. It takes 10 to 25 minutes, and nothing gets sent. You can step away while your laptop stays awake. Type /rc to follow along on your phone. Then open /config and turn on "Push when actions required" and "Push when Claude decides", so questions and updates reach your phone.`;
 

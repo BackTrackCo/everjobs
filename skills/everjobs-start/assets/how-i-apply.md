@@ -36,4 +36,4 @@ END
 
 <!-- Say it in your own words at any time: "pause", "only remote from now on", "nothing more to Acme", "send them yourself", "as many as you can". -->
 
-<!-- Not asked yet: the pick from the first list, earlier applications, a text in their voice, new versions, paid sources, who hires and events -->
+<!-- Not asked yet: earlier applications, a text in their voice, new versions, paid sources, who hires and events -->
