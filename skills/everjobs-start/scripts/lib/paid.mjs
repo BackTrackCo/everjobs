@@ -1,6 +1,6 @@
 // The paid work: the money gate, and the one call behind it. A call goes: the price, then under the state lock the gate and the full price on the
 // spend log, then the call, once, with the lock free. The answer is on disk before anything else is done with it, and the real cost settles the
-// record. A call that ended with no clear answer may be sent once more on a later day, never a third time.
+// record. A call that ended with no clear answer counts at its full price and may be made again: the person's limit ends that.
 import fs from 'node:fs';
 import path from 'node:path';
 import { PAID_FOR } from './block.mjs';
@@ -62,13 +62,14 @@ async function finish(kit, c, env) {
     Object.assign((state.search?.history || []).find((h) => h.id === c.search) || {}, { outcome: s.outcome });
     return s.usd;
   });
-  const out = { usd, ...(c.twice ? { twice: c.twice } : {}) };
+  const out = { usd };
   // the wallet's sentence can name the seller
   const why = { reason: String(env.reason || `the answer was ${env.status}`).replace(/One call to .+? costs /, 'This call costs ') };
   if (money.outcome === 'approval') { drop(c); return { ...out, status: 'needs_approval', ...why, ...(env.nextStep ? { wallet: env.nextStep } : {}) }; }
   if (money.outcome === 'unpaid') { drop(c); return { ...out, status: 'not_run', ...why }; }
   if (money.outcome === 'empty') { drop(c); return { ...out, status: 'empty' }; }
-  if (money.outcome === 'unknown') { if (env.status !== 'running') drop(c); return { ...out, status: 'held', ...why, ...(env.job ? { job: env.job } : {}) }; }
+  // of the wallet's text only the first sentence: the rest is about paying by hand
+  if (money.outcome === 'unknown') { if (env.status !== 'running') drop(c); return { ...out, status: 'held', reason: `This call ended with no clear answer. It may have been paid, so ${usd} USD counts as spent. ${why.reason.split(/(?<=\.) /)[0]}`, ...(env.job ? { job: env.job } : {}) }; }
   const result = resultOf(env);
   if (result === undefined) { drop(c); return { ...out, status: 'held', reason: 'the answer of this paid call is gone, and it is not bought again' }; }
   const small = JSON.stringify(result).length <= 2000;
@@ -156,18 +157,15 @@ async function buy(kit, client, c) {
   const usd = priceOf(spec, c.input);
   if (!usd) return { status: 'not_run', reason: 'its price is not known, so nothing is paid' };
   const r = kit.write((state, now, { block }) => {
-    const before = state.spend.filter((s) => s.sig === c.sig && s.outcome !== 'unpaid' && s.outcome !== 'approval');
-    const last = before.at(-1);
-    const unclear = (s) => ['unknown', 'pending'].includes(s?.outcome);
+    const same = (...outcomes) => state.spend.filter((s) => s.sig === c.sig && outcomes.includes(s.outcome)).at(-1);
+    const last = same('ok', 'empty');
     const again = (say) => ({ no: { why: 'again', say } });
-    if (unclear(last) && unclear(before.at(-2))) return again('This call ended with no clear answer twice, so it may have been paid twice. It is not made again.');
-    if (last?.outcome === 'pending' && now - Date.parse(last.at) < TIMEOUTS.run + TIMEOUTS.collect) return again('This same call may still run. Look again later.');
-    if (last && Date.parse(last.at) >= periodStart(now, 'day')) return again(`This same call was made today already.${unclear(last) ? ' It ended with no clear answer, so it may have been paid.' : ''}`);
-    if (last && c.once && !unclear(last)) return again('This was paid for this job already.');
+    if (now - Date.parse(same('pending')?.at) < TIMEOUTS.run + TIMEOUTS.collect) return again('This same call may still run. Look again later.');
+    if (last && Date.parse(last.at) >= periodStart(now, 'day')) return again('This same call was made today already.');
+    if (last && c.once) return again('This was paid for this job already.');
     const no = refusal(state, block, c.for, usd, now);
     if (no) return { no, stop: true };
     const s = { id: newId(), at: new Date(now).toISOString(), for: c.for, usd, what: c.what, sig: c.sig, search: null, outcome: 'pending', settled: false };
-    const twice = unclear(last) ? `The same call on ${last.at.slice(0, 10)} ended with no clear answer, so this may be paid twice: ${last.usd} USD then and ${usd} USD now.` : undefined;
     if (c.kind === 'search') {
       const search = (state.search ||= {});
       search.history ||= [];
@@ -175,10 +173,10 @@ async function buy(kit, client, c) {
       search.history.push({ id: s.search, kind: 'paid', input: { tool: c.tool, ...c.input }, at: s.at, found: 0, new: 0, outcome: 'pending' });
     }
     state.spend.push(s);
-    return { id: s.id, at: s.at, search: s.search, twice };
+    return { id: s.id, at: s.at, search: s.search };
   });
   if (r.no) return { status: 'not_run', why: r.no.why, reason: r.no.say, stop: r.stop };
-  const made = { ...c, id: r.id, at: r.at, search: r.search, twice: r.twice, input: undefined };
+  const made = { ...c, id: r.id, at: r.at, search: r.search, input: undefined };
   let env;
   try { env = await client.request({ id: spec.id, input: c.input }, TIMEOUTS.run); } catch (e) { env = thrown(e); }
   try {
@@ -269,7 +267,7 @@ async function paid(o, kit) {
     const bad = stopped && { why: stopped.status === 'needs_approval' ? 'needs_approval' : stopped.why, say: stopped.status === 'needs_approval' ? `EverVerb asks for your approval before this call, so it was not made: ${stopped.reason}` : stopped.reason };
     if (one) {
       const { tool, input, status, why, reason, usd, ...got } = results[0];
-      return { ok: status === 'ok', spent: usd > 0, ...(status === 'ok' ? got : { why: why || status, say: bad?.say || reason, ...(got.twice ? { twice: got.twice } : {}) }), ...rest, ...more };
+      return { ok: status === 'ok', spent: usd > 0, ...(status === 'ok' ? got : { why: why || status, say: bad?.say || reason }), ...rest, ...more };
     }
     return { ok: !bad, ...(bad || {}), results, ...rest, ...more };
   } finally { await client?.close(); }
