@@ -2,10 +2,13 @@
 
 Free sources are enough to work with. Paid ones reach what the free ones cannot. Nothing is paid without the person's word and the line `Paid`, and every paid call goes through `J paid`: it holds their limit and keeps the record. Never call a paid tool another way.
 
-**1. One offer**, under the first list that the free sources brought. In your own words, in a few sentences, and the free search goes on without an answer:
-- What it adds for them, by what the free sources did not reach this time: job platforms, hiring posts on social sites, freelance marketplaces, and who hires at a company.
-- What it costs, fees included: most searches less than one US cent, so 20 searches a day come to 2 to 3 USD a month. Postings from companies' own career sites are paid by the posting, about 0.75 USD for 100, so a wide first search can use up a month's amount by itself. Finding who hires at one company costs 1 to 3 US cents.
-- They add money once, 5 USD or more, and nothing renews. They name the most you may spend, a day, a week or a month.
+**1. One offer**, before the first search, with the question tool (several answers allowed) or as text when there is none:
+
+> **Paid extras:** The free search reads company job boards and web search. Want me to look in more places? You add money once, 5 USD or more, and nothing renews. Pick none to keep everything free.
+> 1. **More job sources (Recommended):** listings from job platforms, plus new "we're hiring" posts on social sites. I still apply on the company's own site. Most searches cost less than one US cent, so 20 a day come to 2 to 3 USD a month. Postings from companies' own career sites cost about 0.75 USD for 100.
+> 2. **Hiring managers:** who hires at the companies you like, with a message drafted for you to send. 1 to 3 US cents for each company.
+>
+> You can pick more than one, or none, and say the most I may spend a day, a week or a month. The search starts as soon as you answer.
 
 Name no seller of data. A no is a no: take "paid sources" out of the line "Not asked yet", write their no under "My goal and pace", and go on free. The same when they answer other things and not this. It is not offered again unless they bring it up.
 
