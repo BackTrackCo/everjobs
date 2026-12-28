@@ -33,3 +33,18 @@ test('a list of thousands leaves room for the fields after it, and a short list 
   assert.ok(text.length < 50000, `${text.length} characters`);
   assert.deepEqual(fields.map((f) => [f.n, f.id, f.options?.length, f.many]), [['1/4', 'name', undefined, undefined], ['2/4', 'uni', undefined, 3302], ['3/4', 'years', 2, undefined], ['4/4', 'why', undefined, undefined]]);
 });
+test('a list that the page draws itself is named as one, and what stands in it is never given as its value', () => {
+  // The markup of the drawn lists on two of the forms: the input holds only typed words, the choice or the prompt stands beside it.
+  const drawn = (id, label, beside, typed = '') => {
+    const values = h('div', {}, h('div', {}, beside), h('div', {}, h('input', { id, type: 'text', role: 'combobox', $: { value: typed } })));
+    const list = h('div', {}, values, h('div', {}, h('button', {}, h('svg', {}))));
+    return h('div', {}, h('label', { for: id }, label), h('div', {}, h('span', { 'aria-live': 'polite' }, 'option focused'), list, h('input', { required: '', tabindex: '-1', 'aria-hidden': 'true' })));
+  };
+  const { fields } = readForm(h('form', {}, drawn('country', 'Country *', 'United States of America'), drawn('degree', 'Degree *', 'Select...'), drawn('veteran', 'Veteran status', 'Select...', 'I do not'), box('city', 'City *', { role: 'combobox', placeholder: 'Start typing...', $: { value: 'Toronto, Canada' } })));
+  assert.deepEqual(fields.map((f) => [f.id, f.type, f.drawn, f.shows, 'value' in f]), [
+    ['country', 'multi_value_single_select', true, 'United States of America', false],
+    ['degree', 'multi_value_single_select', true, 'Select...', false],
+    ['veteran', 'multi_value_single_select', true, 'I do not Select...', false],
+    ['city', 'multi_value_single_select', true, 'Toronto, Canada', false],
+  ]);
+});

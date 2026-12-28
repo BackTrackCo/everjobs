@@ -264,3 +264,23 @@ test('a field that the page script found and nobody handed in is named, when the
   assert.deepEqual(h.check('a', s, { page: page.slice(0, 3), said: { leftOut: [5] } }).missing, ['4']);
   assert.equal(h.check('a', s, { page, said: { leftOut: [5] } }).ok, true);
 });
+test('a drawn list comes with its options or as a long one, and its answer is compared with what the page shows', () => {
+  const h = home({ document: doc({ text: 'I live in the United States. I studied at Example State University.' }) });
+  const list = (id, label, more = {}) => field(id, label, { type: 'multi_value_single_select', drawn: true, shows: 'Select...', ...more });
+  const fields = [...FIELDS, list('country', 'Country', { options: ['Canada', 'United States of America'] }), list('school', 'School', { many: true })];
+  h.add('a');
+  const bare = h.j('form', 'a', h.file(seen([...FIELDS, list('country', 'Country')])), '--url', h.url.a);
+  no(bare, 'options_not_said');
+  assert.equal(bare.label, 'Country');
+  h.form('a', fields);
+  const own = (id, value, words) => ({ id, kind: 'fact', by: 'words', value, words });
+  const school = own('school', 'Example State University', 'I studied at Example State University.');
+  no(h.answers('a', [...ANSWERS, own('country', 'United States', 'I live in the United States.'), school]), 'refused');
+  assert.equal(h.answers('a', [...ANSWERS, own('country', 'United States of America', 'I live in the United States.'), school]).ok, true);
+  const s = h.begin('a');
+  const page = h.filled(s, fields);
+  // The script gives no value for such a list, so a helper that did not look cannot pass it in silence.
+  assert.deepEqual(h.check('a', s, { page: page.map(({ value, ...f }) => (f.drawn ? f : { ...f, value })) }).problems.map((p) => [p.label, p.why]), [['Country', 'not read'], ['School', 'not read']]);
+  assert.deepEqual(h.check('a', s, { page: h.filled(s, fields, { country: 'Canada', school: '' }) }).problems.map((p) => p.label), ['Country', 'School']);
+  assert.equal(h.check('a', s, { page }).ok, true);
+});

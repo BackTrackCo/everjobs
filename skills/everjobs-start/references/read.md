@@ -8,7 +8,7 @@ You read the application form of one job. You fill nothing, submit nothing and c
 2. Read the page, then run the whole text of `read-form.js` (next to this file) with `javascript_tool`, word for word. Run no other script on the page. It gives `fields`, every field with its number `n`, and `frames`, the frames that show now. A list with `many` in place of `options` is a long one: leave it so.
 3. Put right what the script cannot see, with `read_page` or a screenshot:
    - `required`: true or false for every field, from the mark on the page. `"unseen"` when you looked and nobody can tell.
-   - `options` of a list that loads when it opens.
+   - `options` of every list with `drawn`: they load when it opens. Click it open, read them word for word, close it with Escape. A click on a list sends nothing. `"many": true` in their place for one that wants typing first (a city, a school) or has more than 100.
    - `parent`: the question that a field follows ("If yes, please explain").
    - `text`, for every single checkbox and every `legal` or `attest` field: all the words on the page that it stands for, word for word, also the paragraph above or below it. A heading or a short label is not the text.
    - `number`: true for a field that takes only an amount or a count, such as pay or years, false where words fit too. Always say it for a pay field.

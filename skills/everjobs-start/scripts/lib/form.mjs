@@ -61,6 +61,7 @@ export function makeForm(job, url, list) {
     if (f.kind !== undefined && !KINDS[f.kind]) throw new Refused('unknown_kind', `A field's kind is one of ${ORDER.join(', ')}.`, { label: f.label });
     if (![true, false, 'unseen'].includes(f.required)) throw new Refused('required_not_said', 'Look at the mark of each field and set required to true or false. Where nobody can see a mark, set "unseen".', { label: f.label });
     if (!labelKey(f.label)) throw new Refused('no_question', 'A field has no question. Read it on the page and add its label.', { id: f.id || null });
+    if (f.drawn && !f.options.length && !f.many) throw new Refused('options_not_said', 'The page draws this list itself. Open it (a click on it sends nothing) and give its `options`, or `"many": true` for one that wants typing first or has more than 100.', { label: f.label });
     let id = String(f.id || '').trim() || `${asked(f)} ${f.nth}`;
     if (ids.has(id)) id = `${id} (${asked(f)} ${f.nth})`;
     ids.add(id);

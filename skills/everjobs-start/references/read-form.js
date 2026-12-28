@@ -88,8 +88,16 @@
     const inline = els.map((el) => clean(parts(el).filter((n) => n.nodeType === 3 || getComputedStyle(n).display.startsWith('inline')).map(text).join(''))).join(' ');
     return clean(inline) || els.map(own).join(' ');
   };
+  // A list that the page draws itself: its options come only when it opens, and what stands in it may be a choice, a prompt or typed words.
+  const drawn = (c) => c.matches('[role=combobox]') && !c.matches('select');
+  const shows = (c) => {
+    let n = c;
+    while (n.parentElement !== document.body && n.parentElement.children.length === 1) n = n.parentElement;
+    const beside = [...n.parentElement.children].filter((s) => s !== n && !s.matches('label') && !s.querySelector(CONTROL));
+    return clean([c.value || '', ...beside.map(text)].join(' '));
+  };
   // What the form holds now: an empty box is '', no pick is [] or false. No value when it cannot be read from the
-  // control (a password is never read, a file input or a dropdown the page draws itself may hold nothing though one was chosen).
+  // control (a password is never read, a file input or a list the page draws itself says only what it `shows`).
   const picked = (m) => Boolean(m.checked) || m.getAttribute('aria-checked') === 'true' || m.getAttribute('aria-pressed') === 'true';
   const held = (members, group) => {
     const c = members[0];
@@ -100,7 +108,7 @@
       const chosen = [...c.selectedOptions].filter((o) => o.value !== '').map((o) => clean(o.textContent));
       return c.multiple ? chosen : chosen[0] ?? '';
     }
-    if (c.matches('[role=combobox]') && !c.value) return undefined;
+    if (drawn(c)) return undefined;
     return pieces(c.matches('input, textarea') ? c.value : c.innerText.trim());
   };
   const read = [...groups.values()].map((members) => {
@@ -137,6 +145,7 @@
       label: pieces(bare(words)), required, type,
       ...(c.maxLength > 0 ? { maxLength: c.maxLength } : {}),
       ...(options.length ? { options: hundreds(options.map(pieces)) } : {}),
+      ...(drawn(c) ? { drawn: true, shows: pieces(shows(c)) } : {}),
       ...(value === undefined ? {} : { value }),
     };
     return { field, members, group };
