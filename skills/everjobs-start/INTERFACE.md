@@ -124,33 +124,3 @@ At the check a guarded field (the first six kinds) with `none` must be read and 
 A stop has one of these kinds: `closed`, `other_job`, `no_form`, `new_field`, `other_site`, `upload`, `browser`, `sign_in`, `account`, `email_code`, `bot_check`, `page_gives_orders`, `refused`. Of them `sign_in`, `account`, `email_code`, `bot_check`, `page_gives_orders` and `refused` end only with `J ok --again`, as do `private_data` and `not_sent`, which code sets. After that the same words on the page do not stop the job again (`heard`), other words do. An orders stop also holds another job with the same posting. After `private_data` the form is read again from the page, and a form that requires such a field stops again. Others end when the form or the answers come in again, or with `J ok --again`. The first `new_field`, `upload` or `browser` of a job does not stop it: it goes back to `J next` with a `note`, and for a new field the form is read again. A stop after the `ok` of `J check` is recorded as `unknown`.
 
 No form is opened on: linkedin.com, indeed.com, glassdoor.com, ziprecruiter.com, monster.com, simplyhired.com, careerbuilder.com, dice.com, wellfound.com, ycombinator.com, workatastartup.com, x.com, twitter.com, reddit.com, upwork.com, fiverr.com, freelancer.com, toptal.com, contra.com, guru.com, peopleperhour.com.
-
-## State
-
-`<home>/everjobs/`: `state.json` {`jobs`, `halt`, `spend`, `resume`, `doc`, `person`, `applying`, `older`, `search` {`seq`, `history`, `pagesTried`}, `posts`, `notes`, `moved` {`at`, `from`}}, `state.copy.json`, `state.seal`, `.key`, `state.lock`, `sent/<step>.json`, `resume/`, `resume.txt`, `text/<hash>.txt` (the posting texts), `history/how-i-apply <date>.md`, `tools/`.
-
-A job: `key`, `company`, `title`, `url`, `text` (the file of its posting, read as `desc`), `hash`, `place`, `website`, `fit`, `mark`, `action`, `office`, `line`, `holdWarnings`, `readHolds`, `kept`, `askFirst`, `found`, `wants` (what its score was judged against), `handedOut`, `reviewRead` {`rev`, `hash`, `wants`, `at`, `again`, `readFrom`}, `handed` (times handed out with no score), `contactTitles`, `snippet` (its text is only a snippet of a search), `paged` {`at`, `url` or `why`}, `foundBy`, `firstSeen`, `reread`, `left` {`why`}, `form` {`url`, `hosts`, `fields`, `hash`, `posting`, `email`}, `answers` {`items`, `waits`, `hash`, `wishes`, `posting`, `form`, `place`, `office`, `showFirst`}, `ok` {`hash`, `words`, `at`}, `step` {`id`, `at`, `tab`, `file`, `letter`, `checkedAt`} while a helper has it, `end` {`step`, `outcome`, `words`, `by`} after it, `stop` {`kind`, `words`, `host`}, `heard` [{`quote`, `words`}].
-
-`found` says where the job was found, in words that a form can take. It is set once. When it first arrives on a job whose answers wait, the answers go.
-
-| Found at | `found` |
-| --- | --- |
-| The employer's board or careers site | `The company's careers page` |
-| Hacker News | `Hacker News, Who is hiring` or `Hacker News jobs` |
-| Y Combinator | `Y Combinator's job pages` |
-| A freelance feed | `We Work Remotely` or `Himalayas` |
-| A web search, a job site | the site, such as `LinkedIn` or `Indeed` |
-| A web search, a post | `A post on X`, `A post on LinkedIn`, `A post on Reddit` |
-| A web search, anything else | `A web search` |
-
-A send record: `step`, `key`, `company`, `title`, `email`, `url`, `place`, `at`, `checked`, `outcome` (`pending`, `sent`, `not_sent`, `unknown`), `by` (`skill`, `person`, `before`), `fields` [{`label`, `text`, `kind`, `by`, `words`, `posting`, `own`, `gap`, `letter` (the whole text), `answer`, `value`}] (`own`: a free text beside a quote that stands in no source word for word), `file`, `sendIt`, `page`. It is written before the click and is the one home of what went out. A step with no result after 20 minutes becomes `unknown`, with or without a check.
-
-Each write goes through a lock and leaves a check value (HMAC with `.key`). A state that does not fit its check value is put aside and the last good copy is used, so a direct write has no effect. When the copy does not fit either, or all of it is gone and `.key` is there, every command that needs the state stops. A send record that does not fit counts as a send nobody can tell about, and the state still knows a send whose record is gone. A program that reads `.key` can make a value that fits: this is a guard against slips and against orders in a page, not against own code that means to get around it.
-
-A hold warning judged the text that the reader saw. It ends, with the place verdict, when a new text of the posting arrives, free or by `J paid searches --read`. The job is then read again.
-
-A score counts for the words of "What fits me" and the person it was made for (`wants`: of the facts only `location` and `work_status`). Without the person's yes, a score for older words also stops a send at `J start` and `J check`. After an edit, `J next` holds such a job as `its score is for older words` until it is read again, unless the person gave a yes. `J same --all --wishes <w>` stamps the scores as good too. A title and a company are cut at 200 characters in printed lists.
-
-A move from the earlier version (the folder `job-search`) brings the sends, what was paid today, the jobs with their holds but no score, and the resume. It writes no document. Until `J older --done` passes, `J start`, `J check`, `J paid` and `J ok` answer `older_setup`, while search, reading and scoring go on. `--done` wants `Send` as in `widest`, or `paused`, `Most` not above it in rate or in number, no paid kind or amount above it, every name and site of `never` under `Never` and every name and site of `askFirst` under `Never` or `Ask first`, all against the stricter of what the move kept and what the folder says now. A name that no line can hold passes when it stands below the block and nothing goes out on its own. `send` in `widest` is never `on my own`: the old setup held kinds of jobs and forms that no line can hold, so the person turns it on again with a sentence, after `--done`.
-
-A session of the earlier version can still be open after the update. Its calls reach `scripts/jobs.mjs`, which answers each of them with "updated" and does nothing. While that session has applications in work it finishes them on its own code: then `start` and `check` answer `older_batch`, and `J status` and `J next` say so in `waits`, until it is done or was still for two hours. `J result <key> sent --person` answers with `tell` in that time, as that session does not know of it.
