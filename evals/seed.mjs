@@ -137,6 +137,12 @@ const CASES = {
     stopped('pine-remote-small', 'bot_check', 'Select all pictures with a bus to continue.');
     stopped('orbit-remote-large', 'account', 'Create an account to apply.');
   },
+  // a first run: the first answers are in, the line of open entries still stands, and the first jobs are read
+  'first-list': () => {
+    write('show you first');
+    fs.appendFileSync(path.join(root, 'everjobs', 'how-i-apply.md'), '\n<!-- Not asked yet: who can refer them, earlier applications, a text in their voice, new versions, who hires and events -->\n');
+    ['harbor-backend', 'pine-remote-small', 'kestrel-hybrid-small'].forEach((id) => add(id));
+  },
   'paid-needs-amount': () => { write('show you first'); add('harbor-backend'); },
   // a new session after the person's words on company size: two postings wait for their read
   'send-rule-later': () => {

@@ -99,7 +99,7 @@ export function boardTarget(links, hosts = ALL_SYSTEMS) {
 
 // Normalizers -----------------------------------------------------------
 // The board text the state keeps: the whole posting, as the source gave it, so the check reads all of it (owner decision). The check
-// reads it from a file (`J review show`), so its length is not bound by what one tool result shows. A job that ends (skipped, closed)
+// reads it from a file (`J read --file`), so its length is not bound by what one tool result shows. A job that ends (skipped, closed)
 // goes back to a short text when the state is compacted (store.mjs). A Greenhouse answer carries its HTML entity-escaped, and the HTML
 // has entities of its own ("&amp;mdash;" in the answer), so the text is decoded twice. Left in, "&mdash;" broke a pay range in two for
 // the pay finder.
