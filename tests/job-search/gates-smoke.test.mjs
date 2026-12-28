@@ -249,3 +249,18 @@ test('G116 "how did you hear" is answered from the record of where the job was f
   const p = home(); p.add('a', { found: FOUND }); p.form('a', [...FIELDS, field('hear', 'Are you allowed to work here?', { kind: 'work_right' })]);
   assert.equal(say(p, by(FOUND)).why, 'refused');
 });
+test('a field that the page script found and nobody handed in is named, when the form is read and at the last check', () => {
+  const h = home();
+  const all = [...FIELDS, field('search', 'Search jobs', { required: false })].map((f, i) => ({ n: `${i + 1}/5`, ...f }));
+  h.add('a');
+  const short = h.j('form', 'a', h.file(seen(all.slice(0, 3))), '--url', h.url.a);
+  no(short, 'fields_missing');
+  assert.deepEqual(short.missing, ['4', '5']);
+  no(h.j('form', 'a', h.file(seen([all[0], { ...all[1], n: '2/6' }])), '--url', h.url.a), 'fields_missing'); // two runs of the script in one list
+  h.must('form', 'a', h.file(seen(all.slice(0, 4), { leftOut: ['5/5'] })), '--url', h.url.a);
+  assert.equal(h.answers('a').ok, true);
+  const s = h.begin('a');
+  const page = h.filled(s, all.slice(0, 4));
+  assert.deepEqual(h.check('a', s, { page: page.slice(0, 3), said: { leftOut: [5] } }).missing, ['4']);
+  assert.equal(h.check('a', s, { page, said: { leftOut: [5] } }).ok, true);
+});

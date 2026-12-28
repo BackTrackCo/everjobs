@@ -158,5 +158,15 @@
     const shows = width > 1 && height > 1 && right + scrollX > 0 && bottom + scrollY > 0 && f.checkVisibility({ visibilityProperty: true, opacityProperty: true });
     return shows ? [{ title: clean(f.title), size: `${Math.round(width)}x${Math.round(height)}` }] : [];
   });
-  return { fields, frames };
+  // Each field says its number of how many, so a list that was cut on its way shows it. The browser tool passes on 50 KB: the longest
+  // lists of options give way before that, and `many` says how long such a list is.
+  const out = { fields: fields.map((f, i) => ({ n: `${i + 1}/${fields.length}`, ...f })), frames };
+  const bytes = (v) => new TextEncoder().encode(JSON.stringify(v)).length;
+  while (bytes(out) > 30000) {
+    const longest = out.fields.filter((f) => f.options).sort((a, b) => bytes(b.options) - bytes(a.options))[0];
+    if (!longest) break;
+    longest.many = longest.options.flat().length;
+    delete longest.options;
+  }
+  return out;
 })()

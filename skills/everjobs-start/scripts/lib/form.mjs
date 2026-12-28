@@ -40,6 +40,15 @@ function whole(list) {
     return { ...g, nth: n[asked(g)] };
   });
 }
+// The page script numbers its fields, "3/57". A number that nobody handed in is a field that the browser tool cut off or that a helper left out.
+export function complete({ fields, leftOut = [] }) {
+  const numbers = (Array.isArray(fields) ? fields : []).map((f) => /^(\d{1,4})\/(\d{1,4})$/.exec(f?.n)).filter(Boolean);
+  if (new Set(numbers.map((m) => m[2])).size > 1) throw new Refused('fields_missing', 'These fields come from two runs of the page script. Run it once more and hand in the fields of that run.');
+  const have = new Set([...numbers.map((m) => m[1]), ...[].concat(leftOut).map((n) => String(n).split('/')[0])]);
+  const missing = Array.from({ length: Number(numbers[0]?.[2] || 0) }, (_, i) => String(i + 1)).filter((n) => !have.has(n));
+  if (missing.length) throw new Refused('fields_missing', 'The page script found more fields than these. Add the ones in `missing`, each with its `n`. Where the output of the script was cut, read them on the page. One that is no part of the application goes into `leftOut` by its number.', { missing });
+  return fields;
+}
 const kindIn = (kinds) => ORDER.find((k) => kinds.includes(k));
 
 export function makeForm(job, url, list) {
@@ -60,7 +69,7 @@ export function makeForm(job, url, list) {
     // What a box stands for is kept in full: the person must be able to see later what was agreed to in their name.
     if ((isBox(f) || ['legal', 'attest'].includes(kind)) && !f.text) throw new Refused('text_not_given', 'Give `text`: all the words on the page that this box or agreement stands for, not only its label.', { label: f.label });
     if (![true, false, kind === 'pay' && !f.options.length && !isBox(f) ? null : undefined].includes(f.number)) throw new Refused('number_not_said', 'Set `number`: true when this field takes an amount or a count, false when it takes words.', { label: f.label });
-    return { id, label: f.label, ...(f.text ? { text: f.text } : {}), ...(f.number === undefined ? {} : { number: f.number }), ...(f.parent ? { parent: String(f.parent) } : {}), nth: f.nth, required: f.required, type: f.type || 'input_text', options: f.options, ...(f.maxLength ? { maxLength: f.maxLength } : {}), ...(kind ? { kind } : {}) };
+    return { id, label: f.label, ...(f.text ? { text: f.text } : {}), ...(f.number === undefined ? {} : { number: f.number }), ...(f.parent ? { parent: String(f.parent) } : {}), nth: f.nth, required: f.required, type: f.type || 'input_text', options: f.options, ...(f.many ? { many: f.many } : {}), ...(f.maxLength ? { maxLength: f.maxLength } : {}), ...(kind ? { kind } : {}) };
   });
   return { url, hosts: hostsOf(url), fields, hash: hashOf([url, fields]) }; // the yes of the person covers the page too
 }

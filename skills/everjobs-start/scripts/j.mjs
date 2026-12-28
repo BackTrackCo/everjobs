@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { flat, perText, strayLines, wantsForm } from './lib/block.mjs';
-import { emailForm, labelKey, makeAnswers, makeForm, readBack, resumeFile, resumeOf, resumes, shaFile, stage, stageLetter, textFile, unstage } from './lib/form.mjs';
+import { complete, emailForm, labelKey, makeAnswers, makeForm, readBack, resumeFile, resumeOf, resumes, shaFile, stage, stageLetter, textFile, unstage } from './lib/form.mjs';
 import { contentHash } from './lib/content.mjs';
 import { CLOSED_STOPS, setFound } from './lib/find/results.mjs';
 import { applyingOf, blockError, end, look, mayGo, needsYes, OLD_BATCH, oldScore, outdated, periodStart, placesTaken, settle, stageOf, STEP_MS, wantsNow, writeSend, yesNow } from './lib/gates.mjs';
@@ -287,7 +287,7 @@ const commands = {
       return { ok: false, why: 'not_wanted', say: j.fit === undefined ? 'Nobody read this job for the person yet: read it first (J read).' : `The person's words rule this job out, or it is only to be shown. When they want it, J next ${j.key} records their pick.` };
     }
     if (quote) return { ...ORDERS, quote };
-    const form = { ...(o.email ? emailForm(j, o.email) : makeForm(j, o.url, list.fields)), posting: j.hash, at: iso(now) };
+    const form = { ...(o.email ? emailForm(j, o.email) : makeForm(j, o.url, complete(list))), posting: j.hash, at: iso(now) };
     if (o.place) j.place = o.place;
     j.form = form;
     delete j.stop;
@@ -416,7 +416,7 @@ const commands = {
       if (!samePage(j.form.url, o.url)) return { ok: false, why: 'other_page', say: `This page is not the form of this job (${j.form.url}).` };
       if (step.file && shaFile(step.file) !== j.answers.resume) return { ok: false, why: 'other_file', say: 'The file for this upload changed or is gone. Stop this step.' };
       if (step.letter && readOr(step.letter) !== j.answers.items.find((x) => x.value === '<letter>').letter) return { ok: false, why: 'other_file', say: 'The file for this upload changed or is gone. Stop this step.' };
-      const back = readBack(j, j.answers.items, read.fields, step.file ? path.basename(step.file) : null, step.letter ? path.basename(step.letter) : null);
+      const back = readBack(j, j.answers.items, complete(read), step.file ? path.basename(step.file) : null, step.letter ? path.basename(step.letter) : null);
       if (back.problems.length) return { ok: false, why: 'form', say: 'Put these right, read the whole form again and check again. If you have no answer for one, stop the step.', problems: back.problems };
       fields = back.fields;
     }
