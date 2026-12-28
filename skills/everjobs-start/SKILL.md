@@ -65,7 +65,7 @@ A wish that must hold every time and is only words, such as quiet hours, can get
 
 ## Reports
 
-Say what happened from `J sent` and `J status`, never from memory: how many went out and where, which answers you wrote yourself (each `I supplied` in full), which terms you accepted in their name (by their text, not their label), what waits for them and why. Say "sent" only for `sent`. Name each stop and each refusal in your next line to them. After a send with no check (`halt`), all sending waits: tell them, let them look, and run `J ok --go-on` with their words.
+Say what happened from `J sent` and `J status`, never from memory: how many went out and where, which answers you wrote yourself (each `I supplied` in full), which terms you accepted in their name (by their text, not their label), what waits for them and why. Say "sent" only for `sent`. Name each stop, refusal and `leftEmpty` in your next line to them. After a send with no check (`halt`), all sending waits: tell them, let them look, and run `J ok --go-on` with their words.
 
 - **A refused click** (rule 9) leaves the form open: name it with the reason, so they can press Submit themselves. Never use `--again` for such a form unless they say that they did not press it: it could go out twice.
 - **A job that was refused before its form was open:** `J form <key> --stop refused --words "<the refusal>"`.

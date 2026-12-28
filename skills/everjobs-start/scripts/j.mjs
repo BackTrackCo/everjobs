@@ -89,7 +89,8 @@ const others = (state) => state.resumes.map((r) => ({ name: r.name, for: r.for, 
 const boxes = (fields) => (fields || []).filter((f) => f.by !== 'none' && ['legal', 'attest'].includes(f.kind)).map((f) => `${f.label}: ${f.by === 'words' ? [].concat(f.answer ?? f.value).join(', ') : f.by}. "${f.text}"`);
 const letters = (s) => flat(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const OWN_TEXT = ['written', 'letter']; // the skill's own words
-const wrote = (r) => ({ wrote: (r.fields || []).filter((f) => OWN_TEXT.includes(f.by)).map((f) => (f.gap || f.letter ? `${f.label}${f.gap ? ` (I supplied: ${f.gap})` : ''} The whole text: "${f.letter || f.value}"` : f.label)), boxes: boxes(r.fields), pay: (r.fields || []).filter((f) => f.kind === 'pay' && f.by !== 'none').map((f) => `${f.label}: ${[].concat(f.value).join(', ')} ("${f.words}"${f.posting ? `, posting: "${f.posting}"` : ''})`) });
+const leftEmpty = (fields) => { const left = (fields || []).filter((f) => f.notOffered).map((f) => `${f.label}: the list has no "${[].concat(f.answer).join(', ')}" (${f.notOffered})`); return left.length ? { leftEmpty: left } : {}; };
+const wrote = (r) => ({ ...leftEmpty(r.fields), wrote: (r.fields || []).filter((f) => OWN_TEXT.includes(f.by)).map((f) => (f.gap || f.letter ? `${f.label}${f.gap ? ` (I supplied: ${f.gap})` : ''} The whole text: "${f.letter || f.value}"` : f.label)), boxes: boxes(r.fields), pay: (r.fields || []).filter((f) => f.kind === 'pay' && f.by !== 'none').map((f) => `${f.label}: ${[].concat(f.value).join(', ')} ("${f.words}"${f.posting ? `, posting: "${f.posting}"` : ''})`) });
 // A model says for each form if the page gives orders to an AI, once when it is read and once before the send. Code only makes it say so, and acts.
 function ordersIn(j, read) {
   const { orders, quote } = read && typeof read === 'object' ? read : {};
@@ -154,7 +155,7 @@ const commands = {
       jobs: stages, found: foundCounts(state, ctx.block), unread: unread(state, ctx.block).jobs.length, postingChanged: jobs.filter((j) => j.reread).length,
       questions: [...questions.values()].sort((a, b) => b.jobs.length - a.jobs.length),
       ready: ready.slice(0, 40), ...(ready.length > 40 ? { readyMore: ready.length - 40 } : {}),
-      filled: jobs.filter((j) => j.filled).map((j) => ({ ...line(j), page: j.filled.page, tab: j.filled.tab, at: j.filled.at, ...(j.filled.tell.length ? { tell: j.filled.tell } : {}), ...(j.filled.add ? { add: j.filled.add, noFile: j.filled.noFile } : {}) })),
+      filled: jobs.filter((j) => j.filled).map((j) => ({ ...line(j), page: j.filled.page, tab: j.filled.tab, at: j.filled.at, ...(j.filled.tell.length ? { tell: j.filled.tell } : {}), ...(j.filled.leftEmpty ? { leftEmpty: j.filled.leftEmpty } : {}), ...(j.filled.add ? { add: j.filled.add, noFile: j.filled.noFile } : {}) })),
       out: jobs.filter((j) => j.step).map((j) => ({ ...line(j), step: j.step.id, since: j.step.at, checked: Boolean(j.step.checkedAt) })),
       unknown: jobs.filter((j) => j.end && j.end.outcome === 'unknown').map((j) => ({ ...line(j), step: j.end.step, at: j.end.at, checked: Boolean(j.end.checkedAt) })),
       stopped: jobs.filter((j) => j.stop && (!j.left || j.stop.kind === ORDERS.why)).map((j) => ({ ...line(j), url: j.form?.url || j.url, ...j.stop })),
@@ -399,7 +400,7 @@ const commands = {
     const base = { ok: true, step: step.id, key: j.key, company: j.company, title: j.title, minutes: STEP_MS / 60000, ...(go.fillOnly ? { fillOnly: true, ...(go.tell.length ? { tell: go.tell } : {}) } : {}) };
     if (email) return { ...base, to: email, ...Object.fromEntries(items.map(({ f, x }) => [f.id, x.value])) };
     return { ...base, url: j.form.url, tab: step.tab, ...(step.file ? { file: step.file } : {}),
-      fill: items.filter(({ x }) => x.by !== 'none').map(({ f, x }) => ({ id: f.id, label: f.label, ...(f.parent ? { parent: f.parent } : {}), value: x.by === 'today' ? today(now) : x.value, ...(x.value === '<letter>' ? { file: step.letter } : {}) })),
+      fill: items.filter(({ x }) => x.by !== 'none').map(({ f, x }) => ({ id: f.id, label: f.label, ...(f.parent ? { parent: f.parent } : {}), ...(f.required === false ? { optional: true } : {}), value: x.by === 'today' ? today(now) : x.value, ...(x.value === '<letter>' ? { file: step.letter } : {}) })),
       leaveEmpty: items.filter(({ x }) => x.by === 'none').map(({ f }) => f.label) };
   }); },
 
@@ -450,7 +451,7 @@ const commands = {
     }
     if (fillOnly()) { // no send record and no place of `Most`: the files stay for the person's submit
       const { shown, why } = needsYes(j, ctx);
-      j.filled = { step: step.id, at: iso(now), tab: step.tab, page: o.url || null, upload: step.file || step.letter, tell: [...shown, ...why], ...(add ? { add, noFile: o['no-file'] } : {}) };
+      j.filled = { step: step.id, at: iso(now), tab: step.tab, page: o.url || null, upload: step.file || step.letter, tell: [...shown, ...why], ...leftEmpty(fields), ...(add ? { add, noFile: o['no-file'] } : {}) };
       j.step = null;
       delete j.stop;
       return filledAs(j.filled);

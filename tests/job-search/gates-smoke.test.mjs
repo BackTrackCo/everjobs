@@ -298,6 +298,23 @@ test('a drawn list comes with its options or as a long one, and its answer is co
   assert.deepEqual(h.check('a', s, { page: h.filled(s, fields, { country: 'Canada', school: '' }) }).problems.map((p) => p.label), ['Country', 'School']);
   assert.equal(h.check('a', s, { page }).ok, true);
 });
+test('an optional list without the answer stays empty and the person is told, a required one stops', () => {
+  const answers = [...ANSWERS, { id: 'school', kind: 'fact', by: 'words', value: 'Robin Vale', words: 'Robin Vale' }];
+  for (const [required, send] of [[false, 'on my own'], [false, 'you press submit'], [true, 'on my own'], ['unseen', 'on my own']]) {
+    const h = home({ document: doc({ send }) });
+    const fields = [...FIELDS, field('school', 'School', { type: 'multi_value_single_select', drawn: true, many: true, required })];
+    h.ready('a', { fields, answers });
+    const s = h.begin('a');
+    assert.equal(s.fill.find((f) => f.id === 'school').optional, required === false ? true : undefined);
+    const page = h.filled(s, fields, { school: '' });
+    no(h.check('a', s, { page }), 'form'); // never in silence
+    const told = h.check('a', s, { page: page.map((f) => (f.id === 'school' ? { ...f, notOffered: 'only named schools' } : f)) });
+    if (required !== false) { no(told, 'form'); continue; }
+    const left = ['School: the list has no "Robin Vale" (only named schools)'];
+    if (send === 'on my own') { h.result(s.step, 'sent'); assert.deepEqual(h.sends()[0].leftEmpty, left); }
+    else { no(told, 'filled'); assert.deepEqual(h.must('status').filled[0].leftEmpty, left); }
+  }
+});
 test('fields that show up only after an answer are answered alone, and the form is finished in its tab, once for a job', () => {
   for (const send of ['on my own', 'you press submit']) {
     const h = home({ document: doc({ send }) }); const ref = h.ready('a');
