@@ -23,8 +23,8 @@ test('a search, a read, a score, the list, no page, and a changed wish', () => {
   const body = JSON.parse(fs.readFileSync(shown.file, 'utf8'));
   assert.deepEqual(body.jobs.map((j) => j.company), ['Acme', 'Globex']);
   assert.equal(h.must('score', h.file(shown.jobs.map((j) => ({ op: 'rank', key: j.key, rev: j.rev, fit: 85, line: 'Go tools', action: 'send' })))).ranked, 2);
-  assert.deepEqual(h.must('list').jobs.map((j) => j.found), ['A web search', 'LinkedIn']);
-  assert.deepEqual(h.must('next').jobs.map((j) => j.company), ['Acme']);
+  assert.deepEqual(h.must('list', ...h.must('list', '--days', '1').jobs.map((l) => l.slice(l.lastIndexOf(' | ') + 3))).jobs.map((j) => j.found), ['A web search', 'LinkedIn']);
+  assert.deepEqual(h.next().jobs.map((j) => j.company), ['Acme']);
   const [pages] = of(read(), 'pages');
   const [lost] = JSON.parse(fs.readFileSync(pages.file, 'utf8')).jobs;
   assert.equal(lost.company, 'Globex');

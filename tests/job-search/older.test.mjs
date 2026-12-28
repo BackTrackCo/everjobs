@@ -200,14 +200,14 @@ test('a job that they chose to apply for on a job site is shown first', () => {
   }
 });
 
-test('J next, J start and J check bring a send that an old session made after the move', () => {
-  for (const args of [['next'], ['start', url(1)], ['check', 'x']]) {
+test('J list, J pick, J start and J check bring a send that an old session made after the move', () => {
+  for (const args of [['list'], ['pick', '-asked'], ['start', url(1)], ['check', 'x']]) {
     const st = state({ jobs: jobs(job(1), job(2)) });
     const h = old({ st });
     h.move();
     st.jobs[url(1)] = { ...st.jobs[url(1)], status: 'submitted', send: { at: AT, outcome: 'sent' } };
     h.put('state.json', st);
-    h.j(...args, ...(args[0] === 'check' ? [h.file({})] : []));
+    h.j(...args.filter((a) => a !== '-asked'), ...(args[0] === 'check' ? [h.file({})] : args[0] === 'pick' ? [h.file({ go: [] })] : []));
     assert.equal(h.job(1).end?.outcome, 'sent', args[0]);
   }
 });

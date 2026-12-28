@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { doc, home } from './helpers/env.mjs';
 
 const fill = (more = {}) => home({ document: doc({ send: 'you press submit', ...more }) });
-const listed = (h, key) => h.must('list').jobs.find((j) => j.key === key);
+const listed = (h, key) => h.must('list', key).jobs[0];
 const filled = (h, key) => {
   const step = h.begin(key);
   return { step, r: h.check(key, step) };
@@ -50,9 +50,9 @@ test('Never still stops it', () => {
 test('a filled job is not offered again, and J ok --again puts it back', () => {
   const h = fill();
   h.ready('a');
-  assert.equal(h.must('next').jobs[0].fillOnly, true);
+  assert.equal(h.next().jobs[0].fillOnly, true);
   const { step } = filled(h, 'a');
-  assert.deepEqual(h.must('next').jobs, []);
+  assert.deepEqual(h.next().jobs, []);
   assert.equal(h.start('a').why, 'filled');
   assert.deepEqual(listed(h, 'a').alone, ['filled, waits for you in its tab']);
   h.write(doc({ send: 'on my own' }));

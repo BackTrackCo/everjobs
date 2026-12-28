@@ -14,7 +14,7 @@ import { findCommands } from './lib/find.mjs';
 import { help, OPTIONS } from './lib/help.mjs';
 import { moveOlder, oldBatch, oldCopy, olderCommand } from './lib/older.mjs';
 import { paidCommands, spent } from './lib/paid.mjs';
-import { foundCounts, personKey, readCommands, short, waiting as unread } from './lib/read.mjs';
+import { foundCounts, full, personKey, readCommands, short, waiting as unread } from './lib/read.mjs';
 import { companyKey, hostOf, isNever, sameJobKey, samePage } from './lib/sites.mjs';
 import { documentFile, historyFile, loadState, newId, readOr, Refused, resumeText, sends, sha, toolsDir, updateState, writeAtomic, writeRecord } from './lib/store.mjs';
 
@@ -22,7 +22,7 @@ const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const usage = (say) => new Refused('usage', say);
 const WHOLE = 28000; // Claude Code gives a session the first 2 KB of an output over 30,000 characters
 const ANSWER_MS = 5000; // no person reads a form and answers in less: J show and J ok ran in one go
-const LOOK = 26000; // the lines of J next --look, which leaves room under WHOLE for the rest of its answer
+const MANY = 26000; // the lines of J list and the entries of J pick, which leaves room under WHOLE for the rest of the answer
 // Words that count as the person's, or as the page's, have to be words. A forgotten value would else take the next flag or job for a yes.
 const SAID = { ok: ['words'], result: ['words', 'person'], leave: ['why'], resume: ['for'] };
 function said(command, name, value) {
@@ -54,7 +54,26 @@ const jobOf = (state, key) => { if (!Object.hasOwn(state.jobs, key || '')) throw
 const refOf = (j) => (j.answers ? `${j.key}#${j.answers.hash}` : null);
 const line = (j) => ({ key: j.key, company: short(j.company), title: short(j.title), ...(j.place ? { place: j.place } : {}), ...(j.fit === undefined ? {} : { fit: j.fit }), ...(j.line ? { why: j.line } : {}) });
 const byFit = (a, b) => (b.fit ?? -1) - (a.fit ?? -1);
-const lookLine = (j) => [j.fit, short(j.company), short(j.title), j.place, j.salary, j.line, ...new Set([...(j.warnings || []), ...holdsOf(j)]), j.key].filter((x) => x !== undefined && x !== null && x !== '').join(' | ');
+// One job as a line. The key is last and is never cut.
+const jobLine = (j, note) => [j.fit, short(j.company), short(j.title), j.place, j.salary, j.line, ...new Set([...(j.warnings || []), ...holdsOf(j)]), note, j.key].filter((x) => x !== undefined && x !== null && x !== '').join(' | ');
+// Can a helper get anywhere with this job now? `need` is its next step, else `why` is its stage or what else is in the way. No gate.
+function canGo(state, j, ctx) {
+  if (j.fit === undefined) return { why: 'not read yet' };
+  const need = stageOf(state, j, ctx);
+  if (!['form', 'answers', 'fill'].includes(need)) return { why: need };
+  if (oldScore(j, ctx.wants) && !j.ok) return { why: 'its score is for older words' };
+  if (!wantsForm(j)) return { why: j.action === 'show' ? 'they only want to see this kind' : 'not for them' };
+  if (need === 'form' && isNever(j.url)) return { why: 'only on a site I never open' };
+  if (need === 'form' && /^http:/i.test((j.form || {}).url || j.url)) return { why: 'its link is not https' }; // J form takes no such page
+  return { need };
+}
+const ago = (at, now) => { const min = Math.max(0, Math.round((now - Date.parse(at)) / 60000)); return min < 120 ? `${min} min ago` : `${Math.round(min / 60)} h ago`; };
+// What J list and J pick both say: the send mode, the places left and what still waits for a read.
+function around(state, now, { block, log }) {
+  const room = block.ok && block.most ? Math.max(0, block.most.n - placesTaken(log, block.most.per, now) - Object.values(state.jobs).filter((j) => j.step && !j.step.checkedAt).length) : null;
+  const left = unread(state, block);
+  return { ...(oldOpen ? { waits: OLD_BATCH } : {}), send: block.ok ? block.send : block.error ? 'stopped: do J older first' : 'stopped: the block cannot be read', ...(room === null ? {} : { room }), ...(left.jobs.length || left.posts.length ? { unread: { jobs: left.jobs.length, posts: left.posts.length } } : {}) };
+}
 
 // Each version of the document that a command meets is kept with its date, so an edit can be taken back.
 function noteDocument(state, now, { wishes }) {
@@ -154,13 +173,6 @@ const commands = {
     };
   }); },
 
-  told: (o) => write((state) => {
-    const [id] = o._;
-    if (!(state.notes || []).some((n) => n.id === id)) throw new Refused('no_such_note', `There is no note ${id}.`);
-    state.notes = state.notes.filter((n) => n.id !== id);
-    return { ok: true, told: id };
-  }),
-
   // Stores jobs and what a reader said of them.
   add: (o) => { const list = input(o._[0]); return write((state, now) => {
     if (!Array.isArray(list)) throw usage('Give a JSON array of jobs.');
@@ -188,7 +200,7 @@ const commands = {
         delete j.readHolds; // the reader's holds judged the old text
       }
       if (g.action === undefined && g.mark !== undefined) j.action = g.mark === 'no' ? 'skip' : 'send';
-      if (g.fit !== undefined) { delete j.reread; delete j.pick; }
+      if (g.fit !== undefined) { delete j.reread; delete j.hold; }
       else if (was && was !== j.hash && (j.fit !== undefined || j.form)) j.reread = 'posting changed after it was read';
       if (g.sentAt !== undefined && !['sent', 'unknown'].includes(j.end?.outcome)) {
         const id = `before-${sha(key).slice(0, 12)}`;
@@ -216,81 +228,77 @@ const commands = {
     return { ok: true, resume: r.name, ...(r.for ? { for: r.for } : {}) };
   }),
 
-  next: (o) => { moveOlder(); return write((state, now, ctx) => {
-    const { block, log } = ctx;
-    const out = Object.values(state.jobs).filter((j) => j.step);
-    const taken = new Set(out.map(companyKey));
-    const waiting = {};
-    const wait = (why) => { waiting[why] = (waiting[why] || 0) + 1; };
-    const jobs = [];
-    const max = o.count === undefined ? 30 : Number(o.count);
-    if (!Number.isInteger(max) || max < 1) throw usage('--count is a whole number.');
-    for (const k of o._) { const j = jobOf(state, k); j.kept = true; if (j.pick?.hold) delete j.pick; } // a job that they name gets a form, J status shows it, and no hold stays
-    // A print is no try: a job keeps its place until something is recorded for it, as a session prints more than it works on.
-    const ranked = Object.values(state.jobs).filter((x) => x.fit !== undefined && (x.mark !== 'no' || wantsForm(x))).sort(byFit);
-    // The places that `send` jobs have by score go to the picks first. Any other job, and one that they asked for, keeps its own.
-    const free = (x) => x.action === 'send' && !x.kept && !x.ok;
-    const queue = ranked.filter(free).sort((a, b) => (a.pick?.n ?? Infinity) - (b.pick?.n ?? Infinity) || 0);
-    let picked = 0, more = 0, size = 0;
-    const held = o.look ? ranked.filter((x) => stageOf(state, x, ctx) === 'held') : [];
-    const closest = held.slice(0, 10).map((x) => `${lookLine(x)} | held: ${x.pick.hold}`);
-    const heldSize = Buffer.byteLength(JSON.stringify(closest));
-    for (const j of o.look ? ranked : ranked.map((x) => (free(x) ? queue.shift() : x))) {
-      const need = stageOf(state, j, ctx);
-      if (j.pick?.n && ['form', 'answers', 'fill'].includes(need)) picked++;
-      if (!['form', 'answers', 'fill'].includes(need)) wait(need);
-      else if (oldScore(j, ctx.wants) && !j.ok) wait('its score is for older words');
-      else if (!wantsForm(j)) wait(j.action === 'show' ? 'they only want to see this kind' : 'not for them');
-      else if (need === 'form' && isNever(j.url)) wait('only on a site I never open');
-      else if (need === 'form' && /^http:/i.test((j.form || {}).url || j.url)) wait('its link is not https'); // J form takes no such page
-      else if (o.look) {
-        if (j.action !== 'send') continue;
-        const text = lookLine(j);
-        size += Buffer.byteLength(JSON.stringify(text)) + 4;
-        if (size > LOOK - heldSize) more++; else jobs.push(text);
+  // The one list. It hands out nothing. It writes what every command writes: a step that is too old ends here too.
+  list: (o) => {
+    if (o._.length) { const state = loadState(); const ctx = look(state); return { ok: true, jobs: o._.map((k) => full(jobOf(state, k), ctx)) }; }
+    if (o.mark !== undefined && !['fit', 'possible', 'no'].includes(o.mark)) throw usage('--mark is fit, possible or no.');
+    const days = o.days === undefined ? null : Number(o.days);
+    if (days !== null && !(Number.isInteger(days) && days > 0)) throw usage('--days is a whole number.');
+    moveOlder();
+    return write((state, now, ctx) => {
+      const other = o.stage !== undefined || o.mark !== undefined || days !== null;
+      const from = days === null ? null : periodStart(now, 'day') - (days - 1) * 86400000;
+      const ranked = Object.values(state.jobs).sort(byFit);
+      const waiting = {};
+      const lines = [];
+      for (const j of ranked) {
+        const { why } = canGo(state, j, ctx);
+        if (other) {
+          if ((o.mark !== undefined && j.mark !== o.mark) || (from !== null && !(Date.parse(j.firstSeen) >= from)) || (o.stage !== undefined && stageOf(state, j, ctx) !== o.stage)) continue;
+        } else if (why && !j.step) {
+          if (j.fit !== undefined && (j.mark !== 'no' || wantsForm(j))) waiting[why] = (waiting[why] || 0) + 1;
+          continue;
+        }
+        lines.push(jobLine(j, j.step ? 'in work' : other && why ? why : j.givenAt ? `handed out ${ago(j.givenAt, now)}` : undefined));
       }
-      else if (taken.has(companyKey(j))) wait('one form at a time for a company');
-      else if (jobs.length >= max) wait('more');
-      else { taken.add(companyKey(j)); jobs.push({ ...line(j), url: (j.form || {}).url || j.url, ...(j.form && j.form.email ? { email: j.form.email } : {}), need, ...(block.ok && block.send === 'you press submit' ? { fillOnly: true } : {}), ...(j.back ? { note: `${j.back.kind}: ${j.back.words}` } : {}) }); }
-    }
-    if (o.look) return { ok: true, ...(oldOpen ? { waits: OLD_BATCH } : {}), jobs, more, held: { count: held.length, jobs: closest } };
-    const room = block.ok && block.most ? Math.max(0, block.most.n - placesTaken(log, block.most.per, now) - out.filter((j) => !j.step.checkedAt).length) : null;
-    const left = unread(state, block);
-    return { ok: true, ...(oldOpen ? { waits: OLD_BATCH } : {}), ...(left.jobs.length || left.posts.length ? { unread: { jobs: left.jobs.length, posts: left.posts.length } } : {}), send: block.ok ? block.send : block.error ? 'stopped: do J older first' : 'stopped: the block cannot be read', ...(room === null ? {} : { room }), picked, jobs, waiting, stopped: Object.values(state.jobs).filter((j) => j.stop && !j.left && !(j.end && j.end.outcome === 'unknown') && [...ONCE, 'not_sent'].includes(j.stop.kind)).map((j) => ({ ...line(j), kind: j.stop.kind, words: j.stop.words })) };
-  }); },
+      const held = ranked.filter((j) => stageOf(state, j, ctx) === 'held');
+      const closest = held.slice(0, 10).map((j) => jobLine(j, `held: ${j.hold}`));
+      let size = Buffer.byteLength(JSON.stringify(closest)), fits = 0;
+      for (; fits < lines.length; fits++) { size += Buffer.byteLength(JSON.stringify(lines[fits])) + 4; if (size > MANY) break; }
+      return { ok: true, ...around(state, now, ctx), jobs: lines.slice(0, fits), more: lines.length - fits, waiting, held: { count: held.length, jobs: closest } };
+    });
+  },
 
-  // Which `send` jobs go out first, and which wait until the person asks. It only orders and holds: every gate stays.
-  pick: (o) => { const given = input(o._[0]); return write((state, now, { wants }) => {
-    const { first, hold = {} } = given || {};
-    if (first !== undefined && !(Array.isArray(first) && first.every((k) => typeof k === 'string'))) throw usage('first is a list of keys.');
-    if (!hold || typeof hold !== 'object' || Array.isArray(hold) || (first === undefined && !Object.keys(hold).length)) throw usage('Give {"first": ["<key>"], "hold": {"<key>": "<a few words>"}}.');
+  // The hand-out: nothing reaches the apply workflow without a pick. It chooses and holds, and every gate stays.
+  pick: (o) => { const given = input(o._[0]); moveOlder(); return write((state, now, ctx) => {
+    const { go = [], asked = [], hold = {}, ...rest } = given || {};
+    const keys = (v) => Array.isArray(v) && v.every((k) => typeof k === 'string');
+    if (!keys(go) || !keys(asked) || !hold || typeof hold !== 'object' || Array.isArray(hold) || Object.keys(rest).length || !(given?.go || given?.asked || given?.hold)) throw usage('Give {"go": ["<key>"], "asked": ["<key>"], "hold": {"<key>": "<a few words>"}}, each only when you need it.');
     const skipped = [];
     const skip = (key, why) => { skipped.push({ key, why }); return null; };
-    const sendJob = (key) => {
-      const j = Object.hasOwn(state.jobs, key) ? state.jobs[key] : null;
-      if (!j) return skip(key, 'there is no such job');
-      if (j.reread) return skip(key, j.reread);
-      if (j.action !== 'send') return skip(key, 'it is not a send');
-      if (oldScore(j, wants)) return skip(key, 'its score is for older words');
-      return j;
-    };
-    let held = 0, n = 0;
+    const known = (key) => (Object.hasOwn(state.jobs, key) ? state.jobs[key] : skip(key, 'there is no such job'));
+    const named = []; // their word first: it lets a form be written for a job to show or to skip, and ends a hold
+    for (const key of asked) { const j = known(key); if (j) { j.kept = true; delete j.hold; named.push(key); } }
+    let held = 0;
     for (const [key, why] of Object.entries(hold)) {
-      const j = sendJob(key);
+      const j = known(key);
       if (!j) continue;
       if (j.kept || j.ok) skip(key, 'they asked for this job');
+      else if (j.reread) skip(key, j.reread);
+      else if (j.action !== 'send') skip(key, 'it is not a send');
+      else if (oldScore(j, ctx.wants)) skip(key, 'its score is for older words');
       else if (typeof why !== 'string' || !why.trim()) skip(key, 'a hold needs a few words of reason');
-      else { j.pick = { hold: flat(why).slice(0, 120) }; held++; }
+      else { j.hold = flat(why).slice(0, 120); held++; }
     }
-    if (first !== undefined) for (const j of Object.values(state.jobs)) if (j.pick?.n) delete j.pick;
-    for (const key of new Set(first)) {
-      if (Object.hasOwn(hold, key)) continue;
-      const j = sendJob(key);
+    const taken = new Set(Object.values(state.jobs).filter((j) => j.step).map(companyKey));
+    const jobs = [], later = [];
+    let size = 0, notPrinted = 0;
+    const wait = (key, why) => { later.push({ key, why }); size += Buffer.byteLength(JSON.stringify({ key, why }, null, 1)); };
+    for (const key of new Set([...named, ...go])) {
+      const j = known(key);
       if (!j) continue;
-      if (j.pick?.hold) skip(key, 'it is held until they ask for it');
-      else j.pick = { n: ++n };
+      const { need, why } = canGo(state, j, ctx);
+      if (why) skip(key, why === 'held' ? `held: ${j.hold}` : why);
+      else if (size > MANY) notPrinted++;
+      else if (taken.has(companyKey(j))) wait(key, 'one form at a time for a company');
+      else {
+        const entry = { ...line(j), url: (j.form || {}).url || j.url, ...(j.form && j.form.email ? { email: j.form.email } : {}), need, ...(ctx.block.ok && ctx.block.send === 'you press submit' ? { fillOnly: true } : {}), ...(j.back ? { note: `${j.back.kind}: ${j.back.words}` } : {}) };
+        size += Buffer.byteLength(JSON.stringify(entry, null, 1));
+        if (size > MANY) notPrinted++;
+        else { taken.add(companyKey(j)); j.givenAt = iso(now); jobs.push(entry); }
+      }
     }
-    return { ok: true, first: n, held, ...(skipped.length ? { skipped } : {}) };
+    return { ok: true, ...around(state, now, ctx), jobs, ...(later.length ? { later } : {}), ...(notPrinted ? { notPrinted } : {}), ...(skipped.length ? { skipped } : {}), held };
   }); },
 
   // A yes counts only for answers that this printed (J ok). Code knows what was printed, not what the person read. The writer's own look
@@ -336,7 +344,7 @@ const commands = {
     if (quote) j.stop = { kind: ORDERS.why, words: quote, at: iso(now) }; // stored first, also for a job that gets no form
     if (!wantsForm(j)) { // returned, not thrown, so that the stop above is saved
       process.exitCode = 2;
-      return { ok: false, why: 'not_wanted', say: j.fit === undefined ? 'Nobody read this job for the person yet: read it first (J read).' : `The person's words rule this job out, or it is only to be shown. When they want it, J next ${j.key} records their pick.` };
+      return { ok: false, why: 'not_wanted', say: j.fit === undefined ? 'Nobody read this job for the person yet: read it first (J read).' : `The person's words rule this job out, or it is only to be shown. When they want it, J pick with its key under "asked" records their word.` };
     }
     if (quote) return { ...ORDERS, quote };
     const form = { ...(o.email ? emailForm(j, o.email) : makeForm(j, o.url, list.fields)), posting: j.hash, at: iso(now) };
@@ -417,7 +425,7 @@ const commands = {
       const { why } = needsYes({ ...j, ok: null }, ctx);
       if (why.length && !o.told) return { key: j.key, ok: false, why: 'tell_first', tell: why, say: 'Tell the person this too. If they still want it, add --told.' };
       j.ok = { hash: j.answers.hash, words: o.words, told: why, at: iso(now), wants: ctx.yesWants }; // the words that this yes was given under
-      if (j.pick?.hold) delete j.pick;
+      delete j.hold;
       delete j.askFirst;
       return { key: j.key, ok: true, ...(why.length ? { told: why } : {}) };
     }) };
@@ -549,7 +557,13 @@ const commands = {
   },
 };
 const kit = { write, input, usage, jobOf, line, iso, SKILL, sticky };
-Object.assign(commands, readCommands(kit), findCommands(kit), paidCommands(kit), { older: olderCommand });
+Object.assign(commands, readCommands(kit), findCommands(kit), paidCommands(kit));
+// After a move: `--told` ends one note that the person heard.
+commands.older = (o) => (o.told === undefined ? olderCommand(o) : write((state) => {
+  if (!(state.notes || []).some((n) => n.id === o.told)) throw new Refused('no_such_note', `There is no note ${o.told}.`);
+  state.notes = state.notes.filter((n) => n.id !== o.told);
+  return { ok: true, told: o.told };
+}));
 const { paid } = commands;
 commands.paid = (o) => { moveOlder(); return paid(o); }; // no payment before an older setup is seen
 

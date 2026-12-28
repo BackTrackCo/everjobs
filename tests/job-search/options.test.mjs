@@ -23,7 +23,7 @@ test('an option that no command has, or that only another command has, is refuse
   const calls = [
     [['status', '--tab', '3'], '--tab'],
     [['status', '--nope'], '--nope'],
-    [['next', '--tab', 't1'], '--tab'],
+    [['list', '--tab', 't1'], '--tab'],
     [['start', 'a', '--tab', 't1', '--all'], '--all'],
     [['check', 'x', '-', '--words', 'w'], '--words'],
     [['ok', 'a', '--words', 'w', '--all'], '--all'],
@@ -57,7 +57,7 @@ test('--help on every command, in any place, explains it and reads or writes no 
     const { commands } = say();
     assert.ok(commands.length > 20);
     assert.deepEqual(say('--help').commands, commands);
-    for (const args of [[], ['next'], ['find', 'hn']]) assert.deepEqual(say('help', ...args), say(...args, '--help'));
+    for (const args of [[], ['pick'], ['find', 'hn']]) assert.deepEqual(say('help', ...args), say(...args, '--help'));
     for (const name of commands) {
       for (const args of [[name, '--help'], [name, '-h'], [name, 'a', '--words', '--help'], [name, 'searches', '-', '--help', '--count']]) {
         const r = say(...args);
@@ -73,7 +73,7 @@ test('--help on every command, in any place, explains it and reads or writes no 
       for (const o of options.split(' ')) assert.match(help, new RegExp(`--${o.replace('=', '')}(?![\\w-])`), `J ${command} takes --${o}, and its help does not name it`);
     }
   }
-  assert.match(h.j('next', '--nope').help[0], /J next/); // a wrong argument gets the help of its command
+  assert.match(h.j('list', '--nope').help[0], /J list/); // a wrong argument gets the help of its command
 });
 
 test('a value is never the next option of the command, and may start with two dashes otherwise', () => {

@@ -33,7 +33,7 @@ test('G49 block: unreadable, reads and writing go on', () => {
   const h = home(); h.ready('a');
   h.write(doc({ most: 'a lot' }));
   h.add('b');                       // search (J add stands in)
-  h.must('next');
+  h.next();
   h.must('show', 'a', 'b');
   h.form('b');
   const r = h.answers('b');
@@ -106,9 +106,9 @@ test('G51 with no document, and with the template as it stands, it is show first
   const { send, most, paid } = h.must('status').block;
   assert.deepEqual([send, most, paid], ['show you first', five, 'free only']);
   h.write(fs.readFileSync(h.must('status').template, 'utf8'));
-  assert.deepEqual([h.must('status').block.most, h.must('status').block.send, h.must('next').room], [five, 'show you first', 5]);
+  assert.deepEqual([h.must('status').block.most, h.must('status').block.send, h.next().room], [five, 'show you first', 5]);
   h.write(doc({ most: 'no number' }));
-  assert.equal(h.must('next').room, undefined);
+  assert.equal(h.next().room, undefined);
 });
 
 test('a line that still names paid writing reads, and pays for the rest of it', () => {

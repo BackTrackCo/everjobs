@@ -364,7 +364,7 @@ test('a job with no posting text and no word on whether they applied is refused,
   // the date under the name that the earlier version used: with a posting text it would be stored as a job to apply to
   const old = h.j('add', h.file([{ company: 'Acme', title: 'Engineer', url: 'https://acme.com/jobs/1', desc: 'Go services.', mark: 'fit', appliedAt: '2026-01-02' }]));
   assert.match(old.say, /give sentAt.*Rows: 1 \(Engineer, Acme\)/);
-  assert.deepEqual(h.must('next').jobs, []);
+  assert.deepEqual(h.next().jobs, []);
 });
 
 test('two applications from before at one general link each hold their own job', () => {

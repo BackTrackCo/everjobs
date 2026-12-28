@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { test } from 'node:test';
-import { doc, FIELDS, home, seen } from './helpers/env.mjs';
+import { doc, FIELDS, home, keyOf, seen } from './helpers/env.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ACTIONS = ['send', 'prepare', 'show', 'skip'];
@@ -21,8 +21,8 @@ const five = (send, more = {}) => {
   return h;
 };
 const started = (h) => all.filter((k) => h.start(k).ok);
-const nexts = (h, ...args) => h.must('next', ...args).jobs.map((j) => j.key);
-const listed = (h, key) => h.must('list').jobs.find((j) => j.key === key);
+const nexts = (h, ...asked) => h.next(...asked).jobs.map((j) => j.key);
+const listed = (h, key) => h.must('list', key).jobs[0];
 const alone = (h) => all.filter((k) => listed(h, k).alone === true);
 // One read of the waiting jobs, and the ops that the test hands in for them.
 function read(h, ...flags) {
@@ -121,7 +121,7 @@ test('another office sends the form back to the writer and ends the yes', () => 
   h.must('read', '--person', h.file(PERSON));
   assert.equal(read(h).body.jobs[0].officeLastTime, 'Toronto');
   score(h, 'a', { office: 'Montreal' });
-  assert.deepEqual([h.start('a').why, h.must('next').jobs[0].need], ['no_answers', 'answers']);
+  assert.deepEqual([h.start('a').why, h.next().jobs[0].need], ['no_answers', 'answers']);
   h.answers('a');
   assert.equal(h.start('a').why, undefined);
 });
@@ -182,11 +182,11 @@ function held(more = {}) {
   h.must('add', h.file([{ key, company: 'Example Widgets', title: 'Backend Engineer', city: 'Toronto', url: key, desc: 'A snippet', snippet: true }]));
   h.must('read', '--person', h.file(PERSON));
   score(h, key, {}, { op: 'warn', warning: 'posting not read', hold: true });
-  assert.deepEqual(h.must('list').jobs[0].alone, ['posting not read']);
+  assert.deepEqual(listed(h, key).alone, ['posting not read']);
   const ends = () => {
-    assert.equal(h.must('list').jobs[0].alone.includes('posting not read'), false);
+    assert.equal(listed(h, key).alone.includes('posting not read'), false);
     score(h, key, {});
-    assert.equal(h.must('list').jobs[0].alone, true);
+    assert.equal(listed(h, key).alone, true);
   };
   return { h, ends };
 }
@@ -252,43 +252,43 @@ test('a yes covers the reason of the action, a new read does not end it, and a n
   again({}, { op: 'warn', warning: 'unnamed company', hold: true });
   assert.deepEqual(listed(h, 'a').alone, ['unnamed company']);
 });
-test('a job that they pick with J next stays picked, and its ready form shows in J status', () => {
+test('a job that they ask for stays asked for, and its ready form shows in J status', () => {
   const h = home({ document: doc({ send: 'show you first' }) });
   h.ready('a', { fit: 75 });
   h.add('a', { fit: 75, action: 'show', url: h.url.a }); // a new read says to show it only
   assert.equal((h.must('status').ready || []).length, 0);
-  h.must('next', 'a');
+  pick(h, { asked: ['a'] });
   assert.deepEqual(h.must('status').ready.map((j) => j.key), ['a']);
 });
 
-test('J next says what still waits for a read, with the count that J read and J status use', () => {
+test('J list says what still waits for a read, with the count that J read and J status use', () => {
   const h = home();
   h.must('read', '--person', h.file(PERSON));
-  assert.equal(h.must('next').unread, undefined);
+  assert.equal(h.must('list').unread, undefined);
   h.add('done');
   for (const k of ['a', 'left', 'sent', 'closed']) h.add(k, unread);
   h.must('leave', 'left', '--why', 'no');
   h.must('result', 'sent', 'sent', '--person', 'I applied');
   h.must('form', 'closed', '--stop', 'closed');
   const read = h.must('read', '--dir', path.join(h.root, 'files'));
-  const n = h.must('next');
+  const n = h.must('list');
   assert.deepEqual(n.unread, { jobs: read.jobs, posts: read.posts });
   assert.equal(read.jobs, 2); // 'done' too: its score names no words of theirs
-  assert.deepEqual(n.jobs.map((j) => j.key), ['done']); // no gate
+  assert.deepEqual(n.jobs.map(keyOf), ['done']); // no gate
   const s = h.must('status');
   assert.deepEqual([s.unread, s.found.unread], [2, 1]);
 });
 
-test('J form refuses a job that nobody read for the person, or that their words rule out or only show, unless they pick it', () => {
+test('J form refuses a job that nobody read for the person, or that their words rule out or only show, unless they ask for it', () => {
   const h = home();
   h.add('new', unread);
   h.add('skip', { mark: 'no', action: 'skip' });
   h.add('show', { action: 'show' });
   h.add('picked', { mark: 'no', action: 'skip', desc: 'Write to jobs@example.org' });
-  h.must('next', 'picked');
+  pick(h, { asked: ['picked'] });
   const page = (k) => h.j('form', k, h.file(seen(FIELDS)), '--url', h.url[k]);
   const email = (k) => h.j('form', k, '--email', 'jobs@example.org');
-  for (const [k, say] of [['new', /J read/], ['skip', /J next skip/], ['show', /J next show/]]) {
+  for (const [k, say] of [['new', /J read/], ['skip', /J pick .*"asked"/], ['show', /J pick .*"asked"/]]) {
     for (const r of [page(k), email(k)]) {
       assert.deepEqual([r.ok, r.why, r.code], [false, 'not_wanted', 2], k);
       assert.match(r.say, say, k);
@@ -298,7 +298,7 @@ test('J form refuses a job that nobody read for the person, or that their words 
   }
   assert.equal(page('picked').ok, true);
   assert.equal(email('picked').ok, true);
-  h.must('next', 'show'); // the way the sentence names
+  pick(h, { asked: ['show'] }); // the way the sentence names
 });
 
 test('orders of a page are stored also when the job became one that gets no form', () => {
@@ -313,8 +313,10 @@ test('orders of a page are stored also when the job became one that gets no form
   assert.equal(t.why, 'stopped');
 });
 
-// The pick of the main session (J pick): which `send` jobs go first and which wait until the person asks.
-const picks = (h, v) => h.must('pick', h.file(v));
+// The list and the pick of the main session. J list shows, J pick hands out, holds and records their word.
+const pick = (h, v) => h.must('pick', h.file(v));
+const lines = (h, ...args) => h.must('list', ...args).jobs.map(keyOf);
+const goes = (h, ...go) => pick(h, { go }).jobs.map((j) => j.key);
 const scored = (jobs, more = {}) => {
   const h = home({ document: doc(more) });
   for (const [k, m] of Object.entries(jobs)) h.add(k, m);
@@ -322,112 +324,111 @@ const scored = (jobs, more = {}) => {
 };
 const send = (fit, more = {}) => ({ fit, action: 'send', ...more });
 
-test('the first of a pick goes out before a better score, a new pick replaces it, and no other job loses its place', () => {
-  const h = scored({ a: send(90), b: send(80), c: send(70), d: send(60), e: send(50) });
-  assert.deepEqual(nexts(h), ['a', 'b', 'c', 'd', 'e']);
-  assert.equal(h.must('next').picked, 0);
-  assert.deepEqual(picks(h, { first: ['d', 'c'] }), { ok: true, first: 2, held: 0, code: 0 });
-  assert.deepEqual(nexts(h), ['d', 'c', 'a', 'b', 'e']);
-  assert.equal(h.must('next').picked, 2);
-  // a session that works far down the list: the best not picked job still comes right after the picks
-  assert.deepEqual(nexts(h, '--count', '3'), ['d', 'c', 'a']);
-  picks(h, { first: ['e'] });
-  assert.deepEqual(nexts(h), ['e', 'a', 'b', 'c', 'd']);
-  picks(h, { hold: { b: 'asks 12+ years' } });
-  assert.deepEqual(nexts(h), ['e', 'a', 'c', 'd']); // a call with no first keeps the first
-  picks(h, { first: [] });
-  assert.deepEqual(nexts(h), ['a', 'c', 'd', 'e']);
-  // rounds that work only far down the list: the best job that nobody picked stays next
-  for (const key of ['e', 'd']) { picks(h, { first: [key] }); assert.equal(nexts(h)[0], key); h.must('leave', key, '--why', 'x'); }
-  assert.deepEqual(nexts(h), ['a', 'c']);
+test('a pick hands out in its own order, one job for each company, and the list says when', () => {
+  const h = scored({ a: send(90, { company: 'Acme' }), b: send(80, { company: 'Acme', title: 'Platform Engineer' }), c: send(70), d: { fit: 60, action: 'prepare' } }, { most: '5 a day' });
+  assert.deepEqual(lines(h), ['a', 'b', 'c', 'd']);
+  const r = pick(h, { go: ['d', 'b', 'a', 'gone'] });
+  assert.deepEqual([r.jobs.map((j) => [j.key, j.need]), r.later, r.skipped, r.room], [[['d', 'form'], ['b', 'form']], [{ key: 'a', why: 'one form at a time for a company' }], [{ key: 'gone', why: 'there is no such job' }], 5]);
+  assert.deepEqual(h.must('list').jobs.map((l) => l.split(' | ').at(-2)), ['Go services', 'handed out 0 min ago', 'Go services', 'handed out 0 min ago']);
+  assert.deepEqual(goes(h, 'b'), ['b']); // a hand-out is a fact, not a rule
+  h.change((s) => { s.jobs.b.givenAt = new Date(Date.now() - 3 * 3600_000).toISOString(); });
+  assert.match(h.must('list').jobs[1], /\| handed out 3 h ago \| b$/);
+  for (const bad of [{}, { go: 'a' }, { first: ['a'] }, { hold: ['a'] }]) assert.equal(h.j('pick', h.file(bad)).why, 'usage', JSON.stringify(bad));
 });
-test('a held job does not go: not with J next or J start, not from a form in work at its check, and a pause does not hide it', () => {
+test('a job in work stays on the list, holds back its company and is not handed out again', () => {
+  const h = home();
+  h.ready('a', send(90, { company: 'Acme' })); h.add('b', send(80, { company: 'Acme', title: 'Platform Engineer' }));
+  h.begin('a');
+  assert.match(h.must('list').jobs[0], /\| in work \| a$/);
+  const r = pick(h, { go: ['a', 'b'] });
+  assert.deepEqual([r.jobs, r.skipped, r.later.map((x) => x.key)], [[], [{ key: 'a', why: 'out' }], ['b']]);
+});
+test('a held job does not go: not from the list, a pick or J start, not from a form in work at its check, and a pause does not hide it', () => {
   const h = home();
   h.ready('a', send(90)); h.ready('b', send(80));
   const step = h.begin('a');
-  picks(h, { hold: { a: 'asks 12+ years', b: 'on site in another city' } });
+  pick(h, { hold: { a: 'asks 12+ years', b: 'on site in another city' } });
   assert.deepEqual(h.check('a', step).why, 'held');
-  assert.deepEqual([h.start('b').why, nexts(h)], ['held', []]);
-  assert.deepEqual([h.must('status').jobs.held, h.must('next').waiting.held], [2, 2]);
+  assert.equal(h.start('b').why, 'held');
+  const r = pick(h, { go: ['b'] });
+  assert.deepEqual([r.jobs, r.skipped], [[], [{ key: 'b', why: 'held: on site in another city' }]]);
+  const list = h.must('list');
+  assert.deepEqual([list.jobs, list.waiting.held, list.held.count, list.held.jobs.map(keyOf)], [[], 2, 2, ['a', 'b']]);
+  assert.match(list.held.jobs[0], /\| held: asks 12\+ years \| a$/);
+  assert.equal(h.must('status').jobs.held, 2);
   assert.deepEqual(listed(h, 'b').alone, ['held: on site in another city']);
   h.write(doc({ send: 'paused' }));
   assert.equal(h.must('status').jobs.held, 2);
   h.write(doc({ send: 'you press submit' }));
   assert.equal(h.start('b').why, 'held');
 });
-test('a new score ends a pick, and words that change nothing for them keep it', () => {
+test('a new score ends a hold, and words that change nothing for them keep it', () => {
   const h = home({ document: doc({ text: fitting('Backend work.') }) });
   h.add('a', unread); h.add('b', unread);
   h.must('read', '--person', h.file(PERSON));
   score(h, 'a', {}); score(h, 'b', {});
-  picks(h, { first: ['a'], hold: { b: 'asks 12+ years' } });
+  pick(h, { hold: { a: 'asks 12+ years', b: 'asks 12+ years' } });
   h.write(doc({ text: fitting('Backend work!') }));
   h.must('same', '--all', '--wishes', h.wishes('a'));
-  assert.deepEqual([h.show('a').pick, h.show('b').pick], [{ n: 1 }, { hold: 'asks 12+ years' }]);
+  assert.equal(h.show('a').hold, 'asks 12+ years');
   h.write(doc({ text: fitting('Only remote work.') }));
   h.must('read', '--person', h.file(PERSON));
-  assert.deepEqual(picks(h, { first: ['a'] }).skipped, [{ key: 'a', why: 'its score is for older words' }]);
-  score(h, 'b', {});
-  assert.equal(h.show('b').pick, undefined);
-  picks(h, { hold: { a: 'asks 12+ years' } });
-  assert.equal(h.show('a').pick, undefined); // its score is for older words, so nothing was stored
-  picks(h, { hold: { b: 'asks 12+ years' } });
+  assert.deepEqual(pick(h, { hold: { a: 'again' } }).skipped, [{ key: 'a', why: 'its score is for older words' }]);
+  score(h, 'a', {});
+  assert.equal(h.show('a').hold, undefined);
   h.add('b', { fit: 70, action: 'send', desc: 'A new text.' });
-  assert.equal(h.show('b').pick, undefined);
-  h.must('add', h.file([{ key: 'a', company: 'Company a', title: 'Backend Engineer', url: h.url.a, desc: 'A text that nobody read.' }]));
-  assert.deepEqual(picks(h, { first: ['a'] }).skipped, [{ key: 'a', why: 'posting changed after it was read' }]);
+  assert.equal(h.show('b').hold, undefined);
+  h.must('add', h.file([{ key: 'b', company: 'Company b', title: 'Backend Engineer', url: h.url.b, desc: 'A text that nobody read.' }]));
+  assert.deepEqual(pick(h, { hold: { b: 'x' } }).skipped, [{ key: 'b', why: 'posting changed after it was read' }]);
 });
-test('their word takes a hold off, and a job that they asked for cannot be held', () => {
+test('their word takes a hold off and lets a show job go, a pick of the model does neither', () => {
   const h = home();
-  h.ready('a', send(90)); h.add('b', send(80));
-  picks(h, { hold: { a: 'small pay', b: 'small pay' } });
-  assert.deepEqual(nexts(h, 'b'), ['b']);
-  assert.equal(h.show('b').pick, undefined);
+  h.ready('a', send(90)); h.add('b', send(80)); h.add('s', { fit: 75, action: 'show' }); h.add('k', { fit: 20, mark: 'no', action: 'skip' });
+  assert.deepEqual(pick(h, { go: ['s', 'k'] }).skipped, [{ key: 's', why: 'they only want to see this kind' }, { key: 'k', why: 'not for them' }]);
+  pick(h, { hold: { a: 'small pay', b: 'small pay' } });
+  const r = pick(h, { asked: ['b', 's', 'k'], go: ['a'] });
+  assert.deepEqual([r.jobs.map((j) => j.key), r.skipped], [['b', 's', 'k'], [{ key: 'a', why: 'held: small pay' }]]);
+  assert.equal(h.show('b').hold, undefined);
   h.ok(h.answers('a').ref);
-  assert.deepEqual([h.show('a').pick, h.start('a').ok], [undefined, true]);
-  assert.deepEqual(picks(h, { first: ['a'], hold: { a: 'small pay', b: 'small pay' } }).skipped, [{ key: 'a', why: 'they asked for this job' }, { key: 'b', why: 'they asked for this job' }]);
-  // and it keeps its place by score, so a pick never pushes it out
-  h.add('c', send(70)); h.add('d', send(60));
-  picks(h, { first: ['d'] });
-  assert.deepEqual(nexts(h), ['b', 'd', 'c']); // a is out with its helper
-  picks(h, { hold: { c: 'small pay' } });
-  assert.deepEqual(picks(h, { first: ['c'] }).skipped, [{ key: 'c', why: 'it is held until they ask for it' }]);
+  assert.deepEqual([h.show('a').hold, h.start('a').ok], [undefined, true]);
+  assert.deepEqual(pick(h, { hold: { a: 'small pay', b: 'small pay' } }).skipped.map((x) => x.why), ['they asked for this job', 'they asked for this job']);
 });
-test('a pick takes only a send, and every other job keeps its place', () => {
-  const h = scored({ a: send(90), p: { fit: 80, action: 'prepare' }, s: { fit: 75, action: 'show' }, k: { fit: 70, action: 'skip' }, b: send(60), c: send(50) });
-  const r = picks(h, { first: ['c', 'p', 's', 'gone'], hold: { k: 'no', b: ' ' } });
-  assert.deepEqual([r.first, r.held], [1, 0]);
-  assert.deepEqual(r.skipped.map((x) => `${x.key}: ${x.why}`), ['k: it is not a send', 'b: a hold needs a few words of reason', 'p: it is not a send', 's: it is not a send', 'gone: there is no such job']);
-  assert.deepEqual(nexts(h), ['c', 'p', 'a', 'b']);
-  assert.equal(h.j('pick', h.file({})).why, 'usage');
-  assert.equal(h.j('pick', h.file({ first: 'c' })).why, 'usage');
+test('only a send can be held, and a hold has words', () => {
+  const h = scored({ p: { fit: 80, action: 'prepare' }, s: { fit: 75, action: 'show' }, b: send(60) });
+  const r = pick(h, { hold: { p: 'no', s: 'no', b: ' ', gone: 'no' } });
+  assert.deepEqual([r.held, r.skipped.map((x) => `${x.key}: ${x.why}`)], [0, ['p: it is not a send', 's: it is not a send', 'b: a hold needs a few words of reason', 'gone: there is no such job']]);
+  assert.deepEqual(goes(h, 'p', 's', 'b'), ['p', 'b']);
 });
-test('J next --look shows each send that can go, several of one company, inside one output, and changes no job', () => {
+test('J list shows each job that can go, inside one output, and hands out nothing, and J pick prints no more than one output', () => {
   const h = home();
   const long = 'x'.repeat(150);
   h.must('add', h.file(Array.from({ length: 300 }, (_, i) => ({ key: `job-${i}`, company: i < 3 ? 'One Company' : `Company ${i}`, title: `Engineer ${long}`, url: `https://jobs.example.invalid/${i}`, desc: 'Go.', fit: 99 - (i % 40), line: long, warnings: ['unnamed client'], action: i === 5 ? 'show' : i === 6 ? 'prepare' : 'send' }))));
-  h.must('pick', h.file({ first: ['job-7'], hold: Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`job-${i + 10}`, long])) }));
+  pick(h, { hold: Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`job-${i + 10}`, long])) });
   const jobsOf = () => JSON.parse(fs.readFileSync(path.join(h.dir, 'state.json'), 'utf8')).jobs;
   const before = jobsOf();
-  const r = h.must('next', '--look');
+  const r = h.must('list');
   assert.deepEqual(jobsOf(), before);
   assert.ok(Buffer.byteLength(JSON.stringify(r, null, 1)) < 28000);
-  assert.equal(r.jobs.length + r.more, 300 - 30 - 2);
+  assert.equal(r.jobs.length + r.more, 300 - 30 - 1);
   assert.equal(r.jobs.filter((l) => l.includes('One Company')).length, 3);
   assert.match(r.jobs[0], /^99 \| One Company \| Engineer .* \| unnamed client \| job-0$/);
-  assert.equal(r.jobs.some((l) => /\| job-[56]$/.test(l)), false);
-  assert.deepEqual([r.held.count, r.held.jobs.length, r.held.jobs[0].endsWith(`held: ${long.slice(0, 120)}`)], [30, 10, true]);
+  assert.equal(r.jobs.some((l) => /\| job-5$/.test(l)), false);
+  assert.deepEqual([r.held.count, r.held.jobs.length, r.waiting.held], [30, 10, 30]);
+  const all = pick(h, { go: Array.from({ length: 250 }, (_, i) => `job-${i + 40}`) });
+  assert.ok(Buffer.byteLength(JSON.stringify(all, null, 1)) < 30000);
+  assert.equal(all.jobs.length + all.notPrinted, 250);
+  assert.equal(Object.values(jobsOf()).filter((j) => j.givenAt).length, all.jobs.length); // only what was printed counts as handed out
 });
-test('the reader\'s file has no trace of a pick', () => {
+test('the reader\'s file has no trace of a hold or a hand-out', () => {
   const h = home({ document: doc({ text: fitting('Backend work.') }) });
   h.add('a', unread); h.add('b', unread);
   h.must('read', '--person', h.file(PERSON));
   score(h, 'a', {}); score(h, 'b', {});
-  picks(h, { first: ['a'], hold: { b: 'asks twelve years' } });
+  pick(h, { go: ['a'], hold: { b: 'asks twelve years' } });
   h.write(doc({ text: fitting('Only remote work.') }));
   h.must('read', '--person', h.file(PERSON));
   const [{ file }] = h.must('read', '--dir', path.join(h.root, 'files')).calls[0];
   const text = fs.readFileSync(h.must('read', '--file', file).file, 'utf8');
   assert.equal(JSON.parse(text).jobs.length, 2);
-  assert.doesNotMatch(text, /pick|held|asks twelve years/i);
+  assert.doesNotMatch(text, /"hold"|\bheld\b|givenAt|asks twelve years/i);
 });

@@ -29,24 +29,24 @@ If code cannot read the lines, only sending and paying stop. Repair the line whe
 
 ## Finding
 
-Read `references/search.md` before the first search. `J list` has what was found, best first.
+Read `references/search.md` before the first search. `J list` shows what can go now, best first.
 
-- Show the best jobs as soon as they are read, up to the number a day, saved and new together, each with company, title, place, pay when shown, link, why it fits and any warning. Say what a hold waits for (`alone` in `J list`), and how many more good ones are saved.
+- Show the best jobs as soon as they are read, up to the number a day, saved and new together, each with company, title, place, pay when shown, link, why it fits and any warning. Say what a hold waits for (`J list <key>`), and how many more good ones are saved.
 - They want jobs each day: search at a start when the last one in `J searches` is older than their pace. With them away: `references/wake.md`. Speak of jobs a day, never of rounds or waves.
 - "I have an account there now": `J ok --site <host> --again --words "<their words>"` brings back all jobs that a sign-in stopped on that site.
 - Name what a search cost.
 
-When `J status` shows `older`, do `references/older.md` first: nothing is sent or paid until then. In the next turn that the person started, tell them what its `notes` say, then run `J told <id>`.
+When `J status` shows `older`, do `references/older.md` first: nothing is sent or paid until then. In the next turn that the person started, tell them what its `notes` say, then run `J older --told <id>`.
 
 ## Applying
 
-Take jobs from `J next` and let the workflow do them: 20 to 40 at once. With a number in `Most`, get the best `room` ready, forms that wait for a yes counted in, also with `unread` jobs (`references/search.md`, 4). Pass the text of `workflows/apply.js` as `script`, with `args`: `{"skillDir": "<real path of this folder>", "jobs": [<the entries of J next>]}`.
+Take jobs from `J list`, choose them with `J pick -` and let the workflow do them: 20 to 40 at once. With a number in `Most`, get the best `room` ready, forms that wait for a yes counted in, also with `unread` jobs (`references/search.md`, 4). Pass the text of `workflows/apply.js` as `script`, with `args`: `{"skillDir": "<real path of this folder>", "jobs": [<the entries of J pick>]}`.
 
-- **Pick before each hand-out.** `J next --look` prints the jobs that can go now, best score first. Judge them by the person's words. With a number in `Most`, put the ones you would apply to first into `first`, best first, `room` and a few more. With `no number`, put each one that you would not send for them into `hold`, with a few words of reason, and none when they asked for every job. Store it in one call, `J pick -`, then hand out `J next --count <n>`: with a number, n is `room`.
-- Say once a day how many you held, and the closest three with the reason. When they want one: `J next <key>`.
+- **Pick each hand-out.** Judge the jobs of `J list` by the person's words. With a number in `Most`, put into `go` the ones that you would apply to first, best first, `room` of them. With `no number`, put into `go` the ones that you would send, and into `hold`, with a few words of reason, each one that you would not send for them, and none when they asked for every job.
+- Say once a day how many you held, and the closest three with the reason. When they want one: `J pick -` with its key under `asked`.
 - Without the `claude-in-chrome` tools start no form: say how to turn them on (`references/first.md`, 7) and search on.
-- It runs in the background: stay free to talk. Do no forms yourself. While the wish asks for more and `J next` has jobs, start the next one beside the running one. Without the workflow tool, start helpers with its prompts.
-- **`show you first`:** jobs come back as `yes`. Show what `J show <key>` prints: the posting, every answer, the resume file (`upload`), and what you wrote yourself. When they say "send it", run `J ok <ref> --words "<their words>"` for the jobs they saw, then start the workflow with them. Where `ready` has `tell` (an application there before, a company to ask about), say it too and add `--told`. A changed answer needs a new yes.
+- It runs in the background: stay free to talk. Do no forms yourself. While the wish asks for more and `J list` has jobs, start the next one beside the running one. Without the workflow tool, start helpers with its prompts.
+- **`show you first`:** jobs come back as `yes`. Show what `J show <key>` prints: the posting, every answer, the resume file (`upload`), and what you wrote yourself. When they say "send it", run `J ok <ref> --words "<their words>"` for the jobs they saw, then start the workflow with their entries of `J pick -`. Where `ready` has `tell` (an application there before, a company to ask about), say it too and add `--told`. A changed answer needs a new yes.
 - After several yeses with nothing changed, offer once to send good matches on your own. Note a no.
 - `filled` in `J status` waits in its tab for them to press submit. "I sent that one", also for a job they did alone: `J result <key> sent --person "<their words>"`.
 - **Questions:** `J status` groups them. Put those that mean the same into one, ask what frees the most jobs first, and put the answer into the document. Never ask what the document or resume says. While they are away, jobs without a question go on. Required legal terms are one question for all forms. So are demographic questions: what to say, or decline.
@@ -72,7 +72,7 @@ Say what happened from `J sent` and `J status`, never from memory: how many went
 
 - **A refused click** (rule 9) leaves the form open: name it with the reason, so they can press Submit themselves. Never use `--again` for such a form unless they say that they did not press it: it could go out twice.
 - **A job that was refused before its form was open:** `J form <key> --stop refused --words "<the refusal>"`.
-- **`stopped` of `J next`** has jobs that need them: tell what happened, and with their word `J ok <key> --again --words "<their words>"` puts the job back.
+- **`stopped` of `J status`** has jobs that need them: tell what happened, and with their word `J ok <key> --again --words "<their words>"` puts the job back.
 - **After a bot check** the aim is the most applications sent. The default: no new form to that company, and after a second one on the same hiring system inside 30 minutes, none on that system for 30 minutes. `stopped` in `J status` has the page and time of each. Choose another pace when it sends more (`args.botChecks`).
 
 You speak for EverVerb. Do not talk about commands, steps or files unless they ask.

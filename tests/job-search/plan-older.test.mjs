@@ -258,7 +258,7 @@ test('a name with no letter or digit is dropped, and a bare legal form is told t
   assert.equal(h.check({ send: 'show you first', text: 'Never AG.' }).ok, true);
 });
 
-test('the note comes with --done, J told ends it, and a second --done changes nothing', () => {
+test('the note comes with --done, J older --told ends it, and a second --done changes nothing', () => {
   const h = old({ st: state({ jobs: jobs(job(1, { status: 'submitted' })), leads: [{}] }), profile: { ...PROFILE, applyMode: 'attended', resumePath: '/nowhere/resume.pdf' } });
   h.move();
   assert.equal(h.must('status').notes, undefined);
@@ -267,7 +267,7 @@ test('the note comes with --done, J told ends it, and a second --done changes no
   assert.equal(more.length, 0);
   assert.deepEqual([note.counts.jobs, note.counts.sent, note.notMoved.leads, note.notMoved.resume, note.why], [1, 1, 1, 'missing', []]);
   assert.equal(h.must('older', '--done').older, 'done');
-  h.must('told', note.id);
+  h.must('older', '--told', note.id);
   assert.equal(h.must('status').notes, undefined);
 });
 
@@ -288,7 +288,7 @@ test('while the gate stands, nothing is sent or paid, with a yes in hand and wit
   assert.match(r.say, /J older/);
   assert.equal(h.j('ok', ref, '--words', 'send it').jobs[0].why, 'older_setup');
   assert.equal(h.j('paid', 'searches', h.file([{ tool: 'exa-search', input: { query: 'go jobs' } }])).why, 'older_setup');
-  assert.match(h.must('next').send, /J older/);
+  assert.match(h.must('list').send, /J older/);
   assert.equal(fs.existsSync(path.join(h.mine, 'sent')), false);
   assert.equal(h.j('older', '--done').why, 'wider'); // the document that the person already had gets the same check
   assert.equal(h.check({}).ok, true);
@@ -381,8 +381,8 @@ test('nothing goes out while the earlier version has applications in work', () =
   const h = going(old());
   inWork(h);
   assert.equal(h.start('a').why, 'older_batch');
-  assert.match(h.must('next').waits, /before the update/);
-  assert.deepEqual(h.must('next').jobs, []);
+  assert.match(h.must('list').waits, /before the update/);
+  assert.deepEqual(h.must('list').jobs, []);
   assert.match(h.must('status').waits, /before the update/);
   inWork(h, new Date(Date.now() - 119 * 60000).toISOString());
   assert.equal(h.start('a').why, 'older_batch');

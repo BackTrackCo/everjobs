@@ -4,9 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { writeRecord } from '../../skills/everjobs-start/scripts/lib/store.mjs';
-import { ANSWERS, doc, field, FIELDS, home, seen, within, words } from './helpers/env.mjs';
+import { ANSWERS, doc, field, FIELDS, home, seen, within, words, keyOf } from './helpers/env.mjs';
 
-const listed = (h, key) => h.must('list').jobs.find((j) => j.key === key);
+const listed = (h, key) => h.must('list', key).jobs[0];
 test('R1 the same page of one company under another title is one application', () => {
   const h = home();
   const careers = { company: 'Acme', url: 'https://acme.example.org/careers' };
@@ -175,7 +175,7 @@ test('T6 a closed stop gets no page helper, and an http link is not handed to a 
   for (const kind of ['refused', 'not_sent', 'bot_check']) assert.equal(needsPage({ url: 'http://acme.example.org/1', stop: { kind } }), false, kind);
   const h = home();
   h.add('a', { url: 'http://acme.example.org/jobs/1' });
-  const r = h.must('next');
+  const r = h.next();
   assert.deepEqual([r.jobs, r.waiting['its link is not https']], [[], 1]);
 });
 test('L1 a job keeps its place until something is recorded for it, whatever was printed or done for others', () => {
@@ -183,22 +183,21 @@ test('L1 a job keeps its place until something is recorded for it, whatever was 
   const keys = Array.from({ length: 60 }, (_, i) => `j${String(i).padStart(2, '0')}`);
   h.must('add', h.file(keys.map((key, i) => ({ key, company: `Company ${key}`, title: 'Engineer', url: `https://acme.example.org/${key}`, desc: 'Go services.', fit: 99 - i, mark: 'fit' }))));
   h.url = Object.fromEntries(keys.map((k) => [k, `https://acme.example.org/${k}`]));
-  const day = () => { h.change((s) => { for (const j of Object.values(s.jobs)) for (const x of Object.values(j)) if (typeof x?.at === 'string') x.at = new Date(Date.parse(x.at) - 86_400_000).toISOString(); }); return h.must('next').jobs.map((j) => j.key); };
-  for (let n = 0; n < 4; n++) assert.deepEqual(day(), keys.slice(0, 30), `day ${n}, only looked at`);
+  const day = () => { h.change((s) => { for (const j of Object.values(s.jobs)) for (const x of Object.values(j)) if (typeof x?.at === 'string') x.at = new Date(Date.parse(x.at) - 86_400_000).toISOString(); }); return h.must('list').jobs.map(keyOf); };
+  for (let n = 0; n < 4; n++) assert.deepEqual(day(), keys, `day ${n}, only looked at`);
   for (const pair of [[25, 26], [27, 28], [22, 23]]) { // only jobs from far down are worked on
     for (const i of pair) h.form(keys[i]);
     assert.deepEqual(day().slice(0, 20), keys.slice(0, 20));
   }
 });
-test('L1 a job that no helper could work on makes room once that is recorded, also with --count 1', () => {
+test('L1 a job that no helper could work on makes room once that is recorded, also in one company', () => {
   const h = home();
   h.add('a', { company: 'Acme', fit: 90 });
   h.add('b', { company: 'Acme', title: 'Platform Engineer', fit: 80 });
-  const first = () => h.must('next', '--count', '1').jobs[0].key;
+  const first = () => h.next().jobs[0].key;
   assert.deepEqual([first(), first(), first()], ['a', 'a', 'a']); // two helpers dropped it and said nothing
   h.must('form', 'a', '--stop', 'browser', '--words', 'The helper stopped two times');
-  const r = h.must('next', '--count', '1');
-  assert.deepEqual([r.jobs[0].key, r.stopped.map((j) => j.key)], ['b', ['a']]);
+  assert.deepEqual([first(), h.must('status').stopped.map((j) => j.key)], ['b', ['a']]);
   h.must('ok', 'a', '--again', '--words', 'try it again');
   assert.equal(first(), 'a');
 });
