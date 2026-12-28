@@ -85,10 +85,10 @@ export function needsYes(job, { block, log, now, wants, openLimits }) {
   if (first) why.push(`"Ask first" names ${first.name}`);
   const like = block.never.find((e) => companyMatch(e, job) === 'like');
   if (like) why.push(`the name looks like ${like.name}, which is under "Never"`);
-  if (!goesAlone(block, job)) why.push(job.action === 'prepare' ? 'they want to see this kind before it goes out' : job.action === 'show' ? 'they only want to see this kind' : job.action === 'skip' ? `not for them: ${job.line}` : 'it is not marked as a job that fits');
-  if (job.askFirst) why.push('you said to see this one before it goes out');
   if (holdsOf(job).length) why.push(holdsOf(job).join('; '));
-  // Both hold only what goes out with no word from them: their yes covers it.
+  // These hold only what goes out with no word from them: their yes covers it, also after a new read.
+  if (!goesAlone(block, job)) shown.push(job.action === 'prepare' ? 'they want to see this kind before it goes out' : job.action === 'show' ? 'they only want to see this kind' : job.action === 'skip' ? `not for them: ${job.line}` : 'it is not marked as a job that fits');
+  if (job.askFirst) shown.push('you said to see this one before it goes out');
   if (oldScore(job, wants)) shown.push('its score is for older words');
   if (openLimits) shown.push('your earlier limits are not in the document yet');
   const okAt = yes(job) ? Date.parse(job.ok.at) : 0;

@@ -296,7 +296,7 @@ const commands = {
       }
       if (ref !== refOf(j)) return { key: j.key, ok: false, why: 'other_answers', say: 'This names no answers, or not the ones on file now. Show them, then use their ref.', ref: refOf(j) };
       if (j.answers.waits.length) return { key: j.key, ok: false, why: 'question', waits: j.answers.waits.map((w) => w.ask) };
-      const { why } = needsYes({ ...j, ok: null, askFirst: false }, ctx);
+      const { why } = needsYes({ ...j, ok: null }, ctx);
       if (why.length && !o.told) return { key: j.key, ok: false, why: 'tell_first', tell: why, say: 'Tell the person this too. If they still want it, add --told.' };
       j.ok = { hash: j.answers.hash, words: o.words, told: why, at: iso(now) };
       delete j.askFirst;

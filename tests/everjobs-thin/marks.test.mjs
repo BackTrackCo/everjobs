@@ -253,3 +253,20 @@ test('a yes taken back holds the job for them, and a later yes lets it go', () =
   h.ok(ref);
   assert.equal(h.start('a').ok, true);
 });
+test('a yes covers the reason of the action, a new read does not end it, and a new hold does', () => {
+  const h = home({ document: doc({ send: 'on my own' }) });
+  const again = (op, ...more) => {
+    h.write(doc({ send: 'on my own', text: fitting(`Backend work ${Math.random()}.`) }));
+    h.must('read', '--person', h.file(PERSON));
+    assert.equal(score(h, 'a', op, ...more).ok, true);
+    if (h.show('a').answers) h.must('same', '--all', '--wishes', h.wishes('a'));
+  };
+  h.add('a', unread);
+  again({ action: 'prepare' });
+  h.form('a');
+  assert.equal(h.ok(h.answers('a').ref).told, undefined);
+  again({ action: 'skip', line: 'no longer wanted' });
+  assert.equal(listed(h, 'a').alone, true);
+  again({}, { op: 'warn', warning: 'unnamed company', hold: true });
+  assert.deepEqual(listed(h, 'a').alone, ['unnamed company']);
+});
