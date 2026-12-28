@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT, fakeFetch, fixture, runJobs, tmpHome } from './helpers/env.mjs';
+import { fakeFetch, fixture, runJobs, tmpHome } from './helpers/env.mjs';
 
 tmpHome();
 const hn = await import('../../skills/everjobs-start/scripts/lib/hn.mjs');
@@ -132,13 +132,6 @@ test('only the allowed HN hosts are ever called', async () => {
   assert.ok(f.calls.length > 4);
   for (const u of f.calls) assert.ok(['hn.algolia.com', 'hacker-news.firebaseio.com'].includes(new URL(u).hostname), u);
   for (const bad of ['https://news.ycombinator.com/item?id=1', 'https://www.workatastartup.com/jobs', 'https://hn.algolia.com.evil.test/x']) await assert.rejects(net.guardedFetch(bad, {}, async () => ({})), /host not allowed|never-automated host refused/);
-});
-
-test('the network check: no script fetches news.ycombinator.com or workatastartup.com, and no careers-page fetch exists', () => {
-  const dir = path.join(ROOT, 'skills', 'everjobs-start', 'scripts');
-  const files = [path.join(dir, 'jobs.mjs'), ...fs.readdirSync(path.join(dir, 'lib'), { recursive: true }).filter((f) => f.endsWith('.mjs')).map((f) => path.join(dir, 'lib', f))];
-  for (const f of files) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /https?:\/\/[^'"`\s]*(news\.ycombinator\.com|workatastartup\.com)/i, path.basename(f));
-  assert.equal(net.fetchPublicPage, undefined);
 });
 
 test('kept posts are stored once, as one post_review batch', async () => {

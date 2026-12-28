@@ -18,17 +18,17 @@ The task list is `J start status` `steps`, word for word (never write the steps 
 5. **How it works for them.** Say its `second` as printed, as one plain message, and wait. Run `record` with the mode their answer means (`modes`; a number names one) and their words. A yes or no clear answer is the default, `attended`. A different schedule, amount or place to apply goes in the same record (preferences.md, "How you work for them"), and so does `--freelance off|also|only` when they brought it up. Add:
    - `--later "<their words>"` when their words leave room for more later: a yes to the default does, and so does "after a few". Not when they want only the search, or say no.
    - `--no-pick` only when they want to fill or send from the very start.
-   - For sending on your own from the start, `J ask auto` first, then `--mode auto_no_new --also <its value> --no-pick` ([apply.md](apply.md), "Sending on your own").
+   - To send automatically from the start, `J ask auto` first, then `--mode auto_no_new --also <its value> --no-pick` ([apply.md](apply.md), "Sending automatically").
 6. **The money choice.** [money.md](money.md), "The card at setup".
 7. **Say it back and search.** Say the `say` of `J start record`: what everjobs understood, and that it is looking now. Then the first round (`J work --commit`, [search.md](search.md)), then the pick, in this same session. `J watch` last.
 
 ## The pick
 
-Until they pick, no job from the first list is prepared, filled or sent. Jobs found later follow the apply mode. With `--no-pick` the first jobs go on as in any round.
+Until they pick, no job from the first list is prepared, filled or sent. Jobs found later follow the apply mode. With `--no-pick` or `open_only` there is no pick, and the first jobs go on as in any round.
 
 - `J report` gives only the pick while it waits: a `say` with the numbered jobs, and the `keys` in that order. Say it with nothing before or after it. The numbers stay fixed once shown.
 - When it starts with "I found no good fits yet", fill its `<...>` from the reasons listed under it: what most skipped jobs were, and the one change that would find more. On a yes, save the change; the pick then waits for the jobs of the next search.
-- Read what they meant ("1 and 4", "all but Acme") and run `J keep <key...>`, or `J keep --none`. A job they ask for later is kept by its key too. A kept job is their own choice: only a hard limit or a warning holds it.
+- Read what they meant ("1 and 4", "all but Acme") and run `J keep <key...>`, with `--ask-first` when they want to see it before it goes out, or `J keep --none`. A job they ask for later is kept by its key too.
 
 ## The card after the pick
 

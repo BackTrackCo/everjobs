@@ -4,9 +4,11 @@ Goal: enough good jobs for this round, with no search wasted. You plan, finders 
 
 ## The round
 
+A round comes once each period, whatever already waits.
+
 1. Judge what already waits (Slices, below).
 2. Read `J search facts`: the note, the person, `need`, `history`, the paid tools with prices, what the free sources still hold. In `history`, `new` counts jobs, `posts` counts posts that went to the post review, and `fromPosts` the jobs made from them.
-3. While `need.need` is above 0, run a wave of finders, judge what they stored, and read the facts again.
+3. Run a wave of finders, judge what they stored, and read the facts again. While `need.need` is above 0, run another.
 4. Stop when the need is met or the latest wave finds little new. End with `J search round --done [--waves <n>]`: until then the round counts as open, and the next wake goes on from `history`.
 
 `need.need` is their number for the round (`need.sizeFrom` says where it comes from) less the good jobs that already wait. With `sizeFrom: "all"` there is no number: plan wide, and stop when searches find nothing new.
@@ -18,7 +20,7 @@ When the person is there, say one line per wave, and show the matches worth thei
 ## Plan a wave
 
 - Put all the useful finders in the first wave, up to `harness.subagentsAtOnce` (a limit for all running helpers together, not a target). A wave takes as long as its slowest finder, so split a wide title such as "engineer" into groups.
-- In a new period, first repeat what found `fit` jobs (`J search input <id>` prints the whole search), then try new ones. In the same period a repeat finds nothing: change titles, companies or words. Never resend a search whose status is `held`.
+- In a new period, first repeat what found good jobs (`J search input <id>` prints the whole search), then try new ones. In the same period a repeat finds nothing: change titles, companies or words. Never resend a search whose status is `held`.
 - **Company boards** are free. A sweep with many title variants and the city or country gives volume. A list of companies you name gives the best share of fits, and only `--only <file>` narrows a sweep to it. A sweep of more than 13,000 boards needs `--past-limit`: narrow the words first.
 - **Hacker News and Y Combinator** are free. Run each again while its `remaining` is above 0. They are off with `hn` or `yc` false.
 - **Paid searches** reach jobs that are not on Greenhouse, Lever or Ashby. The X and LinkedIn post searches pay off for startups and freelance only. When a finder reports `needs_approval`, tell the person and start no other paid search until they answer.

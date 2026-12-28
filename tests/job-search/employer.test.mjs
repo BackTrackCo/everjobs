@@ -100,7 +100,8 @@ test('fill-only never submits, reaches fill_ready, and "I submitted it" makes th
   assert.equal(s.applications.length, 1);
   const never = mkJob({ status: 'prepared', key: 'https://boards.greenhouse.io/acme/jobs/32' });
   s.jobs[never.key] = never;
-  assert.throws(() => sends.markSubmitted(s, never.key, store.applyOp), /not filled and waiting/);
+  sends.markSubmitted(s, never.key, store.applyOp);
+  assert.deepEqual([s.jobs[never.key].status, s.applications.length], ['submitted', 2], 'they applied to it themselves: it never goes out again');
 });
 
 test('fill-only through the CLI: the rule, the handout and fill done', () => {

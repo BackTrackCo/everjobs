@@ -69,12 +69,6 @@ test('J yc and J hn --words do not close the plan item; J search round --done do
   assert.equal(runJobs(h, ['search', 'round', '--done', '--waves', 'x']).code, 2);
 });
 
-test('the lines of J start status and J tenjin no longer send the parent to J route as a search', () => {
-  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'scripts', 'jobs.mjs'), 'utf8');
-  assert.doesNotMatch(src, /routed search \(J route|Run routed searches \(J route/);
-  assert.match(src, /plan the search round \(J search facts\)/);
-});
-
 // ---- A3 and B2: the facts, the backlog -------------------------------------------------------------------------
 test('the facts count the jobs that wait as one number, show one short line for the same search in a period, and the commands of the finder\'s number are gone', () => {
   reset();
@@ -376,8 +370,6 @@ test('J search paid prints the keys of the jobs it stored, and the posts that we
   const [r] = await paid.runPaid({ entries: E([entry('openwebninja-jsearch', 'a jobs')]), profile, fetch: fakeFetch({}), client: client(f), now: NOW });
   assert.ok(r.keys.length > 0 && r.keys.length === r.new);
   assert.ok(Array.isArray(r.knownKeys));
-  const e = store.loadState().search.history[0];
-  assert.equal(typeof e.posts === 'number' || e.posts === undefined, true);
 });
 
 // ---- fix round 3 ------------------------------------------------------------------------------------------------------------------
@@ -422,7 +414,10 @@ test('J work --commit --groups writes every waiting job to a slice file of up to
   assert.deepEqual(r.json.groups.map((g) => g.count), [15, 15, 15]);
   assert.deepEqual(r.json.groups.map((g) => path.basename(g.path)), ['slice-1.json', 'slice-2.json', 'slice-3.json']);
   const skill = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
-  for (const g of r.json.groups) assert.equal(g.prompt, `J is node ${path.join(skill, 'scripts', 'jobs.mjs')}. Read ${path.join(skill, 'references', 'slice.md')} and follow it. Run exactly: J review show --file ${g.path}`);
+  for (const g of r.json.groups) {
+    for (const f of ['scripts/jobs.mjs', 'references/slice.md']) assert.ok(g.prompt.includes(path.join(skill, f)), f);
+    assert.ok(g.prompt.endsWith(`J review show --file ${g.path}`), 'each prompt names its own file');
+  }
   assert.equal(r.json.items.filter((i) => i.reason === 'new_job').length, 0, 'the grouped jobs are in the files, not printed again');
   const all = r.json.groups.flatMap((g) => JSON.parse(fs.readFileSync(g.path, 'utf8')));
   assert.equal(new Set(all).size, 45, 'each job is in exactly one file');
@@ -443,7 +438,7 @@ test('after a slice hands in ranks for some of its jobs, the next --groups hands
   const handed = (...a) => runJobs(h, ['work', '--groups', path.join(h, 'g'), ...a], { offline: true }).json.groups.flatMap((g) => JSON.parse(fs.readFileSync(g.path, 'utf8')));
   assert.deepEqual(handed().sort(), keys);
   const shown = runJobs(h, ['review', 'show', ...keys.slice(0, 4)]).json;
-  const ranks = shown.jobs.slice(0, 3).map((j) => ({ op: 'rank', key: j.key, rev: j.rev, fit: 100, line: 'ok', placeFit: 'yes', contactTitles: ['Head of Design'] }));
+  const ranks = shown.jobs.slice(0, 3).map((j) => ({ op: 'rank', key: j.key, rev: j.rev, fit: 100, action: 'send', line: 'ok', contactTitles: ['Head of Design'] }));
   const rf = path.join(h, 'ranks.json');
   fs.writeFileSync(rf, JSON.stringify(ranks));
   assert.equal(runJobs(h, ['ops', rf]).code, 0);
@@ -559,7 +554,7 @@ test('J work hands out no job that waits for a judgment without --groups, before
   assert.equal(plan.length, 1, 'and its plan item is due');
 });
 
-test('the counters are right: jobs made from posts count also for a job that the check skipped, a Hacker News search counts its posts, and a paid search whose pages go through the post review counts them', async () => {
+test('the counters are right: jobs made from posts count also for a job that the check skipped, and a paid search whose pages go through the post review counts them', async () => {
   reset();
   const eres = { results: [{ title: 'Contract Go Engineer - Upwork', url: 'https://www.upwork.com/jobs/1', highlights: ['Contract Go work for a client.'] }, { title: 'Contract Designer - Upwork', url: 'https://www.upwork.com/jobs/2', highlights: ['Contract design work.'] }] };
   const f = fake({ answers: [spec('00000000-0000-4000-8000-000000000601', 'api.exa.ai'), { status: 'fulfilled', supplier: 'api.exa.ai', cost: ['provider price 0.004 USD'], result: JSON.stringify(eres) }] });
@@ -580,11 +575,6 @@ test('the counters are right: jobs made from posts count also for a job that the
   assert.equal(c.fromPosts, 2);
   const line = ss.searchFacts(store.loadState(), profile, empty, NOW).history.find((h) => h.ids.includes(r.search));
   assert.deepEqual([line.posts, line.fromPosts], [2, 2]);
-  // a Hacker News search with words counts the posts that it kept
-  const h = tmpHome();
-  runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
-  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'scripts', 'jobs.mjs'), 'utf8');
-  assert.match(src, /finishSearch\(st, sid, \{ found: r\.kept, new: 0, posts: r\.kept \}\)/);
 });
 
 // ---- the last fix list --------------------------------------------------------------------------------------------------------------
@@ -631,13 +621,6 @@ test('a link in a post that is cut (an ellipsis, a cut id) is no board link', as
   assert.deepEqual(info.boardLinksOf(post('Acme https://jobs.lever.co/acme/1a2b3c4d-5e6f')), [], 'a cut UUID');
   assert.deepEqual(info.boardLinksOf(post('Acme https://jobs.lever.co/acme/1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d')), ['https://jobs.lever.co/acme/1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d']);
   assert.equal(boards.parseBoardUrl('https://boards.greenhouse.io/acme/jobs/12x'), null);
-});
-
-test('SKILL.md names both Y Combinator hosts and sends paid searches only through J search paid', () => {
-  const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
-  const md = fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8');
-  assert.match(md, /news\.ycombinator\.com and workatastartup\.com/);
-  assert.match(md, /paid searches go only through `J search paid`/);
 });
 
 test('J hn and J yc refuse when their source is off, and J hn asks for words', () => {

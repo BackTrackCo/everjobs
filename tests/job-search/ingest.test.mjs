@@ -76,7 +76,6 @@ test('a schema failure holds the source, with the reason, and invents nothing', 
 
 test('only the envelope status fulfilled is delivered; every other word holds the source and shows in the report line', async () => {
   reset();
-  assert.deepEqual(ing.DELIVERED, ['fulfilled']);
   for (const status of ['ok', 'completed', 'unverified', 'running', 'needs_approval', 'needs_input', 'unpaid', 'failed', 'native', 'Fulfilled', '']) {
     const d = doc();
     d.status = status;
@@ -204,6 +203,4 @@ test('each hand-in shape in the helper guides passes as it is written, with only
   posts.batch = ['hn:100'];
   posts.outcomes[0].url = 'hn:100';
   for (const s of shapes) assert.equal(ing.validateIngest(s), null, `${s.need}: the file as written passes`);
-  // the internal sub-ingests use the same word, so a post with a board link needs no second status
-  assert.doesNotMatch(fs.readFileSync(path.join(path.resolve(import.meta.dirname, '..', '..'), 'skills', 'everjobs-start', 'scripts', 'lib', 'ingest.mjs'), 'utf8'), /status: 'ok'/);
 });

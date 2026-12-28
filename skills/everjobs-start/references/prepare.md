@@ -2,7 +2,7 @@
 
 Goal: every planned job gets one complete and true sheet of answers before anybody is asked for a yes. You get `prepare_due` items. You give back jobs that are `apply_ready`, or held with a reason the person can act on.
 
-It runs in every apply mode, best jobs first, in sets of 8: a new one starts when one is sent, left, held or waits on the person.
+Planned jobs are the ones the review answered `send` or `prepare`, and the ones the person picked. Code hands them out best first, in sets of 8: a new one starts when one is sent, left, held or waits on the person.
 
 ## Steps
 
@@ -15,8 +15,9 @@ It runs in every apply mode, best jobs first, in sets of 8: a new one starts whe
 ## Whose answer counts
 
 - An earlier answer is used again only for the same question, type, options and length. A saved fact comes before it. An approved text is for its own job only.
-- **Work questions** (the right to work, sponsorship, a visa, citizenship, a clearance, relocation, days in the office) are answered for each job's place, from `work_status`. When that does not settle one, the person is asked for that job, and the answer goes into `work_status` for the next ones.
-- **Pay they want** lives in the note and nowhere else. The writer reads the whole note with the posting and gives the answer for this form with its reason; the yes card shows both. An optional pay field stays blank. When the note gives no pay to ask for, or only a minimum, they are asked once for all forms. On `payAgain`, the note or the posting changed: do what it says.
+- **Work questions** (the right to work, sponsorship, a visa, citizenship, a clearance, relocation, days in the office) are answered for each job's place, from `work_status`. When that does not settle one, the person is asked for that job. Write what they say into `work_status`, with the place it is about.
+- **Pay they want** lives in the note and nowhere else. The writer reads the whole note with the posting and gives the answer for this form with its reason; the yes card shows both. An optional pay field stays blank. When the note gives no pay to ask for, or only a minimum, they are asked once for all forms.
+- **`readAgain`:** the note, `work_status`, the posted pay or the job's office changed, and code took the answers that rest on it off the waiting forms. Do its `next`. A yes stays only when the form comes back the same.
 - **What they earn or earned,** and any other question about pay, is asked for each job. Never work it out from what they want.
 - **"Referred by"** comes only from this company's referral, and **"how did you hear about us"** from where the job was found.
 - **Demographics** require the person's own words. Never suggest or infer an answer. Ask in plain text with `J eeo question --key <job>`. With `saved: true`, first match the saved words to this form's options (`J eeo answer`), and ask only for what they do not cover (`J eeo add`). An optional one can stay empty (`J eeo skip`).

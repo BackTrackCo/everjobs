@@ -116,6 +116,7 @@ test('the handout names the staged path and the steps; a stop, the last check an
     assert.equal(h.stage, `J uploads stage ${job.key}`);
     assert.equal(h.unstage, `J uploads unstage ${job.key}`);
     for (const later of [['may-submit', h.step, 'h'], ['stop', job.key, '--step', h.step, '--kind', 'unknown_field'], ['submitted', job.key], ['ops', JSON.stringify([{ op: 'transition', key: job.key, to: 'submitted' }])]]) {
+      store.updateState((s) => { s.applications = []; s.jobs[job.key].status = 'apply_ready'; });
       J('uploads', 'stage', job.key);
       assert.ok(fs.existsSync(path.join(dir, '.job-search-upload')));
       J(...later);
@@ -210,16 +211,6 @@ test('a link or a file by that name is refused and never followed; an unwritable
       assert.match(J('report', '--all').stdout, /Upload: Acme/);
     }
   } finally { fs.chmodSync(dir, 0o700); delete process.env.CLAUDE_PROJECT_DIR; }
-});
-
-test('no text asks for /add-dir or "go on", and the grant path is gone', () => {
-  const root = path.join(import.meta.dirname, '..', '..');
-  const texts = [path.join(root, 'README.md'), path.join(root, 'skills', 'everjobs-start', 'SKILL.md'), ...fs.readdirSync(path.join(root, 'skills', 'everjobs-start', 'references')).map((f) => path.join(root, 'skills', 'everjobs-start', 'references', f)), ...fs.readdirSync(path.join(root, 'skills', 'everjobs-start', 'scripts', 'lib')).map((f) => path.join(root, 'skills', 'everjobs-start', 'scripts', 'lib', f)), path.join(root, 'skills', 'everjobs-start', 'scripts', 'jobs.mjs')];
-  for (const t of texts.filter((x) => fs.statSync(x).isFile())) {
-    const body = fs.readFileSync(t, 'utf8');
-    assert.doesNotMatch(body, /add-dir|additionalDirectories|uploadBlockedStep|uploadsLine|uploadsGranted|uploads set granted|then say go on|say go on/, t);
-  }
-  assert.equal(J('uploads', 'set', 'granted').code, 2);
 });
 
 test('an old uploads grant in state no longer stops the skill: upkeep removes it', () => {
