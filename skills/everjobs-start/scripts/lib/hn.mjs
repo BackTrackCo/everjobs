@@ -31,7 +31,7 @@ export async function latestHiringThread(fetchImpl) {
 }
 
 // The words the thread is searched by: the caller's (the model writes them from the person's note and role). A search word is one to
-// four plain words, Algolia matches a comment that holds all of them.
+// four plain words; Algolia matches a comment that holds all of them.
 export const MAX_WORDS = 10;
 export function cleanWords(list) {
   const out = [];

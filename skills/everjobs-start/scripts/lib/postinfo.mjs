@@ -17,7 +17,7 @@ export const postLinks = (post) => [...new Set([...(post.links || []), ...linksI
 export const boardLinksOf = (post) => postLinks(post).filter(isBoardLink);
 export const handleOf = (post) => (post.source === 'x' || /^https?:\/\/(x|twitter)\.com\//i.test(post.url || '') ? String(post.author || '').replace(/^@/, '') || null : null);
 // What an item gives the review step for one post.
-// A post past READ_POST_MAX is read on its first READ_POST_MAX characters and says so, its links and its emails come from the whole post.
+// A post past READ_POST_MAX is read on its first READ_POST_MAX characters and says so; its links and its emails come from the whole post.
 export function postFacts(post) {
   const whole = postTextOf(post);
   return { url: post.url, author: post.author, text: whole.slice(0, READ_POST_MAX), ...(whole.length > READ_POST_MAX ? { textCutAt: READ_POST_MAX, textChars: whole.length } : {}), boardLinks: boardLinksOf(post), handle: handleOf(post), emails: emailsIn(whole) };
@@ -25,10 +25,10 @@ export function postFacts(post) {
 
 // Packing, not a cap: a batch of posts or a group of jobs for one subagent closes at its count or when its text passes READ_BATCH_CHARS
 // (about 50,000 tokens, a quarter of the 200,000-token context of Haiku 4.5, which leaves the rest for the prompt, the reasoning and the
-// ingest file). A text longer than that goes alone. No post is cut or left out, the number only decides how many share one subagent.
+// ingest file). A text longer than that goes alone. No post is cut or left out; the number only decides how many share one subagent.
 export const READ_BATCH_CHARS = 200000;
 // The one limit of the model itself. A single post or posting too long for one subagent (past about 500,000 characters, after its prompt
-// and its reasoning) is read on its first READ_POST_MAX characters, the state keeps all of it for the writer and the job record.
+// and its reasoning) is read on its first READ_POST_MAX characters; the state keeps all of it for the writer and the job record.
 export const READ_POST_MAX = 400000;
 export function packGroups(list, sizeOf, maxCount) {
   const groups = [];

@@ -1,8 +1,8 @@
 // A hand-in of results to stored jobs and waiting posts: the cut of the old ingest and merge. It drops no job for a word, its age, place or pay.
 import crypto from 'node:crypto';
-import { contentHash } from '../content.mjs';
-import { isNever, isPage, TRACKING } from '../sites.mjs';
-import { Refused } from '../store.mjs';
+import { contentHash } from './content.mjs';
+import { isNever, isPage, TRACKING } from './sites.mjs';
+import { Refused } from './store.mjs';
 import { ALL_SYSTEMS, boardTarget, fetchBoard, parseBoardUrl } from './boards.mjs';
 import { isFakeJob, noteFoundBoards, pool } from './boardsearch.mjs';
 import { classifyLinks } from './employer.mjs';

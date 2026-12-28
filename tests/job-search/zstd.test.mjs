@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { compressors, openJobFile, zstdIn, zstdPieces } from '../../skills/everjobs-start/scripts/lib/find/jobindex.mjs';
+import { compressors, openJobFile, zstdIn, zstdPieces } from '../../skills/everjobs-start/scripts/lib/jobindex.mjs';
 import { dailyFiles, FILES, network } from './helpers/find.mjs';
 
 const WAYS = typeof zlib.zstdDecompressSync === 'function' ? [true, false] : [false];
