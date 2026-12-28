@@ -11,5 +11,4 @@ test('the skill credits its writing rules and ships the permission notices of bo
   const licence = fs.readFileSync(path.join(SKILL, 'scripts', 'lib', 'vendor', 'hyparquet', 'LICENSE'), 'utf8');
   assert.ok(notice.includes(licence.slice(licence.indexOf('Permission is hereby granted')).trimEnd()));
   assert.equal(notice.split('Permission is hereby granted').length - 1, 2);
-  assert.equal(fs.existsSync(path.join(SKILL, 'scripts', 'lib', 'vendor', 'humanizer', 'humanizer.md')), false);
 });

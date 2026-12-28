@@ -82,7 +82,6 @@ test('the answer is checked part by part against the form\'s own options: code n
   assert.equal(c(DMY, [{ name: 'Day', value: '16' }, { name: 'Month', value: '03' }, { name: 'Year', value: '2027' }]), null, 'a day the form does not offer');
   assert.equal(parts.partsPhrase(DMY), 'a day, a month and a year');
   assert.equal(parts.partsPhrase([{ name: 'Year' }]), 'a year');
-  assert.equal(parts.matchParts, undefined, 'the date parser is gone');
 });
 
 test('J facts answer records each part as the form spells it, the sheet field carries the parts, and an unmatched answer goes to needsMapping', () => {

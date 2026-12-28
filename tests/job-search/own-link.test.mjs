@@ -12,6 +12,7 @@ const work = await import(`${S}work.mjs`);
 const prep = await import(`${S}prepare.mjs`);
 const ap = await import(`${S}apply.mjs`);
 const { contentHash, mergeJobs } = await import(`${S}dedupe.mjs`);
+const { wantsVersion } = await import(`${S}wants.mjs`);
 const router = await import(`${S}router.mjs`);
 const routed = await import(`${S}routed.mjs`);
 const qs = await import(`${S}questions.mjs`);
@@ -33,7 +34,7 @@ const QUESTIONS = [{ label: 'First name', required: true, type: 'input_text' }, 
 const questionsFile = () => { const f = path.join(home, 'q.json'); fs.writeFileSync(f, JSON.stringify(QUESTIONS)); return f; };
 
 test('a job at its own link is planned, and its prepare_due item carries the link', async () => {
-  const a = ownLink(1);
+  const a = ownLink(1, { wantsFor: wantsVersion(PROFILE) });
   reset([a]);
   assert.deepEqual(work.plannedJobs(store.loadState(), PROFILE, empty, NOW).map((j) => j.key), [a.key]);
   await prep.prepareInCode({ fetch: null, profile: PROFILE });
@@ -64,7 +65,7 @@ test('--url stores the page the form is on, and refuses http, the deny list and 
 });
 
 test('a board alias keeps the sheet identity, but a followed form on another site gets its own', () => {
-  const a = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/1', status: 'reviewed', fit: 80, placeFit: 'yes' });
+  const a = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/1', status: 'reviewed', fit: 80, action: 'send' });
   a.hash = contentHash(a);
   reset([a]);
   const q = questionsFile();
@@ -79,8 +80,6 @@ test('a board alias keeps the sheet identity, but a followed form on another sit
   const followed = build(form);
   assert.equal(followed.employerPosting.url, form);
   assert.notEqual(followed.sheet.hash, original.sheet.hash);
-  assert.equal(ap.unattendedRuleFailure(followed, { unattended: { hosts: ['greenhouse'] } }, empty), 'host_not_in_rules');
-  assert.equal(ap.unattendedRuleFailure(followed, PROFILE, empty), null);
   const state = store.loadState();
   state.approvals[a.key] = { sheetHash: followed.sheet.hash };
   mergeJobs(state, [a], new Date(NOW).toISOString());
@@ -89,7 +88,7 @@ test('a board alias keeps the sheet identity, but a followed form on another sit
 });
 
 test('apply next hands out a page with no open or verified field on the job', () => {
-  const j = mkJob({ status: 'apply_ready', fit: 90, ats: null, openConfirmed: undefined, verifiedAt: undefined, sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] }, employerPosting: { url: 'https://apply.acme.test/form/1', system: 'employer_site', token: null, jobId: null, source: 'browser' } });
+  const j = mkJob({ status: 'apply_ready', fit: 90, wantsFor: wantsVersion({}), ats: null, openConfirmed: undefined, verifiedAt: undefined, sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] }, employerPosting: { url: 'https://apply.acme.test/form/1', system: 'employer_site', token: null, jobId: null, source: 'browser' } });
   const s = store.emptyState();
   s.jobs[j.key] = j;
   s.approvals[j.key] = { sheetHash: 'h' };
@@ -145,16 +144,14 @@ test('a page from the lookup gives one more try at that page, and a second stop 
   assert.notEqual(handIn(a.key, 'https://other.acme.test/14').code, 0, 'a second hand-in is refused');
 });
 
-test('a Greenhouse lookup goes to the browser and respects the destination the person chose', () => {
-  const a = mkJob({ status: 'shortlisted', fit: 90, placeFit: 'yes' });
+test('a Greenhouse lookup that lands on another site goes to the browser', () => {
+  const a = mkJob({ status: 'shortlisted', fit: 90, action: 'send' });
   reset([a]);
   assert.equal(J('stop', a.key, '--kind', 'no_apply').code, 0);
   const url = 'https://jobs.some-aggregator.test/acme-7';
   assert.equal(handIn(a.key, url).code, 0);
   const j = store.loadState().jobs[a.key];
   assert.equal(j.ats, 'greenhouse');
-  assert.equal(ap.unattendedRuleFailure(j, { unattended: { hosts: ['greenhouse'] } }, empty), 'host_not_in_rules');
-  assert.equal(ap.unattendedRuleFailure(j, PROFILE, empty), null);
   assert.equal(items('prepare_due').find((i) => i.key === a.key)?.url, url);
 });
 

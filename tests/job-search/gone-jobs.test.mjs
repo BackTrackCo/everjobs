@@ -39,7 +39,7 @@ const job = (n, token) => store.loadState().jobs[key(n, token)];
 const api = (token = 'acme') => `https://boards-api.greenhouse.io/v1/boards/${token}/jobs`;
 const listing = (token, ...ids) => ({ jobs: ids.map((id) => ({ id, title: `Engineer ${id}`, location: { name: 'Berlin' }, absolute_url: key(id, token), content: 'the text of today', updated_at: ago(1) })) });
 const board = (...ids) => ({ [api()]: listing('acme', ...ids) });
-const takeOut = (profile, now) => store.updateState((s) => work.takeOutUnlisted(s, empty, profile, now));
+const takeOut = (profile, now) => store.updateState((s) => work.takeOutUnlisted(s, profile, now));
 // A read of these jobs' boards in a later period, `days` from now, then the board fact applied.
 async function read(profile, keys, fetch, days = 0) {
   const now = Date.now() + days * DAY;
