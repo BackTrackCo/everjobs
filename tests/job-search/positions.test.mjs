@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkJob, tmpHome } from './helpers/env.mjs';
-tmpHome();
+import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
 const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
@@ -32,6 +32,20 @@ test('a named no limit lifts the limit; no rule is the default of graph.json', (
   assert.equal(ap.periodLimit(empty, { now: NOW, startAt: NOW }), rec.first);
   assert.equal(ap.periodLimit(rule('none')), null);
   assert.equal(ap.periodLimit(rule(10)), 10);
+});
+
+test('a number for now only leaves the number for later rounds as it was', () => {
+  const J = (...a) => runJobs(home, a);
+  const later = () => { const { value } = J('rules').json.find((x) => x.effect === 'period_max'); return [value.catchUp, value.perRound]; };
+  const now = (n) => assert.equal(J('start', 'record', '--catch-up', n).code, 0);
+  now('6');
+  assert.deepEqual(later(), [6, rec.perRound], 'none saved: the default');
+  J('start', 'record', '--per-round', '12');
+  now('8');
+  assert.deepEqual(later(), [8, 12], 'the number they named');
+  J('start', 'record', '--no-limit');
+  now('9');
+  assert.deepEqual(later(), [9, 'none'], 'no limit, because they said so');
 });
 
 test('auto: the count limits the applications of one period; the rest wait and none is dropped', () => {

@@ -58,11 +58,16 @@ export const oldFieldError = (list) => {
   return `profile.json has ${list.length > 1 ? 'old fields' : 'an old field'} the skill no longer reads: ${list.map((o) => `${o.field} (${o.why})`).join('; ')}.${rm}`;
 };
 
+// Every field the skill reads or writes. A save that adds any other name would look saved while nothing reads it, so it is refused.
+const FIELDS = ['places', 'remote', 'search', 'facts', 'frequency', 'frequencySource', 'freelance', 'events', 'hn', 'yc', 'includeOld', 'updates', 'windowDays', 'sweepHour', 'applyMode', 'autoAllow', 'apply', 'emailMinScore', 'referrals', 'referralList', 'eeoText', 'eeoSkipped', 'resumeText', 'resumePath', 'resumeUploadPath', 'resumeUrl', 'resumeSource', 'resumeNeedsText', 'resumeThin', 'resumeHistory', ...Object.keys(OLD_FIELDS)];
+const SEARCH_FIELDS = ['role', 'roleWords', 'variants', 'ycRole', 'remote', 'sources', 'place']; // place: an older profile's one city (placesOf)
+
 export function validateProfile(p) {
   const bad = [];
   const need = (ok, msg) => ok || bad.push(msg);
   if (!p || typeof p !== 'object' || Array.isArray(p)) return ['the profile must be a JSON object'];
   const has = (k) => p[k] !== undefined;
+  for (const k of Object.keys(p)) need(FIELDS.includes(k), `nothing reads ${k}${k === 'place' ? ': the cities go in places' : SEARCH_FIELDS.includes(k) ? `: ${k} goes in search` : ''}`);
   if (has('places')) need(strList(p.places), 'places must be a list of strings, for example ["San Francisco"]');
   for (const k of ['remote', 'includeOld', 'updates', 'hn', 'yc', 'events']) if (has(k)) need(typeof p[k] === 'boolean', `${k} must be true or false`);
   if (has('frequency')) need(isFrequency(p.frequency), 'frequency must be daily, twice_daily, weekly or an interval from every hour to every 30 days (every_<minutes>m, for example every_180m)');
@@ -79,6 +84,7 @@ export function validateProfile(p) {
     const s = p.search;
     need(s && typeof s === 'object' && isStr(s.role) && s.role.trim() !== '', 'search needs a role (text), for example {"role": "software engineer"}');
     if (s && typeof s === 'object') {
+      for (const k of Object.keys(s)) need(SEARCH_FIELDS.includes(k), `nothing reads search.${k}${FIELDS.includes(k) ? `: ${k} goes beside search, not in it` : ''}`);
       if (s.place !== undefined) need(isStr(s.place), 'search.place must be text');
       if (s.remote !== undefined) need(typeof s.remote === 'boolean', 'search.remote must be true or false');
       if (s.roleWords !== undefined) need(strList(s.roleWords), 'search.roleWords must be a list of strings');
