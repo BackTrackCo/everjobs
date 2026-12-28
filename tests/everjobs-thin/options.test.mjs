@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { home } from './helpers/env.mjs';
+import { run } from '../../skills/everjobs-thin/scripts/j.mjs';
+import { home, tmp, within } from './helpers/env.mjs';
 
 const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../skills/everjobs-thin');
 
@@ -38,6 +39,35 @@ test('an option that no command has, or that only another command has, is refuse
     assert.ok(r.say.includes(option), r.say);
   }
   assert.deepEqual(tree(path.dirname(h.dir)), before);
+});
+
+test('--help on every command, in any place, explains it and reads or writes no state', () => {
+  const h = home();
+  h.ready('a'); h.begin('a');
+  const old = path.join(h.own.TENJIN_SKILLS_DIR, 'job-search');
+  fs.mkdirSync(old);
+  fs.writeFileSync(path.join(old, 'state.json'), JSON.stringify({ jobs: {} })); // not moved yet
+  const empty = tmp('everjobs-thin-empty-');
+  const at = (dir) => fs.readdirSync(dir, { recursive: true }).sort().map((f) => [f, fs.statSync(path.join(dir, f)).mtimeMs]);
+  for (const own of [h.own, { ...h.own, TENJIN_SKILLS_DIR: empty, CLAUDE_PROJECT_DIR: empty, HOME: empty }]) {
+    const all = () => [tree(own.HOME), at(own.HOME)];
+    const before = all();
+    const say = (...args) => within(own, () => run(args)); // a promise here would be a command that began
+    const { commands } = say();
+    assert.ok(commands.length > 20);
+    assert.deepEqual(say('--help').commands, commands);
+    for (const name of commands) {
+      for (const args of [[name, '--help'], [name, '-h'], [name, 'a', '--words', '--help'], [name, 'searches', '-', '--help', '--count']]) {
+        const r = say(...args);
+        assert.ok(r.ok && r.help[0]?.includes(`J ${name}`), `${args.join(' ')} => ${JSON.stringify(r)}`);
+      }
+    }
+    assert.match(say('answers', '--help').help.join(' '), /`demographic`/);
+    assert.match(say('start', '--help').help.join(' '), /`needs_yes`/);
+    assert.match(say('find', 'hn', '--help').help[0], /J find hn/);
+    assert.deepEqual(all(), before);
+  }
+  assert.match(h.j('next', '--nope').help[0], /J next/); // a wrong argument gets the help of its command
 });
 
 test('a value is never the next option of the command, and may start with two dashes otherwise', () => {

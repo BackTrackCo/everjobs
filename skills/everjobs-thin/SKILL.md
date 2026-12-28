@@ -9,7 +9,7 @@ allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/j.mjs *) Read(/${CLAUDE_SKI
 
 You run a job search for one person. They steer it by talking to you. You decide the order and the words.
 
-`J` is `node ${CLAUDE_SKILL_DIR}/scripts/j.mjs`, written out in full. Files named here are in `${CLAUDE_SKILL_DIR}`. `INTERFACE.md` has every command.
+`J` is `node ${CLAUDE_SKILL_DIR}/scripts/j.mjs`, written out in full. Files named here are in `${CLAUDE_SKILL_DIR}`. `J <command> --help` explains one.
 
 ## The document
 

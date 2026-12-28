@@ -464,13 +464,26 @@ Object.assign(commands, readCommands(kit), findCommands(kit), paidCommands(kit),
 const { paid } = commands;
 commands.paid = (o) => { moveOlder(); return paid(o); }; // no payment before an older setup is seen
 
+// The help of one command is its row in INTERFACE.md, with the part that explains its fields. It reads that file and nothing else.
+const FIELDS = '## A form field and an answer';
+const WHY = '`why` of `start` and `check`';
+const PARTS = { form: [FIELDS], answers: [FIELDS], start: [WHY], check: [WHY, FIELDS], paid: ['`status`:'], find: ['The note of a sweep'] };
+function help(name, sub) {
+  if (!Object.hasOwn(commands, name || '')) return { commands: Object.keys(commands), say: 'Your guide has the commands you need. `J <command> --help` explains one.' };
+  const all = readOr(path.join(SKILL, 'INTERFACE.md')) || '';
+  const rows = (of) => all.split('\n').filter((l) => l.startsWith('| `J ') && [' ', '`'].some((end) => l.split(' | ')[0].includes(`\`J ${of}${end}`)));
+  const part = (from) => { const text = all.slice(all.indexOf(from)); return text.slice(0, text.indexOf(from.startsWith('#') ? '\n## ' : '\n\n')); };
+  const own = sub ? rows(`${name} ${sub}`) : [];
+  return { help: [...(own.length ? own : rows(name)), ...(PARTS[name] || []).flatMap((p) => part(p).split('\n').filter(Boolean))] };
+}
 // Runs one command. Gives its answer, or a promise of it when the command waits.
 export function run(argv) {
+  const [name, ...rest] = argv;
+  if (!name || argv.includes('--help') || argv.slice(0, 2).includes('-h')) return { ok: true, ...help(name, rest[0]) }; // before anything is read or written
   oldOpen = oldBatch();
-  const failed = (e) => { process.exitCode = 2; return e instanceof Refused ? e.out : { ok: false, why: 'error', say: e.message }; };
+  const failed = (e) => { process.exitCode = 2; return e instanceof Refused ? { ...(e.out.why === 'usage' ? help(name, rest[0]) : {}), ...e.out } : { ok: false, why: 'error', say: e.message }; };
   try {
-    const [name, ...rest] = argv;
-    if (!name || !Object.hasOwn(commands, name)) throw usage(`Commands: ${Object.keys(commands).join(', ')}. See ${path.join(SKILL, 'INTERFACE.md')}.`);
+    if (!Object.hasOwn(commands, name)) throw usage(`There is no command ${name}.`);
     const command = name === 'find' && /^[a-z]/.test(rest[0] || '') ? `${name} ${rest[0]}` : name;
     const out = commands[name](parse(rest, command));
     return out instanceof Promise ? out.catch(failed) : out;
