@@ -17,14 +17,21 @@ import { documentFile, historyFile, loadState, newId, readOr, Refused, resumeTex
 
 const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const usage = (say) => new Refused('usage', say);
-const FLAGS = { url: 1, email: 1, stop: 1, words: 1, tab: 1, kind: 1, why: 1, count: 1, days: 1, text: 1, settle: 1, person: 1, wishes: 1, place: 1, 'show-first': 1, mark: 1, read: 1, page: 1, file: 1, dir: 1, only: 1, budget: 1, role: 1, slice: 1, site: 1, 'past-limit': 0, told: 0, again: 0, back: 0, withdraw: 0, 'go-on': 0, all: 0 };
-function parse(argv, name) {
+// The options that each command takes, and no other. A "=" marks one that takes a value.
+const OPTIONS = {
+  resume: 'text=', next: 'count=', leave: 'why= back', form: 'url= email= stop= words= place=', answers: 'wishes= place= show-first=', same: 'wishes= all',
+  ok: 'words= go-on site= again withdraw told', start: 'tab=', check: 'tab= url=', result: 'words= kind= url= person=', sent: 'days=',
+  'find boards': 'words= only= count past-limit', 'find hn': 'words= budget=', 'find yc': 'role= place= budget=', 'find web': 'slice=',
+  page: 'why=', read: 'person= dir= again file=', list: 'mark= days= count=', paid: 'read= page= settle=',
+};
+function parse(argv, command) {
+  const takes = new Map((OPTIONS[command] || '').split(' ').map((f) => [f.replace('=', ''), f.endsWith('=')]));
   const o = { _: [] };
   for (let i = 0; i < argv.length; i++) {
     const f = argv[i].startsWith('--') ? argv[i].slice(2) : null;
     if (f === null) o._.push(argv[i]);
-    else if (!Object.hasOwn(FLAGS, f)) throw usage(`There is no option --${f}.`);
-    else if (!FLAGS[f] || (name === 'find' && f === 'count')) o[f] = true; // for J find boards, --count is a switch
+    else if (!takes.has(f)) throw usage(`\`J ${command}\` takes no option --${f}.`);
+    else if (!takes.get(f)) o[f] = true;
     else if (argv[i + 1] === undefined) throw usage(`--${f} needs a value.`);
     else o[f] = argv[++i];
   }
@@ -298,7 +305,7 @@ const commands = {
       for (const j of back) delete j.stop;
       return { ok: true, again: back.map((j) => j.key) };
     }
-    if (!o._.length || o.all) throw usage('J ok <key>#<hash> ... --words "<their words>": one ref for each job that the person saw.');
+    if (!o._.length) throw usage('J ok <key>#<hash> ... --words "<their words>": one ref for each job that the person saw.');
     return { ok: true, jobs: o._.map((ref) => {
       const j = jobOf(state, Object.hasOwn(state.jobs, ref) ? ref : ref.replace(/#[^#]*$/, ''));
       if (o.withdraw) { delete j.ok; j.askFirst = true; return { key: j.key, withdrawn: true }; } // it does not go alone after they took the yes back
@@ -446,7 +453,8 @@ let out;
 try {
   const [name, ...rest] = process.argv.slice(2);
   if (!name || !Object.hasOwn(commands, name)) throw usage(`Commands: ${Object.keys(commands).join(', ')}. See ${path.join(SKILL, 'INTERFACE.md')}.`);
-  out = await commands[name](parse(rest, name));
+  const command = name === 'find' && /^[a-z]/.test(rest[0] || '') ? `${name} ${rest[0]}` : name;
+  out = await commands[name](parse(rest, command));
 } catch (e) {
   out = e instanceof Refused ? e.out : { ok: false, why: 'error', say: e.message };
   process.exitCode = 2;
