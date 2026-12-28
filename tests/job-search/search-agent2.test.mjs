@@ -414,7 +414,10 @@ test('J work --commit --groups writes every waiting job to a slice file of up to
   assert.deepEqual(r.json.groups.map((g) => g.count), [15, 15, 15]);
   assert.deepEqual(r.json.groups.map((g) => path.basename(g.path)), ['slice-1.json', 'slice-2.json', 'slice-3.json']);
   const skill = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
-  for (const g of r.json.groups) assert.equal(g.prompt, `J is node ${path.join(skill, 'scripts', 'jobs.mjs')}. Read ${path.join(skill, 'references', 'slice.md')} and follow it. Run exactly: J review show --file ${g.path}`);
+  for (const g of r.json.groups) {
+    for (const f of ['scripts/jobs.mjs', 'references/slice.md']) assert.ok(g.prompt.includes(path.join(skill, f)), f);
+    assert.ok(g.prompt.endsWith(`J review show --file ${g.path}`), 'each prompt names its own file');
+  }
   assert.equal(r.json.items.filter((i) => i.reason === 'new_job').length, 0, 'the grouped jobs are in the files, not printed again');
   const all = r.json.groups.flatMap((g) => JSON.parse(fs.readFileSync(g.path, 'utf8')));
   assert.equal(new Set(all).size, 45, 'each job is in exactly one file');

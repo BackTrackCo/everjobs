@@ -885,7 +885,7 @@ const commands = {
       const groups = chunks.map((c, n) => {
         const file = path.join(dir, `slice-${n + 1}.json`);
         fs.writeFileSync(file, JSON.stringify(c));
-        return { path: file, count: c.length, prompt: `J is node ${path.join(SKILL_DIR, 'scripts', 'jobs.mjs')}. Read ${path.join(SKILL_DIR, 'references', 'slice.md')} and follow it. Run exactly: J review show --file ${file}` };
+        return { path: file, count: c.length, prompt: `J is node ${path.join(SKILL_DIR, 'scripts', 'jobs.mjs')}. Read ${path.join(SKILL_DIR, 'references', 'slice.md')} and follow it. Run this command to get your jobs, and judge them: J review show --file ${file}` };
       });
       wl.groups = groups;
       wl.wave = graph().search.harness.subagentsAtOnce; // the maximum number of concurrent subagents, including those in Workflow calls
