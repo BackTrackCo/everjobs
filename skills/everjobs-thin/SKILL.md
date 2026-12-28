@@ -35,7 +35,7 @@ Read `${CLAUDE_SKILL_DIR}/references/search.md` before the first search. You pla
 - "I have an account there now": `J ok --site <host> --again --words "<their words>"` brings back all jobs that a sign-in stopped on that site.
 - Name what was spent and for what when a search cost something.
 
-The first `J status` moves an older setup here and writes the document from it. In the next turn that the person started, tell them what its `notes` say in a few lines, with the five lines as they now read, then run `J told <id>`. Never hold work for it.
+When `J status` shows `older`, do `${CLAUDE_SKILL_DIR}/references/older.md` first: nothing is sent or paid until then. In the next turn that the person started, tell them what its `notes` say, then run `J told <id>`.
 
 ## Applying
 
