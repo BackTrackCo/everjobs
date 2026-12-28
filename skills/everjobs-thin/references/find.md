@@ -35,11 +35,12 @@ One posting you have in full:
 
 ## A paid search
 
-Your task names the need, the words, the place and how far back to look.
+Your task says "a paid search" and names the need, the words, the place and how far back to look. It is these steps and no `J find boards`.
 
 1. `J paid tools "<the need>"` lists tools. Take the one that says it does this. When none does, pay nothing: do the search of your task with the web search tool, and say so in your last line.
-2. `J paid tools --id <id>` gives its inputs and its price. Go by that text, also for the form of a query. When it is paid by the posting, find its tool that counts: run the count first with the same filters, then ask for that many, 100 at most in one call, and take the rest with the next offset. Leave out the hiring systems that `J searches` lists under `readFree`.
-3. `J searches` shows what was bought before. When a search with this tool and these words is there, begin at the time it ended, so that no posting is bought twice. One whose `outcome` is `unknown` or `pending` may run once more on a later day, with the very same input.
-4. `J paid searches <file>` with `[{"tool": "<id>", "input": {...}}]`. Never the person's name. The jobs and posts are stored by this command. When it gives a `file` with `unread` above 0, hand in what is a job there with `J find web`.
+2. `J paid tools --id <id>` gives its inputs and its price. Go by that text, also for the form of a query. When the price does not grow with the results, ask for all it can give (its highest limit, or 20 pages).
+3. `J searches` shows what was bought before, `now`, and `readFree`. Put into the input, when the tool takes it: the hiring systems of `readFree` as those to leave out, and `now` as the end time, so that new postings do not move the pages. When a search with this tool and these words is there, begin at its end time, or at its `at` when it has none, and take what it left of its count too. One whose `outcome` is `unknown` or `pending` may run once more on a later day, with the very same input.
+4. A tool that is paid by the posting has another one that counts. Run the count first with the same filters, then ask for that many, 100 at most in one call, and the rest with the next offset.
+5. `J paid searches <file>` with `[{"tool": "<id>", "input": {...}}]`. Never the person's name. The jobs and posts are stored by this command. When it gives a `file` with `unread` above 0, hand in what is a job there with `J find web`.
 
 `not_run`: nothing was paid. `held`: it may have been paid, so leave it for today. On a no, stop. Your last line also says what was paid, what a limit left out, and any `twice` or `known` above 0 (postings that were stored already).

@@ -106,6 +106,7 @@ async function finish(kit, c, env) {
   kit.write((state) => Object.assign((state.search?.history || []).find((h) => h.id === c.search) || {}, { found: got.items, new: got.added, ...(items === null && small ? { answer: result } : {}) }));
   drop(c);
   if (items === 0) return { ...out, status: 'empty' };
+  if (items === null) return { ...out, status: 'ok', ...back };
   return { ...out, status: 'ok', found: got.items, new: got.added, known: got.known, posts: got.posts, ...back };
 }
 

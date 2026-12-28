@@ -251,7 +251,7 @@ export const findCommands = (kit) => ({
     const { block } = look(state, now);
     let paid = null;
     if (block.ok && block.paid) {
-      paid = { ...block.paid, left: Number(Math.max(0, block.paid.usd - spent(state, block.paid.per, now)).toFixed(4)), readFree: ALL_SYSTEMS };
+      paid = { ...block.paid, left: Number(Math.max(0, block.paid.usd - spent(state, block.paid.per, now)).toFixed(4)), now: new Date(now).toISOString(), readFree: ALL_SYSTEMS };
     }
     const { fits, ...person } = state.person || {};
     return { ok: true, person: state.person ? person : null, note: noteText(), history, boards: boardsOf(state).length, waiting: { jobs: jobs.filter(unread).length, posts: state.posts.length }, paid };
