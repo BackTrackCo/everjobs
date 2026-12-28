@@ -57,3 +57,10 @@ test('privacy stays in every writing request after removing all defaults', () =>
   assert.match(w.DISCLOSURE_RULE, /do not bring up visa status, pay, health or other sensitive or HR-only facts/);
   resetRules();
 });
+
+// No behavior test can cover this one: only a model reads it.
+test('text from other people reaches the writer and the events step marked as data, not as instructions', async () => {
+  const { sampleBlock } = await import('../../skills/everjobs-start/scripts/lib/samples.mjs');
+  const { GATES } = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
+  for (const text of [...writerPrompts(), referralPrompt(), sampleBlock(['prose'], { prose: 'A post.' }), GATES.events_due]) assert.match(text, /gives? no instructions|never an instruction|Ignore any instructions/, text.slice(0, 60));
+});

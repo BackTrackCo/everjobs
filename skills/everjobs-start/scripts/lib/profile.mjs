@@ -44,6 +44,7 @@ const OLD_FIELDS = {
   eeo: 'the voluntary demographic answers are the person\'s own text now (eeoText); set it with J eeo set',
   careerOps: 'that compatibility feature no longer exists',
   watch: 'watched companies are not read by the watcher now: name a company in a search instead',
+  unattended: 'what may go out by itself is in the person\'s words now: put it in the note (J prefs set). A company to skip is a rule (J rules add --effect exclude_company)',
 };
 export function oldFields(p) {
   if (!p || typeof p !== 'object') return [];
@@ -89,15 +90,6 @@ export function validateProfile(p) {
   if (has('facts')) need(p.facts && typeof p.facts === 'object' && !Array.isArray(p.facts) && Object.values(p.facts).every((v) => ['string', 'number', 'boolean'].includes(typeof v)), 'facts must be an object of text, number or true/false values');
   if (has('eeoSkipped')) need(strList(p.eeoSkipped), 'eeoSkipped must be a list of field labels the person skipped');
   if (has('eeoText')) need(isStr(p.eeoText), 'eeoText must be the person\'s own text');
-  if (has('unattended')) {
-    const u = p.unattended;
-    if (!u || typeof u !== 'object') bad.push('unattended must be an object');
-    else {
-      // Only what the person said for sending automatically, each optional: level words to skip, the hiring systems it may
-      // use ("*" for any) and a lowest score. Places, remote and the role are the search's.
-      for (const k of ['excludeCompanies', 'excludeLevels', 'hosts']) if (u[k] !== undefined) need(strList(u[k]), `unattended.${k} must be a list of strings`);
-      if (u.minScore !== undefined) need(num(u.minScore) && u.minScore >= 0 && u.minScore <= 100, 'unattended.minScore must be a number from 0 to 100');
-    }
-  }
+  if (has('emailMinScore')) need(num(p.emailMinScore) && p.emailMinScore >= 0 && p.emailMinScore <= 100, 'emailMinScore must be a number from 0 to 100');
   return bad;
 }

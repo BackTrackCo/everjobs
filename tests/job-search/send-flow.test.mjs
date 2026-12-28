@@ -21,13 +21,16 @@ const profileNow = () => JSON.parse(fs.readFileSync(profileFile(), 'utf8'));
 // A job ready to go, each on its own employer host: a fit job, its place judged, its sheet checked. Its form page has the shape of an
 // employer's own page (no board token or job id), so each host is its own apply slot (lib/apply.mjs).
 const ownPage = (j) => (j.employerPosting ? { ...j, employerPosting: { ...j.employerPosting, token: null, jobId: null } } : j);
-const ready = (n, over = {}) => ownPage(mkJob({ key: `https://jobs.site${n}.test/acme/jobs/${n}`, ats: 'employer_site', status: 'apply_ready', company: `Co${n}`, title: 'Software Engineer', city: 'Berlin', fit: 95, mark: 'fit', placeFit: 'yes', placeFitFor: ['Berlin'], sheet: { hash: `h${n}`, passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }] }, v: 1, ...over }));
+const ready = (n, over = {}) => ownPage(mkJob({ key: `https://jobs.site${n}.test/acme/jobs/${n}`, ats: 'employer_site', status: 'apply_ready', company: `Co${n}`, title: 'Software Engineer', city: 'Berlin', fit: 95, mark: 'fit', action: 'send', sheet: { hash: `h${n}`, passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }] }, v: 1, ...over }));
+const sent = (n, over = {}) => ready(n, { status: 'submitted', ...over });
+// The reader read each job again for the profile and note saved now, with the same verdict.
+const readAgain = () => store.updateState((s) => { for (const j of Object.values(s.jobs)) if (j.wantsFor !== undefined) j.wantsFor = wantsLib.wantsVersion(profileNow()); });
 const reset = (jobs = [], profile = BASE, extra = () => {}) => {
   for (const f of ['rules.json', 'profile.json']) fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', f), { force: true });
   store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; extra(s); });
   assert.equal(J('profile', 'set', JSON.stringify(profile)).code, 0);
   // the helper's jobs name the wants of the profile saved when they were made: the verdicts here judged this profile
-  store.updateState((s) => { for (const j of Object.values(s.jobs)) if (j.wantsFor !== undefined) j.wantsFor = wantsLib.wantsVersion(profileNow()); });
+  readAgain();
 };
 
 test('the approval page shows what goes out in the person\'s name, and its yes counts only for the form shown', () => {
@@ -94,6 +97,7 @@ test('a switch to sending on its own that the rules cannot cover saves nothing: 
   assert.deepEqual([read(profileFile()), read(rulesFile), JSON.stringify(store.loadState())], before, 'profile, rules and state are as they were');
 });
 
+const waiting = () => { const r = J('apply', 'next', '--all', '--unattended').json; return [r.handouts, r.queue.map((q) => q.reason)]; };
 test('"Apply for me from the start": one filled form waits for the person\'s yes before anything goes out on its own', () => {
   const a = ready(1);
   const b = ready(2);
@@ -101,6 +105,7 @@ test('"Apply for me from the start": one filled form waits for the person\'s yes
   const before = ready(3, { status: 'submitted' });
   reset([a, b, before], BASE, (s) => { s.approvals[before.key] = { sheetHash: 'h3', at: new Date().toISOString() }; });
   const rec = J('start', 'record', '--mode', 'auto_no_new', '--no-pick');
+  readAgain();
   assert.deepEqual(rec.json.consent, { ok: true, testForm: true }, rec.stdout);
   J('batch', 'open', '--unattended');
   const h = J('apply', 'next', '--all', '--unattended').json;
@@ -108,23 +113,17 @@ test('"Apply for me from the start": one filled form waits for the person\'s yes
   assert.deepEqual([h.handout.dryRun, h.handout.submit], [true, false]);
   const tested = h.handout.key;
   assert.equal(endFill(home, ['dryrun', 'record'], tested).code, 0);
-  assert.equal(J('apply', 'next', '--all', '--unattended').json.refused, 'test_form_waits', 'nothing else is filled until the yes');
+  assert.deepEqual(waiting(), [[], ['test_form_waits', 'test_form_waits']], 'nothing else is filled until the yes');
   J('batch', 'close');
   assert.match(J('report').stdout, /^test form \(for you, not the person\): Co\d is filled/m);
   assert.equal(J('report', '--unattended').stdout.includes('test form (for you'), false, 'never asked while the person is away');
   const card = J('ask', 'dryrun').json;
   assert.equal(card.key, tested);
-  // "Send it": the test form is confirmed and this one goes out after the yes; the next ones go out on their own
+  // "Send it": the test form is confirmed and goes out after the yes, and from now on the others go too, also while the person is in the chat
   assert.equal(J('dryrun', 'confirm').code, 0);
   assert.equal(J('approve', tested).code, 0);
   J('batch', 'open');
-  const now = J('apply', 'next', '--all').json;
-  assert.deepEqual(now.handouts.map((x) => [x.key, x.submit]), [[tested, true]]);
-  store.updateState((s) => { s.jobs[tested].status = 'submitted'; s.jobs[tested].inFlight = null; });
-  J('batch', 'close');
-  J('batch', 'open', '--unattended');
-  const own = J('apply', 'next', '--all', '--unattended').json;
-  assert.deepEqual(own.handouts.map((x) => [x.dryRun, x.submit]), [[false, true]], own.refused || JSON.stringify(own.queue));
+  assert.deepEqual(J('apply', 'next', '--all').json.handouts.map((x) => [x.key, x.dryRun, x.submit]), [a, b].map((j) => [j.key, false, true]));
   J('batch', 'close');
 });
 
@@ -133,12 +132,13 @@ test('a bot check after the test fill keeps that form as the one that waits; its
   const b = ready(2);
   reset([a, b], BASE);
   J('start', 'record', '--mode', 'auto_no_new', '--no-pick');
+  readAgain();
   J('batch', 'open', '--unattended');
   const tested = J('apply', 'next', '--all', '--unattended').json.handout.key;
   const other = tested === a.key ? b.key : a.key;
   assert.equal(endFill(home, ['dryrun', 'record'], tested).code, 0);
   assert.equal(J('stop', tested, '--step', stepOf(tested), '--kind', 'captcha', '--filled').code, 0);
-  assert.equal(J('apply', 'next', '--all', '--unattended').json.refused, 'test_form_waits', 'no second test form on another site');
+  assert.deepEqual(waiting(), [[], ['test_form_waits']], 'no second test form on another site');
   J('batch', 'close');
   const card = J('ask', 'dryrun').json;
   assert.equal(card.key, tested);
@@ -161,6 +161,7 @@ test('a test form whose tab is gone no longer waits: no first look, nothing to c
   const b = ready(2);
   reset([a, b], BASE);
   J('start', 'record', '--mode', 'auto_no_new', '--no-pick');
+  readAgain();
   J('batch', 'open', '--unattended');
   const tested = J('apply', 'next', '--all', '--unattended').json.handout.key;
   const other = tested === a.key ? b.key : a.key;
@@ -186,7 +187,7 @@ test('a form the site refused stays held through an unrelated edit and a rebuild
     return file;
   };
   const a = ready(1, { status: 'prepared', sheet: null });
-  reset([a], { ...BASE, facts: { email: 'ada@example.test' }, applyMode: 'auto_no_new', unattended: { minScore: 0 } });
+  reset([a], { ...BASE, facts: { email: 'ada@example.test' }, applyMode: 'auto_no_new' });
   const job = () => store.loadState().jobs[a.key];
   const handouts = () => J('apply', 'next', '--all', '--unattended').json.handouts || [];
   J('consent', 'record', 'unattended');

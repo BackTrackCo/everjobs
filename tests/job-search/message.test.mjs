@@ -37,7 +37,10 @@ test('checkMessage: a greeting names only a person whose name is in the record',
   assert.match(check(email('Hi dang,\n\nI fit the role.'), userOnly).join(), /handle/);
 });
 
-test('checkMessage: an email ends with the first name, a DM needs no sign-off, and the draft checks still apply', () => {
+test('checkMessage: an email ends with the first name, a DM needs no sign-off, and the draft checks still apply, to the subject too', () => {
+  const subject = (text) => msg.checkMessage(email('Hi, I built the import tool.'), { channel: 'email', subject: text, profile }).join();
+  assert.equal(subject('Import tools'), '');
+  for (const text of ['https://bad.test', 'We cut delays by 82%', 'Hello\nSecond line', '[insert name]']) assert.match(subject(text), /subject/, text);
   assert.match(check('Hi,\n\nI fit the role.', {}).join(), /ends with the first name/);
   assert.match(check(email('Hi,\n\nA note.', 'Ada Lovelace'), {}).join(), /^$/);
   assert.deepEqual(check('Hi, I build compilers.', {}, 'x'), []);

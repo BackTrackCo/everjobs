@@ -14,10 +14,7 @@ const work = await import(`${S}work.mjs`);
 const jobsCli = await import('../../skills/everjobs-start/scripts/jobs.mjs');
 const J = (...a) => runJobs(home, a);
 const EEO = 'Decline every voluntary demographic question (test placeholder).';
-
-// What the person said for sending automatically; the places are the search's.
-const U = { minScore: 50 };
-const prof = (extra = {}) => ({ eeoText: EEO, applyMode: 'auto_no_new', places: ['Berlin'], unattended: U, ...extra });
+const prof = (extra = {}) => ({ eeoText: EEO, applyMode: 'auto_no_new', places: ['Berlin'], ...extra });
 const reset = (jobs = [], profile = prof()) => {
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'rules.json'), { force: true });
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), { force: true });
@@ -25,7 +22,7 @@ const reset = (jobs = [], profile = prof()) => {
   J('profile', 'set', JSON.stringify(profile));
   store.updateState((s) => { for (const j of Object.values(s.jobs)) if (j.wantsFor !== undefined) j.wantsFor = wantsLib.wantsVersion(profile); });
 };
-const job = (n, company, over = {}) => mkJob({ key: `https://jobs.site${n}.test/${company}/jobs/${n}`, status: 'apply_ready', company, title: 'Software Engineer', city: 'Berlin', fit: 90, placeFit: 'yes', placeFitFor: ['Berlin'], verifiedAt: new Date().toISOString(), employerPosting: { url: `https://jobs.site${n}.test/${company}/jobs/${n}`, system: 'employer_site', token: null, jobId: null, source: 'careers_page', confidence: 'confirmed' }, sheet: { hash: `h${n}`, passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [] }, ...over });
+const job = (n, company, over = {}) => mkJob({ key: `https://jobs.site${n}.test/${company}/jobs/${n}`, status: 'apply_ready', company, title: 'Software Engineer', city: 'Berlin', fit: 90, action: 'send', verifiedAt: new Date().toISOString(), employerPosting: { url: `https://jobs.site${n}.test/${company}/jobs/${n}`, system: 'employer_site', token: null, jobId: null, source: 'careers_page', confidence: 'confirmed' }, sheet: { hash: `h${n}`, passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [] }, ...over });
 const profileFile = () => JSON.parse(fs.readFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), 'utf8'));
 const empty = { rules: [], lessons: [] };
 const ANSWERED = { referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } };
@@ -40,40 +37,26 @@ function auto(jobs, profile = prof()) {
 const handout = () => { J('batch', 'open', '--unattended'); const r = J('apply', 'next', '--unattended'); return r; };
 const clean = () => { J('batch', 'close'); store.updateState((s) => { for (const j of Object.values(s.jobs)) { j.parked = null; delete j.inFlight; } }); };
 
-test('with no pick, auto apply waits for the list: no handout, no may-submit, 30 days later too, and one waiting item that never wakes the model', () => {
+test('the open referral question is asked once and holds no job: the form goes out before it is answered', () => {
   const a = job(2, 'Acme Placeholder');
   auto([a]);
-  J('batch', 'open', '--unattended');
-  let r = J('apply', 'next', '--unattended');
-  assert.equal(r.json.handout, null);
-  assert.deepEqual(r.json.queue, [{ key: a.key, reason: 'referral_list_unanswered' }]);
-  assert.equal(store.loadState().jobs[a.key].parked, null, 'a wait, not a stop: the answer lets it go');
-  J('batch', 'close');
-  const later = Date.now() + 30 * 86400000;
   const profile = profileFile();
-  assert.equal(ref.referralListAnswered(profile), false);
-  const items = work.buildWorkList(store.loadState(), empty, later, profile).items.filter((i) => i.reason === 'referral_list');
-  assert.equal(items.length, 1);
-  assert.equal(work.waitsForPerson(store.loadState(), profile, items[0], empty), true, 'it never wakes the model');
-  assert.match(items[0].gate, /J referral list set/);
-  assert.match(work.notifyLine(store.loadState(), empty, Date.now()).line, /referral/);
-  J('batch', 'open', '--unattended');
-  store.updateState((s) => { handOut(s, a.key, { mode: 'unattended' }); });
-  assert.equal(lastCheck(home, a.key, 'h2').json.why, 'referral_list_unanswered');
+  const items = work.buildWorkList(store.loadState(), empty, Date.now(), profile).items.filter((i) => i.reason === 'referral_list');
+  assert.deepEqual(items.map((i) => work.waitsForPerson(store.loadState(), profile, i, empty)), [true], 'one item, and it never wakes the model');
+  assert.equal(handout().json.handout.key, a.key);
   clean();
-  assert.equal(J('referral', 'list', 'set', '--words', 'none', '--json', '[]').code, 0);
-  r = handout();
-  assert.equal(r.json.handout.key, a.key, 'after the answer the handout goes out');
 });
 
 test('a listed company holds its jobs in every mode: no handout, no submit, no approval, no work item; fill-only and open-only show the note and never hold', () => {
   const a = job(4, 'Acme Placeholder');
-  auto([a]);
+  const near = job(5, 'Acme Placeholder Cloud, Inc.');
+  auto([a, near]);
   const set = J('referral', 'list', 'set', '--words', 'Acme Placeholder (Pat Placeholder)', '--json', '[{"company": "Acme Placeholder", "referrer": "Pat Placeholder"}]');
   assert.deepEqual(set.json.companies, [{ company: 'Acme Placeholder', referrer: 'Pat Placeholder' }]);
   assert.equal(profileFile().referrals['acme placeholder'].status, 'pending');
   const r = handout();
-  assert.deepEqual(r.json.queue, [{ key: a.key, reason: 'referral_pending' }]);
+  assert.deepEqual(r.json.queue, [a, near].map((j) => ({ key: j.key, reason: 'referral_pending' })), 'also a company whose name starts with the listed one');
+  assert.equal(ref.recordOf(profileFile(), near.company), null, 'but the referrer is named only at the listed company');
   clean();
   J('batch', 'open', '--unattended');
   store.updateState((s) => { handOut(s, a.key, { mode: 'unattended' }); });
@@ -88,6 +71,7 @@ test('a listed company holds its jobs in every mode: no handout, no submit, no a
   }
   // attended: no approval, no work item, and a yes given before the referral was listed stops at the last submit check
   reset([a], prof({ applyMode: 'attended' }));
+  assert.ok(`yes:${a.key}` in work.waitingSetRaw(store.loadState()), 'before the referral it waits for a yes, and the person is told');
   J('referral', 'list', 'set', '--words', 'Acme Placeholder', '--json', '[{"company": "Acme Placeholder"}]');
   assert.equal(J('ask', 'approval', '--key', a.key).json.why, 'referral_pending');
   assert.equal(J('approve', a.key).json.why, 'referral_pending');

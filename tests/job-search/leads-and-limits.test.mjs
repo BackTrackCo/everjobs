@@ -8,7 +8,7 @@ const report = await import('../../skills/everjobs-start/scripts/lib/report.mjs'
 const NOW = Date.parse('2026-11-23T10:00:00Z');
 const empty = { rules: [], lessons: [] };
 const reset = () => store.updateState((s) => { Object.assign(s, store.emptyState()); });
-const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', places: ['Berlin'], unattended: { minScore: 70 } };
+const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', places: ['Berlin'] };
 
 // ---- ruling 16: outcomes and leads ----------------------------------------------------
 const posts = () => [

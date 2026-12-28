@@ -12,7 +12,7 @@ allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) Read(/${CLAUDE_
 <!-- gates:start -->
 ## Gates (hard, first)
 
-1. **Submit approval:** Never submit without a recorded yes for that job and sheet. Approvals come only from `J ask approval|approve|dryrun`, as the person's answer to a card they have seen: a yes from before it covers nothing, and never your own; repeat `J approve`'s state line. On stop/fill-only, first run `J sending pause`, `J approve <key|--all> --withdraw` or `J fillonly <key> on`. `J apply next` hands out jobs only in an open batch.
+1. **Submit approval:** Never submit without a recorded yes for that job and sheet, or sending automatically (below). Approvals come only from `J ask approval|approve|dryrun`, as the person's answer to a card they have seen: a yes from before it covers nothing, and never your own; repeat `J approve`'s state line. On stop/fill-only, first run `J sending pause`, `J approve <key|--all> --withdraw` or `J fillonly <key> on`. `J apply next` hands out jobs only in an open batch.
 2. **Grounded facts:** Facts come only from profile, saved answers or checked drafts. Unknown required field: attended, ask; unattended, `J stop <key> --kind unknown_field`.
 3. **No bot/login bypass:** Never hide automation or bypass bot checks. At login, CAPTCHA, email/phone code, assessment or account creation: `J stop <key> --kind captcha|login|email_code|assessment|account|no_apply|upload_blocked`. For a CAPTCHA or verification code on a filled application, leave the tab open and add `--filled`. Only the applicant completes verification there. Never ask for, read, enter or save a code.
 4. **Allowed hosts only:** The search reads jobs from LinkedIn, Indeed and other job sites, but open only the page `apply next` or a `prepare_due` item hands out (on a first read, also the one link it sends you to for applying), on any host except the deny list: LinkedIn, Indeed, Glassdoor, ZipRecruiter, Monster, SimplyHired, CareerBuilder, Dice, Wellfound, every Y Combinator site (news.ycombinator.com and workatastartup.com included), X (x.com, twitter.com), Reddit, Upwork, Fiverr, Freelancer, Toptal, Contra, Guru, PeoplePerHour. Never script X or send DMs; open job sites only via `J open` and do nothing on them. A form that needs an account or a sign-in is a stop: never create an account.
@@ -48,13 +48,13 @@ On wake or request, run `J work --commit` (`--unattended` on wake). Follow each 
 | `contacts_requested`, `events_due` | Contacts: with Tenjin, `J contacts route` first; free ways: contacts subagents. | `references/contacts.md`, `references/events.md` |
 | `email_due` | Email only an address published word for word in the hiring post; send only what `J email next` handed out. | `references/contacts.md` |
 
-Every handled item ends with its J outcome command (`J ops`, `J ingest`, `J leave <key...> --reason <low_score|no_match|no_careers_page|sign_in|other_system|not_a_job|duplicate>`; `references/setup.md`), or the watcher shows it again. A job that a search stored is read before it is left. A wrong title is the reader's skip, so never leave stored jobs by a title pattern of your own.
+Every handled item ends with its J outcome command (`J ops`, `J ingest`, `J leave <key...> --reason <no_match|no_careers_page|sign_in|other_system|not_a_job|duplicate>`; `references/setup.md`), or the watcher shows it again. A job that a search stored is read before it is left. A wrong title is the reader's skip, so never leave stored jobs by a title pattern of your own.
 
 Shown: `J shown <key>`. If `notify` is set, send PushNotification as given, then `J notify result sent|not_sent|unknown [--reason off|present|none]` and say `say` if set.
 
-## Unattended applying (opt-in)
+## Sending automatically (opt-in)
 
-Needs consent (`J start record --mode auto_no_new`; `references/setup.md`) and a confirmed dry run (`J dryrun confirm`, or 3 okayed sends). Only picked jobs and `fit` jobs in the searched places go unattended; the review judges pay from the posting and the note. A new answer, except a clear pay, waits as `new_answer_needs_yes` unless `J ask auto` allowed answers (`J writing approve <key>`). `J consent revoke unattended|email`.
+Needs consent (`J start record --mode auto_no_new`; `references/setup.md`) and a confirmed dry run (`J dryrun confirm`, or 3 okayed sends). A job goes out on its own, in the chat or away, when the review's answer is `send` and no warning holds it. Every other form waits for a yes, and so does a new answer, except a clear pay, unless `J ask auto` allowed answers (`J writing approve <key>`). `J consent revoke unattended|email`.
 
 ## Report, rules and data
 

@@ -87,9 +87,10 @@ test('37: a paid answer that is still running is collected with the free job che
 });
 
 // ---- the paid read of a posting ------------------------------------------------------------------------------------------------
-const HELD = 'posting not read';
+const HELD = 'posting not read'; // the reader's own
+const FEE = 'Application fee requested'; // from the live page
 const calls = (f) => f.log().filter((l) => l.call).map((l) => l.call);
-const heldJob = (n) => { const j = mkJob({ key: `https://jobs.example-board.test/view/${n}`, ats: null, status: 'reviewed', mark: 'fit', fit: 90, placeFit: 'yes', desc: 'a snippet', warnings: [HELD], holdWarnings: [HELD] }); j.hash = dedupe.contentHash(j); j.reviewedHash = j.hash; j.reviewRead = { wants: null, at: new Date(NOW).toISOString() }; return j; };
+const heldJob = (n) => { const j = mkJob({ key: `https://jobs.example-board.test/view/${n}`, ats: null, status: 'reviewed', mark: 'fit', fit: 90, action: 'send', desc: 'a snippet', warnings: [FEE], holdWarnings: [FEE], readHolds: [HELD] }); j.hash = dedupe.contentHash(j); j.reviewedHash = j.hash; j.reviewRead = { wants: null, at: new Date(NOW).toISOString() }; return j; };
 const contents = (id, results) => [{ status: 'spec', id, cost: ['provider price 0.001 USD'], __text: 'Exa contents\nRequest: POST https://api.exa.ai/contents\nInputs:\n- urls (array, required); one link\n- text (boolean)\n' }, { status: 'fulfilled', supplier: 'api.exa.ai', cost: ['provider price 0.001 USD'], result: JSON.stringify({ results }) }];
 
 // ---- J route --read: the same paid read, for one job, for the reader that could not read the page free -------------
@@ -105,7 +106,7 @@ test('J route --read with paid sources on makes the one read, stores the text an
   assert.deepEqual(calls(f).find((c) => c.input).input, { urls: [j.url], text: true });
   const got = store.loadState().jobs[j.key];
   assert.equal(got.desc, r.text);
-  assert.equal(got.holdWarnings, undefined);
+  assert.deepEqual(store.holdsOf(got), [FEE], 'the new text ends the hold of the reader that lacked it, and no other');
   assert.equal(got.routedTried.posting_read, true);
   assert.equal(readCalls(), 1);
   const g = fake({ answers: [] });
@@ -124,7 +125,10 @@ test('J route --read with paid sources off spends nothing', async () => {
   assert.equal(store.loadState().jobs[j.key].routedTried, undefined);
 });
 
+// ---- the reader's score after J route --read ---------------------------------------------------------------------
+// A new job as the reader meets it: no hold warning yet (the reader adds it only after `J route --read` printed no posting), handed out by `J review show`.
 const J = (...a) => runJobs(home, a);
+const show = (jobs) => Object.fromEntries(J('review', 'show', ...jobs.map((j) => j.key)).json.jobs.map((x) => [x.key, x.rev]));
 
 // ---- the paid commands pay only when due, and only when the request went out ------------------------------------
 

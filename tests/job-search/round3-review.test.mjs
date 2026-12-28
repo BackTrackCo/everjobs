@@ -18,14 +18,12 @@ const report = await import(`${S}report.mjs`);
 const router = await import(`${S}router.mjs`);
 const J = (...a) => runJobs(home, a);
 const EEO = 'Decline every voluntary demographic question (test placeholder).';
-
-// What the person said for sending automatically; the places are the search's.
-const U = { minScore: 50 };
 const NOW = Date.parse('2026-11-25T12:00:00Z');
 const empty = { rules: [], lessons: [] };
 const stateDir = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search');
 const profileFile = () => JSON.parse(fs.readFileSync(path.join(stateDir(), 'profile.json'), 'utf8'));
-function reset(jobs = [], profile = { eeoText: EEO, applyMode: 'auto_no_new', places: ['Berlin'], unattended: U }) {
+
+function reset(jobs = [], profile = { eeoText: EEO, applyMode: 'auto_no_new', places: ['Berlin'] }) {
   fs.rmSync(path.join(stateDir(), 'rules.json'), { force: true });
   fs.rmSync(path.join(stateDir(), 'profile.json'), { force: true });
   store.updateState((s) => {
@@ -42,15 +40,14 @@ const mkReadyJob = (n, company, over = {}) => mkJob({
   title: 'Software Engineer',
   city: 'Berlin',
   fit: 90,
-  placeFit: 'yes',
-  placeFitFor: ['Berlin'],
+  action: 'send',
   verifiedAt: new Date().toISOString(),
   employerPosting: { url: `https://jobs.site${n}.test/${encodeURIComponent(company)}/jobs/${n}`, system: 'employer_site', token: null, jobId: null, source: 'careers_page', confidence: 'confirmed' },
   sheet: { hash: `h${n}`, passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [] },
   ...over,
 });
 function setupAuto(jobs, extraProf = {}) {
-  reset(jobs, { eeoText: EEO, applyMode: 'auto_no_new', places: ['Berlin'], unattended: U, ...extraProf });
+  reset(jobs, { eeoText: EEO, applyMode: 'auto_no_new', places: ['Berlin'], ...extraProf });
   J('rules', 'add', '--effect', 'period_max', '--value', '5', '--words', 'five');
   J('consent', 'record', 'unattended');
   testFormSeen(store);
@@ -160,7 +157,7 @@ test('R3 #2: referral without, remove and name rebuild sheets and drop stale app
     { label: 'Referred by', required: true, type: 'input_text' },
   ];
   const b = mkReadyJob(4, 'Beta Placeholder', { status: 'prepared', questions: reqQs });
-  reset([b], { eeoText: EEO, applyMode: 'auto_no_new', places: ['Berlin'], unattended: U, facts: { first_name: 'Ada' } });
+  reset([b], { eeoText: EEO, applyMode: 'auto_no_new', places: ['Berlin'], facts: { first_name: 'Ada' } });
   J('referral', 'list', 'set', '--words', 'Beta Placeholder (Pat)', '--json', '[{"company": "Beta Placeholder", "referrer": "Pat"}]');
   fs.writeFileSync(qFile, JSON.stringify(reqQs));
   J('sheet', 'build', b.key, '--questions', qFile);

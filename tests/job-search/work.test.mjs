@@ -11,10 +11,10 @@ const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mj
 const NOW = Date.parse('2026-11-23T12:00:00Z');
 const reset = (jobs = []) => { fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'run'), { recursive: true, force: true }); store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; }); noReferrals(); };
 
-test('the work-list has items, held, inventory, rules, lessons; an empty one says so and still exits 0', () => {
+test('the work-list has items, held, inventory, rules; an empty one says so and still exits 0', () => {
   reset();
   const empty = work.workList({ now: NOW });
-  assert.deepEqual(Object.keys(empty).sort(), ['bring', 'empty', 'held', 'heldForPeriod', 'inventory', 'items', 'lessons', 'notify', 'notifyQuiet', 'rules']);
+  assert.deepEqual(Object.keys(empty).sort(), ['bring', 'empty', 'held', 'heldForPeriod', 'inventory', 'items', 'notify', 'notifyQuiet', 'rules']);
   assert.equal(empty.empty, true);
   const r = runJobs(home, ['work']);
   assert.equal(r.code, 0, 'an empty list is not an error: a new user sees no failure');
@@ -55,4 +55,13 @@ test('a job past new whose verdict went stale stays in the plain list and wakes 
   assert.match(t.lines.join(' '), /1 review_due/);
   const grouped = work.workList({ now: NOW, groups: true });
   assert.ok(grouped.items.some((i) => i.key === j.key && i.reason === 'review_due'), 'the same item is in the list of --groups, where jobs.mjs moves it into a slice file');
+});
+
+test('an employer page is looked up only for the jobs this period can use: best fit within the number they set, whose form they want', () => {
+  const jobs = [90, 80, 70, 20].map((fit, i) => mkJob({ key: `https://www.linkedin.com/jobs/view/${i + 1}`, status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: `Co${i + 1}`, fit, employerWebsite: `co${i + 1}.test` }));
+  reset(jobs);
+  const lookups = (max) => work.buildWorkList(store.loadState(), { rules: [{ id: 'p', effect: 'period_max', value: max, words: 'w', date: '2026-11-23' }], lessons: [] }, NOW, {}).items.filter((i) => i.reason === 'employer_page').map((i) => i.company).sort();
+  assert.deepEqual([lookups('none'), lookups(2)], [['Co1', 'Co2', 'Co3', 'Co4'], ['Co1', 'Co2']]);
+  store.updateState((s) => { jobs.forEach((j, i) => { s.jobs[j.key].action = ['show', 'skip', 'prepare', 'prepare'][i]; }); });
+  assert.deepEqual(lookups(2), ['Co3', 'Co4'], 'a job they only want to see gets no lookup and takes no room');
 });

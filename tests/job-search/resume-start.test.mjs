@@ -119,7 +119,7 @@ test('each offer id pays once: two searches fetch two specs, and a used id answe
 
 test('a form that needs a file holds the job when the resume is text only, and not when a file exists', () => {
   const j = mkJob({ status: 'apply_ready', sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [{ label: 'Resume', value: '<resume>', tag: 'upload', required: true }] } });
-  const call = (profile) => ap.jobFailure({ job: j, state: { approvals: { [j.key]: { sheetHash: 'h' } }, applications: [], consent: {} }, profile: { eeoText: 'Decline every voluntary demographic question (test placeholder).', ...profile }, overlay: empty, mode: 'attended', now: Date.now() });
+  const call = (profile) => ap.jobFailure({ job: j, state: { approvals: { [j.key]: { sheetHash: 'h' } }, applications: [], consent: {} }, profile: { eeoText: 'Decline every voluntary demographic question (test placeholder).', ...profile }, overlay: empty, now: Date.now() });
   assert.equal(call({ resumeSource: 'text' }), 'needs_resume_file');
   assert.equal(call({ resumeSource: 'link' }), 'needs_resume_file');
   const f = path.join(os.tmpdir(), `cv-${Date.now()}.pdf`);

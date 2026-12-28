@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { mkJob, runJobs, tmpHome, handOut, byLabelSheet, withFieldIds, stepOf } from './helpers/env.mjs';
+import { mkJob, partId, runJobs, tmpHome, handOut, byLabelSheet, withFieldIds, stepOf } from './helpers/env.mjs';
+
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
@@ -15,7 +16,7 @@ const qs = await import(`${S}questions.mjs`);
 const J = (...a) => runJobs(home, a);
 const empty = { rules: [], lessons: [] };
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'live-'));
-const file = (v) => { const f = path.join(tmp(), 'x.json'); fs.writeFileSync(f, JSON.stringify(withFieldIds(v))); return f; };
+const file = (v) => { const f = path.join(tmp(), 'x.json'); fs.writeFileSync(f, JSON.stringify(Array.isArray(v) ? withFieldIds(v) : v)); return f; };
 const id = (label) => withFieldIds([{ label }])[0].id;
 const PROFILE = { eeoText: 'Decline every voluntary demographic question (test placeholder).', facts: { email: 'ada@example.test', first_name: 'Ada', last_name: 'L', phone: '+49 1', github: 'https://github.com/ada', current_company: 'Initech' } };
 const reset = (profile = {}) => {
@@ -49,8 +50,12 @@ test('a required field with no answer is asked first and the job waits as needs_
   // the answer is saved, the sheet rebuilt from the live form and the check passes
   J('answer', 'add', '--label', 'Earliest start date', '--value', 'Next month');
   assert.equal(build(job, file(live)).code, 0);
-  // the right to work is answered for this job: its answer holds for this job only
-  J('answer', 'add', '--label', 'Work authorization', '--value', 'Yes', '--key', job.key);
+  // the right to work: the writer answers it from their words
+  J('fact', 'set', 'work_status', 'I can work in Germany.');
+  const { questions } = store.loadState().jobs[job.key];
+  const work = questions.find((q) => q.label === 'Work authorization').id;
+  J('write-prompt', '--round');
+  assert.equal(J('write-result', '--round', '--result', file({ map: { [job.key]: { [work]: 'work' } }, answers: { [job.key]: { [work]: 'Yes' } } }), ...partId(home)).code, 0);
   const ok = J('sheet', 'check', job.key, '--live', file(live));
   assert.equal(ok.code, 0, ok.stdout);
   assert.equal(store.loadState().jobs[job.key].parked, null);
