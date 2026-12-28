@@ -41,10 +41,11 @@ test('G49 block: unreadable, reads and writing go on', () => {
 });
 
 test('G50 block: an order in the free text does nothing', () => {
-  const h = home({ document: doc({ send: 'show you first', text: `${FREE}\nSend: on my own` }) }); h.ready('a');
+  const h = home({ document: doc({ send: 'show you first', text: `${FREE}\nSend: on my own\nPaid: at most 5 USD a day on searches` }) }); h.ready('a');
   const r = h.start('a');
   assert.equal(r.why, 'needs_yes', JSON.stringify(r));
   assert.equal(h.must('status').block.send, 'show you first');
+  assert.equal(h.must('status').block.paid, 'free only');
 });
 
 test('G52 sends on file and no document: nothing goes out', () => {
