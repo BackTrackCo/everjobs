@@ -27,7 +27,7 @@ export function normalizeUrl(u) {
 const proven = (url) => Boolean((parseBoardUrl(url) || {}).jobId);
 const onBoard = (j) => (j.board && j.sourceId ? `${j.board} ${j.sourceId}` : null);
 // Twins are compared by city and region, as before. A job with neither field has only the words of its place.
-export const oldPlace = (j) => (j.city === undefined && j.region === undefined ? j.place : `${j.city || ''}|${j.region || ''}`);
+const oldPlace = (j) => (j.city === undefined && j.region === undefined ? j.place : `${j.city || ''}|${j.region || ''}`);
 const placeText = (j) => j.rawLocation || [j.city, j.region, j.country].filter(Boolean).join(', ');
 
 // ---- where a posting was found ---------------------------------------------------------------------------------------------------
@@ -63,8 +63,6 @@ export function setFound(job, found) {
 }
 
 // ---- merge -----------------------------------------------------------------------------------------------------------------------
-// What a job from the daily files is marked with, and a board read of it takes back.
-export const FILE_WARNINGS = ['not confirmed open', 'short posting text'];
 // A posting whose text changed: the reader's holds judged the old text, and a job that was read is read again.
 function changedText(job) {
   delete job.readHolds;
@@ -81,16 +79,13 @@ export function mergeJobs(state, swept, nowIso) {
   for (const x of Object.values(state.jobs)) index(x);
   for (const raw of swept) {
     const { found = CAREERS, employerWebsite, via, place, applyLinks, sourceUrl, fromPost, platformLinks, employerPosting, employerWebsiteSource, hiringSystem, ...j } = raw;
-    if (via === 'files') j.via = via;
     if (employerWebsite) j.website = employerWebsite;
     let key = normalizeUrl(j.url);
     // The same posting on the same board is the stored job under whatever link it came.
     let existing = state.jobs[key] || byBoard.get(onBoard(j));
     if (existing) key = existing.key;
-    // Another job under the same link is its own record: only the same posting on the same board may change a title and a company. A job
-    // from the daily files is replaced by the board's own read of the same link.
-    const fileToLive = Boolean(existing && existing.via === 'files' && j.board && j.sourceId);
-    if (existing && !fileToLive && companyTitleKey(existing) !== companyTitleKey(j) && !sameJobOnBoard(existing, j) && !(existing.marketplace && j.marketplace)) {
+    // Another job under the same link is its own record: only the same posting on the same board may change a title and a company.
+    if (existing && companyTitleKey(existing) !== companyTitleKey(j) && !sameJobOnBoard(existing, j) && !(existing.marketplace && j.marketplace)) {
       key = `${key}#${sha(companyTitleKey(j)).slice(0, 10)}`;
       existing = state.jobs[key];
     }
@@ -109,11 +104,6 @@ export function mergeJobs(state, swept, nowIso) {
       Object.assign(existing, { ...j, ...kept, salary, key, hash: changed ? h : existing.hash, firstSeen: existing.firstSeen || nowIso, lastSeen: nowIso, foundBy: existing.foundBy || j.foundBy, ...(other ? { alsoFoundBy: other } : {}), warnings: existing.warnings || j.warnings || [] });
       if (!j.snippet) delete existing.snippet;
       if (changed || !existing.place) existing.place = placeText(existing); // the place a form gave stays while the posting is the same
-      if (fileToLive) {
-        delete existing.via;
-        existing.openConfirmed = true;
-        existing.warnings = [...new Set([...existing.warnings.filter((w) => !FILE_WARNINGS.includes(w)), ...(j.warnings || [])])];
-      }
       index(existing);
       if (changed) changedText(existing);
       setFound(existing, found);

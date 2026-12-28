@@ -5,7 +5,6 @@ import { look, periodStart } from './gates.mjs';
 import { companyKey, isNever, isPage } from './sites.mjs';
 import { ALL_SYSTEMS, fetchBoard, parseBoardUrl } from './boards.mjs';
 import { addAndStore, boardsOf, findBoardByName, noteFoundBoards, parseWords, persistBox, runBoxSweep } from './boardsearch.mjs';
-import { runFileSweep } from './filejobs.mjs';
 import { runFreelance } from './freelance.mjs';
 import { cleanWords, DEFAULT_BUDGET_MS, runHn } from './hn.mjs';
 import { mergeJobs, needsPage, takeResults } from './results.mjs';
@@ -38,7 +37,7 @@ async function search(kind, input, fn) {
   return { ok: true, search: id, found, new: fresh, posts, notes, remaining, ...more };
 }
 
-// The sweep: the live boards, then the daily files, so a posting that a board gave is never stored from a file.
+// The sweep of the company boards.
 async function boards(o, { input, usage }) {
   if (!o.words) throw usage('J find boards --words <file>: {"title": [...], "place": [...], "remote": true}');
   const words = input(o.words);
@@ -46,18 +45,11 @@ async function boards(o, { input, usage }) {
   const fetch = globalThis.fetch;
   const state = loadState();
   const base = { state, profile: profileOf(state), overlay: { rules: [] }, words, fetch };
-  const files = async (opts) => {
-    try {
-      return await runFileSweep({ ...base, state: loadState(), onSystems: (n) => process.stderr.write(`the daily files of ${n} hiring systems\n`), ...opts });
-    } catch (e) {
-      return { notes: [`the daily files could not be searched: ${e.message}`] };
-    }
-  };
   if (o.count !== undefined) {
     if (o.only) throw usage('--count goes without --only.');
     // a limit under zero stops the sweep before its first read of a board, with the number of boards
     const p = await runBoxSweep({ ...base, limit: -1 });
-    return { ok: true, boards: p.estimate.boards, minutes: p.estimate.minutes, files: await files({ count: true }), leftOut: p.leftOut, notes: p.line ? [p.line] : [] };
+    return { ok: true, boards: p.estimate.boards, minutes: p.estimate.minutes, leftOut: p.leftOut, notes: p.line ? [p.line] : [] };
   }
   let only = null;
   let noBoard = [];
@@ -83,9 +75,7 @@ async function boards(o, { input, usage }) {
     const failed = p.unread.filter((u) => u.reason !== 'no postings returned');
     if (failed.length) notes.push(`${failed.length} boards were not read: ${failed.slice(0, 10).map((u) => `${u.board} (${u.reason})`).join(', ')}${failed.length > 10 ? ` and ${failed.length - 10} more` : ''}`);
     if (p.unread.length > failed.length) notes.push(`${p.unread.length - failed.length} boards have no open jobs`);
-    const f = only ? {} : await files({ store: (jobs) => updateState((s) => mergeJobs(s, jobs.map((j) => ({ ...j, foundBy: id })), new Date().toISOString())) });
-    notes.push(...(f.notes || []));
-    return { found: p.jobs.length + (f.added || 0) + (f.alreadyStored || 0), new: added + (f.added || 0), notes, boardsRead: p.boardsRead || 0, ...(p.leftOut ? { leftOut: p.leftOut } : {}), ...(noBoard.length ? { noBoard } : {}), ...(f.systems ? { files: { systems: f.systems, rows: f.rows, remoteNoCountry: f.remoteNoCountry, megabytes: f.megabytes } } : {}) };
+    return { found: p.jobs.length, new: added, notes, boardsRead: p.boardsRead || 0, ...(p.leftOut ? { leftOut: p.leftOut } : {}), ...(noBoard.length ? { noBoard } : {}) };
   });
 }
 

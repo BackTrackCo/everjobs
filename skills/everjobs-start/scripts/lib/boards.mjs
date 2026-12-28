@@ -181,7 +181,7 @@ const names = (xs, f = (x) => x) => (Array.isArray(xs) ? xs.map(f) : []);
 const withLoc = (...xs) => ({ rawLocation: [...new Set(xs.flat().map((x) => String(x || '').trim()).filter(Boolean))].join(' | ') });
 // The first place of a list ("New York, NY • Remote"), cut at a separator outside brackets. A place with brackets stays whole:
 // its commas and bars list places ("Remote (United States | Canada)"), they do not split a city from a region.
-export function splitPlace(loc) {
+function splitPlace(loc) {
   const first = String(loc || '').split(/[•|;](?![^()]*\))/)[0].trim();
   if (/[()]/.test(first)) return { city: first, region: '' };
   const [city = '', region = ''] = first.split(',').map((s) => s.trim());

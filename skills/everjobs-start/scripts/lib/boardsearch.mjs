@@ -7,7 +7,7 @@ import { candidates, employerName, employerWords } from './employer.mjs';
 import { mergeJobs, sha } from './results.mjs';
 import { effectiveProfile } from './shim.mjs';
 import { guardedFetch } from './net.mjs';
-import { INDEX_HOSTS, readJobIndex } from './jobindex.mjs';
+import { INDEX_HOSTS, NO_ZSTD, hasZstd, readJobIndex } from './jobindex.mjs';
 import { isFakeBoard, isFakeJob } from './sweep.mjs';
 import { screenJob } from './verify.mjs';
 import { readJson, stateDir, writeJsonAtomic } from './shim.mjs';
@@ -56,18 +56,10 @@ export function parseWords(raw) {
   };
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('the words file is one JSON object: {"title": [...], "place": [...], "remote": true}');
   // A name that nothing reads would look saved and widen the search.
-  const other = Object.keys(raw).filter((k) => !['title', 'place', 'text', 'remote', 'country', 'days', 'perCompany'].includes(k));
+  const other = Object.keys(raw).filter((k) => !['title', 'place', 'text', 'remote', 'perCompany'].includes(k));
   if (other.length) throw new Error(`nothing reads ${other.map((k) => `words.${k}`).join(', ')}: a city goes in words.place`);
   const w = { title: list('title'), place: list('place'), text: list('text'), remote: raw.remote === true };
   if (!w.title.length) throw new Error('the words file needs at least one title word (words.title)');
-  // Set only when given, so a box without them keeps its key (`wordsKey`).
-  const country = list('country').map((c) => c.toUpperCase());
-  if (country.some((c) => !/^[A-Z]{2}$/.test(c))) throw new Error('words.country must be two-letter country codes, such as "US" or "GB"');
-  if (country.length) w.country = country;
-  if (raw.days !== undefined) {
-    if (!Number.isInteger(raw.days) || raw.days < 1) throw new Error('words.days must be a whole number of days');
-    w.days = raw.days;
-  }
   // An old words file may still hold `perCompany`: it is ignored. No count drops a job. The round's room is the only count, and a job past it waits.
   return w;
 }
@@ -75,33 +67,21 @@ export function parseWords(raw) {
 // it was kept has only its city and region.
 const placeHay = (job) => `${job.rawLocation ?? `${job.city || ''} ${job.region || ''}`} ${job.country || ''}`.toLowerCase();
 
-// What a place text can say for a listed country: its code and its English names, lowercased.
-export const countryNames = (code) => [code, ...['long', 'short'].map((style) => new Intl.DisplayNames(['en'], { type: 'region', style, fallback: 'code' }).of(code))].map((n) => n.toLowerCase());
-// A live place text that names a listed country and no other place ("US", "Remote - United States"): every part of it, with the word
-// "remote" and punctuation left out, is one of the names.
-const onlyCountry = (job, w) => {
-  if (!w.country) return false;
-  const names = new Set(w.country.flatMap(countryNames));
-  const parts = String(job.rawLocation ?? `${job.city || ''} ${job.region || ''}`).split('|').map((p) => p.toLowerCase().replace(/remote|[(),;:/\u2013\u2014-]/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
-  return parts.length > 0 && parts.every((p) => names.has(p));
-};
-
 // A title word is in a title when it is in it with hyphens and spaces left out on both sides: "backend" is in "Back-End Engineer" and
 // in "Back End Engineer", and "back end" is in "Backend Engineer".
 const squash = (t) => String(t || '').toLowerCase().replace(/[\s-]+/g, '');
-export const titleHas = (title, words) => { const t = squash(title); return words.some((x) => t.includes(squash(x))); };
+const titleHas = (title, words) => { const t = squash(title); return words.some((x) => t.includes(squash(x))); };
 // A normalized board job against the box. The text filter reads the posting text that the state keeps (the whole posting). Place rule: with place words, a job needs a place word or it is remote and
 // remote is allowed. With no place words and remote on, only remote jobs stay. With neither, any place.
-// With `country`, a place text that is only a listed country also stays.
 export function jobMatches(job, w) {
   if (!titleHas(job.title, w.title)) return false;
   if (w.text.length) {
     const d = String(job.desc || '').toLowerCase();
     if (!w.text.some((t) => d.includes(t))) return false;
   }
-  if (!w.place.length) return !w.remote || job.remote === true || onlyCountry(job, w);
+  if (!w.place.length) return w.remote ? job.remote === true : true;
   if (w.place.some((p) => placeHay(job).includes(p))) return true;
-  return (w.remote && job.remote === true) || onlyCountry(job, w);
+  return w.remote && job.remote === true;
 }
 // A row of the daily file against the box: loose on purpose, since the live read decides. The same place rule.
 export function rowMatches(row, w) {
@@ -205,7 +185,7 @@ export async function loadLists({ fetch, now = Date.now() }) {
 }
 
 // Returns {rows: {host: [row]}, notes, bytes}. A host with no file and no copy has no rows, and the note says so.
-export async function loadIndexes({ fetch, now = Date.now(), read = readJobIndex }) {
+export async function loadIndexes({ fetch, now = Date.now(), read = readJobIndex, zstd = hasZstd() }) {
   const rows = {};
   const notes = [];
   const failed = [];
@@ -217,6 +197,7 @@ export async function loadIndexes({ fetch, now = Date.now(), read = readJobIndex
     if (fresh(copy, now)) { rows[host] = copy.rows; continue; }
     rows[host] = copy ? copy.rows : [];
     const copyAt = copy ? copy.at : null;
+    if (!zstd) { failed.push({ host, reason: NO_ZSTD, copy: copyAt }); continue; }
     if (retryLater(status[host], now)) { failed.push({ host, reason: status[host].reason, copy: copyAt }); continue; }
     const r = await read(host, { fetch });
     if (r.ok) {
@@ -313,10 +294,10 @@ async function readOneBoard(b, { w, eff, overlay, fetch, now }) {
 
 // `onBatch(part)` is called after each STORE_BATCH boards with {at, jobs, entries, ...}: the caller stores it, so a stopped command
 // keeps what it already read. The return value has the sums, and only the boards that have a match in `counts`.
-export async function runBoxSweep({ state, profile, overlay, words, fetch, now = Date.now(), readIndex = readJobIndex, onBatch = null, batchSize = STORE_BATCH, limit = sweepLimit(), pastLimit = false, onSelected = null, skipReadSince = null, only = null }) {
+export async function runBoxSweep({ state, profile, overlay, words, fetch, now = Date.now(), readIndex = readJobIndex, zstd = hasZstd(), onBatch = null, batchSize = STORE_BATCH, limit = sweepLimit(), pastLimit = false, onSelected = null, skipReadSince = null, only = null }) {
   const w = parseWords(words);
   // `only` is a list of boards (the boards of named companies): the sweep reads those boards and no others, with no index read.
-  const [{ lists, notes: listNotes }, idx] = only ? [{ lists: {}, notes: [] }, { rows: {}, notes: [], bytes: 0 }] : await Promise.all([loadLists({ fetch, now }), loadIndexes({ fetch, now, read: readIndex })]);
+  const [{ lists, notes: listNotes }, idx] = only ? [{ lists: {}, notes: [] }, { rows: {}, notes: [], bytes: 0 }] : await Promise.all([loadLists({ fetch, now }), loadIndexes({ fetch, now, read: readIndex, zstd })]);
   const sel = only ? { boards: new Map(), matched: 0, unmapped: 0 } : selectBoards(idx.rows, lists, w);
   const boards = new Map(sel.boards);
   if (only) for (const b of only) boards.set(boardId(b), { ...b, region: apiRegion(b.ats, b.region) });

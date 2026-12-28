@@ -19,7 +19,6 @@ What is different:
 - The first time is four short messages. Then the best jobs are shown and their forms are started, with no list to pick from first. The default is 5 jobs a day.
 - To search while you are away, tell it when, and it sets up a wake on your computer. There is no background watcher.
 - A form is checked before and after it is filled, and each send keeps a record of what went out.
-- More company boards: public daily job files of other hiring systems.
 - Paid sources are offered once. A LinkedIn profile link can be read as your resume, after your yes to its price.
 - A second resume can serve one kind of job, and a form that asks for a cover letter file gets one.
 - Referral follow-up and the paid writer are gone. Text samples go into your document as examples of how you write.

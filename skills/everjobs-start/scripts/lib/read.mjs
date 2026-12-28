@@ -4,7 +4,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { blockSay, wantsForm } from './block.mjs';
 import { noteText, sectionText } from './content.mjs';
-import { dropPages } from './filejobs.mjs';
 import { evenGroups, packGroups, postFacts, postTextOf, READ_POST_MAX } from './postinfo.mjs';
 import { needsPage as noPage } from './results.mjs';
 import { holdsOf, look, needsYes, oldScore, periodStart, personNow, wantsNow, wantsOf, yes } from './gates.mjs';
@@ -116,7 +115,6 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
 
   const cut = (o) => write((state, now, { block }) => {
     const { head, wants } = ready(state, block);
-    if (!(state.search?.history || []).some((h) => h.open && now - Date.parse(h.at) < SEARCH_MS)) dropPages();
     const dir = o.dir ? path.resolve(o.dir) : newDir('read');
     fs.mkdirSync(dir, { recursive: true });
     const put = (kind, n, body, size) => { const file = path.join(dir, `${kind}-${n + 1}.json`); fs.writeFileSync(file, JSON.stringify(body, null, 2), { mode: 0o600 }); return { kind, file, count: size }; };
