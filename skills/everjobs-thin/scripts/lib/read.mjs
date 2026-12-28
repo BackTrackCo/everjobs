@@ -2,14 +2,13 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FIRST, LAST } from './block.mjs';
+import { noteText } from './content.mjs';
 import { evenGroups, packGroups, postFacts, postTextOf, READ_POST_MAX } from './find/postinfo.mjs';
 import { needsPage as noPage } from './find/results.mjs';
 import { periodStart } from './gates.mjs';
 import { companyMatch, NEVER_HOSTS } from './sites.mjs';
 import { documentFile, hashOf, loadState, readOr, Refused, resumeText, textFile } from './store.mjs';
 
-const HEADING = '## What fits me';
 const RESUME_EXCERPT = 1500;
 const OPEN_MS = 30 * 60000; // a job in an open slice is not handed out again
 const FIT = 70, POSSIBLE = 50;
@@ -19,18 +18,6 @@ const TITLES_MAX = 4;
 const POSTS_READ = 'Read this whole file: each post\'s `text` is its lines in order. If the Read tool says the file is too long, read it in parts with offset and limit until its last line.';
 const REVIEW_READ = 'Read this whole file before you mark any job: the person\'s part, then each job with its whole posting in `text` (one line after another). If the Read tool says the file is too long, read it in parts with offset and limit until its last line (`lines`). A job with `textCutAt` has more text than the file holds: judge it on the text you have.';
 
-// The words of the document that a job is judged against: the section "What fits me", else all of it outside the block.
-function noteText() {
-  const lines = (readOr(documentFile()) || '').replace(/<!--(?:(?!<!--)[\s\S])*?-->/g, '').split(/\r?\n/);
-  const at = lines.findIndex((l) => l.trim() === HEADING);
-  if (at >= 0) {
-    const to = lines.findIndex((l, i) => i > at && l.startsWith('## '));
-    return lines.slice(at + 1, to < 0 ? undefined : to).join('\n').trim();
-  }
-  const first = lines.findIndex((l) => l.trim() === FIRST);
-  const end = first < 0 ? -1 : lines.findIndex((l, i) => i > first && l.trim() === LAST);
-  return (first < 0 ? lines : [...lines.slice(0, first), ...(end < 0 ? [] : lines.slice(end + 1))]).join('\n').trim();
-}
 // What a read is judged against now, and its short hash. Null before the session handed in the person.
 function present(state) {
   if (!state.person) return null;

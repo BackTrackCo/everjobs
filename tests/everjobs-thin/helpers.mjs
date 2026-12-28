@@ -32,7 +32,7 @@ export function home({ document = doc(), resume = true } = {}) {
   homes.push(root);
   const skills = path.join(root, 'skills'), project = path.join(root, 'project');
   for (const d of [skills, project]) fs.mkdirSync(d);
-  const env = { ...process.env, TENJIN_SKILLS_DIR: skills, CLAUDE_PROJECT_DIR: project };
+  const env = { ...process.env, TENJIN_SKILLS_DIR: skills, CLAUDE_PROJECT_DIR: project, HOME: root };
   const dir = path.join(skills, 'everjobs');
   let n = 0;
   const file = (v, ext = 'json') => { const f = path.join(root, `in-${++n}.${ext}`); fs.writeFileSync(f, typeof v === 'string' ? v : JSON.stringify(v)); return f; };

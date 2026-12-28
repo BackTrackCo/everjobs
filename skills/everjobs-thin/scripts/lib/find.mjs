@@ -1,8 +1,7 @@
 // The search: the free reads, the hand-ins of the finders and of the post review, and the pages to apply on. INTERFACE.md has each command.
-import { FIRST, LAST } from './block.mjs';
+import { noteText } from './content.mjs';
 import { look, periodStart } from './gates.mjs';
 import { companyKey, isNever, isPage } from './sites.mjs';
-import { documentFile, readOr } from './store.mjs';
 import { fetchBoard, parseBoardUrl } from './find/boards.mjs';
 import { addAndStore, boardsOf, findBoardByName, noteFoundBoards, parseWords, persistBox, runBoxSweep } from './find/boardsearch.mjs';
 import { runFileSweep } from './find/filejobs.mjs';
@@ -16,19 +15,6 @@ import { DEFAULT_YC_BUDGET_MS, runYc } from './find/yc.mjs';
 
 const DAY = 86400000;
 const PAGE_REQUESTS = 9;
-
-// The words of the document that a job is judged against, as `J read` takes them: the section "What fits me", else all of it outside the block.
-function noteText() {
-  const lines = (readOr(documentFile()) || '').replace(/<!--(?:(?!<!--)[\s\S])*?-->/g, '').split(/\r?\n/);
-  const at = lines.findIndex((l) => l.trim() === '## What fits me');
-  if (at >= 0) {
-    const to = lines.findIndex((l, i) => i > at && l.startsWith('## '));
-    return lines.slice(at + 1, to < 0 ? undefined : to).join('\n').trim();
-  }
-  const first = lines.findIndex((l) => l.trim() === FIRST);
-  const end = first < 0 ? -1 : lines.findIndex((l, i) => i > first && l.trim() === LAST);
-  return (first < 0 ? lines : [...lines.slice(0, first), ...(end < 0 ? [] : lines.slice(end + 1))]).join('\n').trim();
-}
 
 // ---- the history: one entry for each search ----
 const begin = (kind, input) => updateState((s) => {

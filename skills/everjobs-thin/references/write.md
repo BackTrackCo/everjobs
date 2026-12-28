@@ -11,6 +11,7 @@ For each job:
 - `"by": "written"` with `"kind": "open"`: an open question, in your words.
 - `"by": "found"`: how they heard about the job. `words` quotes the job's `found`.
 - `"by": "resume"`: the resume field.
+- `"by": "letter"` with `"kind": "file"`: a file field that asks for a cover letter. `value` is the letter, and `name` is the person's name as the resume has it. It goes up as a file. Never put `resume` there.
 - `"by": "agree"`: a box that the form requires. A statement that the information is true needs no more. A legal one needs `words`: the quote with which the person allows required terms.
 - `"by": "decline"`: the form's own "No" to a legal box, with that option as `value` and the person's `words` for it.
 - `"by": "none"`: an optional field with nothing to say. Also a required one that nothing answers: add `"ask"`, the question to the person in plain words that makes sense for every form ("Do you need a visa to work in Canada?").

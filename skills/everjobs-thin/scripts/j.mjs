@@ -3,25 +3,27 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { flat, PAID_FOR, strayLines } from './lib/block.mjs';
-import { emailForm, labelKey, makeAnswers, makeForm, readBack, resumeFile, shaFile, stage } from './lib/form.mjs';
+import { flat, hasWords, PAID_FOR, strayLines } from './lib/block.mjs';
+import { emailForm, labelKey, makeAnswers, makeForm, readBack, resumeFile, shaFile, stage, stageLetter, unstage } from './lib/form.mjs';
 import { contentHash } from './lib/content.mjs';
 import { setFound } from './lib/find/results.mjs';
 import { blockError, end, look, mayGo, needsYes, outdated, periodStart, placesTaken, settle, stageOf, STEP_MS, writeSend } from './lib/gates.mjs';
+import { findCommands } from './lib/find.mjs';
+import { moveOlder, oldCopy, SHOW_WRITTEN } from './lib/older.mjs';
 import { foundCounts, readCommands } from './lib/read.mjs';
-import { companyKey, isNever, samePage } from './lib/sites.mjs';
+import { companyKey, hostOf, isNever, samePage } from './lib/sites.mjs';
 import { documentFile, hashOf, historyFile, loadState, newId, readOr, Refused, resumeText, sends, sha, toolsDir, updateState, writeAtomic, writeRecord } from './lib/store.mjs';
 
 const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const usage = (say) => new Refused('usage', say);
-const FLAGS = { url: 1, email: 1, stop: 1, words: 1, tab: 1, kind: 1, why: 1, count: 1, days: 1, text: 1, settle: 1, person: 1, wishes: 1, place: 1, 'show-first': 1, mark: 1, file: 1, dir: 1, told: 0, again: 0, back: 0, possible: 0, withdraw: 0, 'go-on': 0, all: 0 };
-function parse(argv) {
+const FLAGS = { url: 1, email: 1, stop: 1, words: 1, tab: 1, kind: 1, why: 1, count: 1, days: 1, text: 1, settle: 1, person: 1, wishes: 1, place: 1, 'show-first': 1, mark: 1, file: 1, dir: 1, only: 1, budget: 1, role: 1, slice: 1, site: 1, 'past-limit': 0, told: 0, again: 0, back: 0, possible: 0, withdraw: 0, 'go-on': 0, all: 0 };
+function parse(argv, name) {
   const o = { _: [] };
   for (let i = 0; i < argv.length; i++) {
     const f = argv[i].startsWith('--') ? argv[i].slice(2) : null;
     if (f === null) o._.push(argv[i]);
     else if (!Object.hasOwn(FLAGS, f)) throw usage(`There is no option --${f}.`);
-    else if (!FLAGS[f]) o[f] = true;
+    else if (!FLAGS[f] || (name === 'find' && f === 'count')) o[f] = true; // for J find boards, --count is a switch
     else if (argv[i + 1] === undefined) throw usage(`--${f} needs a value.`);
     else o[f] = argv[++i];
   }
@@ -51,16 +53,21 @@ function noteDocument(state, now, { wishes }) {
 // The fields that J add takes: the thin names, then what a board said.
 const ADDED = ['company', 'title', 'url', 'desc', 'place', 'website', 'salary', 'posted', 'warnings', 'holdWarnings', 'fit', 'mark', 'placeFit', 'line', 'city', 'region', 'country', 'rawLocation', 'remote', 'type', 'openConfirmed', 'ats', 'board', 'sourceId', 'siteLinks', 'foundBy', 'alsoFoundBy', 'alsoAt', 'firstSeen', 'lastSeen'];
 const write = (fn) => updateState((state) => {
+  // A letter's file goes when its step ends. A resume copy's folder is removed where the step ends.
+  const letters = Object.values(state.jobs).filter((j) => j.step?.letter).map((j) => [j, j.step.letter]);
   const now = Date.now();
   settle(state, now);
   const ctx = look(state, now);
   noteDocument(state, now, ctx.text);
-  return fn(state, now, ctx);
+  const out = fn(state, now, ctx);
+  for (const [j, file] of letters) if (!j.step) unstage(file);
+  return out;
 });
 const lines = (b) => (b.ok ? { send: b.send, most: b.most ? `${b.most.n} a ${b.most.per}` : 'no number', paid: b.paid ? `at most ${b.paid.usd} USD a ${b.paid.per} on ${b.paid.on.join(', ')}` : 'free only', never: b.never.map((e) => e.name), askFirst: b.askFirst.map((e) => e.name), ...(b.defaults ? { from: 'defaults: there is no document yet' } : {}) } : blockError(b));
 const boxes = (fields) => (fields || []).filter((f) => f.by !== 'none' && ['legal', 'attest'].includes(f.kind)).map((f) => `${f.label}: ${f.by === 'words' ? [].concat(f.answer ?? f.value).join(', ') : f.by}. "${f.text}"`);
 const letters = (s) => flat(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-const wrote = (r) => ({ wrote: (r.fields || []).filter((f) => f.by === 'written').map((f) => (f.gap ? `${f.label} (I supplied: ${f.gap}) The whole text: "${f.value}"` : f.label)), boxes: boxes(r.fields), pay: (r.fields || []).filter((f) => f.kind === 'pay' && f.by !== 'none').map((f) => `${f.label}: ${[].concat(f.value).join(', ')} ("${f.words}"${f.posting ? `, posting: "${f.posting}"` : ''})`) });
+const OWN_TEXT = ['written', 'letter']; // the skill's own words
+const wrote = (r) => ({ wrote: (r.fields || []).filter((f) => OWN_TEXT.includes(f.by)).map((f) => (f.gap || f.letter ? `${f.label}${f.gap ? ` (I supplied: ${f.gap})` : ''} The whole text: "${f.letter || f.value}"` : f.label)), boxes: boxes(r.fields), pay: (r.fields || []).filter((f) => f.kind === 'pay' && f.by !== 'none').map((f) => `${f.label}: ${[].concat(f.value).join(', ')} ("${f.words}"${f.posting ? `, posting: "${f.posting}"` : ''})`) });
 // A model says for each form if the page gives orders to an AI, once when it is read and once before the send. Code only makes it say so, and acts.
 function ordersIn(j, read) {
   const { orders, quote } = read && typeof read === 'object' ? read : {};
@@ -84,13 +91,14 @@ const sticky = (j) => { if (j.stop && STICKY.includes(j.stop.kind)) throw new Re
 const sameWishes = (o, text) => { if (o.wishes !== text.wishes) throw new Refused('words_changed', 'Read the document now, then give the `wishes` that J show prints: the person\'s words changed, or you did not say which you read.', { wishes: text.wishes }); };
 
 const commands = {
-  status: () => write((state, now, ctx) => {
+  status: () => { moveOlder(); const copy = oldCopy(); return write((state, now, ctx) => {
     const jobs = Object.values(state.jobs);
     const stages = {};
     const questions = new Map();
     const ready = [];
     for (const j of jobs) {
       const st = stageOf(state, j, ctx);
+      if (j.mark === 'no' && ['form', 'answers', 'fill', 'needs_yes', 'question'].includes(st)) continue; // no work waits for it
       stages[st] = (stages[st] || 0) + 1;
       if (st === 'needs_yes') { const { why } = needsYes(j, ctx); const agreed = boxes(j.answers.items.map((x) => ({ ...j.form.fields.find((f) => f.id === x.id), ...x }))); ready.push({ ...line(j), ref: refOf(j), ...(agreed.length ? { boxes: agreed } : {}), ...(why.length ? { tell: why } : {}) }); }
       if (st !== 'question') continue;
@@ -109,6 +117,7 @@ const commands = {
       sent: { today: placesTaken(ctx.log, 'day', now), week: placesTaken(ctx.log, 'week', now), all: ctx.log.filter((s) => s.outcome === 'sent').length },
       agreedToday: [...new Set(ctx.log.filter((s) => Date.parse(s.at) >= periodStart(now, 'day')).flatMap((s) => boxes(s.fields)))],
       ...(state.halt ? { halt: state.halt } : {}),
+      ...(state.notes?.length ? { notes: state.notes } : {}), ...(copy ? { oldCopy: copy } : {}),
       jobs: stages, found: foundCounts(state, ctx.block), unread: jobs.filter((j) => j.fit === undefined && !j.left).length, postingChanged: jobs.filter((j) => j.reread).length,
       questions: [...questions.values()].sort((a, b) => b.jobs.length - a.jobs.length),
       ready: ready.slice(0, 40), ...(ready.length > 40 ? { readyMore: ready.length - 40 } : {}),
@@ -118,6 +127,13 @@ const commands = {
       resume: state.resume ? { name: state.resume.name, text: resumeText() } : null,
       spentThisMonth: Number(spent(state, 'month', now).toFixed(4)), tools: toolsDir(),
     };
+  }); },
+
+  told: (o) => write((state) => {
+    const [id] = o._;
+    if (!(state.notes || []).some((n) => n.id === id)) throw new Refused('no_such_note', `There is no note ${id}.`);
+    state.notes = state.notes.filter((n) => n.id !== id);
+    return { ok: true, told: id };
   }),
 
   // Stores jobs and what a reader said of them.
@@ -205,7 +221,7 @@ const commands = {
     if (j.step) throw new Refused('out', 'A helper has this job now.');
     sticky(j);
     if (o.stop) kindOk(o.stop);
-    if (o.stop) { j.stop = { kind: o.stop, words: o.words || '', at: iso(now) }; return { ok: true, stopped: o.stop }; }
+    if (o.stop) { j.stop = { kind: o.stop, words: o.words || '', at: iso(now), ...(o.url ? { host: hostOf(o.url) } : {}) }; return { ok: true, stopped: o.stop }; }
     const quote = o.email ? null : ordersIn(j, list);
     if (quote) { j.stop = { kind: ORDERS.why, words: quote, at: iso(now) }; return { ...ORDERS, quote }; }
     const form = { ...(o.email ? emailForm(j, o.email) : makeForm(j, o.url, list.fields)), posting: j.hash, at: iso(now) };
@@ -223,7 +239,9 @@ const commands = {
     if (!j.form || j.form.posting !== j.hash) throw new Refused('no_form', 'The form was not read yet, or the posting changed since. Read it first.');
     sticky(j);
     sameWishes(o, ctx.text);
-    const { bad, again, answers } = makeAnswers(j, given, ctx.text, state.resume, { place: o.place, showFirst: o['show-first'] });
+    const own = [].concat(given).some((a) => OWN_TEXT.includes(a?.by));
+    const showFirst = o['show-first'] ?? (own && hasWords(ctx.text.document, SHOW_WRITTEN) ? SHOW_WRITTEN : undefined);
+    const { bad, again, answers } = makeAnswers(j, given, ctx.text, state.resume, { place: o.place, showFirst });
     if (Object.keys(again).length) { // the reader missed what these are: the next reading must give their text
       j.named = { ...j.named, ...again };
       delete j.form;
@@ -241,13 +259,24 @@ const commands = {
     sameWishes(o, text);
     const jobs = o.all ? Object.values(state.jobs).filter((j) => j.answers && !j.step && j.answers.wishes === state.doc.was) : o._.map((k) => jobOf(state, k));
     const kept = jobs.filter((j) => !outdated(j) && !j.step);
-    for (const j of kept) j.answers.wishes = text.wishes;
+    for (const j of kept) {
+      j.answers.wishes = text.wishes;
+      if (hasWords(text.document, SHOW_WRITTEN) && j.answers.items.some((x) => OWN_TEXT.includes(x.by))) j.answers.showFirst ||= SHOW_WRITTEN;
+    }
     return { ok: true, kept: kept.map((j) => j.key) };
   }),
 
   ok: (o) => write((state, now, ctx) => {
     if (!o.words) throw usage('Give the words of the person (--words "...").');
     if (o['go-on']) { const { halt } = state; state.halt = null; return { ok: true, wentOn: halt }; }
+    if (o.site !== undefined) { // the person has an account there now: only the stops that asked for one end
+      const bare = (v) => (hostOf(/^https?:/i.test(v) ? v : `https://${v}`) || '').replace(/^www\./, '');
+      const site = bare(o.site);
+      if (!o.again || o._.length || !site) throw usage('J ok --site <host> --again --words "<their words>"');
+      const back = Object.values(state.jobs).filter((j) => ['sign_in', 'account'].includes(j.stop?.kind) && [j.url, j.form?.url, j.stop.host].some((v) => v && bare(v) === site));
+      for (const j of back) delete j.stop;
+      return { ok: true, again: back.map((j) => j.key) };
+    }
     if (!o._.length || o.all) throw usage('J ok <key>#<hash> ... --words "<their words>": one ref for each job that the person saw.');
     return { ok: true, jobs: o._.map((ref) => {
       const j = jobOf(state, Object.hasOwn(state.jobs, ref) ? ref : ref.replace(/#[^#]*$/, ''));
@@ -275,12 +304,14 @@ const commands = {
     if (!email && !o.tab) throw usage('Open the form in a new tab first, then J start <key> --tab <its id>.');
     const step = { id: newId(), at: iso(now), hash: j.answers.hash, ...(email ? {} : { tab: String(o.tab) }) };
     if (!email && j.answers.items.some((x) => x.value === '<resume>')) step.file = stage(step.id, state.resume);
+    const letter = j.answers.items.find((x) => x.value === '<letter>');
+    if (letter) step.letter = stageLetter(step.id, letter);
     j.step = step;
     const items = j.form.fields.map((f) => ({ f, x: j.answers.items.find((i) => i.id === f.id) }));
     const base = { ok: true, step: step.id, key: j.key, company: j.company, title: j.title, minutes: STEP_MS / 60000 };
     if (email) return { ...base, to: email, ...Object.fromEntries(items.map(({ f, x }) => [f.id, x.value])) };
     return { ...base, url: j.form.url, tab: step.tab, ...(step.file ? { file: step.file } : {}),
-      fill: items.filter(({ x }) => x.by !== 'none').map(({ f, x }) => ({ id: f.id, label: f.label, ...(f.parent ? { parent: f.parent } : {}), value: x.value })),
+      fill: items.filter(({ x }) => x.by !== 'none').map(({ f, x }) => ({ id: f.id, label: f.label, ...(f.parent ? { parent: f.parent } : {}), value: x.value, ...(x.value === '<letter>' ? { file: step.letter } : {}) })),
       leaveEmpty: items.filter(({ x }) => x.by === 'none').map(({ f }) => f.label) };
   }),
 
@@ -308,7 +339,8 @@ const commands = {
       if (String(o.tab) !== step.tab) return { ok: false, why: 'other_tab', say: `This step fills tab ${step.tab}.` };
       if (!samePage(j.form.url, o.url)) return { ok: false, why: 'other_page', say: `This page is not the form of this job (${j.form.url}).` };
       if (step.file && shaFile(step.file) !== state.resume.sha) return { ok: false, why: 'other_file', say: 'The file for this upload changed or is gone. Stop this step.' };
-      const back = readBack(j, j.answers.items, read.fields, step.file ? path.basename(step.file) : null);
+      if (step.letter && readOr(step.letter) !== j.answers.items.find((x) => x.value === '<letter>').letter) return { ok: false, why: 'other_file', say: 'The file for this upload changed or is gone. Stop this step.' };
+      const back = readBack(j, j.answers.items, read.fields, step.file ? path.basename(step.file) : null, step.letter ? path.basename(step.letter) : null);
       if (back.problems.length) return { ok: false, why: 'form', say: 'Put these right, read the whole form again and check again. If you have no answer for one, stop the step.', problems: back.problems };
       fields = back.fields;
     }
@@ -334,6 +366,7 @@ const commands = {
       else if (['sent', 'not_sent'].includes(said) && !words) outcome = 'unknown';
       else if (said === 'stopped' && checked) outcome = 'unknown';
       end(state, j, { outcome, words, kind: o.kind, by: person ? 'person' : 'skill', now });
+      if (o.url && j.stop) j.stop.host = hostOf(o.url);
       if (outcome === 'stopped' && ONCE.includes(o.kind) && !j.back) goBack(j);
       return done(j);
     }
@@ -383,14 +416,15 @@ const commands = {
     return { ok: true, id: s.id, left: Number((block.paid.usd - had - usd).toFixed(4)) };
   }),
 };
-Object.assign(commands, readCommands({ write, input, usage, jobOf, line, iso, SKILL }));
-// The command groups of the search and of the paid calls are merged here, the same way.
+const kit = { write, input, usage, jobOf, line, iso, SKILL };
+Object.assign(commands, readCommands(kit), findCommands(kit));
+// The command group of the paid calls is merged here, the same way.
 
 let out;
 try {
   const [name, ...rest] = process.argv.slice(2);
   if (!name || !Object.hasOwn(commands, name)) throw usage(`Commands: ${Object.keys(commands).join(', ')}. See ${path.join(SKILL, 'INTERFACE.md')}.`);
-  out = await commands[name](parse(rest));
+  out = await commands[name](parse(rest, name));
 } catch (e) {
   out = e instanceof Refused ? e.out : { ok: false, why: 'error', say: e.message };
   process.exitCode = 2;

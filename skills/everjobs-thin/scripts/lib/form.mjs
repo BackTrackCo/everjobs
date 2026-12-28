@@ -15,7 +15,7 @@ const KINDS = {
   work_right: ['words', 'none'],
   pay: ['words', 'none'],
   attest: ['agree', 'words', 'none'],
-  file: ['resume', 'none'],
+  file: ['resume', 'letter', 'none'],
   fact: ['words', 'found', 'resume', 'none'],
   open: ['words', 'found', 'written', 'none'],
 };
@@ -81,13 +81,26 @@ const COUNTS = 'zero one two three four five six seven eight nine ten eleven twe
 const counts = (s) => s.replace(/\p{L}+/gu, (w) => { const n = COUNTS.indexOf(w.toLowerCase()); return n < 0 ? w : n; }); // "five years" says 5
 const isBox = (f) => /check|bool/i.test(f.type);
 // One answer: `by` says where it comes from, and code looks for that. It never judges what an answer means.
+// These only stop a file in the wrong field. Which field is which the writer says.
+const LETTER = /cover[\s-]*letter/i;
+const RESUME_NAMED = /resume|résumé|\bcv\b/i;
 function answerOne(f, a, text) {
+  const named = [f.parent, f.label].join(' ');
+  if (a.by === 'resume' && LETTER.test(named) && !RESUME_NAMED.test(named)) return { bad: 'this field takes a cover letter, so no resume goes there: use by letter, written or none' };
+  if (a.by === 'letter' && RESUME_NAMED.test(named) && !LETTER.test(named)) return { bad: 'this field takes a resume, so no letter goes there' };
   if (a.kind !== undefined && !KINDS[a.kind]) return { bad: `kind is one of ${ORDER.join(', ')}` };
   const kind = kindIn([f.kind, a.kind, /file/i.test(f.type) && 'file']) || 'fact';
   const by = a.by;
   if (!KINDS[kind].includes(by)) return { bad: `a field of the kind ${kind} takes only ${KINDS[kind].join(', ')}` };
   const base = { id: f.id, kind, by };
   if (by === 'none') return f.required ? { wait: { id: f.id, label: f.label, kind, ...(f.parent ? { parent: f.parent } : {}), ...(f.options.length ? { options: f.options } : {}), ...(f.text ? { text: f.text } : {}), ask: String(a.ask || f.label) } } : { item: base };
+  if (by === 'letter') { // a written text that goes up as a file
+    const letter = String(a.value ?? '').trim(), name = flat(a.name);
+    if (!letter) return { bad: 'the value is empty' };
+    if (!name || ![text.resume, text.document].some((t) => hasWords(t, name))) return { bad: 'name is the name of the person, as the resume or the document has it: the file is named after it' };
+    const wrong = draftProblems(letter, `${text.document}\n${text.resume}`);
+    return wrong.length ? { bad: wrong.join('; ') } : { item: { ...base, value: '<letter>', letter, name, ...(a.gap ? { gap: String(a.gap) } : {}) } };
+  }
   if (by === 'resume') return kind === 'file' ? { item: { ...base, value: '<resume>' } } : fits(f, text.whole) || { item: { ...base, value: text.whole } };
   // A box is the person's own act: legal ones only with their words. "This is true" needs none when the reader too saw it as that.
   const quoted = by === 'words' || by === 'found' || by === 'decline' || (by === 'agree' && !(kind === 'attest' && f.kind === 'attest'));
@@ -145,7 +158,7 @@ export function makeAnswers(job, given, text, resume, { place = null, showFirst 
 export const wordsGone = (items, text) => items.filter((x) => x.words && !hasWords(text[x.in], x.words)).map((x) => x.words);
 
 // ---- the read-back ----
-export function readBack(job, items, list, file) {
+export function readBack(job, items, list, file, letter) {
   const live = whole(list);
   const used = new Set();
   const pairs = job.form.fields.map((f) => {
@@ -165,12 +178,13 @@ export function readBack(job, items, list, file) {
     else if (guarded && !blank(x.value)) add(f, 'must stay empty: clear it');
     if (item && item.by === 'decline' && x && x.value && ![].concat(x.value).every((v) => [].concat(item.value).includes(v))) add(f, `must say ${item.value}`);
     if (item && item.value === '<resume>' && x && x.value && ![].concat(x.value).every((v) => path.basename(String(v).replace(/\\/g, '/')) === file)) add(f, `another file than ${file}`);
+    if (item && item.value === '<letter>' && x && x.value && ![].concat(x.value).every((v) => path.basename(String(v).replace(/\\/g, '/')) === letter)) add(f, `another file than ${letter}`);
   }
   for (const x of more) {
     if (x.required !== false && (x.value === undefined || x.value === null || blank(x.value))) add(x, 'a required field that nobody answered');
     else if ((PRIVATE.test(x.label) || GUARDED.includes(x.kind)) && x.value !== undefined && x.value !== null && !blank(x.value)) add(x, 'must stay empty: clear it');
   }
-  const shown = pairs.map(({ f, item, x }) => ({ label: f.label, ...(f.text ? { text: f.text } : {}), ...(f.parent ? { parent: f.parent } : {}), kind: item ? item.kind : f.kind, by: item ? item.by : 'none', ...(item && item.words ? { words: item.words } : {}), ...(item && item.posting ? { posting: item.posting } : {}), ...(item && item.gap ? { gap: item.gap } : {}), ...(item && item.own ? { own: true } : {}), value: x ? x.value ?? null : null, ...(item && item.by !== 'none' ? { answer: item.value } : {}) }));
+  const shown = pairs.map(({ f, item, x }) => ({ label: f.label, ...(f.text ? { text: f.text } : {}), ...(f.parent ? { parent: f.parent } : {}), kind: item ? item.kind : f.kind, by: item ? item.by : 'none', ...(item && item.words ? { words: item.words } : {}), ...(item && item.posting ? { posting: item.posting } : {}), ...(item && item.gap ? { gap: item.gap } : {}), ...(item && item.own ? { own: true } : {}), ...(item && item.letter ? { letter: item.letter } : {}), value: x ? x.value ?? null : null, ...(item && item.by !== 'none' ? { answer: item.value } : {}) }));
   return { problems, fields: [...shown, ...more.map((x) => ({ label: x.label, by: 'the page', value: x.value ?? null }))] };
 }
 
@@ -179,14 +193,15 @@ export const shaFile = (file) => { try { return sha(fs.readFileSync(file)); } ca
 export const resumeFile = (r) => path.join(home(), 'resume', r.name);
 // The browser takes a file only from the session's own folder, so each step gets a copy there, under the file's own name.
 const stageRoot = () => path.join(process.env.CLAUDE_PROJECT_DIR || process.cwd(), '.everjobs-upload');
-export function stage(step, r) {
+function staged(step, name) {
   const root = stageRoot();
   const st = fs.lstatSync(root, { throwIfNoEntry: false });
   if (st && !st.isDirectory()) throw new Refused('no_upload_folder', '.everjobs-upload in the working folder is not a folder.');
-  const file = path.join(root, step, r.name);
+  const file = path.join(root, step, name);
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   fs.writeFileSync(path.join(root, '.gitignore'), '*\n');
-  fs.copyFileSync(resumeFile(r), file);
   return file;
 }
+export function stage(step, r) { const file = staged(step, r.name); fs.copyFileSync(resumeFile(r), file); return file; }
+export function stageLetter(step, { name, letter }) { const file = staged(step, `${name.replace(/[\\/:]/g, ' ')} cover letter.txt`); fs.writeFileSync(file, letter, { mode: 0o600 }); return file; }
 export const unstage = (file) => { if (file && path.basename(path.dirname(path.dirname(file))) === '.everjobs-upload') fs.rmSync(path.dirname(file), { recursive: true, force: true }); };
