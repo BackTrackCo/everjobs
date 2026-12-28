@@ -53,8 +53,8 @@ function refresh($, id) {
 }
 
 const count = (run, stages) => (run.stages || []).filter((s) => stages.includes(s)).length
-// What only the skill knows. The host shows its own bar and count of helpers for a workflow, so the row has neither while the run
-// goes on, and the hook data does not tell where the host shows none.
+// What only the skill knows, said once. The host shows its own bar and count of helpers for a workflow, so the row has neither while
+// the run goes on, and the hook data does not tell where the host shows none. What waits is on the line above the prompt until the end.
 function said(run) {
   if (run.kind === 'find') {
     if (!run.over) return run.label
@@ -64,7 +64,7 @@ function said(run) {
   if (!run.stages) return run.label
   const [sent, wait, stop, unknown] = [['sent'], WAIT, STOP, ['unknown']].map((s) => count(run, s))
   const open = run.total - sent - wait - stop - unknown
-  const parts = [`${sent} sent`, wait && `${wait} waiting for you`, stop && `${stop} stopped`, unknown && `${unknown} may or may not have gone out`, run.over && open && `${open} not finished`]
+  const parts = [`${sent} sent`, run.over && wait && `${wait} waiting for you`, stop && `${stop} stopped`, unknown && `${unknown} may or may not have gone out`, run.over && open && `${open} not finished`]
   return `${run.label}: ${parts.filter(Boolean).join(', ')}`
 }
 

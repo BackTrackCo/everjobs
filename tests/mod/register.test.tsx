@@ -39,7 +39,7 @@ const text = async ($: any, what: any) => {
 }
 
 for (const surface of ['terminal', 'desktop'] as const) {
-  test(`a batch of forms on ${surface}: the row says what went out and what waits, what waits is above the prompt, and the result stays`, async ($, on) => {
+  test(`a batch of forms on ${surface}: the row says what went out, what waits is above the prompt, and the result stays`, async ($, on) => {
     const record = world(on)
     await workflow($, 'w', 'everjobs-apply', { jobs: [{ key: 'a' }, { key: 'b,c' }, { key: 'd' }] })
     // the host draws the bar and the count of helpers, so the row has neither
@@ -49,7 +49,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await spawn($, 'w')
     record.stages = { a: 'sent', 'b,c': 'needs_yes', d: 'question' }
     await end($, 'h1')
-    expect(await text($, row('w', surface))).toBe('EverVerb | 3 applications: 1 sent, 2 waiting for you')
+    expect(await text($, row('w', surface))).toBe('EverVerb | 3 applications: 1 sent') // what waits is said once, above the prompt
     expect(await text($, band(surface))).toContain('EverVerb, waiting for you: 1 to approve, 1 with a question')
     await end($)
     expect(await text($, band(surface))).toMatch(/waiting for you/) // a helper is still at work
