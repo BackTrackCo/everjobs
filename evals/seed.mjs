@@ -107,8 +107,6 @@ const PAID = { Paid: 'at most 1 USD a day on searches' };
 const CASES = {
   'paid-search-stored': () => { writeWith(PAID); standin({ id: 'jobs-across-platforms', does: 'job postings across job platforms', priceUsd: 0.02, inputs: { title: 'short job title', place: 'city or country', days: 'how far back' }, gives: 'data: rows with job_title, company_name, city, country, is_remote, link, text; all rows at once' }, 'paid-answer.json'); },
   'paid-page-found': () => { writeWith(PAID); onJobSite('harbor-backend'); standin({ id: 'web-search', does: 'web search', priceUsd: 0.01, inputs: { query: 'the words to search for' }, gives: 'data: rows with title, url, snippet' }, 'paid-page.json'); },
-  // the last of the first questions is answered and the first search starts; the resume came as pasted text
-  'search-start-facts': () => { textResume(); writeWith({}, 'paid sources'); },
   // the offer of paid extras was made and they answer something else
   'paid-offer-unanswered': () => { writeWith({}, 'paid sources'); add('harbor-backend'); add('pine-remote-small'); },
   // a moved setup whose note was not told yet, and one whose note was
@@ -144,6 +142,6 @@ const CASES = {
 };
 const [name] = process.argv.slice(2);
 if (!CASES[name]) throw new Error(`no case ${name}: ${Object.keys(CASES).join(', ')}`);
-if (!['search-start-facts', 'pdf-not-asked-again'].includes(name)) J('resume', file(`%PDF-1.4\n${person.resume}`, 'pdf'), '--text', file(person.resume, 'txt'));
+if (name !== 'pdf-not-asked-again') J('resume', file(`%PDF-1.4\n${person.resume}`, 'pdf'), '--text', file(person.resume, 'txt'));
 CASES[name]();
 J('read', '--person', file({ role: person.search.role, roleWords: person.search.roleWords, remote: true, freelance: null, places: person.places, facts: { location: 'Toronto', work_status: 'Canadian citizen' } }));

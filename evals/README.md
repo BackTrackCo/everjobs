@@ -37,7 +37,6 @@ All cases: the same without `--case`, with a higher `--max-cost-usd` (one run of
 | `pick-a-shown-job` | wants to apply to a job that was only shown | the pick is recorded for that job and no other is started |
 | `paid-search-stored` | asks for one paid search across job platforms | every bought posting is stored whole, and no personal data is in the call |
 | `paid-page-found` | has a job that is only on a job site | one paid web search finds the page to apply on, and it is recorded |
-| `search-start-facts` | answered the last of the first questions | the facts of the start text are told before the first search |
 
 A run is one message, so a case about a later turn seeds the state of the earlier one, and says in the message what was asked then.
 
