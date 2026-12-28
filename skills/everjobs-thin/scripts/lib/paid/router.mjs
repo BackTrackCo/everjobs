@@ -103,7 +103,7 @@ export function moneyOf(env) {
   if (done) { const usd = costOf(env); return { outcome: 'ok', usd: usd > 0 || (usd === 0 && !paymentSent(env)) ? usd : null }; }
   if (env.status === 'running') return { outcome: 'unknown', usd: null };
   const said = JSON.stringify(env);
-  if (!paymentSent(env) && /\b404\b/.test(said) && /provider_rejected_request/.test(said) && /not found/i.test(said)) return { outcome: 'empty', usd: costOf(env) };
+  if (!paymentSent(env) && /\b404\b/.test(said) && /provider_rejected_request/.test(said) && /not found/i.test(said)) return { outcome: 'empty', usd: provenUnpaid(env) ? 0 : costOf(env) };
   if (provenUnpaid(env)) return { outcome: env.status === 'needs_approval' ? 'approval' : 'unpaid', usd: 0 };
   return { outcome: 'unknown', usd: null };
 }

@@ -8,19 +8,19 @@ import { isNever } from '../sites.mjs';
 // The terms of these sellers allow immediate use only, so their answers are never written to disk.
 export const noSave = (tool) => /^(exa|companyenrich)-/.test(tool);
 
-// The price of this very call. A price "per call" is the price. One that varies with the input is the listed price times the limit that is asked over
-// the limit of the text's example, else the most that the text names. With neither, null: nothing is paid.
+// The price of this very call. A price "per call" is the price. One that varies with the input is the listed price times the count that is asked over
+// the count of the text's example, else the most that the text names. With neither, or with a second price beside it, null: nothing is paid.
 export function priceOf(spec, input) {
   const text = String(spec.text || '');
-  const [, listed, rest] = /Price:\s*\$\s*(\d+(?:\.\d+)?) per call([^\n]*)/i.exec(text) || [];
-  if (!(Number(listed) > 0)) return null;
+  const [, listed, rest] = /^Price:\s*\$\s*(\d+(?:\.\d+)?) per call([^\n]*)/im.exec(text) || [];
+  if (!(Number(listed) > 0) || /\$/.test(rest.replace(/up to \$/i, ''))) return null;
   if (!/varies|up to/i.test(rest)) return Number(listed);
   const most = Number((/up to \$\s*(\d+(?:\.\d+)?)/i.exec(rest) || [])[1]) || null;
   let example = {};
   try { example = JSON.parse((/^Example input:\s*(\{.*\})\s*$/m.exec(text) || [])[1]); } catch {}
-  const counts = Object.keys(example).filter((k) => typeof example[k] === 'number' && example[k] > 0);
+  const counts = Object.keys(example).filter((k) => typeof example[k] === 'number' && example[k] > 0 && /limit|count|max|num|size|results|rows/i.test(k));
   const asked = counts.length === 1 ? Number(input[counts[0]]) : NaN;
-  const usd = asked > 0 ? (Number(listed) * asked) / example[counts[0]] : null;
+  const usd = Number.isInteger(asked) && asked > 0 ? (Number(listed) * asked) / example[counts[0]] : null;
   return usd && most ? Math.min(usd, most) : usd || most;
 }
 
@@ -32,14 +32,18 @@ const free = (h) => {
 };
 // Whether each site that the input names, in a list or as `site:`, is one that we read for nothing.
 export function onlyFree(input) {
+  input = Object.fromEntries(Object.entries(input).filter(([k]) => !/exclude/i.test(k))); // what is left out is not searched
   const named = Object.values(input).filter(Array.isArray).flat().filter((h) => typeof h === 'string' && /^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i.test(h)).map((h) => h.replace(/^https?:\/\//i, ''));
   const all = named.length ? named : [...Object.values(input).join(' ').matchAll(/(?:^|\s)site:([^\s)]+)/gi)].map((m) => m[1]);
   return all.length > 0 && all.every((h) => free(h.toLowerCase()));
 }
 
-// What no query holds: the person's name, email, phone and profile handles, as their resume and their document give them.
+// What no input holds: the person's name, email, phone and profile handles, as their resume and their document give them.
+const undated = (t) => t.replace(/\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?)?/g, ' '); // a date and time is no phone number
+const plain = (t) => { try { t = decodeURIComponent(t); } catch {} return ` ${t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ')} `; };
+const values = (v) => (v && typeof v === 'object' ? Object.values(v).flatMap(values) : [String(v ?? '')]);
 export function personalOf(resume, document) {
-  const both = `${resume}\n${document}`;
+  const both = undated(`${resume}\n${document}`);
   const out = [];
   const add = (label, value) => out.push({ label, value: value.toLowerCase() });
   for (const e of both.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g) || []) {
@@ -49,17 +53,21 @@ export function personalOf(resume, document) {
   }
   for (const m of both.match(/\+?\d[\d ().-]{5,}\d/g) || []) { const d = m.replace(/\D/g, ''); if (d.length >= 10 && d.length <= 15) out.push({ label: 'phone', digits: d.slice(-10) }); }
   for (const m of both.matchAll(/(?:linkedin\.com\/in|github\.com)\/([A-Za-z0-9_-]{5,})(?=\/?(?:[\s)\],;|?#.!:]|$))/gi)) add('profile link', m[1]);
+  const fullName = (n) => out.push({ label: 'name', words: plain(n).trim().split(' ') }); // in any order, also with its parts in two fields
   const line = (name) => [...document.matchAll(new RegExp(`^[\\s*-]*${name}:\\s*(.+?)\\s*$`, 'gim'))].map((m) => m[1]);
-  for (const name of [...line('(?:full )?name'), line('first name').concat(line('last name')).join(' ')]) if (name.trim().split(/\s+/).length > 1) add('name', name.trim());
+  for (const name of [...line('(?:full )?name'), line('first name').concat(line('last name')).join(' ')]) if (name.trim().split(/\s+/).length > 1) fullName(name);
   for (const p of line('(?:phone|mobile)(?: number)?')) { const d = p.replace(/\D/g, ''); if (d.length >= 7) out.push({ label: 'phone', digits: d.slice(-10) }); }
   // The name stands in one of the first lines of a resume, and one of its words shows in an email's part before the @. A title does not.
   const locals = (both.match(/[A-Za-z0-9._%+-]+(?=@)/g) || []).join(' ').toLowerCase();
   const name = resume.split('\n').slice(0, 5).flatMap((l) => l.split(/[|,]| - /)).map((p) => p.replace(/^[\s#*]+|[\s*]+$/g, '').split(/\s+/))
     .find((w) => w.length >= 2 && w.length <= 4 && !/\d/.test(w.join('')) && w.some((x) => x.length >= 3 && locals.includes(x.toLowerCase())));
-  if (name) add('name', name.join(' '));
-  return (q) => {
-    const t = q.toLowerCase();
-    return out.find((x) => (x.value ? t.includes(x.value) : t.replace(/\D/g, '').includes(x.digits)))?.label || null;
+  if (name) fullName(name.join(' '));
+  return (input) => {
+    const all = values(input);
+    const text = plain(all.join(' ').replace(/(?:linkedin\.com\/in|github\.com)\/[\w-]+/gi, ' ')); // a profile link has its own rule above
+    const holds = (x) => (x.words ? x.words.every((w) => text.includes(` ${w} `)) : x.digits ? all.some((v) => undated(v).replace(/\D/g, '').includes(x.digits))
+      : all.some((v) => v.toLowerCase().includes(x.value)) || (x.label === 'name' && text.includes(` ${x.value} `)));
+    return out.find(holds)?.label || null;
   };
 }
 
@@ -68,7 +76,7 @@ const at = (o, p) => p.split('.').reduce((v, k) => (v && typeof v === 'object' &
 const first = (o, names) => { for (const n of names.split(' ')) { const v = at(o, n); if (v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && !v.length)) return v; } return ''; };
 const str = (o, names) => { const v = first(o, names); return typeof v === 'string' || typeof v === 'number' ? String(v).trim() : ''; };
 const num = (o, names) => { const v = first(o, names); return typeof v === 'number' ? v : null; };
-const date = (v) => { const d = typeof v === 'number' ? v * (v > 1e12 ? 1 : 1000) : Date.parse(v); return v && d > 0 ? new Date(d).toISOString() : null; };
+const date = (v) => { const d = typeof v === 'number' ? v * (v > 1e12 ? 1 : 1000) : Date.parse(v); return v && d > 0 && d < 8e15 ? new Date(d).toISOString() : null; };
 const http = (u) => /^https?:\/\//i.test(u);
 function lists(v, out = [], depth = 0) {
   if (Array.isArray(v)) out.push(v);
@@ -85,8 +93,10 @@ const posting = (r) => {
   if (http(own) && !options.some((o) => o.url === own)) options.unshift({ url: own, publisher: str(r, 'job_publisher publisher') });
   const description = str(r, 'job_description description description_text');
   if (!title || !employer || !(description || http(link) || options.length)) return null;
-  const [min, max] = [num(r, 'job_min_salary min_salary salaryMin ai_salary_min_value ai_salary_value'), num(r, 'job_max_salary max_salary salaryMax ai_salary_max_value ai_salary_value')];
   const places = [first(r, 'locations_normalized locations_derived locations')].flat().filter((p) => p && typeof p === 'string');
+  // a person has a title and a company too, and so has a piece of news
+  if (str(r, 'name full_name fullName first_name firstName') || !(description || options.some((o) => o.url !== link) || str(r, 'job_city city country location date_posted employment_type employmentType') || places.length)) return null;
+  const [min, max] = [num(r, 'job_min_salary min_salary salaryMin ai_salary_min_value ai_salary_value'), num(r, 'job_max_salary max_salary salaryMax ai_salary_max_value ai_salary_value')];
   // pay with no currency is US dollars only for a job in the US or in no named country
   const currency = str(r, 'job_salary_currency salary_currency currency ai_salary_currency') || (!country || /^(us|usa|united states(?: of america)?)$/i.test(country) ? 'USD' : '');
   return {
@@ -116,16 +126,13 @@ const page = (r) => {
   return http(url) ? { url, title: str(r, 'title'), snippet: [first(r, 'highlights text summary')].flat().join(' '), postedAt: date(first(r, 'publishedDate published_date published date')) } : null;
 };
 const objectsOf = (l) => l.filter((x) => x && typeof x === 'object');
-// The list of the answer that gives the most: {items, postings, results}. `items` is null when the answer holds no list at all.
+// The rows of all lists of the answer: {items, postings, results}. `items` is null when the answer holds no list at all.
 export function rowsOf(result) {
-  const read = lists(result).map((l) => {
-    const items = objectsOf(l);
-    const postings = items.map((x) => project(x) || posting(x));
-    const results = items.map((x, i) => (postings[i] ? null : post(x) || page(x)));
-    return { items: items.length, postings: postings.filter(Boolean), results: results.filter(Boolean) };
-  });
-  const size = (x) => x.postings.length + x.results.length;
-  return read.sort((a, b) => size(b) - size(a) || b.items - a.items)[0] || { items: null, postings: [], results: [] };
+  const all = lists(result);
+  const items = all.flatMap(objectsOf);
+  const postings = items.map((x) => project(x) || posting(x));
+  const results = items.map((x, i) => (postings[i] ? null : post(x) || page(x)));
+  return { items: all.length ? items.length : null, postings: postings.filter(Boolean), results: results.filter(Boolean) };
 }
 export const linksOf = (result) => lists(result).flatMap(objectsOf).map(page).filter(Boolean);
 // The text of one page: the longest one that the answer holds under a name for it.

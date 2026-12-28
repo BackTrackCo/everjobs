@@ -4,7 +4,7 @@ Free sources are enough to work with. Paid ones reach what the free ones cannot.
 
 **1. One offer**, before the first paid search and not before the free ones have brought a list. In your own words, in a few sentences, and the free search goes on without an answer:
 - What it adds for them, by what the free sources did not reach this time: job platforms, hiring posts on social sites, freelance marketplaces, and who hires at a company.
-- What it costs, fees included: a search less than one US cent, so 20 searches a day come to 2 to 3 USD a month. Finding who hires at one company costs 1 to 3 US cents.
+- What it costs, fees included: most searches less than one US cent, so 20 searches a day come to 2 to 3 USD a month. Postings from companies' own career sites are paid by the posting, about 0.75 USD for 100, so a wide first search can use up a month's amount by itself. Finding who hires at one company costs 1 to 3 US cents.
 - They add money once, 5 USD or more, and nothing renews. They name the most you may spend, a day, a week or a month.
 
 Name no seller of data. A no is a no: take "paid sources" out of the line "Not asked yet", write their no under "My goal and pace", and go on free. It is not offered again unless they bring it up.

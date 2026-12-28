@@ -96,16 +96,18 @@ async function finish(kit, c, env) {
   // Jobs, posts and links are stored. What code cannot read goes back to the helper: a short answer as it is, else a file.
   const { items, postings, results } = rowsOf(result);
   const got = { items: 0, added: 0, known: 0, posts: 0 };
+  const not = []; // rows that were bought and not stored, with the reason
   for (const [name, rows] of Object.entries({ postings, results })) {
     if (!rows.length) continue;
     const r = await takeResults({ obj: { [name]: rows }, foundBy: c.search });
     for (const k of Object.keys(got)) got[k] += r[k];
+    not.push(...r.refused, ...r.notes);
   }
   const unread = items === null ? null : items - postings.length - results.length;
-  const back = unread === 0 ? {} : { ...(unread ? { unread } : {}), ...(small ? { result } : noSave(c.tool) ? {} : { file: answerFile(c, result) }) };
-  kit.write((state) => Object.assign((state.search?.history || []).find((h) => h.id === c.search) || {}, { found: got.items, new: got.added, ...(items === null && small ? { answer: result } : {}) }));
+  const back = { ...(not.length ? { notStored: not } : {}), ...(unread === 0 && items ? {} : { ...(unread ? { unread } : {}), ...(small || noSave(c.tool) ? { result } : { file: answerFile(c, result) }) }) };
+  kit.write((state) => Object.assign((state.search?.history || []).find((h) => h.id === c.search) || {}, { found: got.items, new: got.added, ...(!items && small && !noSave(c.tool) ? { answer: result } : {}) }));
   drop(c);
-  if (items === 0) return { ...out, status: 'empty' };
+  if (items === 0) return { ...out, status: 'empty', ...back };
   if (items === null) return { ...out, status: 'ok', ...back };
   return { ...out, status: 'ok', found: got.items, new: got.added, known: got.known, posts: got.posts, ...back };
 }
@@ -159,6 +161,7 @@ async function buy(kit, client, c) {
     const unclear = (s) => ['unknown', 'pending'].includes(s?.outcome);
     const again = (say) => ({ no: { why: 'again', say } });
     if (unclear(last) && unclear(before.at(-2))) return again('This call ended with no clear answer twice, so it may have been paid twice. It is not made again.');
+    if (last?.outcome === 'pending' && now - Date.parse(last.at) < TIMEOUTS.run + TIMEOUTS.collect) return again('This same call may still run. Look again later.');
     if (last && Date.parse(last.at) >= periodStart(now, 'day')) return again(`This same call was made today already.${unclear(last) ? ' It ended with no clear answer, so it may have been paid.' : ''}`);
     if (last && c.once && !unclear(last)) return again('This was paid for this job already.');
     const no = refusal(state, block, c.for, usd, now);
@@ -206,9 +209,10 @@ function callsOf(o, kit, state, block) {
   const list = where ? kit.input(where) : null;
   if (!Array.isArray(list) || !list.length || (j && list.length > 1) || list.some((r) => typeof r?.tool !== 'string' || !r.input || typeof r.input !== 'object' || Array.isArray(r.input))) return refuse('bad_file', `Nothing was paid. The file is [{"tool": "<id>", "input": {...}}]. J paid tools "${read ? 'read the full text of a web page' : j ? 'web search' : '<what you need>'}" lists tools, and J paid tools --id <id> gives the inputs of one.${read ? ` The page: ${j.url}` : j ? ' One search for one job.' : ''}`);
   const names = personal();
-  const named = list.map((r) => names(JSON.stringify(r.input))).find(Boolean);
+  const named = list.map((r) => names(r.input)).find(Boolean);
   if (named) return refuse('bad_file', `Nothing was paid. An input holds the person's ${named}, and a paid call never names them.`);
-  if (read && !JSON.stringify(list[0].input).includes(j.url)) return refuse('bad_file', `Nothing was paid. The input does not hold the link of this job: ${j.url}`);
+  // another page's text would become this job's posting
+  if (read && [...new Set(JSON.stringify(list[0].input).match(/https?:\/\/[^\s"'<>\\]+/g))].join() !== j.url) return refuse('bad_file', `Nothing was paid. The input holds this link and no other: ${j.url}`);
   return { calls: list.map(({ tool, input }) => {
     const call = { for: what, tool, input, what: `${tool}: ${JSON.stringify(input).slice(0, 160)}` };
     if (j) return { ...call, kind: read ? 'read' : 'page', key: j.key, sig: sigOf(read ? 'read' : 'page', j.key), once: true };
@@ -262,7 +266,7 @@ async function paid(o, kit) {
     const bad = stopped && { why: stopped.status === 'needs_approval' ? 'needs_approval' : stopped.why, say: stopped.status === 'needs_approval' ? `EverVerb asks for your approval before this call, so it was not made: ${stopped.reason}` : stopped.reason };
     if (one) {
       const { tool, input, status, why, reason, usd, ...got } = results[0];
-      return { ok: status === 'ok', spent: usd > 0, ...(status === 'ok' ? got : { why: why || status, say: bad?.say || reason }), ...rest, ...more };
+      return { ok: status === 'ok', spent: usd > 0, ...(status === 'ok' ? got : { why: why || status, say: bad?.say || reason, ...(got.twice ? { twice: got.twice } : {}) }), ...rest, ...more };
     }
     return { ok: !bad, ...(bad || {}), results, ...rest, ...more };
   } finally { await client?.close(); }

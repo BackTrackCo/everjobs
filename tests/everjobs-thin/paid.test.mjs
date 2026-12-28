@@ -79,6 +79,10 @@ test('the price is reserved for the input that is asked, by the text of the tool
     [BY_ROW + EXAMPLE, { title: 'engineer', limit: '4' }, 0.03],
     [BY_ROW + EXAMPLE, { title: 'engineer' }, 8.25],
     [BY_ROW, { title: 'engineer', limit: 1 }, 8.25],
+    [BY_ROW + EXAMPLE, { title: 'engineer', limit: 0.1 }, 8.25],
+    [BY_ROW + EXAMPLE.replace('limit', 'days'), { title: 'engineer', days: 1 }, 8.25],
+    [`Others ask Price: $0.0001 per call.\n${BY_ROW}${EXAMPLE}`, { title: 'engineer', limit: 100 }, 0.75],
+    ['Price: $0.02 per call plus $0.002 per result', { query: 'x' }, null],
     ['Price: $0.001 per posting', { query: 'x' }, null],
     ['Price: $abc per call', { query: 'x' }, null],
   ]) {
@@ -172,9 +176,11 @@ test('a call that still runs is asked for free until it settles', () => {
 });
 
 test('the person is named in no query', () => {
-  const t = setup({ resume: 'Robin Vale\nrobin.vale@example.org\n+1 416 555 0134\n' });
+  const t = setup({ resume: 'Robin Vale\nrobin.vale@example.org\n+1 416 555 0134\nWake set on 2026-12-28 10:00.\n' });
+  for (const input of [{ first_name: 'Robin', last_name: 'Vale' }, { q: 'Vale, Robin' }, { q: 'robin-vale' }, { q: 'Robin%20Vale' }]) assert.equal(t.search([{ tool: 'any-tool', input }]).why, 'bad_file', JSON.stringify(input));
   for (const query of ['jobs for Robin Vale', 'robin.vale@example.org', 'call 416-555-0134']) assert.equal(t.search(SEARCH(query)).why, 'bad_file', query);
   assert.equal(t.calls(), 0);
+  assert.equal(t.search([{ tool: 'any-tool', input: { title: 'engineer', date_created_lt: '2026-12-28T10:30:00Z', limit: 100 } }]).ok, true, 'a time is no phone number');
 });
 
 test('a search of sites that we read for nothing pays nothing', () => {
@@ -191,6 +197,8 @@ test('a posting is read once, and never one whose text came from the employer', 
   const no = read('https://jobs.lever.co/examplegears/1');
   assert.deepEqual([no.ok, no.why, t.calls()], [false, 'employer_text', 0]);
   assert.equal(read('https://jobs.example.invalid/9', 'https://other.example.invalid/1').why, 'bad_file', 'the text of another page is not stored for this job');
+  assert.equal(read('https://jobs.example.invalid/9', 'https://jobs.example.invalid/92').why, 'bad_file');
+  assert.equal(read('https://jobs.example.invalid/9', 'https://jobs.example.invalid/9 https://jobs.example.invalid/8').why, 'bad_file');
   const r = read('https://jobs.example.invalid/9');
   assert.deepEqual([r.ok, r.spent, r.text], [true, true, 'The whole posting of a billing engineer.'], JSON.stringify(r));
   assert.equal(t.show('https://jobs.example.invalid/9').desc, 'The whole posting of a billing engineer.');
@@ -303,5 +311,10 @@ test('what a tool returns is stored by its fields, and what code cannot read goe
   // a tool of another kind stores no job
   const people = answer({ leads: [{ firstname: 'Sam', currentJobTitle: 'CTO', currentCompanyName: 'Example Widgets', profileUrl: 'https://www.linkedin.com/in/sam-example' }] });
   assert.deepEqual([people.r.new, people.r.unread, people.r.result.leads.length], [0, 1, 1]);
+  for (const row of [{ name: 'Sam', title: 'CTO', company: 'Example Widgets', url: 'https://example.invalid/sam' }, { title: 'Example Widgets hires', company: 'Example Widgets', url: 'https://example.invalid/news' }]) assert.equal(answer([row]).r.new, 0, JSON.stringify(row));
   assert.equal(answer([]).r.status, 'empty');
+  // nothing that was bought is lost without a word
+  assert.equal(answer({ featured: [own(1)], jobs: [own(2), own(3)] }).r.new, 3);
+  assert.deepEqual(answer({ count: 57, filters: [] }).r.result, { count: 57, filters: [] });
+  assert.equal(answer([{ ...own(1), date_posted: 1.7e18 }]).r.new, 1);
 });
