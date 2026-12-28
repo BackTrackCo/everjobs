@@ -1,8 +1,8 @@
 import { sha } from './dedupe.mjs';
 import { canonical } from './overlay.mjs';
 import { guardExact, guardNear } from './guards.mjs';
-import { verdictStale } from './wants.mjs';
-import { passedCheck } from './store.mjs';
+import { notForThem, verdictStale } from './wants.mjs';
+import { ACTIONS, passedCheck } from './store.mjs';
 
 // Email goes out through the person's Gmail connector, which only the model can call; code decides what may go. An email
 // goes only to an address the poster published in the post itself, kept only when it appeared word for word in that post
@@ -23,7 +23,7 @@ export function candidates(state) {
   }
   for (const [jobKey, list] of Object.entries(state.contacts || {})) {
     const job = state.jobs[jobKey];
-    if (!passedCheck(job)) continue; // the contacts of a job that is new, skipped or not checked get no email
+    if (!passedCheck(job) || notForThem(job)) continue; // the contacts of a job that is new, skipped or not checked get no email
     for (const c of list || []) {
       if (c.channel !== 'email' || !c.email || c.emailFromPost !== true || !c.intro) continue;
       out.push({ ref: `contact:${jobKey}:${c.name}`, to: c.email, subject: c.intro.subject || '', text: c.intro.text, employer: job ? job.company : '', role: job ? job.title : '', job: jobKey });
@@ -40,11 +40,20 @@ export function pending(state) {
   const e = emailState(state);
   return candidates(state).filter((c) => !FINAL.includes((e.drafts[c.id] || {}).status));
 }
+// The email consent is for the jobs that go out. When the reader holds a job back more than their way of applying does (one they only
+// want to see, or to see first), its email goes once they pick the job, or say yes to the email.
+const USUAL = { auto_no_new: 'send', open_only: 'show' };
+function withJob(state, c, profile) {
+  const job = state.jobs[c.job];
+  const e = emailState(state);
+  return Boolean(job && !job.kept && emailConsentCurrent(state) && e.connector !== 'drafts' && (e.drafts[c.id] || {}).status !== 'approved'
+    && ACTIONS.indexOf(job.action) < ACTIONS.indexOf(USUAL[profile.applyMode] || 'prepare'));
+}
 // The drafts that are work or a wait for the person: one to an address already approached within 90 days can never be sent, so it
 // is not an item that comes back (the handout queue still names it).
-export function due(state, now = Date.now()) {
+export function due(state, profile, now = Date.now()) {
   const e = emailState(state);
-  return pending(state).filter((c) => !(e.sent[lower(c.to)] && now - Date.parse(e.sent[lower(c.to)]) < REPEAT_DAYS * DAY));
+  return pending(state).filter((c) => !withJob(state, c, profile) && !(e.sent[lower(c.to)] && now - Date.parse(e.sent[lower(c.to)]) < REPEAT_DAYS * DAY));
 }
 
 export function addBatch(state, now = Date.now()) {
@@ -69,11 +78,12 @@ export function recipientProblem(state, c, overlay, profile, { unattended = fals
   // A company that only resembles an excluded one waits for the person: an address under the email consent alone is not sent to it.
   if (unattended && c.employer && guardNear({ company: c.employer }, overlay, 'exclude_company')) return 'near_excluded_company';
   if (unattended && c.job) {
-    const floor = (profile.unattended || {}).minScore;
+    const floor = profile.emailMinScore;
     const job = state.jobs[c.job];
     if (typeof floor === 'number' && !(job && typeof job.fit === 'number' && job.fit >= floor)) return 'below_score_floor';
     // A verdict that judged other wants, or an older text of the job, is not one to send on: the job is reviewed again first.
     if (job && verdictStale(job, profile)) return 'review_due';
+    if (withJob(state, c, profile)) return 'waits_for_job';
   }
   return null;
 }

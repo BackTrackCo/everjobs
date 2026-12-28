@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { mkJob, partId, runJobs, tmpHome, writerReads } from './helpers/env.mjs';
 
-// An answer about the right to work, sponsorship or citizenship depends on the job's place: it fills only its own job, and the writer
-// answers the next job from the person's note.
+// An answer about the right to work, sponsorship or citizenship depends on the job's place: the writer answers each form from the person's
+// words, and no answer is saved beside them.
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+const { addAnswer, loadAnswers } = await import('../../skills/everjobs-start/scripts/lib/answers.mjs');
 const J = (...a) => runJobs(home, a);
 const dir = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search');
 const SPONSOR = 'Will you now or in the future require sponsorship?'; // the test writer's map: work
@@ -34,30 +35,94 @@ const field = (j) => store.loadState().jobs[j.key].sheet.fields.find((f) => f.la
 const asked = (r) => r.json.cards.flatMap((c) => c.questions.map((q, i) => ({ id: c.ids[i], text: q.question })));
 const profileFacts = () => JSON.parse(fs.readFileSync(path.join(dir(), 'profile.json'), 'utf8')).facts;
 
-test('the sponsorship question is asked for each job, its answer fills only that job, and it goes into the person\'s note', () => {
-  reset({ places: ['Toronto', 'New York'] });
-  const ca = prepared(1, 'Maple Placeholder', TORONTO);
-  const us = prepared(2, 'Hudson Placeholder', NEW_YORK);
-  const r = J('ask', 'facts');
+// A form that waits for the writer, and one writer round over every form that waits: `says` maps a company to its answer.
+const asking = (n, company, label = SPONSOR, place = TORONTO) => { const j = mkJob({ key: `https://boards.greenhouse.io/co${n}/jobs/${n}`, status: 'shortlisted', company, title: 'Backend Engineer', mark: 'fit', fit: 90, action: 'send', fieldMap: {}, questions: [{ id: 'work', ...sel(label) }], ...place }); store.updateState((s) => { s.jobs[j.key] = j; }); return j; };
+const round = (says) => {
+  J('work');
+  const prompt = writerReads(J('write-prompt', '--round').json);
+  const waiting = Object.values(store.loadState().jobs).filter((j) => j.needsWriting);
+  const file = path.join(home, 'round.json');
+  const each = (value) => Object.fromEntries(waiting.map((j) => [j.key, { [j.questions.at(-1).id]: value(j) }])); // the work question is the form's last
+  fs.writeFileSync(file, JSON.stringify({ map: each(() => 'work'), answers: each((j) => says[j.company]) }));
+  const r = J('write-result', '--round', '--result', file, ...partId(home));
   assert.equal(r.code, 0, r.stdout);
-  const qs = asked(r);
+  return prompt;
+};
+const yes = (j) => { J('ask', 'approval', '--key', j.key); assert.equal(J('approve', j.key).code, 0); };
+const now = (j) => { const x = store.loadState().jobs[j.key]; return [(x.sheet.fields.find((f) => f.id === 'work') || {}).value, x.status, Boolean(store.loadState().approvals[j.key])]; };
+
+test('the sponsorship question is asked for each job; what they answer is kept only in their words, and the writer fills each form from them', () => {
+  reset({ places: ['Toronto', 'New York'] });
+  const ca = asking(1, 'Maple Placeholder');
+  const us = asking(2, 'Hudson Placeholder', SPONSOR, NEW_YORK);
+  round({});
+  const qs = asked(J('ask', 'facts'));
   assert.equal(qs.length, 2, 'one question per job, never one answer for both');
   const caQ = qs.find((q) => /Maple Placeholder asks, for its job in Toronto/.test(q.text));
   assert.ok(caQ, 'each question names the company and the job\'s place');
   assert.doesNotMatch(caQ.text, /Hudson/);
-  assert.equal(J('facts', 'answer', caQ.id, 'No').code, 0);
-  assert.deepEqual([field(ca).value, field(ca).tag], ['No', 'answer']);
-  assert.equal(store.loadState().jobs[ca.key].sheet.passed, true);
-  assert.equal(field(us), undefined, 'the US job is not filled with the Canada answer');
-  assert.equal(profileFacts().requires_sponsorship, undefined, 'never one stored fact for every job');
-  assert.equal(profileFacts().work_status, `${SPONSOR} (Maple Placeholder, Toronto, ON): No`, 'the answer goes into the note, with its job and place, for the writer');
-  // a later Canada job is not filled from storage either: the writer answers it from the note
-  const ca2 = prepared(3, 'Cedar Placeholder', VANCOUVER);
-  assert.equal(field(ca2), undefined);
-  // the same answer given in chat for the US job also fills only that job and joins the note
-  assert.equal(J('answer', 'add', '--label', SPONSOR, '--value', 'Yes', '--key', us.key).code, 0);
-  assert.deepEqual([field(us).value, field(ca2)], ['Yes', undefined]);
-  assert.match(profileFacts().work_status, /\n.*\(Hudson Placeholder, New York, NY\): Yes$/);
+  for (const r of [J('facts', 'answer', caQ.id, 'No'), J('answer', 'add', '--key', us.key, '--label', 'work', '--value', 'No')]) assert.match(r.json.next, /J fact set work_status/);
+  assert.deepEqual([loadAnswers().entries, now(ca)[0], now(us)[0]], [[], undefined, undefined], 'code keeps no answer of its own');
+  assert.deepEqual(J('fact', 'set', 'work_status', 'No sponsorship needed for jobs in Canada.').json.readAgain, [ca.key, us.key]);
+  assert.match(round({ 'Maple Placeholder': 'No' }), /No sponsorship needed for jobs in Canada\./);
+  assert.deepEqual([now(ca)[0], now(us)[0]], ['No', undefined]);
+  assert.match(J('report').stdout, /new answer, "Will you now or in the future require sponsorship\?": No/, 'a report that asks for the yes shows it');
+  assert.deepEqual(asked(J('ask', 'facts')).map((q) => /Hudson/.test(q.text)), [true], 'their words do not settle the US job: only it asks again');
+});
+
+test('a form that waits in Chrome with a bot check or a code is not filled again when a fact changes: they may have submitted it', () => {
+  for (const reason of ['captcha', 'email_code']) {
+    reset({});
+    const j = asking(1, 'Maple Placeholder');
+    round({ 'Maple Placeholder': 'No' });
+    store.updateState((s) => { s.jobs[j.key].fillReady = { at: new Date().toISOString(), [reason]: true }; });
+    assert.equal(J('fact', 'set', 'email', 'pat.new@example.test').code, 0);
+    assert.equal(store.loadState().jobs[j.key].fillReady?.[reason], true);
+  }
+});
+
+test('an answer about sponsorship for Toronto never stays on the form when the job is now in San Francisco', () => {
+  const both = { city: 'Toronto', region: 'ON', rawLocation: 'Toronto, ON | San Francisco, CA' };
+  const [toronto, sf] = [{ office: 'Toronto, ON' }, { office: 'San Francisco, CA' }];
+  for (const [name, was, then] of [
+    ['both reads name an office', { ...both, ...toronto }, sf],
+    ['the first read named none', { ...both, office: null }, sf],
+    ['the board adds the office', { rawLocation: 'Toronto, ON', office: null }, { ...both, ...sf }],
+    ['the board drops Toronto', { ...both, ...toronto }, { city: 'San Francisco', region: 'CA', rawLocation: 'San Francisco, CA', office: null }],
+  ]) for (const from of ['the writer', 'an answer that main saved']) {
+    reset({ facts: { work_status: 'No sponsorship needed in Canada.' } });
+    const j = asking(1, 'Acme', SPONSOR, was);
+    round({ Acme: 'No' });
+    if (from === 'an answer that main saved') {
+      addAnswer({ question: SPONSOR, field: 'work', answer: 'No', how: 'typed', source: j.key, type: sel('').type, perJob: true });
+      store.updateState((s) => { delete s.jobs[j.key].fieldMap.work.by; }); // main did not save what a reading rests on
+    } else assert.equal(now(j)[0], 'No');
+    const { office, ...place } = then;
+    store.updateState((s) => { Object.assign(s.jobs[j.key], place); });
+    J('profile', 'set', '{"search":{"role":"engineer","roleWords":["golang"]}}'); // the job is read again
+    const { rev } = J('review', 'show', j.key).json.jobs[0];
+    assert.equal(J('ops', JSON.stringify([{ op: 'rank', key: j.key, rev, fit: 90, action: 'send', office, line: 'fits' }])).code, 0);
+    J('work');
+    assert.deepEqual(now(j).slice(0, 2), [undefined, 'shortlisted'], `${name}, ${from}`);
+    assert.match(round({}), /"place": ?"San Francisco/);
+    assert.deepEqual([now(j)[0], store.loadState().jobs[j.key].sheet.unanswered.map((u) => u.id)], [undefined, ['work']], `${name}, ${from}: their words do not settle it, so they are asked`);
+  }
+});
+
+test('they correct what they said about sponsorship: every form not sent yet goes back to the writer, and a yes counts only where the answer stays the same', () => {
+  reset({ facts: { work_status: 'I need no sponsorship.' } });
+  const [a, b, tab] = [asking(90, 'Acme'), asking(91, 'Globex', 'Can you start without a work permit check?'), asking(92, 'Initech')];
+  round({ Acme: 'No', Globex: 'Yes', Initech: 'No' });
+  for (const j of [a, b, tab]) yes(j);
+  store.updateState((s) => { s.jobs[tab.key].fillReady = { at: new Date().toISOString(), tab: 't1' }; });
+  const r = J('fact', 'set', 'work_status', 'I need sponsorship.').json;
+  assert.deepEqual(r.readAgain, [a.key, b.key]);
+  assert.match(r.say, /Initech is already filled in an open tab/);
+  assert.deepEqual(now(a), [undefined, 'shortlisted', true], 'nothing goes out before the writer read the new words');
+  J('ask', 'approval', '--key', tab.key);
+  assert.equal(J('approve', tab.key, '--submit-now').json.why, 'sheet_changed', 'the filled form is not submitted with the old answer');
+  assert.match(round({ Acme: 'Yes', Globex: 'Yes', Initech: 'Yes' }), /I need sponsorship\./);
+  assert.deepEqual([a, b, tab].map(now), [['Yes', 'apply_ready', false], ['Yes', 'apply_ready', true], ['Yes', 'apply_ready', false]]);
 });
 
 test('fill-only set for a job or its company after its sheet was built: the attestation the sheet ticked waits for the person', () => {
@@ -96,8 +161,9 @@ test('a browser stop stays when an answer builds the sheet again', () => {
     assert.equal(field(a), undefined, `${applyMode}: the sheet was built again, still open`);
     const parked = store.loadState().jobs[a.key].parked;
     assert.ok(parked && parked.reasons.includes('captcha'), `${applyMode}: the captcha stop stays until the person lifts it`);
-    // the person answers again: the sheet passes, the hold for the answer goes and the stop stays
-    assert.equal(J('answer', 'add', '--label', SPONSOR, '--value', 'No', '--key', a.key).code, 0);
+    // the person answers: the sheet passes, the hold for the answer goes and the stop stays
+    J('fact', 'set', 'work_status', 'No sponsorship needed.');
+    round({ 'Stopgap Placeholder': 'No' });
     assert.equal(field(a).value, 'No');
     assert.deepEqual(store.loadState().jobs[a.key].parked.reasons, ['captcha'], `${applyMode}: only the stop is left`);
   }

@@ -116,6 +116,7 @@ test('the handout names the staged path and the steps; a stop, the last check an
     assert.equal(h.stage, `J uploads stage ${job.key}`);
     assert.equal(h.unstage, `J uploads unstage ${job.key}`);
     for (const later of [['may-submit', h.step, 'h'], ['stop', job.key, '--step', h.step, '--kind', 'unknown_field'], ['submitted', job.key], ['ops', JSON.stringify([{ op: 'transition', key: job.key, to: 'submitted' }])]]) {
+      store.updateState((s) => { s.applications = []; s.jobs[job.key].status = 'apply_ready'; });
       J('uploads', 'stage', job.key);
       assert.ok(fs.existsSync(path.join(dir, '.job-search-upload')));
       J(...later);
