@@ -28,7 +28,7 @@ Use the person's current preferences to find jobs and act only within their perm
 
 ## Start and recover
 
-- **Every start, after compaction or `/resume`,** whatever they ask for: `J tenjin`, `J start status`, `J chrome set on|off`, `J rc set on|unknown`, `J arm`, then `J work --commit`, then `J watch` last. After `claude --chrome --resume` nothing runs until the person writes: run the same list then.
+- **Every start, after compaction or `/resume`:** `J tenjin`, `J start status`, `J chrome set on|off`, `J rc set on|unknown`, `J arm`, then `J work --commit`, then `J watch` last. After `claude --chrome --resume` nothing runs until the person writes: run the same list then.
 - **`J watch`:** Bash with `run_in_background: true`. It exits when work is due and refuses to start while due work is unclaimed. Start it again after each round and on `watcher: stopped`.
 - **To run on its own,** everjobs needs this session open, the computer awake and Chrome open. Say so once to a person who wants daily rounds or automatic sending.
 - **On `upkeep`:** do each `todo` item, then run `J start status`. After an update, read the guides and `wave.js` again before you use them. When an output carries the update list (`notes`), say it as printed, then run `J notes seen`.
