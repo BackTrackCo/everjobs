@@ -1,7 +1,7 @@
 // What the moved files take from the old store, profile, rules and paths, over the new store.
 import fs from 'node:fs';
 import path from 'node:path';
-import * as store from '../store.mjs';
+import * as store from './store.mjs';
 
 const filled = (state) => {
   const search = (state.search ||= {});
