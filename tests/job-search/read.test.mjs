@@ -136,7 +136,7 @@ test('J list gives the best first, a line each with the key last, and other jobs
   h.add('a', { fit: 55, mark: 'possible' }); h.add('b', { fit: 90, found: 'LinkedIn' }); h.add('c', fresh);
   h.add('d', { fit: 10, mark: 'no', firstSeen: '2020-01-01T00:00:00.000Z' });
   const r = h.must('list');
-  assert.deepEqual([r.jobs.map((l) => l.split(' | ').slice(0, 2).join(' ')), r.more], [['90 Company b', '55 Company a'], 0]);
+  assert.deepEqual([r.jobs.map((l) => l.split(' | ').slice(0, 2).join(' ')), r.more], [['90 Company b', '55 Company a', '10 Company d', '- Company c'], 0]);
   assert.match(r.jobs[0], / \| b$/);
   assert.equal(h.must('list', 'b').jobs[0].found, 'LinkedIn');
   assert.equal(h.must('list', '--mark', 'no').jobs.length, 1);

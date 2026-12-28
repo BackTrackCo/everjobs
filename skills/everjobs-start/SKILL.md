@@ -29,7 +29,7 @@ If code cannot read the lines, only sending and paying stop. Repair the line whe
 
 ## Finding
 
-Read `references/search.md` before the first search. `J list` shows what can go now, best first.
+Read `references/search.md` before the first search. `J list` shows every job, best first, with its stage.
 
 - Show the best jobs as soon as they are read, up to the number a day, saved and new together, each with company, title, place, pay when shown, link, why it fits and any warning. Say what a hold waits for (`J list <key>`), and how many more good ones are saved.
 - They want jobs each day: search at a start when the last one in `J searches` is older than their pace. With them away: `references/wake.md`. Speak of jobs a day, never of rounds or waves.
@@ -42,10 +42,10 @@ When `J status` shows `older`, do `references/older.md` first: nothing is sent o
 
 Take jobs from `J list`, choose them with `J pick -` and let the workflow do them: 20 to 40 at once. With a number in `Most`, get the best `room` ready, forms that wait for a yes counted in, also with `unread` jobs (`references/search.md`, 4). Pass the text of `workflows/apply.js` as `script`, with `args`: `{"skillDir": "<real path of this folder>", "jobs": [<the entries of J pick>]}`.
 
-- **Pick each hand-out.** Judge the jobs of `J list` by the person's words. With a number in `Most`, put into `go` the ones that you would apply to first, best first, `room` of them. With `no number`, put into `go` the ones that you would send, and into `hold`, with a few words of reason, each one that you would not send for them, and none when they asked for every job.
+- **Pick each hand-out.** Judge the `can go` jobs of `J list` by the person's words. With a number in `Most`, put into `go` the ones that you would apply to first, best first, `room` of them. With `no number`, put into `go` the ones that you would send, and into `hold`, with a few words of reason, each one that you would not send for them, and none when they asked for every job.
 - Say once a day how many you held, and the closest three with the reason. When they want one: `J pick -` with its key under `asked`.
 - Without the `claude-in-chrome` tools start no form: say how to turn them on (`references/first.md`, 7) and search on.
-- It runs in the background: stay free to talk. Do no forms yourself. While the wish asks for more and `J list` has jobs, start the next one beside the running one. Without the workflow tool, start helpers with its prompts.
+- It runs in the background: stay free to talk. Do no forms yourself. While the wish asks for more and `J list` has `can go` jobs, start the next one beside the running one. Without the workflow tool, start helpers with its prompts.
 - **`show you first`:** jobs come back as `yes`. Show what `J show <key>` prints: the posting, every answer, the resume file (`upload`), and what you wrote yourself. When they say "send it", run `J ok <ref> --words "<their words>"` for the jobs they saw, then start the workflow with their entries of `J pick -`. Where `ready` has `tell` (an application there before, a company to ask about), say it too and add `--told`. A changed answer needs a new yes.
 - After several yeses with nothing changed, offer once to send good matches on your own. Note a no.
 - `filled` in `J status` waits in its tab for them to press submit. "I sent that one", also for a job they did alone: `J result <key> sent --person "<their words>"`.

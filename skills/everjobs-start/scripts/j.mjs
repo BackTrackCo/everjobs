@@ -55,12 +55,12 @@ const refOf = (j) => (j.answers ? `${j.key}#${j.answers.hash}` : null);
 const line = (j) => ({ key: j.key, company: short(j.company), title: short(j.title), ...(j.place ? { place: j.place } : {}), ...(j.fit === undefined ? {} : { fit: j.fit }), ...(j.line ? { why: j.line } : {}) });
 const byFit = (a, b) => (b.fit ?? -1) - (a.fit ?? -1);
 // One job as a line. The key is last and is never cut.
-const jobLine = (j, note) => [j.fit, short(j.company), short(j.title), j.place, j.salary, j.line, ...new Set([...(j.warnings || []), ...holdsOf(j)]), note, j.key].filter((x) => x !== undefined && x !== null && x !== '').join(' | ');
+const jobLine = (j, note) => [j.fit ?? '-', short(j.company), short(j.title), j.place, j.salary, j.line, ...new Set([...(j.warnings || []), ...holdsOf(j)]), note, j.key].filter((x) => x !== undefined && x !== null && x !== '').join(' | ');
 // Can a helper get anywhere with this job now? `need` is its next step, else `why` is its stage or what else is in the way. No gate.
 function canGo(state, j, ctx) {
-  if (j.fit === undefined) return { why: 'not read yet' };
   const need = stageOf(state, j, ctx);
   if (!['form', 'answers', 'fill'].includes(need)) return { why: need };
+  if (j.fit === undefined) return { why: 'not read yet' };
   if (oldScore(j, ctx.wants) && !j.ok) return { why: 'its score is for older words' };
   if (!wantsForm(j)) return { why: j.action === 'show' ? 'they only want to see this kind' : 'not for them' };
   if (need === 'form' && isNever(j.url)) return { why: 'only on a site I never open' };
@@ -239,23 +239,27 @@ const commands = {
       const other = o.stage !== undefined || o.mark !== undefined || days !== null;
       const from = days === null ? null : periodStart(now, 'day') - (days - 1) * 86400000;
       const ranked = Object.values(state.jobs).sort(byFit);
-      const waiting = {};
-      const lines = [];
-      for (const j of ranked) {
-        const { why } = canGo(state, j, ctx);
-        if (other) {
-          if ((o.mark !== undefined && j.mark !== o.mark) || (from !== null && !(Date.parse(j.firstSeen) >= from)) || (o.stage !== undefined && stageOf(state, j, ctx) !== o.stage)) continue;
-        } else if (why && !j.step) {
-          if (j.fit !== undefined && (j.mark !== 'no' || wantsForm(j))) waiting[why] = (waiting[why] || 0) + 1;
-          continue;
-        }
-        lines.push(jobLine(j, j.step ? 'in work' : other && why ? why : j.givenAt ? `handed out ${ago(j.givenAt, now)}` : undefined));
-      }
       const held = ranked.filter((j) => stageOf(state, j, ctx) === 'held');
       const closest = held.slice(0, 10).map((j) => jobLine(j, `held: ${j.hold}`));
-      let size = Buffer.byteLength(JSON.stringify(closest)), fits = 0;
-      for (; fits < lines.length; fits++) { size += Buffer.byteLength(JSON.stringify(lines[fits])) + 4; if (size > MANY) break; }
-      return { ok: true, ...around(state, now, ctx), jobs: lines.slice(0, fits), more: lines.length - fits, waiting, held: { count: held.length, jobs: closest } };
+      const waiting = {};
+      const rows = [];
+      for (const j of ranked) {
+        const { why } = canGo(state, j, ctx);
+        if (why && !j.step) waiting[why] = (waiting[why] || 0) + 1;
+        if ((o.mark !== undefined && j.mark !== o.mark) || (from !== null && !(Date.parse(j.firstSeen) >= from)) || (o.stage !== undefined && stageOf(state, j, ctx) !== o.stage)) continue;
+        if (!other && held.indexOf(j) >= 0 && held.indexOf(j) < closest.length) continue; // printed under `held`
+        const stage = j.step ? 'in work' : !why ? 'can go' : why === 'held' ? `held: ${j.hold}` : why;
+        rows.push({ first: !why || Boolean(j.step), text: jobLine(j, j.givenAt && !why ? `${stage}, handed out ${ago(j.givenAt, now)}` : stage) });
+      }
+      // The room goes first to the jobs that can go or are in work, so that old ones never push them out. The print stays by score.
+      let size = Buffer.byteLength(JSON.stringify(closest));
+      const kept = new Set();
+      for (const r of [...rows.filter((x) => x.first), ...rows.filter((x) => !x.first)]) {
+        size += Buffer.byteLength(JSON.stringify(r.text)) + 4;
+        if (size > MANY) break;
+        kept.add(r);
+      }
+      return { ok: true, ...around(state, now, ctx), jobs: rows.filter((r) => kept.has(r)).map((r) => r.text), more: rows.length - kept.size, waiting, held: { count: held.length, jobs: closest } };
     });
   },
 

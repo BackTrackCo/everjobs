@@ -52,6 +52,7 @@ export function runJ(own, args, env = own) {
 
 // The key of a line of J list: the last part.
 export const keyOf = (line) => line.slice(line.lastIndexOf(' | ') + 3);
+export const canGo = (line) => / \| can go(,[^|]*)? \| [^|]*$/.test(line);
 export const PERSON = { name: 'Robin Vale', email: 'robin.vale@example.org' };
 export const RESUME = `${PERSON.name}\n${PERSON.email}\nBackend engineer. Built billing services in Go.\nBased in Toronto.\n`;
 export const FREE = 'I like small teams. I want to work on developer tools.';
@@ -149,7 +150,7 @@ export function home({ document = doc(), resume = true } = {}) {
     next(...asked) {
       if (asked.length) must('pick', file({ asked }));
       const list = must('list');
-      return { ...list, ...must('pick', file({ go: list.jobs.map(keyOf) })), waiting: list.waiting };
+      return { ...list, ...must('pick', file({ go: list.jobs.filter(canGo).map(keyOf) })), waiting: list.waiting };
     },
     // ---- moving times into the past (there is no clock option) ----
     age: (key, ms) => within(own, () => {

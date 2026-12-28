@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { test } from 'node:test';
-import { doc, FIELDS, home, keyOf, seen } from './helpers/env.mjs';
+import { canGo, doc, FIELDS, home, keyOf, seen } from './helpers/env.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ACTIONS = ['send', 'prepare', 'show', 'skip'];
@@ -274,7 +274,8 @@ test('J list says what still waits for a read, with the count that J read and J 
   const n = h.must('list');
   assert.deepEqual(n.unread, { jobs: read.jobs, posts: read.posts });
   assert.equal(read.jobs, 2); // 'done' too: its score names no words of theirs
-  assert.deepEqual(n.jobs.map(keyOf), ['done']); // no gate
+  assert.deepEqual(n.jobs.filter(canGo).map(keyOf), ['done']); // no gate
+  assert.deepEqual(n.jobs.map((l) => l.split(' | ').slice(-2).join(': ')).sort(), ['can go: done', 'left_out: left', 'not read yet: a', 'sent: sent', 'stopped: closed']);
   const s = h.must('status');
   assert.deepEqual([s.unread, s.found.unread], [2, 1]);
 });
@@ -329,11 +330,23 @@ test('a pick hands out in its own order, one job for each company, and the list 
   assert.deepEqual(lines(h), ['a', 'b', 'c', 'd']);
   const r = pick(h, { go: ['d', 'b', 'a', 'gone'] });
   assert.deepEqual([r.jobs.map((j) => [j.key, j.need]), r.later, r.skipped, r.room], [[['d', 'form'], ['b', 'form']], [{ key: 'a', why: 'one form at a time for a company' }], [{ key: 'gone', why: 'there is no such job' }], 5]);
-  assert.deepEqual(h.must('list').jobs.map((l) => l.split(' | ').at(-2)), ['Go services', 'handed out 0 min ago', 'Go services', 'handed out 0 min ago']);
+  assert.deepEqual(h.must('list').jobs.map((l) => l.split(' | ').at(-2)), ['can go', 'can go, handed out 0 min ago', 'can go', 'can go, handed out 0 min ago']);
   assert.deepEqual(goes(h, 'b'), ['b']); // a hand-out is a fact, not a rule
   h.change((s) => { s.jobs.b.givenAt = new Date(Date.now() - 3 * 3600_000).toISOString(); });
-  assert.match(h.must('list').jobs[1], /\| handed out 3 h ago \| b$/);
+  assert.match(h.must('list').jobs[1], /\| can go, handed out 3 h ago \| b$/);
   for (const bad of [{}, { go: 'a' }, { first: ['a'] }, { hold: ['a'] }]) assert.equal(h.j('pick', h.file(bad)).why, 'usage', JSON.stringify(bad));
+});
+test('J list keeps each job that was found, with its stage: a job that waits for a read, one to show, one to skip and a sent one', () => {
+  const h = scored({ go: send(60), see: { fit: 75, action: 'show' }, no: { fit: 20, mark: 'no', action: 'skip' }, was: send(99) });
+  h.must('result', 'was', 'sent', '--person', 'I applied');
+  h.must('add', h.file([{ key: 'new', company: 'Company new', title: 'Backend Engineer', url: 'https://jobs.example.invalid/new', desc: 'Go.' }]));
+  const stages = () => h.must('list').jobs.map((l) => { const x = l.split(' | '); return `${x.at(-1)}: ${x.at(-2)}`; });
+  assert.deepEqual(stages(), ['was: sent', 'see: they only want to see this kind', 'go: can go', 'no: not for them', 'new: not read yet']);
+  assert.match(h.must('list').jobs.at(-1), /^- \| Company new \| /);
+  h.must('add', h.file(Array.from({ length: 300 }, (_, i) => ({ key: `old-${i}`, company: `Old ${i}`, title: `Engineer ${'x'.repeat(150)}`, url: `https://jobs.example.invalid/o/${i}`, desc: 'Go.', fit: 95, mark: 'no', action: 'skip' }))));
+  const r = h.must('list');
+  assert.ok(r.jobs.some((l) => / \| can go \| go$/.test(l))); // old ones never push out a job that can go
+  assert.equal(r.jobs.length + r.more, 305);
 });
 test('a job in work stays on the list, holds back its company and is not handed out again', () => {
   const h = home();
@@ -406,9 +419,9 @@ test('J list shows each job that can go, inside one output, and hands out nothin
   const r = h.must('list');
   assert.deepEqual(jobsOf(), before);
   assert.ok(Buffer.byteLength(JSON.stringify(r, null, 1)) < 28000);
-  assert.equal(r.jobs.length + r.more, 300 - 30 - 1);
+  assert.equal(r.jobs.length + r.more, 300 - 10);
   assert.equal(r.jobs.filter((l) => l.includes('One Company')).length, 3);
-  assert.match(r.jobs[0], /^99 \| One Company \| Engineer .* \| unnamed client \| job-0$/);
+  assert.match(r.jobs[0], /^99 \| One Company \| Engineer .* \| unnamed client \| can go \| job-0$/);
   assert.equal(r.jobs.some((l) => /\| job-5$/.test(l)), false);
   assert.deepEqual([r.held.count, r.held.jobs.length, r.waiting.held], [30, 10, 30]);
   const all = pick(h, { go: Array.from({ length: 250 }, (_, i) => `job-${i + 40}`) });

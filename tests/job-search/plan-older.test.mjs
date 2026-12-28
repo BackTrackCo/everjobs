@@ -382,7 +382,7 @@ test('nothing goes out while the earlier version has applications in work', () =
   inWork(h);
   assert.equal(h.start('a').why, 'older_batch');
   assert.match(h.must('list').waits, /before the update/);
-  assert.deepEqual(h.must('list').jobs, []);
+  assert.deepEqual(h.must('list').jobs.filter((l) => / \| can go \| /.test(l)), []);
   assert.match(h.must('status').waits, /before the update/);
   inWork(h, new Date(Date.now() - 119 * 60000).toISOString());
   assert.equal(h.start('a').why, 'older_batch');
