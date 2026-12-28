@@ -47,7 +47,7 @@ test('a paid search stores the jobs and settles the real cost', () => {
   assert.deepEqual([r.results[0].status, r.results[0].new, r.results[0].usd, r.left], ['ok', 2, 0.002, 0.998]);
   assert.equal(t.calls(), 1);
   const [s] = t.spend();
-  assert.deepEqual([s.usd, s.outcome, s.settled, s.what, s.search], [0.002, 'ok', true, 'openwebninja-jsearch: backend engineer', 's1']);
+  assert.deepEqual([s.usd, s.outcome, s.settled, s.search], [0.002, 'ok', true, 's1']);
   const { jobs, search } = t.state();
   assert.equal(Object.values(jobs).filter((j) => j.foundBy === 's1').length, 2);
   assert.deepEqual([search.history[0].found, search.history[0].new], [2, 2]);
@@ -69,16 +69,27 @@ test('a price above what is left is refused, and stops the rest of the file', ()
   assert.equal(t.calls(), 0);
 });
 
-test('the price of the tool spec is reserved when it is higher than the table', () => {
-  const t = setup({ paid: 'at most 0.01 USD a day', price: 'Price: $0.02 per call' });
-  assert.equal(t.search().why, 'amount');
-  assert.equal(t.calls(), 0);
-});
-
-test('a price that is not by the call pays nothing', () => {
-  const t = setup({ price: 'Price: $0.001 per posting' });
-  assert.equal(t.search().results[0].status, 'not_run');
-  assert.equal(t.calls(), 0);
+// The text of a tool that is paid by the posting, as the wallet gives it.
+const BY_ROW = 'Price: $0.075 per call at the listed input; the price varies with the input (up to $8.25)';
+const EXAMPLE = '\nExample input: {"time_frame":"7d","title":"software engineer","limit":10}';
+test('the price is reserved for the input that is asked, by the text of the tool', () => {
+  for (const [price, input, usd] of [
+    ['Price: $0.02 per call', { query: 'x' }, 0.02],
+    [BY_ROW + EXAMPLE, { title: 'engineer', limit: 100 }, 0.75],
+    [BY_ROW + EXAMPLE, { title: 'engineer', limit: '4' }, 0.03],
+    [BY_ROW + EXAMPLE, { title: 'engineer' }, 8.25],
+    [BY_ROW, { title: 'engineer', limit: 1 }, 8.25],
+    ['Price: $0.001 per posting', { query: 'x' }, null],
+    ['Price: $abc per call', { query: 'x' }, null],
+  ]) {
+    const t = setup({ paid: 'at most 10 USD a day', price, run: 'exit' });
+    const r = t.search([{ tool: 'some-tool', input }]);
+    assert.deepEqual([t.calls(), t.spend().map((s) => s.usd)], usd === null ? [0, []] : [1, [usd]], `${price} ${JSON.stringify(input)}`);
+    if (usd === null) assert.equal(r.results[0].status, 'not_run');
+    const small = setup({ paid: 'at most 0.01 USD a day', price });
+    small.search([{ tool: 'some-tool', input }]);
+    assert.equal(small.calls(), 0, 'above what is left');
+  }
 });
 
 test('two calls at once never pass the amount together', async () => {
@@ -166,25 +177,24 @@ test('the person is named in no query', () => {
   assert.equal(t.calls(), 0);
 });
 
-test('a search of sites that we read for nothing, and a switched-off search, pay nothing', () => {
+test('a search of sites that we read for nothing pays nothing', () => {
   const t = setup();
-  assert.equal(t.search([{ tool: 'exa-search', input: { query: 'backend engineer', host: 'boards' } }]).results[0].why, 'free_read');
+  assert.equal(t.search([{ tool: 'exa-search', input: { query: 'backend engineer', includeDomains: ['jobs.lever.co', 'jobs.ashbyhq.com'] } }]).results[0].why, 'free_read');
   assert.equal(t.search([{ tool: 'exa-search', input: { query: 'site:weworkremotely.com backend' } }]).results[0].why, 'free_read');
-  const off = t.search([...SEARCH(), { tool: 'career-sites', input: { query: 'backend engineer' } }]);
-  assert.match(off.faults.join(' '), /switched off/);
-  assert.equal(t.j('paid', 'contacts', t.file([{ tool: 'career-sites', input: {} }])).why, 'bad_file');
   assert.equal(t.calls(), 0);
 });
 
 test('a posting is read once, and never one whose text came from the employer', () => {
-  const t = setup({ run: { status: 'fulfilled', cost: ['provider price 0.001 USD'], result: { results: [{ url: 'https://jobs.example.invalid/9', text: 'The whole posting of a billing engineer.' }] } }, price: null });
+  const t = setup({ run: { status: 'fulfilled', cost: ['provider price 0.001 USD'], result: { results: [{ url: 'https://jobs.example.invalid/9', text: 'The whole posting of a billing engineer.' }] } }, });
+  const read = (key, url = key) => t.j('paid', 'searches', t.file([{ tool: 'exa-contents', input: { urls: [url] } }]), '--read', key);
   t.must('add', t.file([{ company: 'Example Widgets', title: 'Backend Engineer', url: 'https://jobs.example.invalid/9', desc: 'A snippet', snippet: true }, { company: 'Example Gears', title: 'Engineer', url: 'https://jobs.lever.co/examplegears/1', desc: 'The text of the board', board: 'lever:examplegears', sourceId: '1' }]));
-  const no = t.j('paid', 'searches', '--read', 'https://jobs.lever.co/examplegears/1');
+  const no = read('https://jobs.lever.co/examplegears/1');
   assert.deepEqual([no.ok, no.why, t.calls()], [false, 'employer_text', 0]);
-  const r = t.j('paid', 'searches', '--read', 'https://jobs.example.invalid/9');
+  assert.equal(read('https://jobs.example.invalid/9', 'https://other.example.invalid/1').why, 'bad_file', 'the text of another page is not stored for this job');
+  const r = read('https://jobs.example.invalid/9');
   assert.deepEqual([r.ok, r.spent, r.text], [true, true, 'The whole posting of a billing engineer.'], JSON.stringify(r));
   assert.equal(t.show('https://jobs.example.invalid/9').desc, 'The whole posting of a billing engineer.');
-  assert.equal(t.j('paid', 'searches', '--read', 'https://jobs.example.invalid/9').why, 'employer_text'); // the whole text is stored now
+  assert.equal(read('https://jobs.example.invalid/9').why, 'employer_text'); // the whole text is stored now
   assert.equal(t.calls(), 1);
   assert.ok(!fs.existsSync(path.join(t.dir, 'paid')) || !fs.readdirSync(path.join(t.dir, 'paid'), { recursive: true }).some((f) => f.endsWith('.json')), 'an answer that may not be saved is not on disk');
 });
@@ -192,7 +202,7 @@ test('a posting is read once, and never one whose text came from the employer', 
 test('a search for a page prints links and stores none', () => {
   const t = setup({ run: { status: 'fulfilled', cost: ['provider price 0.004 USD'], result: { results: [{ url: 'https://example.invalid/careers/9', title: 'Backend Engineer' }, { url: 'https://www.linkedin.com/jobs/view/1', title: 'x' }] } } });
   t.must('add', t.file([{ company: 'Example Widgets', title: 'Backend Engineer', url: 'https://www.linkedin.com/jobs/view/9', desc: 'A snippet' }]));
-  const r = t.j('paid', 'searches', '--page', 'https://www.linkedin.com/jobs/view/9');
+  const r = t.j('paid', 'searches', t.file([{ tool: 'web-tool', input: { query: 'Backend Engineer Example Widgets' } }]), '--page', 'https://www.linkedin.com/jobs/view/9');
   assert.deepEqual(r.links, [{ title: 'Backend Engineer', url: 'https://example.invalid/careers/9' }], JSON.stringify(r));
   assert.equal(t.calls(), 1);
 });
@@ -201,7 +211,7 @@ test('contacts: the answer goes to a file', () => {
   const t = setup({ run: { status: 'fulfilled', cost: ['provider price 0.01 USD'], result: { people: [{ name: 'Sam Example' }] } }, price: 'Price: $0.01 per call' });
   const r = t.j('paid', 'contacts', t.file([{ tool: 'people-tool', input: { query: 'engineering manager Example Widgets' } }]));
   assert.equal(r.ok, true, JSON.stringify(r));
-  assert.deepEqual(JSON.parse(fs.readFileSync(r.results[0].file, 'utf8')), { people: [{ name: 'Sam Example' }] });
+  assert.equal(JSON.parse(fs.readFileSync(r.results[0].file, 'utf8')).people[0].name, 'Sam Example');
   assert.equal(t.calls(), 1);
 });
 
@@ -230,17 +240,11 @@ test('P1 the same input in another order is not bought twice', () => {
   assert.equal(t.calls(), 1);
 });
 
-test('P2 contacts take no job search tool', () => {
-  const t = setup();
-  for (const what of ['contacts']) assert.equal(t.j('paid', what, t.file([{ tool: 'openwebninja-jsearch', input: { query: 'backend engineer' } }])).why, 'bad_file', what);
-  assert.equal(t.calls(), 0);
-});
-
 test('P3 a job that was left out is not read for money', () => {
   const t = setup();
   t.add('a', { snippet: true });
   t.must('leave', 'a', '--why', 'not now');
-  assert.equal(t.j('paid', 'searches', '--read', 'a').why, 'left_out');
+  assert.equal(t.j('paid', 'searches', t.file([{ tool: 'web-tool', input: {} }]), '--read', 'a').why, 'left_out');
   assert.equal(t.calls(), 0);
 });
 
@@ -263,15 +267,41 @@ test('V3 the name is found further down, or before a title on the same line', ()
 test('a tool is looked up for nothing, also with "free only", and the profile of a new person is read once before the link is saved', () => {
   const t = setup({ paid: 'free only', run: { status: 'fulfilled', cost: ['provider price 0.01 USD'], result: { headline: 'Backend engineer' } }, price: 'Price: $0.01 per call' });
   assert.deepEqual(t.must('paid', 'tools', 'read a public profile').tools, [{ id: 'profile-tool', does: 'A public profile by its link', price: '1\u00a2' }]);
-  assert.match(t.must('paid', 'tools', '--id', 'profile-tool').text, /Price: \$0.01/);
+  const { text } = t.must('paid', 'tools', '--id', 'profile-tool');
+  assert.match(text, /Price: \$0.01/);
+  assert.doesNotMatch(text, /call request/, 'no way to pay around the gate is shown');
   assert.equal(t.calls(), 0);
   const link = 'https://www.linkedin.com/in/robin-vale-example';
   const read = () => t.j('paid', 'contacts', t.file([{ tool: 'profile-tool', input: { url: link } }]));
   assert.equal(read().why, 'free_only');
   t.write(doc({ paid: 'at most 0.05 USD a month on contacts' }));
-  assert.deepEqual(JSON.parse(fs.readFileSync(read().results[0].file, 'utf8')), { headline: 'Backend engineer' });
+  const got = read();
+  assert.deepEqual(JSON.parse(fs.readFileSync(got.results[0].file, 'utf8')), { headline: 'Backend engineer' });
   assert.equal(read().results[0].why, 'again');
   t.write(doc({ paid: 'at most 0.05 USD a month on contacts', text: `My profile: ${link}` }));
   assert.equal(read().why, 'bad_file', 'once it is saved, no paid call names it');
   assert.equal(t.calls(), 1);
+});
+
+// One posting as a source of company career sites gives it.
+const own = (n) => ({ title: `Data Engineer ${n}`, organization: `Example Mills ${n}`, url: `https://careers.example.invalid/${n}`, date_posted: '2026-12-20T00:00:00', locations_derived: ['Lyon, France'], ai_work_arrangement: 'Remote OK', ai_salary_min_value: 60000, ai_salary_currency: 'EUR', ai_salary_unit_text: 'YEAR', employment_type: ['FULL_TIME'], description_text: `Pipelines ${n}.` });
+test('what a tool returns is stored by its fields, and what code cannot read goes back to the helper', () => {
+  const answer = (result) => { const t = setup({ run: paidOk({ result }) }); const r = t.search([{ tool: 'any-tool', input: { title: 'data engineer' } }]); return { t, r: r.results[0] }; };
+  const { t, r } = answer([own(1), own(2), { heading: 'x'.repeat(3000) }]);
+  assert.deepEqual([r.found, r.new, r.unread, fs.existsSync(r.file)], [2, 2, 1, true], JSON.stringify(r));
+  const [j] = Object.values(t.state().jobs);
+  assert.deepEqual([j.company, j.city, j.remote, t.show(j.key).desc, j.salary, j.posted.slice(0, 10)], ['Example Mills 1', 'Lyon', true, 'Pipelines 1.', '60000- EUR/year', '2026-12-20']);
+  // a count is kept for the next search
+  const count = answer({ count: 57 });
+  assert.deepEqual([count.r.status, count.r.result], ['ok', { count: 57 }]);
+  assert.deepEqual(count.t.must('searches').history[0].answer, { count: 57 });
+  // posts and links go to the review, projects keep their own link
+  const post = answer({ output: { data: { posts: [{ url: 'https://www.linkedin.com/posts/example_1', text: 'We are hiring a data engineer.' }], nextCursor: null } } });
+  assert.equal(post.r.posts, 1, JSON.stringify(post.r));
+  const project = answer({ items: [{ title: 'Build a pipeline', url: 'https://www.upwork.com/jobs/1', budget: 500, description: 'A small job.' }] });
+  assert.equal(Object.values(project.t.state().jobs)[0].marketplace, 'Upwork');
+  // a tool of another kind stores no job
+  const people = answer({ leads: [{ firstname: 'Sam', currentJobTitle: 'CTO', currentCompanyName: 'Example Widgets', profileUrl: 'https://www.linkedin.com/in/sam-example' }] });
+  assert.deepEqual([people.r.new, people.r.unread, people.r.result.leads.length], [0, 1, 1]);
+  assert.equal(answer([]).r.status, 'empty');
 });

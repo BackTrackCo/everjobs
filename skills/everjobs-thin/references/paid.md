@@ -17,4 +17,4 @@ They pay on that page, never through you. Run `eververb balance --wait` in the b
 
 **3. The balance runs low.** Go on with the free sources, and say once what stopped and what they would add. The same when the wallet asks for an approval: what for and how much. Not again in the same week.
 
-**4. A tool for one need** (who hires, a public profile): `J paid tools "<need>"` lists tools with their price and `J paid tools --id <id>` gives the inputs of one, both free. Take the cheapest that does it. Then `J paid contacts -` with `[{"tool": "<id>", "input": {...}}]`.
+**4. A tool for one need** (who hires, a public profile): `J paid tools "<need>"` lists tools with their price and `J paid tools --id <id>` gives the inputs of one, both free. Take the cheapest that does it. Then `J paid contacts -` with `[{"tool": "<id>", "input": {...}}]`. A paid search for jobs goes to a finder (`references/search.md`).

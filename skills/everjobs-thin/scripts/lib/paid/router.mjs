@@ -97,13 +97,13 @@ function provenUnpaid(env) {
   if (env.providerStatus === 429 || is429(`${env.status} ${env.reason || ''} ${said}`)) return true;
   return env.settlement === undefined && costOf(env) === 0;
 }
-// {outcome, usd}. `usd` null: the answer does not tell, and the reserved price stays. `notFound404`: this seller says "nothing found" as a 404.
-export function moneyOf(env, notFound404 = false) {
+// {outcome, usd}. `usd` null: the answer does not tell, and the reserved price stays. Some sellers say "nothing found" as a 404.
+export function moneyOf(env) {
   const done = env.status === 'fulfilled' || env.status === 'unverified';
   if (done) { const usd = costOf(env); return { outcome: 'ok', usd: usd > 0 || (usd === 0 && !paymentSent(env)) ? usd : null }; }
   if (env.status === 'running') return { outcome: 'unknown', usd: null };
   const said = JSON.stringify(env);
-  if (notFound404 && !paymentSent(env) && /\b404\b/.test(said) && /provider_rejected_request/.test(said) && /not found/i.test(said)) return { outcome: 'empty', usd: 0 };
+  if (!paymentSent(env) && /\b404\b/.test(said) && /provider_rejected_request/.test(said) && /not found/i.test(said)) return { outcome: 'empty', usd: costOf(env) };
   if (provenUnpaid(env)) return { outcome: env.status === 'needs_approval' ? 'approval' : 'unpaid', usd: 0 };
   return { outcome: 'unknown', usd: null };
 }

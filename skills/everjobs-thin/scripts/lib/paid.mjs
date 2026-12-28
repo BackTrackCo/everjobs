@@ -1,6 +1,6 @@
 // The paid work: the money gate, and the one call behind it. A call goes: the price, then under the state lock the gate and the full price on the
 // spend log, then the call, once, with the lock free. The answer is on disk before anything else is done with it, and the real cost settles the
-// record. A call that may have been paid is never sent again by code.
+// record. A call that ended with no clear answer may be sent once more on a later day, never a third time.
 import fs from 'node:fs';
 import path from 'node:path';
 import { PAID_FOR } from './block.mjs';
@@ -9,7 +9,7 @@ import { isNever } from './sites.mjs';
 import { documentFile, home, newId, readOr, resumeText, sha, writeAtomic } from './store.mjs';
 import { needsPage, storeText, takeResults } from './find/results.mjs';
 import { findCli, moneyOf, thrown, TIMEOUTS, wallet } from './paid/router.mjs';
-import { handIn, noSave, onlyFree, personalOf, POSTING_READ, priceOf, rowsOf, searchEntries, TOOLS, webResult } from './paid/tools.mjs';
+import { linksOf, noSave, onlyFree, personalOf, priceOf, rowsOf, textOf } from './paid/tools.mjs';
 
 // A cost on record that is no number is never counted as nothing: then all is spent, and nothing more is paid.
 export const spent = (state, per, now) => state.spend.filter((s) => Date.parse(s.at) >= periodStart(now, per)).reduce((n, s) => n + (Number.isFinite(s.usd) ? s.usd : Infinity), 0);
@@ -53,34 +53,36 @@ function answerFile(c, result) {
 
 // Puts a record to what it cost, then stores what came. It is safe to run twice: the next run does it for an answer that this one kept.
 async function finish(kit, c, env) {
-  const money = moneyOf(env, TOOLS[c.tool]?.notFound404);
+  const money = moneyOf(env);
   const usd = kit.write((state) => {
     const s = state.spend.find((x) => x.id === c.id);
     if (!s) return money.usd;
     if (env.status !== 'running') Object.assign(s, { usd: money.usd ?? s.usd, outcome: money.outcome, settled: true });
     if (money.usd === 0 && money.outcome !== 'empty' && c.search) state.search.history = state.search.history.filter((h) => h.id !== c.search);
+    Object.assign((state.search?.history || []).find((h) => h.id === c.search) || {}, { outcome: s.outcome });
     return s.usd;
   });
-  const out = { usd };
-  const why = { reason: env.reason || `the answer was ${env.status}` };
+  const out = { usd, ...(c.twice ? { twice: c.twice } : {}) };
+  // the wallet's sentence can name the seller
+  const why = { reason: String(env.reason || `the answer was ${env.status}`).replace(/One call to .+? costs /, 'This call costs ') };
   if (money.outcome === 'approval') { drop(c); return { ...out, status: 'needs_approval', ...why, ...(env.nextStep ? { wallet: env.nextStep } : {}) }; }
   if (money.outcome === 'unpaid') { drop(c); return { ...out, status: 'not_run', ...why }; }
   if (money.outcome === 'empty') { drop(c); return { ...out, status: 'empty' }; }
   if (money.outcome === 'unknown') { if (env.status !== 'running') drop(c); return { ...out, status: 'held', ...why, ...(env.job ? { job: env.job } : {}) }; }
   const result = resultOf(env);
   if (result === undefined) { drop(c); return { ...out, status: 'held', reason: 'the answer of this paid call is gone, and it is not bought again' }; }
+  const small = JSON.stringify(result).length <= 2000;
   if (c.kind === 'other') {
     const put = noSave(c.tool) ? { result } : { file: answerFile(c, result) };
     drop(c);
     return { ...out, status: 'ok', ...put };
   }
   if (c.kind === 'page') {
-    const rows = rowsOf(result, webResult) || [];
     drop(c);
-    return { ...out, status: 'ok', links: rows.filter((l) => l.url.startsWith('https://') && !isNever(l.url)).map((l) => ({ title: l.title, url: l.url })) };
+    return { ...out, status: 'ok', links: linksOf(result).filter((l) => l.url.startsWith('https://') && !isNever(l.url)).map((l) => ({ title: l.title, url: l.url })) };
   }
   if (c.kind === 'read') {
-    const [text] = rowsOf(result, (r) => (typeof r.text === 'string' && r.text.trim() ? r.text : null)) || [];
+    const text = textOf(result);
     if (text) kit.write((state) => {
       const j = state.jobs[c.key];
       if (!j) return;
@@ -91,16 +93,20 @@ async function finish(kit, c, env) {
     drop(c);
     return text ? { ...out, status: 'ok', text } : { ...out, status: 'held', reason: 'the page returned no text' };
   }
-  const made = handIn(c.tool, result, c.days, Date.parse(c.at));
-  if (!made) {
-    const file = noSave(c.tool) ? {} : { file: answerFile(c, result) };
-    drop(c);
-    return { ...out, status: 'held', reason: 'the answer could not be read', ...file };
+  // Jobs, posts and links are stored. What code cannot read goes back to the helper: a short answer as it is, else a file.
+  const { items, postings, results } = rowsOf(result);
+  const got = { items: 0, added: 0, known: 0, posts: 0 };
+  for (const [name, rows] of Object.entries({ postings, results })) {
+    if (!rows.length) continue;
+    const r = await takeResults({ obj: { [name]: rows }, foundBy: c.search });
+    for (const k of Object.keys(got)) got[k] += r[k];
   }
-  const got = made.n ? await takeResults({ obj: made.obj, foundBy: c.search }) : { items: 0, added: 0, posts: 0 };
-  kit.write((state) => Object.assign((state.search?.history || []).find((h) => h.id === c.search) || {}, { found: got.items, new: got.added }));
+  const unread = items === null ? null : items - postings.length - results.length;
+  const back = unread === 0 ? {} : { ...(unread ? { unread } : {}), ...(small ? { result } : noSave(c.tool) ? {} : { file: answerFile(c, result) }) };
+  kit.write((state) => Object.assign((state.search?.history || []).find((h) => h.id === c.search) || {}, { found: got.items, new: got.added, ...(items === null && small ? { answer: result } : {}) }));
   drop(c);
-  return { ...out, status: got.items ? 'ok' : 'empty', found: got.items, new: got.added, posts: got.posts };
+  if (items === 0) return { ...out, status: 'empty' };
+  return { ...out, status: 'ok', found: got.items, new: got.added, known: got.known, posts: got.posts, ...back };
 }
 
 // A paid call that the wallet still runs is asked for, free, until it settles.
@@ -135,7 +141,7 @@ async function recover(kit, client) {
   return done;
 }
 
-// One call. `c`: {kind, for, tool, input, sig, what, once: 'day' | 'ever', ...}. `stop` true: the rest of a file is not sent.
+// One call. `c`: {kind, for, tool, input, sig, what, once: true for one job, ...}. `stop` true: the rest of a file is not sent.
 async function buy(kit, client, c) {
   let spec;
   try {
@@ -144,27 +150,31 @@ async function buy(kit, client, c) {
   } catch (e) { return { status: 'not_run', reason: e.message }; }
   if (spec.status === 'needs_approval') return { status: 'needs_approval', reason: spec.reason || 'the wallet asks for approval', stop: true };
   if (spec.status !== 'spec' || !spec.id) return { status: 'not_run', reason: spec.reason || 'the tool is not offered' };
-  const usd = priceOf(c.tool, spec);
+  const usd = priceOf(spec, c.input);
   if (!usd) return { status: 'not_run', reason: 'its price is not known, so nothing is paid' };
   const r = kit.write((state, now, { block }) => {
-    const from = c.once === 'ever' ? 0 : periodStart(now, 'day');
-    const before = state.spend.find((s) => s.sig === c.sig && s.outcome !== 'unpaid' && s.outcome !== 'approval' && Date.parse(s.at) >= from);
-    const maybe = before && ['unknown', 'pending'].includes(before.outcome) ? ' It ended with no clear answer, so it may have been paid.' : '';
-    if (before) return { no: { why: 'again', say: `${c.once === 'ever' ? 'This was paid for this job already.' : 'This same call was made today already.'}${maybe}` } };
+    const before = state.spend.filter((s) => s.sig === c.sig && s.outcome !== 'unpaid' && s.outcome !== 'approval');
+    const last = before.at(-1);
+    const unclear = (s) => ['unknown', 'pending'].includes(s?.outcome);
+    const again = (say) => ({ no: { why: 'again', say } });
+    if (unclear(last) && unclear(before.at(-2))) return again('This call ended with no clear answer twice, so it may have been paid twice. It is not made again.');
+    if (last && Date.parse(last.at) >= periodStart(now, 'day')) return again(`This same call was made today already.${unclear(last) ? ' It ended with no clear answer, so it may have been paid.' : ''}`);
+    if (last && c.once && !unclear(last)) return again('This was paid for this job already.');
     const no = refusal(state, block, c.for, usd, now);
     if (no) return { no, stop: true };
     const s = { id: newId(), at: new Date(now).toISOString(), for: c.for, usd, what: c.what, sig: c.sig, search: null, outcome: 'pending', settled: false };
+    const twice = unclear(last) ? `The same call on ${last.at.slice(0, 10)} ended with no clear answer, so this may be paid twice: ${last.usd} USD then and ${usd} USD now.` : undefined;
     if (c.kind === 'search') {
       const search = (state.search ||= {});
       search.history ||= [];
       s.search = `s${(search.seq = (search.seq || 0) + 1)}`;
-      search.history.push({ id: s.search, kind: 'paid', input: { tool: c.tool, query: c.query }, at: s.at, found: 0, new: 0 });
+      search.history.push({ id: s.search, kind: 'paid', input: { tool: c.tool, ...c.input }, at: s.at, found: 0, new: 0, outcome: 'pending' });
     }
     state.spend.push(s);
-    return { id: s.id, at: s.at, search: s.search };
+    return { id: s.id, at: s.at, search: s.search, twice };
   });
   if (r.no) return { status: 'not_run', why: r.no.why, reason: r.no.say, stop: r.stop };
-  const made = { ...c, id: r.id, at: r.at, search: r.search, input: undefined };
+  const made = { ...c, id: r.id, at: r.at, search: r.search, twice: r.twice, input: undefined };
   let env;
   try { env = await client.request({ id: spec.id, input: c.input }, TIMEOUTS.run); } catch (e) { env = thrown(e); }
   try {
@@ -183,34 +193,27 @@ const personal = () => personalOf(readOr(resumeText()) || '', readOr(documentFil
 // The calls of one command: each {kind, ...} of `buy`, or a result that stands already.
 function callsOf(o, kit, state, block) {
   const [what, where] = o._;
-  if (o.read !== undefined) {
-    const j = kit.jobOf(state, o.read);
-    if (j.left) return { no: { ok: false, spent: false, why: 'left_out', say: 'This job was left out.' } };
+  const read = o.read !== undefined;
+  const j = read || o.page !== undefined ? kit.jobOf(state, o.read ?? o.page) : null;
+  const refuse = (why, say) => ({ no: { ok: false, spent: false, why, say } });
+  if (read) {
+    if (j.left) return refuse('left_out', 'This job was left out.');
     // Only a snippet of a web or paid search, or no text, is read for money. Every other text came whole.
-    if (j.desc && !j.snippet) return { no: { ok: false, spent: false, why: 'employer_text', say: 'The whole text of this posting is stored. Judge from it.' } };
-    if (!/^https?:\/\//.test(j.url || '')) return { no: { ok: false, spent: false, why: 'no_link', say: 'This job has no link to read.' } };
-    return { calls: [{ kind: 'read', for: 'searches', tool: POSTING_READ.tool, key: j.key, input: { urls: [j.url], text: true }, sig: sigOf(POSTING_READ.tool, j.url), what: `${POSTING_READ.tool}: ${j.url}`, once: 'ever' }] };
-  }
-  if (o.page !== undefined) {
-    const j = kit.jobOf(state, o.page);
-    if (!needsPage(j, block)) return { no: { ok: false, spent: false, why: 'no_page_needed', say: 'No search for a page is due for this job.' } };
-    const query = [j.title, j.company, j.city || (j.remote ? 'remote' : '')].filter(Boolean).join(' ');
-    return { calls: [{ kind: 'page', for: 'searches', tool: 'exa-search', key: j.key, input: TOOLS['exa-search'].input({ query, hosts: [] }), sig: sigOf('page', j.key), what: `exa-search: ${query}`, once: 'ever' }] };
-  }
-  if (what === 'searches') {
-    const { faults, entries } = searchEntries(kit.input(where), personal());
-    if (faults.length) return { no: { ok: false, why: 'bad_file', say: 'Nothing was paid. Put these right.', faults } };
-    return { calls: entries.map((e) => {
-      const input = TOOLS[e.tool].input(e, Date.now());
-      if (onlyFree(e.hosts, e.query)) return { done: { tool: e.tool, query: e.query, status: 'not_run', why: 'free_read', reason: 'these sites are read for nothing (J find)' } };
-      return { kind: 'search', for: what, tool: e.tool, query: e.query, days: e.days, input, sig: sigOf(e.tool, input), what: `${e.tool}: ${e.query}`, once: 'day' };
-    }) };
-  }
-  const list = kit.input(where);
+    if (j.desc && !j.snippet) return refuse('employer_text', 'The whole text of this posting is stored. Judge from it.');
+    if (!/^https?:\/\//.test(j.url || '')) return refuse('no_link', 'This job has no link to read.');
+  } else if (j && !needsPage(j, block)) return refuse('no_page_needed', 'No search for a page is due for this job.');
+  const list = where ? kit.input(where) : null;
+  if (!Array.isArray(list) || !list.length || (j && list.length > 1) || list.some((r) => typeof r?.tool !== 'string' || !r.input || typeof r.input !== 'object' || Array.isArray(r.input))) return refuse('bad_file', `Nothing was paid. The file is [{"tool": "<id>", "input": {...}}]. J paid tools "${read ? 'read the full text of a web page' : j ? 'web search' : '<what you need>'}" lists tools, and J paid tools --id <id> gives the inputs of one.${read ? ` The page: ${j.url}` : j ? ' One search for one job.' : ''}`);
   const names = personal();
-  const bad = (r) => !r || typeof r.tool !== 'string' || !r.input || typeof r.input !== 'object' || Object.hasOwn(TOOLS, r.tool) || (what === 'contacts' && names(JSON.stringify(r.input)));
-  if (!Array.isArray(list) || !list.length || list.some(bad)) return { no: { ok: false, why: 'bad_file', say: 'Nothing was paid. The file is [{"tool": "<id>", "input": {...}}], with a tool that is no job search, and a search for contacts names no one of the person.' } };
-  return { calls: list.map((r) => ({ kind: 'other', for: what, tool: r.tool, input: r.input, sig: sigOf(r.tool, r.input), what: `${r.tool}: ${String(r.input.query || '').slice(0, 120)}`, once: 'day' })) };
+  const named = list.map((r) => names(JSON.stringify(r.input))).find(Boolean);
+  if (named) return refuse('bad_file', `Nothing was paid. An input holds the person's ${named}, and a paid call never names them.`);
+  if (read && !JSON.stringify(list[0].input).includes(j.url)) return refuse('bad_file', `Nothing was paid. The input does not hold the link of this job: ${j.url}`);
+  return { calls: list.map(({ tool, input }) => {
+    const call = { for: what, tool, input, what: `${tool}: ${JSON.stringify(input).slice(0, 160)}` };
+    if (j) return { ...call, kind: read ? 'read' : 'page', key: j.key, sig: sigOf(read ? 'read' : 'page', j.key), once: true };
+    if (what === 'searches' && onlyFree(input)) return { done: { tool, input, status: 'not_run', why: 'free_read', reason: 'these sites are read for nothing (J find)' } };
+    return { ...call, kind: what === 'searches' ? 'search' : 'other', sig: sigOf(tool, input) };
+  }) };
 }
 
 // What the wallet offers for a need, or one tool's own text with its inputs. Free: nothing is reserved and nothing is sent to a seller.
@@ -223,7 +226,7 @@ async function tools(o, kit) {
   try {
     await client.start();
     const r = await client.request(o.id ? { tool: o.id } : { browse: need }, TIMEOUTS.spec);
-    return o.id ? { ok: r.status === 'spec', text: r.text || r.reason } : { ok: Array.isArray(r.rows), tools: (r.rows || []).slice(0, 8).map(({ id, does, price }) => ({ id, does, price })) };
+    return o.id ? { ok: r.status === 'spec', text: (r.text || r.reason || '').replace(/^(To run it, |Next: ).*$/gm, '').trim() } : { ok: Array.isArray(r.rows), tools: (r.rows || []).slice(0, 8).map(({ id, does, price }) => ({ id, does, price })) };
   } finally { await client.close(); }
 }
 
@@ -233,7 +236,7 @@ async function paid(o, kit) {
   const one = o.read !== undefined || o.page !== undefined;
   const file = where === '-' || (Boolean(where) && Number.isNaN(Number(where)) && fs.existsSync(where));
   if (o.settle || (!one && !file)) return record(o, kit);
-  if (!PAID_FOR.includes(what) || (one && what !== 'searches')) throw kit.usage('J paid searches <file>, J paid searches --read <key>, J paid searches --page <key>, J paid contacts <file>, J paid tools "<need>"');
+  if (!PAID_FOR.includes(what) || (one && what !== 'searches')) throw kit.usage('J paid searches <file>, J paid searches --read <key> <file>, J paid searches --page <key> <file>, J paid contacts <file>, J paid tools "<need>"');
   const bin = findCli();
   const client = bin && wallet(bin);
   try {
@@ -248,7 +251,7 @@ async function paid(o, kit) {
     let stopped = null;
     for (const c of calls) {
       if (c.done) { results.push(c.done); continue; }
-      const head = { tool: c.tool, ...(c.query ? { query: c.query } : {}) };
+      const head = { tool: c.tool, input: c.input };
       if (stopped) { results.push({ ...head, status: 'not_run', reason: 'an earlier call of this file was refused' }); continue; }
       const { stop, ...r } = await buy(kit, client, c);
       results.push({ ...head, ...r });
@@ -257,7 +260,7 @@ async function paid(o, kit) {
     const rest = kit.write((state, now, { block }) => (block.ok && block.paid ? { left: left(state, block, now) } : {}));
     const bad = stopped && { why: stopped.status === 'needs_approval' ? 'needs_approval' : stopped.why, say: stopped.status === 'needs_approval' ? `EverVerb asks for your approval before this call, so it was not made: ${stopped.reason}` : stopped.reason };
     if (one) {
-      const { tool, query, status, why, reason, usd, ...got } = results[0];
+      const { tool, input, status, why, reason, usd, ...got } = results[0];
       return { ok: status === 'ok', spent: usd > 0, ...(status === 'ok' ? got : { why: why || status, say: bad?.say || reason }), ...rest, ...more };
     }
     return { ok: !bad, ...(bad || {}), results, ...rest, ...more };

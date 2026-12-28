@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { doc, home } from './helpers.mjs';
+import { updateState } from '../../skills/everjobs-thin/scripts/lib/store.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ISO = fs.mkdtempSync(path.join(os.tmpdir(), 'plan-paid-iso-'));
@@ -93,15 +94,6 @@ test('S7 twenty calls at the same moment never pass the amount', async () => {
   assert.equal(total(t), 1);
 });
 
-test('S8 a price that cannot be read pays nothing and says that the price is not known', () => {
-  for (const price of ['Price: $abc per call', null]) {
-    const t = setup({ paid: 'at most 2 USD a month', price });
-    const r = t.j('paid', 'contacts', t.file([{ tool: 'people-tool', input: { query: 'engineering manager Example Widgets' } }]));
-    assert.match(JSON.stringify(r), /price is not known/, `${price}: ${JSON.stringify(r)}`);
-    assert.deepEqual([t.calls(), t.spend()], [0, []]);
-  }
-});
-
 test('S11 a lookup with no answer is not paid again, and the next run says it is not known', () => {
   const t = setup({ run: 'exit' });
   assert.equal(t.search().results[0].status, 'held');
@@ -109,6 +101,19 @@ test('S11 a lookup with no answer is not paid again, and the next run says it is
   assert.equal(t.calls(), 1);
   assert.equal(again.results[0].status === 'ok', false);
   assert.match(JSON.stringify(again), /unknown|may have been paid|not known|held/i, JSON.stringify(again));
+});
+
+test('S11 a call with no clear answer may run once more on a later day, says so, and never a third time', () => {
+  const t = setup({ run: 'exit' });
+  // the next day: all that is on record happened a day earlier
+const nextDay = () => { process.env.TENJIN_SKILLS_DIR = path.dirname(t.dir); updateState((st) => { for (const x of st.spend) x.at = new Date(Date.parse(x.at) - 86400000).toISOString(); }); };
+  t.search();
+  nextDay();
+  const [second] = t.search().results;
+  assert.match(second.twice, /may be paid twice: 0.003 USD then and 0.003 USD now/);
+  nextDay();
+  const [third] = t.search().results;
+  assert.deepEqual([t.calls(), third.why, total(t)], [2, 'again', 0.006], 'both may have been paid, so both count');
 });
 
 test('S12 killed after the amount is reserved and before the seller is called: it still counts and the state loads', () => {
@@ -147,9 +152,9 @@ test('S14 a change from a month line to a day line does not reset what was spent
 });
 
 test('S15 a posting that a free read stored in full is not bought again', () => {
-  const t = setup({ run: { status: 'fulfilled', cost: ['provider price 0.001 USD'], result: { results: [{ url: 'https://weworkremotely.com/remote-jobs/example-widgets-backend', text: 'The same posting.' }] } }, price: null });
+  const t = setup({ run: { status: 'fulfilled', cost: ['provider price 0.001 USD'], result: { results: [{ url: 'https://weworkremotely.com/remote-jobs/example-widgets-backend', text: 'The same posting.' }] } }, });
   const url = 'https://weworkremotely.com/remote-jobs/example-widgets-backend';
   t.must('add', t.file([{ company: 'Example Widgets', title: 'Backend Engineer', url, desc: 'The whole posting of a billing engineer. '.repeat(60), found: 'We Work Remotely' }]));
-  const r = t.j('paid', 'searches', '--read', url);
+  const r = t.j('paid', 'searches', t.file([{ tool: 'exa-contents', input: { urls: [url] } }]), '--read', url);
   assert.equal(t.calls(), 0, JSON.stringify(r));
 });

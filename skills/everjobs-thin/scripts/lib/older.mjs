@@ -12,7 +12,6 @@ import { resumeFile, shaFile } from './form.mjs';
 import { companyMatch, hostOf, onlyLegalForm } from './sites.mjs';
 import { periodStart } from './gates.mjs';
 import { documentFile, home, loadState, newId, readOr, resumeText, sends, sha, updateState, writeAtomic, writeRecord } from './store.mjs';
-import { graph } from './find/graph.mjs';
 
 const root = () => path.dirname(home());
 const oldDir = () => path.join(root(), 'job-search');
@@ -243,10 +242,10 @@ function widest({ bad, state, profile, rules, lessons }) {
   return { send, alone, most, paid: { on: limit ? on : [], limit }, never: never.filter(real), askFirst: askFirst.filter(real), why };
 }
 
-// What the earlier setup paid today still counts. A search with no cost on record counts its full price.
+// What the earlier setup paid today still counts. A search has no cost on record there: it counts one US cent, more than any of them cost.
 function bringSpend(state, old) {
   const today = (x) => Date.parse(x.at) >= periodStart(Date.now(), 'day');
-  const searches = list(obj(old.search).history).filter((h) => h.paid && today(h)).map((h) => ({ at: h.at, usd: graph().paidSearches[obj(h.input).tool]?.usd || 0, what: `before: ${obj(h.input).tool}` }));
+  const searches = list(obj(old.search).history).filter((h) => h.paid && today(h)).map((h) => ({ at: h.at, usd: 0.01, what: `before: ${obj(h.input).tool}` }));
   const others = list(old.paidCalls).filter(today).map((c) => ({ at: c.at, usd: (c.cents || 0) / 100, what: `before: ${c.need}` }));
   for (const s of [...searches, ...others]) state.spend.push({ id: newId(), ...s, settled: true });
 }
