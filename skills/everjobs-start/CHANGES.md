@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The search of company boards also reads Teamtailor, Workable, Recruitee and Pinpoint.
+- The free search can also read unemployment.center, a job search site.
 - Say in your own words what to do with each kind of job: "apply in Toronto, prepare San Francisco for my review, just show me New York". Sending automatically now also works while you chat. Your old limits (title words, sites, lowest score) go into your note, and saved jobs are read again before anything goes out on its own. Picking a job means you want it: it goes out on its own only when the review says send, and otherwise it waits for your yes. Newly found recruiter posts and unnamed companies no longer wait for you unless you ask for that. With "Find the jobs", you get a list with links. Picking a job opens its page, and no form is written.
 - When you review intro emails, you can choose none. Drafts you leave unchecked stay skipped even if you turn on automatic sending later.
 - Say what you want in your own words, at any time. When your words can be read two ways, everjobs asks. When it cannot do what you want, it says so and names the closest thing it can do.
