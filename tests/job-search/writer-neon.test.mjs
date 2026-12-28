@@ -179,7 +179,7 @@ test('a paid result that is not JSON, or has no usable work, goes to Opus before
   for (const body of ['this is not json', '{"error":"the call failed"}', '{}']) {
     fs.writeFileSync(bad, body);
     // the single-job path: the job is not stopped and nothing is recorded
-    const one = J('write-result', j.key, '--questions', qf, '--result', bad, '--writer', 'neon', '--spent', '244059');
+    const one = J('write-result', j.key, '--questions', qf, '--result', bad, ...partId(home, { prompt: [j.key, '--questions', qf] }), '--writer', 'neon', '--spent', '244059');
     assert.equal(one.code, 4, body);
     assert.equal(one.json.fallback, 'parse');
     assert.match(one.json.next, /--writer opus --fallback parse --spent 244059/, 'the settled spend is carried into the Opus retry');
@@ -368,7 +368,8 @@ test('a paid writer\'s settled spend is recorded once: refused Opus answers reco
   const two = await round(2);
   const qf = path.join(home, 'one-qs.json');
   fs.writeFileSync(qf, JSON.stringify(QS));
-  const one = (file) => J('write-result', two.key, '--questions', qf, '--result', file, '--writer', 'opus', '--fallback', 'parse', '--spent', '100000');
+  const oneId = partId(home, { prompt: [two.key, '--questions', qf] });
+  const one = (file) => J('write-result', two.key, '--questions', qf, '--result', file, ...oneId, '--writer', 'opus', '--fallback', 'parse', '--spent', '100000');
   assert.notEqual(one(bad).code, 0);
   const answer = path.join(home, 'one-good.json');
   fs.writeFileSync(answer, JSON.stringify(writerSays({ [two.key]: { 'First name': ['first_name'], 'Why this team?': [null, 'I like compilers.'] } })));

@@ -15,7 +15,7 @@ Gates 1 to 8 of SKILL.md hold here. Apply only on the page that `J apply next` h
 
 `J ask approve` is the card for everything that is ready, and `J ask approval --key <job>` is for one job. It shows what goes out in their name, and marks each answer the writer drafted "I wrote this, check it". The sheet is complete before you ask: they may answer from a phone and cannot touch Chrome.
 
-- **"Change something"** holds for that job only: save the change, then ask that job again.
+- **"Change something"** holds for that job only: save their words, or have the writer write that one again ([prepare.md](prepare.md), "The writer"), then ask that job again.
 - **Legal terms** (privacy notices, terms, arbitration) need their own yes before the fill, with the whole text: `J ask acknowledge --json '{"company","text","link","optional","decline"}'`, then `J agree <key> <field id>`, or `--decline` for the form's own way to decline or to leave an optional one blank. `J ask auto` can allow terms for all forms. The approval covers a statement that the application is true, but not in fill-only, where it is asked with the terms.
 - **A box that says they did not use AI** is answered only by their own choice, never by an approval, the terms setting or `J agree`. The first form that requires one asks once. "Never" means that such a form goes out only when it has its own "No"; else they apply there themselves.
 - After the yes, send right away. They can take one back until its last check passes: `J approve <key> --withdraw --skip "<reason>"`.

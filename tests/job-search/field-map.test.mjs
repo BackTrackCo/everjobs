@@ -40,9 +40,9 @@ test('a mapped fact key fills the exact stored value; a key the profile lacks, o
 
 test('a choice, or a fact the writer took from what the person said, is a fact; a text of ours, and any text in a field that is nothing on the list, waits for a yes', () => {
   const pick = (label, options) => ({ label, required: true, type: 'multi_value_single_select', options });
-  const qs = [pick('Years of Python', ['0-2 years', '3+ years']), pick('Current location', ['Canada', 'US']), text('School'), text('Why us?'), text('Current company'), text('Your email'), text('Years of Go')];
+  const qs = [pick('Years of Python', ['0-2 years', '3+ years']), pick('Current location', ['Canada', 'US']), text('School'), text('Why us?'), text('Current company'), text('Current title'), text('Your email'), text('Years of Go')];
   const said = (answer, is) => ({ ...(is ? { is } : {}), from: 'said', answer });
-  const form = { 'years of python': said('3+ years'), 'current location': said('Canada', 'location'), school: { is: 'school', from: 'ask' }, 'why us': { from: 'wrote', answer: 'I like compilers.' }, 'current company': said('Placeholder Corp', 'current_company'), 'your email': said('other@example.test', 'email'), 'years of go': said('4 years') };
+  const form = { 'years of python': said('3+ years'), 'current location': said('Canada', 'location'), school: { is: 'school', from: 'ask' }, 'why us': { from: 'wrote', answer: 'I like compilers.' }, 'current company': said('Placeholder Corp', 'current_company'), 'current title': { is: 'current_title', from: 'wrote', answer: 'Engineer who likes compilers' }, 'your email': said('other@example.test', 'email'), 'years of go': said('4 years') };
   const sh = sheet.buildSheet({ job: mkJob({ status: 'prepared', form }), questions: qs, profile });
   assert.deepEqual(sh.fields.map((f) => [f.label, f.value, f.tag, f.src]), [
     ['Years of Python', '3+ years', 'fact', 'said'],
@@ -50,6 +50,7 @@ test('a choice, or a fact the writer took from what the person said, is a fact; 
     ['School', 'Example University', 'fact', undefined], // the writer left the saved fact for code to copy
     ['Why us?', 'I like compilers.', 'new_writing', undefined],
     ['Current company', 'Placeholder Corp', 'fact', 'said'],
+    ['Current title', 'Engineer who likes compilers', 'new_writing', undefined], // ours, also in a field about them
     ['Your email', 'ada@example.test', 'fact', undefined], // how to reach the person is always the saved value
     ['Years of Go', '4 years', 'new_writing', undefined],
   ]);

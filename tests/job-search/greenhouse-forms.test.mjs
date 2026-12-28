@@ -109,12 +109,10 @@ test('a job whose writer answer never reads is never stopped: it stays due, the 
   const report = await import(`${S}report.mjs`);
   const j = zipJob();
   await prep.prepareInCode({ fetch: null, profile: readProfile() });
-  const qf = path.join(home, 'zip-qs.json');
   const bad = path.join(home, 'zip-bad.txt');
-  fs.writeFileSync(qf, JSON.stringify(j.questions));
   fs.writeFileSync(bad, 'I cannot answer this.');
   for (let n = 0; n < 3; n++) {
-    assert.notEqual(J('write-result', j.key, '--questions', qf, '--result', bad).code, 0);
+    assert.match(J('write-result', j.key, '--result', bad, ...partId(home, { prompt: [j.key] })).json.error, /not JSON/);
     assert.notEqual(J('write-result', '--round', '--result', bad, ...partId(home, { prompt: true })).code, 0);
   }
   const st = store.loadState();

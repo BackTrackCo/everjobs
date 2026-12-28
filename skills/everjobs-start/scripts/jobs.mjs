@@ -25,7 +25,7 @@ import { runWatcher } from './lib/watcher.mjs';
 import { applyLinkOf, applySystemOf, isNeverAutomated } from './lib/platforms.mjs';
 import { samePosting } from './lib/boards.mjs';
 import { STOPS, applyNext, applyPathOf, consentStatus, hasYes, inFlight, periodLimit, confirmDryRun, dryRunDone, toFill, keepTestFill, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, unattendedProblems, yesNeeded } from './lib/apply.mjs';
-import { addAnswer, approveWriting, dropAnswers, earlierAnswers, loadAnswers } from './lib/answers.mjs';
+import { addAnswer, approveWriting, dropAnswers, earlierAnswers, loadAnswers, ownAnswer } from './lib/answers.mjs';
 import * as batch from './lib/batch.mjs';
 import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
 import { partsProblems } from './lib/parts.mjs';
@@ -278,27 +278,28 @@ function roundGaps(st, r, work) {
 // it (sheet.mjs restsOn).
 function partRecord(w) {
   return {
-    sheets: w.sheets.map((x) => ({ key: x.job.key, saw: x.saw, fields: x.fields.map((q) => ({ id: q.id, label: q.label, required: q.required !== false })) })),
+    sheets: w.sheets.map((x) => ({ key: x.job.key, saw: x.saw, ...(x.again ? { again: x.again } : {}), fields: x.fields.map((q) => ({ id: q.id, label: q.label, required: q.required !== false })) })),
     leads: w.leads.map((l) => l.url),
     intros: w.intros.map((x) => ({ key: x.job.key, names: x.contacts.map((c) => c.name) })),
   };
 }
 // Every part a prompt issues gets a stable id, kept with the work it was sent for, and stays valid until its result is saved: a refreshed prompt adds
 // new parts and never rewrites the ones already issued.
-function issueParts(split) {
+// `key`: the prompt is for that one job, and its result comes in with `J write-result <key>`.
+function issueParts(split, key) {
   return updateState((s) => {
     const rp = s.roundParts && Array.isArray(s.roundParts.issued) ? s.roundParts : { seq: 0, issued: [] };
     rp.seq += 1;
     const at = new Date().toISOString();
     const ids = split.map((w, i) => `r${rp.seq}p${i + 1}`);
-    split.forEach((w, i) => rp.issued.push({ id: ids[i], issue: rp.seq, n: i + 1, at, done: false, work: partRecord(w) }));
+    split.forEach((w, i) => rp.issued.push({ id: ids[i], issue: rp.seq, n: i + 1, at, done: false, ...(key ? { key } : {}), work: partRecord(w) }));
     rp.issued = rp.issued.filter((p) => !p.done || p.issue > rp.seq - 5).slice(-60);
     s.roundParts = rp;
     return ids;
   });
 }
-const issuedPart = (st, id) => ((st.roundParts || {}).issued || []).find((p) => p.id === String(id)) || null;
-const NO_PART = { error: 'hand this result in with the id that its own prompt printed: --part-id <id>. Nothing was saved. With that id lost, run J write-prompt --round again and make the new call' };
+const issuedPart = (st, id, key) => ((st.roundParts || {}).issued || []).find((p) => p.id === String(id) && p.key === key) || null;
+const NO_PART = { error: 'hand this result in with the id that its own prompt printed: --part-id <id>. Nothing was saved. With that id lost, print the prompt again (J write-prompt --round, or J write-prompt <key> for one job) and make the new call' };
 const alreadySavedPart = (part) => ({ ok: true, alreadySaved: true, part: part.id, next: 'this part was already saved; nothing changed and no spend was added' });
 function roundWriterFallback(part, flags, gaps) {
   const spendFlag = flags.spent === undefined ? '' : ` --spent ${flags.spent}`;
@@ -312,8 +313,9 @@ function roundWriterFallback(part, flags, gaps) {
 const unreadWriterResult = (wf) => ({ ok: false, fallback: 'parse', next: `send this to the Opus call, then record it with --writer opus --fallback parse${wf.cents ? ` --spent ${wf.spent}` : ''}` });
 // An Opus answer to `J write-result` that is not JSON is refused and nothing is recorded: no job changes, no spend is added and a round part stays
 // open, so the same command with a new answer saves it once. A job whose writing never comes in stays due for the next round.
-// The fields a one-job writer call is for. One that the form has already keeps what the form says it takes: its options, its limit.
-const questionsOf = (job, file) => withIds(loadQuestions(file), fieldsOf(job)).map((q) => ({ ...q, ...((job.questions || []).find((x) => x.id === q.id) || {}) }));
+// The form of a one-job writer call: the job's own, or the questions in `file`. One that the job's form has keeps what that form says it takes: its
+// options, its limit.
+const questionsOf = (job, file) => (!file ? job.questions || [] : withIds(loadQuestions(file), fieldsOf(job)).map((q) => ({ ...q, ...((job.questions || []).find((x) => x.id === q.id) || {}) })));
 const refusedWriterResult = { error: 'the writer\'s answer is not JSON, so nothing was saved', next: 'make the same writer call again in this turn, then run this same command with the new result' };
 function noteWriter(s, wf, { answers = 0, applications = 0, intros = 0 } = {}) {
   if (flagsAbsent(wf)) return;
@@ -1552,8 +1554,18 @@ const commands = {
       return chosen(buildContactMessageRequest({ jobs, profile, contacts: cs }), { intros: cs.length || 1, postingChars: jobs.reduce((n, j) => n + posting(j).length, 0) });
     }
     const job = s.jobs[key];
-    const fields = questionsOf(job, flags.questions);
-    return chosen(buildRoundRequest({ sheets: [{ job, fields, context: companyContextFor(s, job) }], profile, earlier: earlierAnswers(s) }), { applications: 1, forms: formFormats(fields) });
+    // The fields with no answer yet, or the one that the person wants written again (`--again`). Every other answer is shown as it is.
+    const form = questionsOf(job, flags.questions);
+    const again = flags.again === undefined ? null : fieldOf({ questions: form }, flags.again);
+    const has = new Set(((job.sheet || {}).fields || []).map((f) => f.id));
+    const fields = again ? [again] : flags.again === undefined ? form.filter((q) => !has.has(q.id)) : [];
+    if (!form.length) return emit({ nothing: true, next: 'this job has no saved form: name the questions with --questions <file>' }, 2);
+    if (!fields.length) return emit({ nothing: true, next: `${flags.again === undefined ? 'every field of this form has an answer' : 'this form has no such field'}. To write one again: J write-prompt ${key} --again "<the question, or its field id>"` }, 2);
+    const own = again && ownAnswer(again, loadAnswers().entries, job);
+    const sheets = [{ job, fields, saw: restsOn(job, profile), context: companyContextFor(s, job), ...(again ? { again: { id: again.id, was: own ? own.answer : null } } : {}) }];
+    const req = buildRoundRequest({ sheets, profile, earlier: earlierAnswers(s) });
+    const [id] = issueParts([{ sheets, leads: [], intros: [] }], key);
+    return emit({ ...chooseWriter(req, { applications: 1, forms: formFormats(fields) }), id, result: `J write-result ${key}${flags.questions ? ` --questions ${flags.questions}` : ''} --result <file> --part-id ${id}` });
   },
   'write-result'([key], flags) {
     if (flags.round) {
@@ -1624,7 +1636,11 @@ const commands = {
     const wf = writerFlags(flags);
     if (wf.error) return out({ error: wf.error }, 2);
     const job = loadState().jobs[key];
-    const fields = questionsOf(job, flags.questions);
+    const rec = issuedPart(loadState(), flags['part-id'], key);
+    if (!rec) return out(NO_PART, 2);
+    if (rec.done) return out(alreadySavedPart(rec));
+    const [{ saw, again, fields: want }] = rec.work.sheets;
+    const fields = questionsOf(job, flags.questions).filter((q) => want.some((f) => f.id === q.id));
     let given;
     try { given = parseRoundResult(fs.readFileSync(flags.result, 'utf8')).forms[key]; } catch (e) { if (wf.writer === 'neon') return out(unreadWriterResult(wf), 4); if (!(e instanceof SyntaxError)) throw e; return out(refusedWriterResult, 2); }
     // A paid writer's result that leaves a required field out goes to Opus before any job changes state, as a round part does.
@@ -1633,16 +1649,19 @@ const commands = {
     // Only an answer that the form can take changes it. For any other field the form stays as it was, and the reason is printed.
     const r = readForm(fields, given, profile);
     const answers = Object.fromEntries(Object.entries(r.form).filter(([, w]) => w.answer));
-    if (job.questions) dropAnswers(job, Object.keys(answers));
+    // The answer that they wanted written again gives way, unless they gave another one while the writer worked.
+    const old = again && answers[again.id] && ownAnswer(fields[0], loadAnswers().entries, job);
+    if (old && old.answer === again.was) dropAnswers(job, [again.id]);
     updateState((s) => {
+      issuedPart(s, rec.id, key).done = true;
       logRun(s, 'writer', 1);
       noteWriter(s, wf, { answers: r.accepted, applications: 1 });
       const j = s.jobs[key];
       for (const q of j.questions || []) if (answers[q.id]) (j.form ||= {})[q.id] = answers[q.id];
-      if (j.form) j.readFrom ||= restsOn(j, profile);
+      if (j.form) j.readFrom ||= saw;
       refreshSheets(s, profile, [key], { always: true }); // the form shows the new text as ours
     });
-    return out({ ok: true, answers: Object.fromEntries(Object.entries(answers).map(([id, w]) => [id, w.answer])), refused: r.refused, ...(left.length ? { missing: left } : {}) });
+    return out({ ok: true, answers: Object.fromEntries(Object.entries(answers).map(([id, w]) => [id, w.answer])), refused: r.refused, ...(left.length ? { missing: left } : {}), ...formsAgain() });
   },
 
   // The default report is short: one count line, the jobs planned, and what needs the person now. `--all` is the full report.
@@ -2786,8 +2805,9 @@ const commands = {
       facts[name] = name === 'account' ? [...new Set([...words(facts.account), ...words(rest.join(' '))])].join(' ') : rest.join(' ');
       return { ...cur, facts };
     });
-    // Said out of the blue, a new fact can make an answer on a form wrong, so every form is read again. How to reach them is copied by code.
-    if (!CONTACT.includes(name)) updateState((s) => {
+    // Said out of the blue, a new fact can make an answer on a form wrong, so every form is read again. How to reach them is copied by code, and
+    // the sites they have an account on are no answer.
+    if (![...CONTACT, 'account'].includes(name)) updateState((s) => {
       const out = ((s.roundParts || {}).issued || []).flatMap((p) => p.work.sheets.map((x) => x.saw));
       for (const m of [...Object.values(s.jobs).map((j) => j.readFrom), ...out]) if (m) m[name] ??= null;
     });
