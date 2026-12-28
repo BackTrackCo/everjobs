@@ -242,7 +242,27 @@ export async function loadIndexes({ fetch, now = Date.now(), read = readJobIndex
 }
 
 // ---- which boards have a match -------------------------------------------------------------------------------------------------
+// What the words leave out of the daily board lists, as a count and the most frequent texts: the place texts of jobs with a title word, remote ones first, and the
+// titles in the right place that share a word with the title words, those with the most shared words first. The session looks at it.
+const SAMPLE = 40;
+function leftOut(w) {
+  const parts = [...new Set(w.title.flatMap((t) => t.split(/[\s-]+/)).filter((t) => t.length > 2))];
+  const seen = { title: new Map(), place: new Map() };
+  const count = { title: 0, place: 0 };
+  const top = (kind) => [...seen[kind]].sort((a, b) => b[1][0] - a[1][0] || b[1][1] - a[1][1]).slice(0, SAMPLE).map(([text, [, n]]) => `${text} (${n})`);
+  const add = (kind, text, shared) => { count[kind]++; const e = seen[kind].get(text) || [shared, 0]; e[1]++; seen[kind].set(text, e); };
+  return {
+    look(row) {
+      if (row.stale) return;
+      if (titleHas(row.title, w.title)) return add('place', String(row.location || 'no place').trim().slice(0, 80), /remote/i.test(row.location) ? 1 : 0);
+      const shared = parts.filter((x) => row.title.toLowerCase().includes(x)).length;
+      if (shared && rowMatches({ ...row, title: w.title[0] }, w)) add('title', row.title.trim().slice(0, 80), shared);
+    },
+    said: () => ({ byTitle: count.title, titles: top('title'), byPlace: count.place, places: top('place') }),
+  };
+}
 export function selectBoards(indexRows, lists, w) {
+  const out = leftOut(w);
   const found = new Map();
   let matched = 0;
   let unmapped = 0;
@@ -259,7 +279,7 @@ export function selectBoards(indexRows, lists, w) {
     const byName = new Map();
     for (const [name, slug, region] of lists[host] || []) if (!byName.has(employerName(name))) byName.set(employerName(name), { slug, region });
     for (const row of indexRows[host] || []) {
-      if (!rowMatches(row, w)) continue;
+      if (!rowMatches(row, w)) { out.look(row); continue; }
       matched++;
       const b = boardOf(host, row, byName);
       if (!b) { unmapped++; continue; }
@@ -267,7 +287,7 @@ export function selectBoards(indexRows, lists, w) {
       if (!found.has(id)) found.set(id, { ...b, name: row.company || b.token, from: 'data' });
     }
   }
-  return { boards: found, matched, unmapped };
+  return { boards: found, matched, unmapped, leftOut: out.said() };
 }
 
 // ---- the sweep -----------------------------------------------------------------------------------------------------------------
@@ -316,7 +336,7 @@ export async function runBoxSweep({ state, profile, overlay, words, fetch, now =
   const notes = [...listNotes, ...idx.notes];
   const line = notes.length ? `Board data is not whole: ${notes.join('; ')}. The sweep went on with what it had, the model's picks and the found boards.` : null;
   if (all.length > limit && !pastLimit) {
-    return { at, jobs: [], counts: [], noMatch: 0, unread: [], dropped: [], droppedTotal: 0, words: w, fileRowsMatched: sel.matched, unmappedRows: sel.unmapped, boardsRead: 0, boardsAsked: all.length, bytes: idx.bytes, estimate, stopped: overLimitLine(estimate, limit), line };
+    return { at, leftOut: sel.leftOut, jobs: [], counts: [], noMatch: 0, unread: [], dropped: [], droppedTotal: 0, words: w, fileRowsMatched: sel.matched, unmappedRows: sel.unmapped, boardsRead: 0, boardsAsked: all.length, bytes: idx.bytes, estimate, stopped: overLimitLine(estimate, limit), line };
   }
   const readKey = wordsKey(w);
   const was = new Map(boardsOf(state).filter((b) => b.lastRead && b.lastWordsKey === readKey).map((b) => [boardId(b), Date.parse(b.lastRead)]));
@@ -346,7 +366,7 @@ export async function runBoxSweep({ state, profile, overlay, words, fetch, now =
     if (onBatch) await onBatch(part);
   }
   return {
-    at, jobs: kept, counts, noMatch, unread, dropped, droppedTotal, words: w,
+    at, leftOut: sel.leftOut, jobs: kept, counts, noMatch, unread, dropped, droppedTotal, words: w,
     fileRowsMatched: sel.matched, unmappedRows: sel.unmapped, boardsRead: read, boardsAsked: all.length, skipped, bytes: idx.bytes, estimate, line,
   };
 }

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { assertAllowed, guardedFetch } from '../../skills/everjobs-start/scripts/lib/find/net.mjs';
-import { jobMatches, parseWords } from '../../skills/everjobs-start/scripts/lib/find/boardsearch.mjs';
+import { jobMatches, parseWords, selectBoards } from '../../skills/everjobs-start/scripts/lib/find/boardsearch.mjs';
 import { normalizeBoard, parseBoardUrl } from '../../skills/everjobs-start/scripts/lib/find/boards.mjs';
 import { rowRule, fileSystems } from '../../skills/everjobs-start/scripts/lib/find/filejobs.mjs';
 import { runFreelance } from '../../skills/everjobs-start/scripts/lib/find/freelance.mjs';
@@ -99,6 +99,14 @@ test('a read with no search under way frees the disk of the downloaded pages, an
   assert.deepEqual(rows(), kept);
   const shown = await J('read', '--file', r.calls.flat().find((c) => c.kind === 'slice').file);
   for (const j of JSON.parse(fs.readFileSync(shown.file, 'utf8')).jobs) assert.ok([j.text].flat().join('').trim(), j.key);
+});
+
+test('a sweep says which near titles and which places its words left out', () => {
+  const row = (title, location) => ({ title, location, country: '', company: 'Acme', url: 'https://jobs.lever.co/acme/1' });
+  const rows = [row('Backend Engineer', 'Toronto'), row('Software Engineer, Backend', 'Toronto'), row('Account Executive', 'Toronto'), row('Backend Engineer', 'Paris'), row('Backend Engineer', 'Paris'), row('Backend Engineer', 'Remote - North America'), row('Engineer', 'Paris')];
+  const { matched, leftOut } = selectBoards({ lever: rows }, {}, parseWords({ title: ['backend engineer'], place: ['toronto'] }));
+  assert.equal(matched, 1);
+  assert.deepEqual(leftOut, { byTitle: 1, titles: ['Software Engineer, Backend (1)'], byPlace: 3, places: ['Remote - North America (1)', 'Paris (2)'] });
 });
 
 test('a sweep over the limit reads nothing and leaves no entry', async () => {
