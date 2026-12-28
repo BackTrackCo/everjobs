@@ -6,7 +6,7 @@ const home = tmpHome();
 const b = await import('../../skills/everjobs-start/scripts/lib/batch.mjs');
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 
-const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', applyMode: 'auto_no_new', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, resumePath: '/r.pdf', places: ['Berlin'], unattended: { minScore: 70 }, search: { role: 'engineer', place: 'Berlin' } };
+const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', applyMode: 'auto_no_new', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, resumePath: '/r.pdf', places: ['Berlin'], search: { role: 'engineer', place: 'Berlin' } };
 const hasSearch = () => runJobs(home, ['work']).json.items.some((i) => i.reason === 'search_due');
 const setup = (jobs = []) => {
   store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; });
@@ -30,7 +30,7 @@ test('an unattended round that ends closes the batch in code, and the search com
 });
 
 test('a round with a job left to submit stays open; held and parked jobs end it', () => {
-  const j = mkJob({ status: 'apply_ready', fit: 90, placeFit: 'yes', placeFitFor: ['Berlin'], verifiedAt: new Date().toISOString(), sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] } });
+  const j = mkJob({ status: 'apply_ready', fit: 90, action: 'send', verifiedAt: new Date().toISOString(), sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] } });
   setup([j]);
   runJobs(home, ['consent', 'record', 'unattended']);
   testFormSeen(store);
@@ -73,10 +73,9 @@ test('batch close works in both modes', () => {
 test('a stale batch (two hours with no activity) counts as closed, and the next work call cleans it up', () => {
   setup();
   open('unattended');
-  assert.equal(b.STALE_MS, 2 * 3600 * 1000);
-  ago(b.STALE_MS - 60000);
+  ago(2 * 3600000 - 60000);
   assert.equal(b.isActive(), true);
-  ago(b.STALE_MS + 60000);
+  ago(2 * 3600000 + 60000);
   assert.equal(b.isActive(), false);
   assert.equal(b.isStale(), true);
   assert.equal(runJobs(home, ['frequency', 'set', 'weekly']).code, 0, 'a stale batch no longer blocks a limit change');
@@ -120,4 +119,17 @@ test('no_chrome_tools: one reason, one notification, nothing submitted, not coun
   s = store.loadState();
   assert.equal(s.held.some((h) => h.reason === 'no_chrome_tools'), false);
   assert.ok(runJobs(home, ['apply', 'next']).json.handout, 'it can be tried again after the person fixes it');
+});
+
+test('a job with a warning is not parked by an unattended round, and goes out after the yes', () => {
+  const j = mkJob({ status: 'apply_ready', fit: 95, placeFit: 'yes', placeFitFor: ['Berlin'], holdWarnings: ['layoff'], sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] } });
+  setup([j]);
+  runJobs(home, ['consent', 'record', 'unattended']);
+  testFormSeen(store);
+  open('unattended');
+  assert.equal(runJobs(home, ['apply', 'next', '--unattended']).json.handout, null);
+  runJobs(home, ['ask', 'approval', '--key', j.key]);
+  runJobs(home, ['approve', j.key]);
+  open('attended');
+  assert.equal(runJobs(home, ['apply', 'next']).json.handout?.key, j.key);
 });

@@ -13,26 +13,29 @@ const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
 const money = await import('../../skills/everjobs-start/scripts/lib/money.mjs');
 const q = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
 const modes = await import('../../skills/everjobs-start/scripts/lib/modes.mjs');
+const { wantsVersion } = await import('../../skills/everjobs-start/scripts/lib/wants.mjs');
+const { graph } = await import('../../skills/everjobs-start/scripts/lib/graph.mjs');
+const rec = graph().search.recommended;
+const sizes = [rec, ...graph().search.larger].map((n) => `${n.first} now, ${n.perRound} each round`);
 const { needOf } = await import('../../skills/everjobs-start/scripts/lib/searchstate.mjs');
 
 const NOW = Date.parse('2026-11-23T12:00:00');
 const empty = { rules: [], lessons: [] };
 const rule = (value) => ({ rules: [{ id: 'r', effect: 'period_max', value, words: 'x', date: '2026-11-23' }], lessons: [] });
-const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, places: ['Berlin'], unattended: { minScore: 70 }, search: { role: 'engineer' } };
+const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, places: ['Berlin'], search: { role: 'engineer' } };
 
 // ---- the start questions: four in one call after the resume ------------------
 test('the start: the resume is a plain question, then one call with four questions and a /rc reminder', () => {
-  assert.equal(q.START_RESUME_QUESTION, undefined, 'the leftover path question is gone');
   const p = q.startQuestions();
   assert.equal(p.questions.length, 4);
   assert.deepEqual(p.questions.map((x) => x.header), ['Apply mode', 'Search', 'Positions', 'Where']);
   assert.match(p.reminder, /\/rc/);
   assert.doesNotMatch(JSON.stringify(p), /remote-control|Remote Control/);
   assert.deepEqual(q.validateAsk(p), []);
-  for (const x of p.questions) assert.match(x.options[0].label, x.header === 'Positions' ? /^20 now, 5 each round$/ : /\(Recommended\)$/);
+  for (const x of p.questions) assert.match(x.options[0].label, x.header === 'Positions' ? new RegExp(`^${sizes[0]}$`) : /\(Recommended\)$/);
   assert.doesNotMatch(JSON.stringify(p), /\bOther\b/, 'no question text names the free-text option');
   assert.deepEqual(p.questions[1].options.map((o) => o.label), ['Every day (Recommended)', 'Every few hours', 'Twice a day', 'Once a week']);
-  assert.deepEqual(p.questions[2].options.map((o) => o.label), ['20 now, 5 each round', '40 now, 10 each round', '80 now, 20 each round', 'As many as possible']);
+  assert.deepEqual(p.questions[2].options.map((o) => o.label), [...sizes, 'As many as possible']);
   const ways = p.questions[0].options.map((o) => o.label.replace(/ \(Recommended\)$/, ''));
   assert.deepEqual([...ways].sort(), Object.values(modes.MODES).map((m) => m.name).sort(), 'one option for each way to apply');
   assert.equal(ways[0], modes.MODES.attended.name, 'the default way is the recommended one');
@@ -86,14 +89,13 @@ test('the frequency sets when search_due comes up', () => {
     s.routed.lastSearchAt = at(hoursAgo);
     return work.buildWorkList(s, empty, NOW, { ...profile, frequency: freq, sweepHour: 0 }).items.some((i) => i.reason === 'search_due');
   };
-  assert.equal(due('daily', 10), false);
+  assert.equal(due('daily', 19), false);
   assert.equal(due('daily', 21), true);
-  assert.equal(due('twice_daily', 6), false);
+  assert.equal(due('twice_daily', 9), false);
   assert.equal(due('twice_daily', 10.5), true);
-  assert.equal(due('weekly', 30), false);
+  assert.equal(due('weekly', 24 * 5.5), false);
   assert.equal(due('weekly', 24 * 6.9), true);
   assert.equal(due(undefined, 21), true, 'daily by default');
-  assert.deepEqual(sched.INTERVAL_MS, { daily: 24 * H, twice_daily: 12 * H, weekly: 168 * H });
   assert.equal(runJobs(home, ['frequency', 'set', 'banana']).code, 2);
   assert.equal(runJobs(home, ['frequency', 'set', 'every 40 days']).code, 2, 'longer than 30 days');
   assert.equal(runJobs(home, ['frequency', 'set', 'every 30 minutes']).code, 2, 'shorter than an hour');
@@ -110,7 +112,7 @@ test('the period starts at midnight, noon or Monday', () => {
 });
 
 // ---- the count holds the extra jobs for the next period and drops none --------------
-const readyJobs = (n) => Array.from({ length: n }, (_, i) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${200 + i}`, status: 'apply_ready', fit: 90 - i, placeFit: 'yes', placeFitFor: ['Berlin'], sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] } }));
+const readyJobs = (n) => Array.from({ length: n }, (_, i) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${200 + i}`, status: 'apply_ready', fit: 90 - i, action: 'send', sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] } }));
 const stateOf = (jobs) => { const s = store.emptyState(); for (const j of jobs) s.jobs[j.key] = j; return s; };
 
 test('attended: only the count of sheets is brought for the yes, best fit first; the rest wait for the next period, none dropped', () => {
@@ -132,16 +134,16 @@ test('attended: only the count of sheets is brought for the yes, best fit first;
   assert.ok(Object.values(s.jobs).every((j) => j.status !== 'skipped'));
 });
 
-test('a named no limit lifts the limit; no rule is the default of 20 now and 5 a round', () => {
+test('a named no limit lifts the limit; no rule is the default of graph.json', () => {
   const s = stateOf(readyJobs(25));
   s.start = { firstAt: new Date(NOW).toISOString() };
-  assert.equal(work.buildWorkList(s, empty, NOW, profile).items.filter((i) => i.reason === 'apply_ready').length, 20);
+  assert.equal(work.buildWorkList(s, empty, NOW, profile).items.filter((i) => i.reason === 'apply_ready').length, rec.first);
   for (const o of [rule('none')]) {
     const wl = work.buildWorkList(s, o, NOW, profile);
     assert.equal(wl.items.filter((i) => i.reason === 'apply_ready').length, 25);
     assert.equal(wl.heldForPeriod, 0);
   }
-  assert.equal(ap.periodLimit(empty, { now: NOW, startAt: NOW }), 20);
+  assert.equal(ap.periodLimit(empty, { now: NOW, startAt: NOW }), rec.first);
   assert.equal(ap.periodLimit(rule('none')), null);
   assert.equal(ap.periodLimit(rule(10)), 10);
 });
@@ -162,8 +164,8 @@ test('auto: the count limits the applications of one period; the rest wait and n
   const auto = { ...profile, applyMode: 'auto_no_new', frequency: 'daily' };
   ap.recordConsent(s, auto, NOW);
   s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString() };
-  const next = (o) => ap.applyNext({ state: s, profile: auto, overlay: o, mode: 'unattended', now: NOW, batchOpen: true });
-  for (const j of jobs) j.fit = 90;
+  const next = (o) => ap.applyNext({ state: s, profile: auto, overlay: o, now: NOW, batchOpen: true });
+  for (const j of jobs) Object.assign(j, { fit: 90, wantsFor: wantsVersion(auto) });
   const o = rule(2);
   for (let i = 0; i < 2; i++) {
     const r = next(o);
@@ -172,11 +174,11 @@ test('auto: the count limits the applications of one period; the rest wait and n
     s.jobs[r.handout.key].status = 'submitted';
   }
   const third = next(o);
-  assert.equal(third.refused, 'period_max');
+  assert.deepEqual([third.handout, third.queue.map((q) => q.reason)], [null, ['period_max', 'period_max']]);
   assert.equal(Object.values(s.jobs).filter((j) => j.status === 'apply_ready').length, 2, 'the rest are waiting, not dropped');
-  const later = ap.applyNext({ state: s, profile: auto, overlay: o, mode: 'unattended', now: NOW + 24 * 3600000, batchOpen: true });
+  const later = ap.applyNext({ state: s, profile: auto, overlay: o, now: NOW + 24 * 3600000, batchOpen: true });
   assert.ok(later.handout, 'the next period');
-  assert.ok(ap.applyNext({ state: s, profile: auto, overlay: empty, mode: 'unattended', now: NOW, batchOpen: true }).handout, 'no rule, no limit');
+  assert.ok(ap.applyNext({ state: s, profile: auto, overlay: empty, now: NOW, batchOpen: true }).handout, 'no rule, no limit');
 });
 
 const autoState = (jobs) => {
@@ -197,6 +199,7 @@ test('auto: forms an earlier round left with the person do not stop the next rou
   stuck[2].fillReady = { captcha: true };
   stuck[3].holdWarnings = ['stealth company']; // waits for their yes
   const { s, auto } = autoState([...stuck, ...waiting(6)]);
+  stuck[3].wantsFor = wantsVersion(auto);
   const begun = (now) => work.plannedJobs(s, auto, rule(4), now).filter((j) => j.status === 'reviewed').length;
   for (const j of stuck) j.statusAt = at(NOW);
   assert.equal(begun(NOW), 0, 'the round that prepared them has used its places');
@@ -256,15 +259,13 @@ test('the positions rule keeps the words and date, and is a number or none', () 
   assert.deepEqual([r.words, r.date], ['seven a period', '2026-11-23']);
 });
 
-test('the positions question has four options, each with its numbers in words; As many as possible records period_max none', () => {
+test('the positions question has four options, each with its numbers; As many as possible records period_max none', () => {
   const opts = q.startQuestions().questions[2].options;
   assert.equal(opts.length, 4);
   assert.deepEqual(q.validateAsk({ questions: [q.startQuestions().questions[2]] }), []);
   const now = opts.map((o) => /^(\d+) now/.exec(o.label)).filter(Boolean).map((m) => m[1]);
   assert.equal(new Set(now).size, now.length, 'no two options share a first-run number');
-  assert.match(opts[0].description, /twenty jobs.*five new jobs in each round/);
-  assert.match(opts[1].description, /forty jobs.*ten new jobs in each round/);
-  assert.match(opts[2].description, /eighty jobs.*twenty new jobs in each round/);
+  [rec, ...graph().search.larger].forEach((n, i) => assert.match(opts[i].description, new RegExp(`\\b${n.first} jobs.*\\b${n.perRound} new jobs in each round`)));
   assert.equal(opts[3].label, 'As many as possible');
   store.updateState((s) => { Object.assign(s, store.emptyState()); });
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'rules.json'), { force: true });
@@ -277,4 +278,14 @@ test('the positions question has four options, each with its numbers in words; A
   assert.equal(big.json.recorded.positions, '100 now, 20 each round');
   const older = runJobs(home, ['start', 'record', '--mode', 'attended', '--frequency', 'daily', '--catch-up', '100', '--per-day', '20']);
   assert.equal(older.json.recorded.positions, '100 now, 20 each round', '--per-day is the older name of the same number');
+});
+
+test('a count changed in graph.json moves the numbers in the positions descriptions', () => {
+  const sizes3 = [graph().search.recommended, ...graph().search.larger]; // the same cached objects that the library reads
+  const was = structuredClone(sizes3);
+  sizes3.forEach((n, i) => Object.assign(n, { first: 61 + i, perRound: 11 + i }));
+  try {
+    const opts = q.startQuestions().questions[2].options;
+    sizes3.forEach((n, i) => assert.deepEqual(opts[i].description.match(/\d+/g), [String(n.first), String(n.perRound)]));
+  } finally { sizes3.forEach((n, i) => Object.assign(n, was[i])); }
 });

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { fieldsOf } from '../../../skills/everjobs-start/scripts/lib/fields.mjs';
+import { mapContext } from '../../../skills/everjobs-start/scripts/lib/sheet.mjs';
 import { wantsVersion } from '../../../skills/everjobs-start/scripts/lib/wants.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -78,7 +79,9 @@ export const withFieldIds = (list) => (list || []).map((f) => (f.id ? f : { id: 
 const byLabel = (map) => Object.fromEntries(Object.entries(map || {}).map(([l, v]) => [/^[\w-]+$/.test(l) ? l : normLabel(l), v]));
 export const formOf = ({ questions, drafts, ...rest }) => ({ ...rest, questions: (questions || []).map((f) => ({ ...f, id: normLabel(f.label) })), drafts: byLabel(drafts) });
 
-export const byLabelSheet = (lib) => ({ ...lib, buildSheet: (o) => lib.buildSheet(formOf(o)) });
+export const byLabelSheet = (lib) => ({ ...lib, buildSheet: (o) => lib.buildSheet(formOf({ ...o, job: readNow(o.job, o.profile) })) });
+// The writer read the job's work questions from what the profile says now.
+const readNow = (job, profile) => ({ ...job, fieldMap: Object.fromEntries(Object.entries(job.fieldMap || {}).map(([id, m]) => [id, m.source === 'work' ? { ...m, by: mapContext(job, profile).work } : m])) });
 
 // The profile saved in this test's state folder: a job the test ranks carries the wants version a review of it would name.
 function savedProfile() {
@@ -96,7 +99,7 @@ export function mkJob(over = {}) {
   const employerPosting = ats ? { url: epUrl, system: ats, token, jobId, source: 'apply_link', confidence: 'exact', checkedAt: new Date().toISOString() } : null;
   const { questions, sheet, drafts, ...rest } = over;
   const form = { ...(drafts ? { drafts: byLabel(drafts) } : {}), ...(questions === undefined ? {} : { questions: questions && withFieldIds(questions) }), ...(sheet === undefined ? {} : { sheet: sheet && { unanswered: [], forbidden: [], aiUseNever: [], unmapped: [], ...sheet, ...Object.fromEntries(['fields', 'unanswered', 'unmapped', 'eeoFields'].filter((k) => sheet[k]).map((k) => [k, withFieldIds(sheet[k])])) } }) };
-  return { key, url: key, employerPosting, openConfirmed: true, ats: 'greenhouse', board: 'greenhouse:acme', title: 'Software Engineer', company: 'Acme', city: 'Berlin', region: '', country: '', remote: false, posted: new Date().toISOString(), type: 'Full-time', salary: null, desc: 'build things', place: 'Berlin|', hash: 'h1', status: 'new', firstSeen: new Date().toISOString(), lastSeen: new Date().toISOString(), verifiedAt: new Date().toISOString(), warnings: [], parked: null, fieldMap: fieldMapOf(), contactTitles: ['Engineering Manager', 'Head of Engineering'], ...(over.fit !== undefined && over.mark === undefined ? { mark: 'fit' } : {}), ...(over.fit !== undefined || over.mark !== undefined ? { wantsFor: wantsVersion(savedProfile()) } : {}), ...rest, ...form };
+  return readNow({ key, url: key, employerPosting, openConfirmed: true, ats: 'greenhouse', board: 'greenhouse:acme', title: 'Software Engineer', company: 'Acme', city: 'Berlin', region: '', country: '', remote: false, posted: new Date().toISOString(), type: 'Full-time', salary: null, desc: 'build things', place: 'Berlin|', hash: 'h1', status: 'new', firstSeen: new Date().toISOString(), lastSeen: new Date().toISOString(), verifiedAt: new Date().toISOString(), warnings: [], parked: null, fieldMap: fieldMapOf(), contactTitles: ['Engineering Manager', 'Head of Engineering'], ...(over.fit !== undefined && over.mark === undefined ? { mark: 'fit' } : {}), ...(over.fit !== undefined || over.mark !== undefined ? { wantsFor: wantsVersion(savedProfile()) } : {}), ...rest, ...form }, savedProfile());
 }
 
 // What the Opus writer reads: the file that its printed prompt names.
@@ -128,7 +131,7 @@ export function handOut(state, key, over = {}) {
 export const stepOf = (key) => { const s = stateNow(); return ((s.jobs[key] || {}).inFlight || {}).step || ((s.handouts || []).findLast((h) => h.key === key) || {}).step || 'no-step'; };
 // The id that the last writer prompt of a round printed, as its result is handed in with it. `prompt` first asks for one.
 export const partId = (home, { prompt = false } = {}) => { if (prompt) runJobs(home, ['write-prompt', '--round']); return ['--part-id', stateNow().roundParts.issued.at(-1).id]; };
-// The turn up to the end of the fill, as references/apply.md has it: the live form is checked in the step's own tab, the file is staged,
+// The turn up to the end of the fill, as references/fill.md has it: the live form is checked in the step's own tab, the file is staged,
 // and the filled form is read back whole. `change` edits the read-back, as a form that went wrong would show it.
 export function filledForm(home, key, { tab = 'tab-1', change = (r) => r } = {}) {
   const step = stepOf(key);

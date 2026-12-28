@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ROOT, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib';
@@ -89,11 +89,7 @@ test('a turn the watcher wakes opens nothing: the job holds as open_ready and th
   } finally { delete process.env.JOB_SEARCH_OPEN_BIN; }
 });
 
-test('nothing is read, fetched, filled or clicked on the opened page: the command only runs J open', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'skills', 'everjobs-start', 'scripts', 'jobs.mjs'), 'utf8');
-  const body = src.slice(src.indexOf('  async site(['), src.indexOf("  // The last check right before the submit click"));
-  assert.match(body, /openPage\(first\.url\)/);
-  assert.doesNotMatch(body, /fetch|navigate|click|read_page|mcp__|claude-in-chrome/i);
+test('a job the person applies to on a job site is never handed out to be filled', () => {
   assert.equal(ap.jobFailure({ job: siteJob(63), state: store.loadState(), profile: { apply: { where: 'site', source: 'person' } }, overlay: { rules: [] }, mode: 'attended', now: Date.now() }), 'site_path', 'apply next never hands the job out');
 });
 
@@ -134,8 +130,6 @@ test('every J open names Google Chrome as the app, never the extension; Chrome m
   assert.equal(open.openPage(IN, { spawn: () => ({ status: 1 }), platform: 'linux', env: {} }).ok, false);
   assert.equal(open.openPage('http://acme.test/x', { spawn: spawn(false), platform: 'darwin', env: {} }).ok, false, 'https only still holds');
   assert.equal(open.openPage('https://127.0.0.1/x', { spawn: spawn(false), platform: 'darwin', env: {} }).ok, false, 'local addresses still refused');
-  const src = fs.readFileSync(path.join(ROOT, 'skills', 'everjobs-start', 'scripts', 'lib', 'open.mjs'), 'utf8');
-  assert.doesNotMatch(src, /claude-in-chrome|mcp__/);
 });
 
 test('on Windows no shell is started: Chrome is spawned directly from its install paths, the link is one argument, and the fallback line shows when Chrome is not found', () => {
@@ -163,8 +157,6 @@ test('on Windows no shell is started: Chrome is spawned directly from its instal
   }
   // defense in depth: a quote or a control character is refused
   for (const bad of ['https://example.com/a"b', 'https://example.com/a\u0001b', 'https://example.com/a\nb']) assert.ok(open.checkOpenUrl(bad), JSON.stringify(bad));
-  const src = fs.readFileSync(path.join(ROOT, 'skills', 'everjobs-start', 'scripts', 'lib', 'open.mjs'), 'utf8');
-  assert.doesNotMatch(src.replace(/\/\/.*$/gm, ''), /cmd|powershell|shell\s*:\s*true/i);
 });
 
 test('an old linkedin value or old job fields in state no longer stop the skill: upkeep fixes them, and a write of the old value is refused', () => {

@@ -13,7 +13,7 @@ const watcher = await import(`${S}watcher.mjs`);
 
 const dir = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search');
 const J = (...a) => runJobs(home, a);
-const fresh = (i) => mkJob({ key: `https://www.linkedin.com/jobs/view/${i}`, status: 'new', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: ['MixRank', 'Ledgebrook', 'Rippling'][i % 3], title: `Engineer ${i}`, employerWebsite: `co${i}.test`, hash: `h${i}`, v: 1, reviewRead: { wants: wantsNow(), at: '2026-12-01T00:00:00Z' } });
+const fresh = (i) => mkJob({ key: `https://www.linkedin.com/jobs/view/${i}`, status: 'new', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: ['MixRank', 'Ledgebrook', 'Rippling'][i % 3], title: `Engineer ${i}`, employerWebsite: `co${i}.test`, hash: `h${i}`, v: 1 });
 const reset = (jobs = []) => {
   fs.rmSync(path.join(dir(), 'rules.json'), { force: true });
   fs.rmSync(path.join(dir(), 'profile.json'), { force: true });
@@ -26,7 +26,7 @@ const run = async (opts = {}) => {
   const r = await watcher.runWatcher({ write: (l) => lines.push(l), sleep: async () => {}, runner: async () => ({ code: 0 }), ...opts });
   return { ...r, out: lines };
 };
-const rank = (jobs) => jobs.map((j) => ({ op: 'rank', key: j.key, fit: 100, line: 'ok' }));
+const rank = (jobs) => J('review', 'show', ...jobs.map((j) => j.key)).json.jobs.map((j) => ({ op: 'rank', key: j.key, rev: j.rev, fit: 100, action: 'send', line: 'ok' }));
 
 test('the live-run sequence: ops makes three employer_page items, they are claimed by J work --commit, and the watcher does not exit for them', async () => {
   const jobs = [fresh(1), fresh(2), fresh(3)];
@@ -179,7 +179,7 @@ test('a claim ends when its result is ingested, when the item is left, and when 
   J('ingest', file);
   assert.ok(!claims().includes(a.key), 'ingest ends the claim');
   // J leave ends it too
-  J('leave', b.key, '--reason', 'low_score');
+  J('leave', b.key, '--reason', 'no_match');
   assert.ok(!claims().includes(b.key), 'leave ends the claim');
   // an item that is no longer due (its outcome ran) is dropped when the claims settle
   store.updateState((s) => { s.jobs[c.key].status = 'skipped'; });

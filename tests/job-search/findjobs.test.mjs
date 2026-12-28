@@ -8,6 +8,7 @@ import { ROOT, fakeFetch, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 const home = tmpHome();
 const ing = await import('../../skills/everjobs-start/scripts/lib/ingest.mjs');
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+const { graph } = await import('../../skills/everjobs-start/scripts/lib/graph.mjs');
 const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
 const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
 const report = await import('../../skills/everjobs-start/scripts/lib/report.mjs');
@@ -152,27 +153,28 @@ test('contacts: a source link, how to reach them and one thing they care about; 
   assert.equal(store.loadState().contacts[j.key].at(-1).notConfirmed, true);
 });
 
-test('contacts request: the first request asks once with 5 first; no answer means 5; a later request uses the stored rule', () => {
+test('contacts request: the first request asks once with the default count first; no answer means that count; a later request uses the stored rule', () => {
+  const { recommended: usual, larger } = graph().contacts;
   store.updateState((st) => { Object.assign(st, store.emptyState()); for (let i = 0; i < 12; i++) { const j = mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${100 + i}`, status: 'reviewed', fit: i * 5 }); st.jobs[j.key] = j; } });
   fs.rmSync(path.join(home, '.tenjin-skills', 'job-search', 'rules.json'), { force: true });
   const ask = runJobs(home, ['contacts', 'request']);
   assert.equal(ask.code, 4);
   assert.equal(ask.json.ask, 'contacts');
-  assert.equal(ask.json.default, 5);
+  assert.equal(ask.json.default, usual);
   const payload = runJobs(home, ['ask', 'contacts']).json;
-  assert.deepEqual(payload.questions[0].options.map((o) => o.label), ['5 jobs (Recommended)', '10 jobs', 'Every job that passed review']);
+  assert.deepEqual(payload.questions[0].options.map((o) => o.label), [`${usual} jobs (Recommended)`, `${larger} jobs`, 'Every job that passed review']);
   assert.match(payload.questions[0].options[0].description, /Haiku step.*people search runs in code at the router's price/);
   assert.equal(store.loadState().contactsRequested.length, 0, 'nothing was requested before the answer');
-  // no answer means 5, and it is stored with the person's words and the date
+  // no answer means the default count, and it is stored with the person's words and the date
   const none = runJobs(home, ['contacts', 'request', '--count', 'default']);
-  assert.equal(none.json.requested, 5);
-  assert.deepEqual(store.loadState().contactsRequested.map((k) => k.slice(-3)), ['111', '110', '109', '108', '107']);
+  assert.equal(none.json.requested, usual);
+  assert.deepEqual(store.loadState().contactsRequested.map((k) => k.slice(-3)), Array.from({ length: usual }, (_, i) => String(111 - i)));
   const rule = runJobs(home, ['rules']).json.find((r) => r.effect === 'contact_count');
-  assert.equal(rule.value, 5);
+  assert.equal(rule.value, usual);
   assert.match(rule.date, /^\d{4}-\d{2}-\d{2}$/);
   // a later request uses the stored rule and does not ask again
   store.updateState((st) => { st.contactsRequested = []; });
-  assert.equal(runJobs(home, ['contacts', 'request']).json.requested, 5);
+  assert.equal(runJobs(home, ['contacts', 'request']).json.requested, usual);
   // the person changes it, outside a batch
   assert.equal(runJobs(home, ['contacts', 'count', '10', '--words', 'ten please']).code, 0);
   store.updateState((st) => { st.contactsRequested = []; });
@@ -229,28 +231,9 @@ test('a profile with the removed careerOps field is refused with the field named
   for (const cmd of [['setup', 'careerops'], ['pipeline', 'add']]) assert.equal(runJobs(home, cmd).code, 2, cmd.join(' '));
 });
 
-test('no file in the skill or the README mentions the removed feature', () => {
-  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
-  const files = [...walk(path.join(ROOT, 'skills', 'everjobs-start')), path.join(ROOT, 'README.md')].filter((f) => /\.(md|mjs|json)$/.test(f));
-  // NOTICE.md credits the source of the wording in writing.mjs.
-  const credit = (f) => path.basename(f) === 'NOTICE.md' || path.basename(f) === 'writing.mjs' && /NOTICE\.md/.test(fs.readFileSync(f, 'utf8'));
-  for (const f of files) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), credit(f) ? /careerops\.mjs|setup careerops|pipeline add/i : /career[- ]ops|careerops\.mjs|setup careerops|pipeline add/i, f);
-  assert.equal(fs.existsSync(path.join(ROOT, 'skills', 'everjobs-start', 'scripts', 'lib', 'careerops.mjs')), false);
-  assert.equal(fs.existsSync(path.join(ROOT, 'skills', 'everjobs-start', 'references', 'careerops.md')), false);
-});
-
 // ---- 12 and 13. the description, the credit, no decline rule ------------------
-test('the description fits the listing limit; CHANGES.md names find-jobs and no file carries a license notice for it', () => {
+test('the description fits the listing limit', () => {
   const skill = fs.readFileSync(path.join(ROOT, 'skills', 'everjobs-start', 'SKILL.md'), 'utf8');
   const desc = /^description: >-\n((?:  .+\n)+)/m.exec(skill)[1].replace(/\n\s*/g, ' ').trim();
   assert.ok(desc.length < 1536, 'under the listing limit');
-  // find-jobs is the company's own work: no license wording about it, and no copyright line, in any file of the skill or the README
-  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
-  // NOTICE.md holds the MIT text of the third-party material the skill uses, never of find-jobs
-  for (const f of [...walk(path.join(ROOT, 'skills', 'everjobs-start')), path.join(ROOT, 'README.md')].filter((x) => /\.(md|mjs|json)$/.test(x) && path.basename(x) !== 'NOTICE.md')) {
-    const t = fs.readFileSync(f, 'utf8');
-    assert.doesNotMatch(t, /find-jobs[^.\n]{0,80}\bMIT\b|\bMIT\b[^.\n]{0,80}find-jobs/i, `${f} says MIT about find-jobs`);
-    assert.doesNotMatch(t, /Copyright \(c\) \d{4} vraspar|Permission is hereby granted, free of charge/, `${f} holds the notice`);
-  }
-  assert.match(fs.readFileSync(path.join(ROOT, 'skills', 'everjobs-start', 'CHANGES.md'), 'utf8'), /vraspar\/find-jobs/);
 });

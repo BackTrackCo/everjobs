@@ -222,7 +222,7 @@ test('the live read\'s ai_use reading outlasts a rebuild: the pick, a rule for a
   assert.deepEqual(card.json.ask.questions.map((x) => x.header), ['AI use'], card.stdout);
   assert.equal(J('rules', 'add', '--effect', 'ai_use', '--value', 'never', '--from-choice', 'Answer "No"').code, 0);
   const picked = box();
-  // the next read names no kind for a field the posting lists (apply.md, Pass 1)
+  // the next read names no kind for a field the posting lists (fill.md, "Read the form")
   const plain = J('sheet', 'check', key, '--live', file('live-peloton-plain.json', [peloton]));
   const nextRead = [plain.code, box()];
   // "never" said in chat and the live read corrects the sheet; then a fill_only rule for another company rebuilds every ready sheet

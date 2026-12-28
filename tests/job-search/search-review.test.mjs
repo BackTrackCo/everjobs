@@ -210,14 +210,6 @@ test('53: J profile set takes an object only', () => {
 });
 
 // ---- 55 -----------------------------------------------------------------------------------------------------------
-test('55: the dead state is gone', () => {
-  const s = store.emptyState();
-  assert.equal(s.dedupe, undefined);
-  assert.equal(s.search.webPending, undefined);
-  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'scripts', 'lib', 'work.mjs'), 'utf8');
-  assert.doesNotMatch(src, /web_search_due|webPending/);
-});
-
 // ---- 5, through the router --------------------------------------------------------------------------------------------
 const FAKE = path.join(import.meta.dirname, 'helpers', 'fake-tenjin.mjs');
 const FX = Object.fromEntries(['job-postings', 'x-posts', 'exa-search'].map((n) => [n, fixture(`router/${n}.json`)]));

@@ -174,23 +174,6 @@
     "events_window_days",
     "ai_use"
   ],
-  "lessonEffects": [
-    "company_attended",
-    "fewer_queries"
-  ],
-  "lessonTriggers": {
-    "form_broke_fill": {
-      "effect": "company_attended"
-    },
-    "step_over_time": {
-      "effect": "fewer_queries"
-    }
-  },
-  "lessonDays": [
-    14,
-    30,
-    60
-  ],
   "captchaPauseMinutes": 30,
   "sweep": {
     "maxCatchUpDays": 14,
@@ -200,10 +183,11 @@
     "duplicateDays": 90
   },
   "staleListingDays": 60,
-  "judge": {"fit": 70, "possible": 50},
+  "judge": {"fit": 70},
   "prepare": {"setSize": 8},
+  "contacts": {"recommended": 5, "larger": 10},
   "search": {
-    "recommended": {"first": 20, "perRound": 5},
+    "recommended": {"first": 20, "perRound": 5}, "larger": [{"first": 40, "perRound": 10}, {"first": 80, "perRound": 20}],
     "harness": {"subagentsAtOnce": 20, "note": "a limit of the harness for all subagents of the session together, not a target"}
   },
   "rows": {
@@ -328,7 +312,6 @@
         "value": 2,
         "basis": "assumed: one or two Upwork searches a round for a person who looks for freelance work (references/search.md)"
       },
-      "defaultContactJobs": 5,
       "eventsCompaniesShare": {
         "value": 0.3,
         "basis": "assumed: the share of applied-to companies whose events are searched"

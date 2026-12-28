@@ -19,7 +19,7 @@ const NOW = Date.parse('2026-11-23T10:00:00Z');
 const empty = { rules: [], lessons: [] };
 const reset = () => store.updateState((s) => { Object.assign(s, store.emptyState()); });
 const rule = (effect, value) => ({ rules: [{ id: effect, effect, value, words: 'w', date: '2026-11-23' }], lessons: [] });
-const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', places: ['Berlin'], unattended: { minScore: 70 } };
+const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', places: ['Berlin'] };
 
 // ---- the person's own change of a limit keeps the consent ---------------------------------
 test('adding, lowering, raising or removing period_max or fill_only keeps the consent', () => {

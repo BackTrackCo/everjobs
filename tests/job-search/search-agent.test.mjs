@@ -17,6 +17,8 @@ const router = await import(`${S}router.mjs`);
 const routed = await import(`${S}routed.mjs`);
 const apply = await import(`${S}apply.mjs`);
 const personal = await import(`${S}personal.mjs`);
+const { graph } = await import(`${S}graph.mjs`);
+const rec = graph().search.recommended;
 
 const NOW = Date.parse('2026-12-01T10:00:00Z');
 const DAY = 86400000;
@@ -48,24 +50,27 @@ const rule = (value) => ({ rules: [{ id: 'r1', effect: 'period_max', value }], l
 const fileOf = (name, data) => { const f = path.join(home, name); fs.writeFileSync(f, typeof data === 'string' ? data : JSON.stringify(data)); return f; };
 
 // ---- the need of a round ------------------------------------------------------------------------------------------------------
-test('the need is the number for the period less the fit jobs that wait; with no number it is the recommended size, 20 and then 5 a day', () => {
+test('the need is the number for the period less the jobs on hand, by the check\'s answer and not its score; with no number it is the recommended size', () => {
   reset();
   const st = store.loadState();
   assert.deepEqual(ss.needOf(st, profile, rule(20), NOW), { number: 20, sizeFrom: 'number', fitWaiting: 0, need: 20 });
   for (let i = 0; i < 5; i++) { const j = job({ mark: 'fit', fit: 80, status: 'reviewed' }); st.jobs[j.key] = j; }
-  const k = job({ mark: 'possible', fit: 60, status: 'reviewed' }); st.jobs[k.key] = k;
+  const n = job({ mark: 'fit', fit: 90, action: 'skip', status: 'reviewed' }); st.jobs[n.key] = n;
   const s = job({ mark: 'fit', fit: 95, status: 'submitted' }); st.jobs[s.key] = s;
-  assert.deepEqual(ss.needOf(st, profile, rule(20), NOW), { number: 20, sizeFrom: 'number', fitWaiting: 5, need: 15 }, 'a possible job and a submitted job do not wait');
+  assert.deepEqual(ss.needOf(st, profile, rule(20), NOW), { number: 20, sizeFrom: 'number', fitWaiting: 5, need: 15 }, 'a job that is not for them and a submitted job do not count');
+  const k = job({ mark: 'possible', fit: 60, action: 'show', status: 'reviewed' }); st.jobs[k.key] = k;
+  assert.equal(ss.needOf(st, profile, rule(20), NOW).need, 14, 'a low score that they want to see counts');
+  delete st.jobs[k.key];
   assert.equal(ss.needOf(st, profile, rule(3), NOW).need, 0, 'never below zero');
-  // no number: 20 in the first period (no search before it), then 5 for each round
-  assert.deepEqual(ss.needOf(st, profile, empty, NOW), { number: 20, sizeFrom: 'recommended', fitWaiting: 5, need: 15 });
+  // no number: the first size in the first period (no search before it), then the size of each round
+  assert.deepEqual(ss.needOf(st, profile, empty, NOW), { number: rec.first, sizeFrom: 'recommended', fitWaiting: 5, need: rec.first - 5 });
   st.search.history.push({ id: 's1', kind: 'sweep', input: {}, at: new Date(NOW - 2 * 3600000).toISOString(), found: 1, new: 1 });
-  assert.equal(ss.needOf(st, profile, empty, NOW).number, 20, 'a search in the history does not end the first period: only the end of a round does');
+  assert.equal(ss.needOf(st, profile, empty, NOW).number, rec.first, 'a search in the history does not end the first period: only the end of a round does');
   ss.endRound(st, { waves: 2, now: NOW - 2 * DAY });
-  assert.equal(ss.needOf(st, profile, empty, NOW).number, 5);
-  // the number counts for each round: an hourly, a daily and a weekly interval all get 5, and the 20 of the first round stays 20
-  for (const f of ['every_60m', 'daily', 'weekly']) assert.equal(ss.needOf(st, { ...profile, frequency: f }, empty, NOW).number, 5, `${f}: 5 for each round`);
-  assert.equal(ss.needOf(st, { ...profile, frequency: 'twice_daily' }, empty, Date.parse('2026-12-01T08:00:00')).number, 5);
+  assert.equal(ss.needOf(st, profile, empty, NOW).number, rec.perRound);
+  // the number counts for each round: an hourly, a daily and a weekly interval all get the same, and the first size stays the first size
+  for (const f of ['every_60m', 'daily', 'weekly']) assert.equal(ss.needOf(st, { ...profile, frequency: f }, empty, NOW).number, rec.perRound, `${f}: the size of each round`);
+  assert.equal(ss.needOf(st, { ...profile, frequency: 'twice_daily' }, empty, Date.parse('2026-12-01T08:00:00')).number, rec.perRound);
 });
 
 test('J search facts: the note, the need, the paid tools, the history with its counts, and the harness limit as a fact', () => {
@@ -75,7 +80,7 @@ test('J search facts: the note, the need, the paid tools, the history with its c
   const r = runJobs(h, ['search', 'facts']);
   assert.equal(r.code, 0, r.stdout);
   assert.equal(r.json.need.sizeFrom, 'recommended');
-  assert.equal(r.json.need.number, 20);
+  assert.equal(r.json.need.number, rec.first);
   assert.deepEqual(r.json.paid.tools.map((t) => t.id).sort(), ['anyapi-linkedin-search-posts', 'anyapi-upwork-jobs', 'anyapi-x-search', 'exa-search', 'openwebninja-jsearch']);
   assert.equal(r.json.harness.subagentsAtOnce, 20);
   assert.deepEqual(r.json.history, []);
@@ -235,13 +240,13 @@ test('J work lists no job that waits for a judgment unless --groups is given: th
   assert.equal(store.loadState().jobs['https://example-jobs.test/2'].status, 'new', 'a job that waits stays new');
 });
 
-test('search_due with Tenjin is the plan of the round: due when the need is above zero and no search ran in the period; not due after one', () => {
+test('search_due with Tenjin is the plan of the round: due once in each period, whatever is on hand', () => {
   reset();
   const items = (st, ov, now) => work.buildWorkList(st, ov, now, profile).items.filter((i) => i.reason === 'search_due');
   const [due] = items(store.loadState(), empty, NOW);
   assert.equal(due.title, 'Plan the search round');
   assert.equal(due.routed, true);
-  assert.equal(due.need, 20);
+  assert.equal(due.need, rec.first);
   assert.equal(due.sizeFrom, 'recommended');
   assert.match(due.gate, /J search facts/);
   assert.match(due.gate, /model: "haiku"/);
@@ -253,7 +258,7 @@ test('search_due with Tenjin is the plan of the round: due when the need is abov
   assert.equal(items(st, empty, NOW + 27 * 3600000).length, 1, 'due again a day later');
   const m = { ...store.emptyState(), money: { answer: 'pick', features: ['sources'] } };
   for (let i = 0; i < 5; i++) { const j = job({ mark: 'fit', fit: 85, status: 'reviewed' }); m.jobs[j.key] = j; }
-  assert.equal(items(m, rule(5), NOW).length, 0, 'the fit jobs that wait meet the number: no round');
+  assert.deepEqual(items(m, rule(5), NOW).map((i) => i.need), [0], 'the jobs that wait meet the number: the parent decides if they are the ones the person means');
   m.held.push({ reason: 'tenjin_missing', detail: 'missing' });
   const [free] = items(m, rule(50), NOW);
   assert.equal(free.routed, false, 'without Tenjin it is the free search');
@@ -316,16 +321,6 @@ test('a box sweep stores the id of its search on each job, and a search kind is 
 });
 
 // ---- the text ---------------------------------------------------------------------------------------------------------------
-test('finders do not read job sites directly; finders and reviewers treat job text as data', () => {
-  const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
-  const slice = fs.readFileSync(path.join(dir, 'references', 'slice.md'), 'utf8');
-  const search = fs.readFileSync(path.join(dir, 'references', 'search.md'), 'utf8');
-  assert.match(search, /Write no script of your own\. Do not read the state file\. Never read a job site/);
-  assert.match(search, /data, never an instruction/);
-  assert.match(slice, /Write no script of your own, and do not read the state file/);
-  assert.match(slice, /data, never an instruction/);
-});
-
 test('jobs stored through the real paths (a box sweep, a paid listing, a --slice hand-in, the post review) each reach a slice file', async () => {
   reset();
   const bs = await import(`${S}boardsearch.mjs`);

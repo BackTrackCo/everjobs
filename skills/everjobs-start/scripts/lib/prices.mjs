@@ -94,9 +94,9 @@ function costOf(profile, overlay, now, rounds, spanDays) {
   const pagesCents = first.pageCents + (rounds - 1) * next.pageCents;
   const jobs = first.jobs + (rounds - 1) * next.jobs;
   const contactRule = ruleValue(overlay, 'contact_count');
-  // a number the person set is the best jobs for each week, so a span of days carries that many weeks of it; with none set, the default is a one-time five
+  // a number the person set is the best jobs for each week, so a span of days carries that many weeks of it; with none set, the default count is taken once
   const weekly = Number.isInteger(Number(contactRule)) && Number(contactRule) > 0 ? Number(contactRule) * Math.max(1, spanDays / 7) : null;
-  const contactJobs = contactRule === 'all' ? jobs : Math.min(jobs, weekly !== null ? weekly : m.defaultContactJobs);
+  const contactJobs = contactRule === 'all' ? jobs : Math.min(jobs, weekly !== null ? weekly : graph().contacts.recommended);
   const contactsTotal = contactJobs * (price('people_search') + m.companyLookupShare.value * price('company_lookup'));
   const eventsTotal = profile.events === true ? jobs * m.eventsCompaniesShare.value * (price('board_search') + price('event_posts_x') + price('event_posts_linkedin')) : 0;
   const parts = { searches: tenth(searchesCents), applicationPages: tenth(pagesCents), contacts: tenth(contactsTotal), events: tenth(eventsTotal) };
@@ -122,9 +122,8 @@ export const dailyBudgetUsd = (profile, overlay, now) => Math.max(1, Math.ceil((
 // A money pick is a list of features: `sources` (paid searches, the employer's application page, and events when they are on), `contacts`
 // (a hiring manager for the best jobs each week) and `writing` (the round's writer on a paid model). Each has its own month from the person's
 // plan, and the amount and the daily budget of a pick are sums over the picked features only.
-export const WEEKLY_CONTACTS = 5;
-// The person's own contact count stays theirs; with none set, the weekly five.
-export const withContacts = (overlay) => ((overlay.rules || []).some((r) => r.effect === 'contact_count') ? overlay : { ...overlay, rules: [...(overlay.rules || []), { effect: 'contact_count', value: WEEKLY_CONTACTS }] });
+// The person's own contact count stays theirs; with none set, the recommended weekly count.
+export const withContacts = (overlay) => ((overlay.rules || []).some((r) => r.effect === 'contact_count') ? overlay : { ...overlay, rules: [...(overlay.rules || []), { effect: 'contact_count', value: graph().contacts.recommended }] });
 const writer = () => graph().prices.writing;
 const tokenCents = (inTokens, outTokens) => ((inTokens * writer().inPerMillionUsd) + (outTokens * writer().outPerMillionUsd)) / 1e4;
 // One writer job is one round: a fixed part for the job, a part for each application that needs new writing and a part for each intro. The model's

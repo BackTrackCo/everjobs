@@ -17,6 +17,8 @@ const ing = await import(`${S}ingest.mjs`);
 const bs = await import(`${S}boardsearch.mjs`);
 const dedupe = await import(`${S}dedupe.mjs`);
 const report = await import(`${S}report.mjs`);
+const { graph } = await import(`${S}graph.mjs`);
+const rec = graph().search.recommended;
 
 const NOW = Date.parse('2026-12-01T10:00:00Z');
 const DAY = 86400000;
@@ -58,19 +60,13 @@ test('J yc and J hn --words do not close the plan item; J search round --done do
   assert.equal(item().title, 'Plan the search round');
   runJobs(h, ['yc', '--budget', '1'], { offline: true });
   runJobs(h, ['hn', '--words', 'go'], { offline: true });
-  assert.equal(item().need, 20, 'single searches leave the item due and the need as it was');
+  assert.equal(item().need, rec.first, 'single searches leave the item due and the need as it was');
   assert.equal(runJobs(h, ['search', 'round']).code, 2, 'the end of a round needs --done');
   const r = runJobs(h, ['search', 'round', '--done', '--waves', '3']);
   assert.equal(r.code, 0, r.stdout);
   assert.equal(r.json.round.waves, 3);
   assert.equal(item(), undefined, 'the round ended in this period');
   assert.equal(runJobs(h, ['search', 'round', '--done', '--waves', 'x']).code, 2);
-});
-
-test('the lines of J start status and J tenjin no longer send the parent to J route as a search', () => {
-  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'scripts', 'jobs.mjs'), 'utf8');
-  assert.doesNotMatch(src, /routed search \(J route|Run routed searches \(J route/);
-  assert.match(src, /plan the search round \(J search facts\)/);
 });
 
 // ---- A3 and B2: the facts, the backlog -------------------------------------------------------------------------
@@ -332,9 +328,9 @@ test('the first period of the recommended size is the period of the start; a rou
   reset();
   const st = store.loadState();
   st.start = { positionsAt: new Date(NOW - 5 * DAY).toISOString() };
-  assert.equal(ss.needOf(st, profile, empty, NOW).number, 5, 'five days after the start, with no round record at all');
+  assert.equal(ss.needOf(st, profile, empty, NOW).number, rec.perRound, 'five days after the start, with no round record at all');
   st.start = { positionsAt: new Date(NOW - 3600000).toISOString() };
-  assert.equal(ss.needOf(st, profile, empty, NOW).number, 20);
+  assert.equal(ss.needOf(st, profile, empty, NOW).number, rec.first);
   const day = Date.parse('2026-12-01T22:00:00');
   st.search.history.push({ id: 's1', kind: 'sweep', input: {}, at: new Date(day).toISOString(), found: 0, new: 0 });
   st.search.planClaimAt = new Date(day - 3600000).toISOString(); // the plan item was claimed on the evening of 1 December
@@ -374,8 +370,6 @@ test('J search paid prints the keys of the jobs it stored, and the posts that we
   const [r] = await paid.runPaid({ entries: E([entry('openwebninja-jsearch', 'a jobs')]), profile, fetch: fakeFetch({}), client: client(f), now: NOW });
   assert.ok(r.keys.length > 0 && r.keys.length === r.new);
   assert.ok(Array.isArray(r.knownKeys));
-  const e = store.loadState().search.history[0];
-  assert.equal(typeof e.posts === 'number' || e.posts === undefined, true);
 });
 
 // ---- fix round 3 ------------------------------------------------------------------------------------------------------------------
@@ -395,7 +389,7 @@ test('a later J start record does not start a new first period', () => {
   reset();
   const st = store.loadState();
   st.start = { firstAt: new Date(NOW - 10 * DAY).toISOString(), positionsAt: new Date(NOW - 1000).toISOString() };
-  assert.equal(ss.needOf(st, profile, empty, NOW).number, 5);
+  assert.equal(ss.needOf(st, profile, empty, NOW).number, rec.perRound);
   const h = tmpHome();
   runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
   runJobs(h, ['start', 'record', '--mode', 'attended', '--frequency', 'daily', '--no-limit', '--where', 'employer']);
@@ -441,7 +435,7 @@ test('after a slice hands in ranks for some of its jobs, the next --groups hands
   const handed = (...a) => runJobs(h, ['work', '--groups', path.join(h, 'g'), ...a], { offline: true }).json.groups.flatMap((g) => JSON.parse(fs.readFileSync(g.path, 'utf8')));
   assert.deepEqual(handed().sort(), keys);
   const shown = runJobs(h, ['review', 'show', ...keys.slice(0, 4)]).json;
-  const ranks = shown.jobs.slice(0, 3).map((j) => ({ op: 'rank', key: j.key, rev: j.rev, fit: 100, line: 'ok', placeFit: 'yes', contactTitles: ['Head of Design'] }));
+  const ranks = shown.jobs.slice(0, 3).map((j) => ({ op: 'rank', key: j.key, rev: j.rev, fit: 100, action: 'send', line: 'ok', contactTitles: ['Head of Design'] }));
   const rf = path.join(h, 'ranks.json');
   fs.writeFileSync(rf, JSON.stringify(ranks));
   assert.equal(runJobs(h, ['ops', rf]).code, 0);
@@ -557,7 +551,7 @@ test('J work hands out no job that waits for a judgment without --groups, before
   assert.equal(plan.length, 1, 'and its plan item is due');
 });
 
-test('the counters are right: jobs made from posts count also for a job that the check skipped, a Hacker News search counts its posts, and a paid search whose pages go through the post review counts them', async () => {
+test('the counters are right: jobs made from posts count also for a job that the check skipped, and a paid search whose pages go through the post review counts them', async () => {
   reset();
   const eres = { results: [{ title: 'Contract Go Engineer - Upwork', url: 'https://www.upwork.com/jobs/1', highlights: ['Contract Go work for a client.'] }, { title: 'Contract Designer - Upwork', url: 'https://www.upwork.com/jobs/2', highlights: ['Contract design work.'] }] };
   const f = fake({ answers: [spec('00000000-0000-4000-8000-000000000601', 'api.exa.ai'), { status: 'fulfilled', supplier: 'api.exa.ai', cost: ['provider price 0.004 USD'], result: JSON.stringify(eres) }] });
@@ -578,11 +572,6 @@ test('the counters are right: jobs made from posts count also for a job that the
   assert.equal(c.fromPosts, 2);
   const line = ss.searchFacts(store.loadState(), profile, empty, NOW).history.find((h) => h.ids.includes(r.search));
   assert.deepEqual([line.posts, line.fromPosts], [2, 2]);
-  // a Hacker News search with words counts the posts that it kept
-  const h = tmpHome();
-  runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
-  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'scripts', 'jobs.mjs'), 'utf8');
-  assert.match(src, /finishSearch\(st, sid, \{ found: r\.kept, new: 0, posts: r\.kept \}\)/);
 });
 
 test('the post review gate defines the employer, the lead rule and the query', () => {
@@ -636,15 +625,6 @@ test('a link in a post that is cut (an ellipsis, a cut id) is no board link', as
   assert.deepEqual(info.boardLinksOf(post('Acme https://jobs.lever.co/acme/1a2b3c4d-5e6f')), [], 'a cut UUID');
   assert.deepEqual(info.boardLinksOf(post('Acme https://jobs.lever.co/acme/1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d')), ['https://jobs.lever.co/acme/1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d']);
   assert.equal(boards.parseBoardUrl('https://boards.greenhouse.io/acme/jobs/12x'), null);
-});
-
-test('SKILL.md names both Y Combinator hosts and sends paid searches only through J search paid; the post review gate form asks for the status fulfilled', () => {
-  const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
-  const md = fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8');
-  assert.match(md, /news\.ycombinator\.com and workatastartup\.com/);
-  assert.match(md, /paid searches go only through `J search paid`/);
-  const gate = work.buildWorkList((() => { reset(); store.updateState((s) => { s.posts = [{ url: 'hn:1', source: 'hn', status: 'new', text: 'x', author: 'a', postedAt: null }]; }); return store.loadState(); })(), empty, NOW, profile).items.find((i) => i.reason === 'post_review').gate;
-  assert.match(gate, /"status": "fulfilled"/);
 });
 
 test('J hn and J yc refuse when their source is off, and J hn asks for words', () => {

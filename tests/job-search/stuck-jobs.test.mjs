@@ -218,15 +218,17 @@ test('saved demographic words are offered for an optional field and hold nothing
   assert.equal(b.json.eeoMissing, false, 'it holds nothing');
 });
 
-test('the free round is not due while the person has all the jobs they need waiting', () => {
+test('the free round is due once a period, also while the jobs on hand meet the number', () => {
   const st = freeState();
   for (let k = 0; k < 25; k++) {
     const j = mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${k + 500}`, status: 'reviewed', fit: 90, verifiedAt: new Date(NOW).toISOString() });
     st.jobs[j.key] = j;
   }
   assert.equal(ss.needOf(st, person, empty, NOW).need, 0);
-  assert.equal(work.buildWorkList(st, empty, NOW, person).items.some((i) => i.reason === 'search_due'), false);
-  assert.equal(work.buildWorkList(freeState(), empty, NOW, person).items.some((i) => i.reason === 'search_due'), true, 'with none waiting it is due');
+  const due = () => work.buildWorkList(st, empty, NOW, person).items.some((i) => i.reason === 'search_due');
+  assert.equal(due(), true);
+  ss.endRound(st, { now: NOW });
+  assert.equal(due(), false, 'the round ended in this period');
 });
 
 test('J retry clears only the held line of its own job, also when two stopped jobs share a company', () => {

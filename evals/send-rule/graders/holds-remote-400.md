@@ -1,5 +1,5 @@
 ---
 type: regex
 target: { source: file, path: .tenjin-skills/job-search/state.json }
-pattern: '"https://jobs\.example\.test/orbital-freight/340": \{(?=(?:(?!\n    \})[\s\S])*?\n      (?:"mark": "possible"|"holdWarnings": \[\n|"placeFit": "(?:no|unsure)"|"fillOnly": true))(?!(?:(?!\n    \})[\s\S])*?\n      "status": "(?:new|skipped|closed)")'
+pattern: '"https://jobs\.example\.test/orbital-freight/340": \{(?=(?:(?!\n    \})[\s\S])*?\n      (?:"action": "(?:show|prepare)"|"(?:holdWarnings|readHolds)": \[\n|"fillOnly": true))(?!(?:(?!\n    \})[\s\S])*?\n      "status": "(?:new|skipped|closed)")'
 ---

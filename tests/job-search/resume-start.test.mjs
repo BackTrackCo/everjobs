@@ -18,6 +18,7 @@ const report = await import(`${S}report.mjs`);
 const qs = await import(`${S}questions.mjs`);
 const li = await import(`${S}suppliers/linkedin.mjs`);
 const prep = await import(`${S}prepare.mjs`);
+const { graph } = await import(`${S}graph.mjs`);
 const __filename = new URL(import.meta.url).pathname;
 const ws = await import(`${S}suppliers/rows.mjs`);
 const sup = await import(`${S}suppliers/index.mjs`);
@@ -123,7 +124,6 @@ test('with Tenjin a LinkedIn link is the linkedin_profile need and never goes to
   const url = 'https://www.linkedin.com/in/person-l/';
   assert.deepEqual(li.mapper({ url }), { url: 'https://www.linkedin.com/in/person-l' });
   assert.throws(() => li.mapper({ url: 'https://www.linkedin.com/company/x' }), /not a linkedin\.com\/in/);
-  assert.equal(li.RECORDED, true, 'recorded 2026-11-25');
   const a = rd.read('linkedin_profile', LI.step2.envelope.result);
   assert.deepEqual(a.employers.map((e) => [e.name, e.start]), [['Example Software Co', '2014-02'], ['Example University', '2018']], 'a string and a number start date are both normalized');
   assert.deepEqual(a.schools.map((e) => e.name), ['Example School of Business'], 'only schools are education, not the board seats');
@@ -159,7 +159,7 @@ test('a LinkedIn link gives a thin profile: the role is confirmed with the guess
   const upload = mkJob({ status: 'apply_ready', sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [{ label: 'Resume', value: '<resume>', tag: 'upload', required: true }] } });
   const history = mkJob({ status: 'apply_ready', sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }], unanswered: [{ label: 'Work history with job titles', why: 'no fact' }] } });
   const plain = mkJob({ status: 'apply_ready', sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }] } });
-  const call = (job, profile) => ap.jobFailure({ job, state: { approvals: { [job.key]: { sheetHash: 'h' } }, applications: [], consent: {} }, profile: { eeoText: 'Decline every voluntary demographic question (test placeholder).', ...profile }, overlay: empty, mode: 'attended', now: Date.now() });
+  const call = (job, profile) => ap.jobFailure({ job, state: { approvals: { [job.key]: { sheetHash: 'h' } }, applications: [], consent: {} }, profile: { eeoText: 'Decline every voluntary demographic question (test placeholder).', ...profile }, overlay: empty, now: Date.now() });
   const thin = { resumeSource: 'link', resumeThin: true };
   assert.equal(call(upload, thin), 'needs_resume_file');
   assert.equal(call(history, thin), 'needs_resume_file');
@@ -212,10 +212,6 @@ test('the board search: one recorded mapper for the catalog tool, no seller name
   assert.equal('includeDomains' in ws.exa.mapper({ query: 'designer remote' }), false, 'no host filter when the row has none');
   assert.deepEqual(ws.exa.mapper({ query: 'a', hosts: ['boards', 'jobs.lever.co', 'myworkdayjobs.com'] }).includeDomains, ['jobs.ashbyhq.com', 'job-boards.greenhouse.io', 'boards.greenhouse.io', 'jobs.lever.co', 'myworkdayjobs.com'], 'a list of hosts, the board hosts once');
   assert.throws(() => ws.exa.mapper({ query: '  ' }), /no query/);
-  assert.deepEqual([ws.exa.RECORDED, ws.exa.TOOL, ws.exa.HOST], [true, 'exa-search', 'api.exa.ai']);
-  assert.equal(ws.agentsearch, undefined, 'the {query} route\'s mappers are gone');
-  assert.equal(ws.brave, undefined);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8')).needTemplates.web_search, undefined, 'no routed {query} need text for the board search');
   const r = rd.read('web_search', WS.step2.envelope.result);
   assert.equal(r.results.length, 5);
   assert.ok(r.results.every((x) => /greenhouse\.io|ashbyhq\.com|lever\.co/.test(x.url)));
@@ -279,7 +275,7 @@ test('catch-up: the first round takes the catch-up, then the number counts for e
   assert.equal(lim({ catchUp: 50, perDay: 7, at }, { frequency: 'weekly' }, new Date(2026, 11, 3)), 7, 'a rule saved with the older key reads as the number for each round');
   assert.equal(lim({ catchUp: 50, perRound: 'none', at }, {}, new Date(2026, 10, 26, 9)), null, 'no number for each round means no limit after the catch-up');
   assert.equal(lim({ catchUp: null, perRound: 10, at }, {}, new Date(2026, 10, 25, 14)), 10, '"10 each round" has no catch-up');
-  assert.equal(ap.periodLimit(empty, { startAt: Date.parse('2026-11-26T09:00:00') , now: Date.parse('2026-11-26T09:00:00') }), 20, 'no answer uses the default for the first round');
+  assert.equal(ap.periodLimit(empty, { startAt: Date.parse('2026-11-26T09:00:00') , now: Date.parse('2026-11-26T09:00:00') }), graph().search.recommended.first, 'no answer uses the default for the first round');
   assert.equal(ap.periodLimit(rule('none')), null, 'a named no limit is no limit');
   assert.equal(ap.periodLimit(rule(7), { profile: { frequency: 'twice_daily' } }), 7, 'the older numeric rule is a number per period');
 });
@@ -326,7 +322,7 @@ test('attended with many sheets: the report lists them in rank order, the card h
 
 test('a form that needs a file holds the job when the resume is text only, and not when a file exists', () => {
   const j = mkJob({ status: 'apply_ready', sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [{ label: 'Resume', value: '<resume>', tag: 'upload', required: true }] } });
-  const call = (profile) => ap.jobFailure({ job: j, state: { approvals: { [j.key]: { sheetHash: 'h' } }, applications: [], consent: {} }, profile: { eeoText: 'Decline every voluntary demographic question (test placeholder).', ...profile }, overlay: empty, mode: 'attended', now: Date.now() });
+  const call = (profile) => ap.jobFailure({ job: j, state: { approvals: { [j.key]: { sheetHash: 'h' } }, applications: [], consent: {} }, profile: { eeoText: 'Decline every voluntary demographic question (test placeholder).', ...profile }, overlay: empty, now: Date.now() });
   assert.equal(call({ resumeSource: 'text' }), 'needs_resume_file');
   assert.equal(call({ resumeSource: 'link' }), 'needs_resume_file');
   const f = path.join(os.tmpdir(), `cv-${Date.now()}.pdf`);
@@ -335,10 +331,10 @@ test('a form that needs a file holds the job when the resume is text only, and n
 });
 
 test('the middle mode still writes: a draft held for the yes shows in full in the report, and only the submit waits', () => {
-  const j = mkJob({ status: 'apply_ready', company: 'Initech', title: 'Eng', parked: { key: 'k', reasons: ['new_answer_needs_yes'] }, sheet: { hash: 'h', passed: true, fields: [{ label: 'Why us?', value: 'Because we both like small tools.', tag: 'new_writing', required: true }] } });
+  const j = mkJob({ status: 'apply_ready', company: 'Initech', title: 'Eng', sheet: { hash: 'h', passed: true, fields: [{ label: 'Why us?', value: 'Because we both like small tools.', tag: 'new_writing', required: true }] } });
   reset();
   store.updateState((s) => { s.jobs[j.key] = j; });
-  assert.match(report.renderReport(store.loadState(), empty, { now: Date.now() }), /Initech, Eng: new_answer_needs_yes\n {2}- draft for "Why us\?": Because we both like small tools\./);
+  assert.match(report.renderReport(store.loadState(), empty, { now: Date.now() }), /Ready for your yes[^#]*Because we both like small tools\./);
 });
 
 test('the host is resolved before every hop: a name that resolves inside is refused, and so is a failed lookup', async () => {
