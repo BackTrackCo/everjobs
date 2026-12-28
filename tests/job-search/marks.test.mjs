@@ -1,14 +1,10 @@
-// What goes out alone, by the reader's action and the person's words in the line `Send`, and what holds a job. The paid read runs against a
-// stand-in seller.
+// What goes out alone, by the reader's action and the person's words in the line `Send`, and what holds a job.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import { canGo, doc, FIELDS, home, keyOf, seen } from './helpers/env.mjs';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ACTIONS = ['send', 'prepare', 'show', 'skip'];
 const PERSON = { role: null, roleWords: [], remote: null, freelance: null, places: [] };
 const fitting = (want) => `## What fits me\n\n${want}`;
@@ -190,28 +186,27 @@ function held(more = {}) {
   };
   return { h, ends };
 }
-test('a hold for a text that was not read ends when a free read brings the text', () => {
+test('a hold for a text that was not read ends when the whole text is handed in', () => {
   const { h, ends } = held();
   h.must('add', h.file([{ key: 'https://jobs.example.invalid/9', company: 'Example Widgets', title: 'Backend Engineer', desc: 'The whole posting of a billing engineer.' }]));
   ends();
 });
-test('a hold for a text that was not read ends when the paid read brings the text', () => {
-  const iso = fs.mkdtempSync(path.join(os.tmpdir(), 'marks-paid-'));
-  process.on('exit', () => fs.rmSync(iso, { recursive: true, force: true }));
-  const bin = path.join(iso, 'bin');
-  fs.mkdirSync(bin);
-  fs.writeFileSync(path.join(bin, 'eververb'), `#!${process.execPath}\nimport(${JSON.stringify(pathToFileURL(path.join(HERE, 'fixtures/paid-seller.mjs')).href)});\n`, { mode: 0o755 });
-  const run = { status: 'fulfilled', cost: ['provider price 0.001 USD'], result: { results: [{ url: 'https://jobs.example.invalid/9', text: 'The whole posting of a billing engineer.' }] } };
-  fs.writeFileSync(path.join(iso, 'scene.json'), JSON.stringify({ log: path.join(iso, 'log'), router: path.resolve(HERE, '../../skills/everjobs-start/scripts/lib/paid/router.mjs'), run, price: 'Price: $0.001 per call' }));
-  const was = { PATH: process.env.PATH, FAKE_SELLER: process.env.FAKE_SELLER };
-  Object.assign(process.env, { PATH: bin, FAKE_SELLER: path.join(iso, 'scene.json') });
-  try {
-    const { h, ends } = held({ paid: 'at most 1 USD a day' });
-    h.must('paid', 'searches', h.file([{ tool: 'page-tool', input: { urls: ['https://jobs.example.invalid/9'] } }]), '--read', 'https://jobs.example.invalid/9');
-    ends();
-  } finally {
-    for (const [k, v] of Object.entries(was)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
-  }
+test('a whole text that a reader hands in while it reads is judged after one more read, and a snippet does not replace it', () => {
+  const h = home({ document: doc({ text: fitting('Backend work.'), paid: 'at most 1 USD a day' }) });
+  const key = 'https://www.linkedin.com/jobs/view/9';
+  const web = (snippet) => h.must('find', 'web', h.file({ results: [{ url: key, title: 'Backend Engineer', company: 'Example Widgets', city: 'Toronto', snippet }] }), '--slice', 'x');
+  web('A snippet');
+  h.must('read', '--person', h.file(PERSON));
+  const { file, body } = read(h);
+  assert.equal(body.paid, 'at most 1 USD a day');
+  const rank = (rev) => h.must('score', h.file([{ op: 'rank', key, rev, fit: 80, line: 'ok', action: 'send' }]));
+  h.must('add', h.file([{ key, company: 'Example Widgets', title: 'Backend Engineer', desc: 'The whole posting of a billing engineer.' }]));
+  assert.deepEqual(rank(body.jobs[0].rev).superseded, [key]);
+  const [again] = JSON.parse(fs.readFileSync(h.must('read', '--file', file).file, 'utf8')).jobs;
+  assert.deepEqual([again.text, again.place], [['The whole posting of a billing engineer.'], 'Toronto']);
+  assert.equal(rank(again.rev).ranked, 1);
+  web('Another snippet');
+  assert.deepEqual([JSON.parse(fs.readFileSync(h.must('read', '--file', file).file, 'utf8')).jobs[0].text, listed(h, key).alone], [['The whole posting of a billing engineer.'], true]);
 });
 test('J same --all stamps only the scores that were good for the version just before', () => {
   const h = home({ document: doc({ text: fitting('Backend wrok.') }) });

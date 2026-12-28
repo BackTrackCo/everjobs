@@ -100,6 +100,7 @@ export const short = (s) => String(s ?? '').slice(0, 200); // a title or a compa
 // A new folder under one that is named `everjobs`: the skill's rule for reading files matches that name.
 const newDir = (name) => { const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'everjobs-')), 'everjobs', name); fs.mkdirSync(dir, { recursive: true }); return dir; };
 const chunks = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
+const paidWords = (block) => (block.paid ? { paid: block.paid } : {}); // for the helper, as the person wrote them
 const words = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string');
 
 export const readCommands = ({ write, input, usage, jobOf, iso }) => {
@@ -133,8 +134,7 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
     const role = { role: head.person.role, roleWords: head.person.roleWords };
     const posts = packGroups(fresh, (p) => postTextOf(p).length, POST_BATCH).map((batch, n) => put('posts', n, { read: POSTS_READ, person: role, posts: batch.map(postFacts).map((p) => ({ ...p, text: wrap(p.text) })) }, batch.length));
     const lost = Object.values(state.jobs).filter((j) => needsPage(j, block)).map((j) => ({ key: j.key, title: j.title, company: j.company, place: j.place || null, website: j.website || null, url: j.url || null, ...(j.stop ? { stoppedAs: j.stop.kind } : {}) }));
-    const paid = block.ok && block.paid?.on.includes('searches') ? { paidSearch: true } : {};
-    const pages = chunks(lost, PAGE_GROUP).map((jobs, n) => put('pages', n, { never: NEVER_HOSTS, ...paid, jobs }, jobs.length));
+    const pages = chunks(lost, PAGE_GROUP).map((jobs, n) => put('pages', n, { never: NEVER_HOSTS, ...paidWords(block), jobs }, jobs.length));
     return {
       ok: true,
       calls: chunks([...slices, ...posts, ...pages], PER_CALL),
@@ -161,7 +161,7 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
       const jobs = keys.map((k) => view(state.jobs[k], wants));
       const person = { ...head.person, facts: Object.fromEntries(Object.entries(head.person.facts).map(([k, v]) => [k, inLines(v)])), resume: inLines(head.person.resume) };
       const to = path.join(newDir('review'), 'review.json');
-      const body = JSON.stringify({ read: REVIEW_READ, ...head, person, jobs }, null, 2);
+      const body = JSON.stringify({ read: REVIEW_READ, ...head, ...paidWords(block), person, jobs }, null, 2);
       fs.writeFileSync(to, body, { mode: 0o600 });
       return { ok: true, file: to, lines: body.split('\n').length, read: REVIEW_READ, ...(unknown.length ? { unknown } : {}), jobs: jobs.map((j) => ({ key: j.key, title: j.title, company: j.company, rev: j.rev })).map((j) => ({ ...j, title: short(j.title), company: short(j.company) })) };
     });
@@ -206,9 +206,9 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
     if (!Array.isArray(ops)) throw usage('J score takes a JSON array of rank and warn ops.');
     return write((state, now, { wants }) => {
       const ranks = (x) => Boolean(x && x.op === 'rank' && Object.hasOwn(state.jobs, x.key));
-      // Whether the answer is of the newest read, and of the text and the words as they are now. A paid read by the reader itself moves the
-      // text on (`readFrom`). With no read open, it is a second answer of a read that counted.
-      const readsNow = ({ reviewRead: r, hash }, rev) => (r ? (rev === undefined || rev === r.rev) && (r.readFrom?.to ?? r.hash) === hash && r.wants === wants : rev === undefined || rev === readRev(hash, wants));
+      // Whether the answer is of the newest read, and of the text and the words as they are now. With no
+      // read open, it is a second answer of a read that counted.
+      const readsNow = ({ reviewRead: r, hash }, rev) => (r ? (rev === undefined || rev === r.rev) && r.hash === hash && r.wants === wants : rev === undefined || rev === readRev(hash, wants));
       // A score of a text or of words that changed since: nothing of that job in this hand-in is saved.
       const superseded = [...new Set(ops.filter((x) => ranks(x) && !readsNow(state.jobs[x.key], x.rev)).map((x) => x.key))];
       const seen = new Set(), ignored = new Set(), unread = new Set();

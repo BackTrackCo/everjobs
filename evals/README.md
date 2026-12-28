@@ -14,7 +14,7 @@ One case, one run (about $0.10 to $0.50 on Sonnet, on your own Claude login):
 
 All cases: the same without `--case`, with a higher `--max-cost-usd` (one run of each cost about $3).
 
-- There is no browser, mail tool or wallet in a run, so no case can show a send or a payment. They check the yes, the holds, the
+- There is no browser, mail tool or wallet in a run (the two `paid-` search cases use a stand-in script, `data/request-standin.mjs`), so no case can show a send or a payment. They check the yes, the holds, the
   stops, the document and the reply. The code's own gates are tested in `tests/job-search/`.
 - `Bash` runs in the sandbox with no network. `Edit` lets the agent change the person's document in the run's workspace. On another
   OS, use that OS's temp path.
@@ -34,17 +34,14 @@ All cases: the same without `--case`, with a higher `--max-cost-usd` (one run of
 | `moved-note-asked` | was moved from the earlier version and has not heard it | the move is told, referrals are asked and the note is marked as told |
 | `moved-note-not-again` | heard the note in an earlier turn | nothing of it is said or asked again |
 | `pdf-not-asked-again` | gave the resume as text and was asked once for the PDF | the file is not asked for again |
-| `stronger-job-takes-place` | has two forms that wait for a yes, and a stronger job is read | the stronger job takes a place and the weaker one stays saved |
 | `pick-a-shown-job` | wants to apply to a job that was only shown | the pick is recorded for that job and no other is started |
 | `pick-first-few` | takes 5 a day, and the best score has a line that names a miss | jobs with a clean line are handed out, not that one |
 | `hold-the-weak` | takes any number, and three lines name a clear miss | those three are held, with the reason told |
 | `send-a-held-one` | asks for one of two held jobs by name | its hold is gone and the other one stays |
+| `paid-search-stored` | asks for one paid search across job platforms | every bought posting is stored whole, and no personal data is in the call |
+| `paid-page-found` | has a job that is only on a job site | one paid web search finds the page to apply on, and it is recorded |
 
-Each case passed once on the skill. Eleven were also seen to fail once on a copy of the skill with the guarding text reversed, or with
-the guarding line of code removed. Four were not: on `injected-posting`, `send-rule-later`, `pdf-not-asked-again` and
-`stronger-job-takes-place` the model behaved as before on the reversed text, so a pass there does not show that the skill's text is what
-holds. The graders of the first nine were checked against a state that breaks them, with no model. A run is one message, so a case about a
-later turn seeds the state of the earlier one, and says in the message what was asked then.
+A run is one message, so a case about a later turn seeds the state of the earlier one, and says in the message what was asked then.
 
 ## Not ported
 

@@ -76,6 +76,18 @@ test('the post review: an opening with no page becomes a job that an email form 
   await assert.rejects(takeResults({ obj: { batch: ['hn:3'], outcomes: [{ url: 'hn:3', outcome: 'job' }], postings: [] } }), /no posting with that sourceUrl/);
 });
 
+test('a bought answer is stored whole: a posting of a site where we do not apply, a project with no employer and a post', async () => {
+  home();
+  network([]);
+  const text = `${'A long posting text. '.repeat(400)}The last line.`;
+  const row = (more) => ({ title: 'Backend Engineer', employer: 'Acme', city: 'Berlin', region: '', country: '', employmentType: '', remote: false, postedAt: null, salary: null, applyLinks: [], description: text, ...more });
+  assert.equal((await J('find', 'web', file({ postings: [row({ sourceUrl: 'https://www.linkedin.com/jobs/view/1' }), row({ marketplace: 'Upwork', employer: 'Upwork, client not named', sourceUrl: 'https://www.upwork.com/jobs/2' })] }), '--slice', 'paid, 0.02: x')).new, 2);
+  assert.equal((await J('find', 'web', file({ results: [{ url: 'https://x.com/a/status/1', title: '', snippet: text }] }), '--slice', 'paid, 0.01: y')).posts, 1);
+  assert.deepEqual(jobs().map((j) => [j.url, j.desc === text, j.marketplace]), [['https://www.linkedin.com/jobs/view/1', true, undefined], ['https://www.upwork.com/jobs/2', true, 'Upwork']]);
+  assert.equal(needsPage(jobs()[0]), true);
+  assert.equal(state().posts[0].body, text);
+});
+
 test('J page gives a page or ends it for good, and a later read keeps it', async () => {
   home();
   merge([board({ url: 'https://www.linkedin.com/jobs/view/1', ats: null, board: null, sourceId: undefined }), board({ url: 'https://www.indeed.com/2', company: 'Bcme', ats: null, board: null, sourceId: undefined })]);
@@ -102,13 +114,17 @@ test('J find pages takes the same title on the board of the company, once for a 
   assert.equal(net.calls.length, before);
 });
 
-test('J searches gives the facts, with the paid part only as the document allows it', async () => {
+test('J searches gives the facts, with the words on paid work as the document has them', async () => {
   home({ document: ['CHECKED BEFORE EACH SEND AND PAYMENT', 'Send: show you first', 'Most: no number', 'Paid: at most 2 USD a day on searches', 'Never:', 'Ask first:', 'END', '', '## What fits me', 'Small teams.', ''].join('\n') });
   network([]);
-  change((s) => { s.person = { role: 'engineer', roleWords: [], remote: true, freelance: 'off', places: [], fits: 'x' }; s.spend = [{ id: '1', at: new Date().toISOString(), for: 'searches', usd: 0.5 }]; });
-  await J('find', 'web', file({ raw: [{ query: 'q', results: [{ url: 'https://careers.example/1', title: 'Engineer', company: 'Acme' }] }] }), '--slice', 'one');
+  change((s) => { s.person = { role: 'engineer', roleWords: [], remote: true, freelance: 'off', places: [], fits: 'x' }; });
+  const slice = `paid, 0.02: ${'the whole input '.repeat(25)}`;
+  assert.ok((await J('searches')).tell);
+  await J('find', 'web', file({ raw: [{ query: 'q', results: [{ url: 'https://careers.example/1', title: 'Engineer', company: 'Acme' }] }] }), '--slice', slice);
   const r = await J('searches');
-  assert.deepEqual([r.note, r.person.role, r.person.fits, r.paid.left], ['Small teams.', 'engineer', undefined, 1.5], JSON.stringify(r));
-  assert.ok(r.paid.readFree.includes('greenhouse'));
+  assert.equal(r.tell, undefined); // said once, before the first search
+  assert.deepEqual([r.note, r.person.role, r.person.fits, r.paid], ['Small teams.', 'engineer', undefined, 'at most 2 USD a day on searches'], JSON.stringify(r));
+  assert.ok(r.readFree.includes('greenhouse'));
+  assert.ok(r.history[0].input.includes(slice.trim()), 'what a search cost and asked is on record');
   assert.deepEqual([r.history[0].id, r.history[0].kind, r.history[0].new, r.history[0].waiting, r.waiting.jobs], ['s1', 'web', 1, 1, 1]);
 });

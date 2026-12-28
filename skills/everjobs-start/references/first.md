@@ -2,11 +2,11 @@
 
 For a person with no document yet, and for each entry that its line "Not asked yet" still has. Take an entry out when it is done or they said no: nothing is asked twice. Beside the four messages below no menu and no table of settings.
 
-Before the first search come four short messages, one at a time, each with a wait for the answer. Say the quoted texts as they stand. Leave out each question that their words answered already, and a whole message when nothing of it is left. When message 2 has nothing left to ask, message 3 goes under it in the same one.
+Before the first search come four short messages, one at a time, each with a wait for the answer. Say the quoted texts as they stand, with what is in brackets filled in. Leave out each question that their words answered already, and a whole message when nothing of it is left. When message 2 has nothing left to ask, message 3 goes under it in the same one. Keep a task list with these words and mark each when it ends: "Read your resume", "Your preferences", "Find your first jobs".
 
 **1. The resume.** "Hi! I find jobs that fit you, and I can fill out or send the applications too. Drop your resume here as a file, or paste the text, and I'll set up your search." It is needed: wait for it, and never look through their files for one.
 - **A file:** read it, then `J resume <file> --text <file with its plain text>`.
-- **Pasted text:** put it into a `.txt` file and save that. It is good for the search. Ask for the PDF or Word file once, under the first list: employers would get the plain text file. After that never ask again, only say of a form that needs the file that it waits for it. When they say that the text file is fine, put that into the document in their words: no form takes it without them.
+- **Pasted text:** put it into a `.txt` file and save that. It is good for the search. Ask for the PDF or Word file once, under the first list: employers would get the plain text file. Until then "resume file" stands in the line "Not asked yet". After that never ask again, only say of a form that needs the file that it waits for it. When they say that the text file is fine, put that into the document in their words: no form takes it without them.
 - **A link to a page or a PDF:** read it, and save it as text or as the file.
 - **A LinkedIn link:** you never open LinkedIn. With money in `eververb balance`, find a tool that reads a public profile (`references/paid.md`, 4), name its price, and on their yes read it once: `Paid: at most 0.05 USD a month on contacts` in the document, and the link in no file until then. Afterwards the line goes back to `free only` unless they want more. The text serves as pasted text. With no money there, offer nothing to buy or install: ask for the file or the text, and say that LinkedIn can save a profile as a PDF.
 - **A second resume for one kind of job:** save it with `--for "<that kind>"`, and write into the document, in their words, which jobs get it.
@@ -23,7 +23,7 @@ Before the first search come four short messages, one at a time, each with a wai
 >
 > If you already have your own job search skills or notes, or a list of where you applied, you can bring them in at any time.
 
-When your list of skills has one of theirs for a job search, ask here whether to bring it over. Applications they made go to `J add -` as `[{"key", "company", "title", "url", "sentAt": "<date as they said it>"}]`, with a made-up `key` where there is no link and `sentAt` `null` where they know no date: they count as sent, however long ago. One that they did not apply to after all: `J result <its step in J sent> not_sent --person "<their words>"`. From notes or a skill take what they want, skip and answer into the document, in their words. Read only what they named, and never a key, a password or an env file.
+When your list of skills has one of theirs for a job search, ask before this message whether to bring it over (recommended) or to start fresh, and leave the last lines of the message out. Applications they made go to `J add -` as `[{"key", "company", "title", "url", "sentAt": "<date as they said it>"}]`, with a made-up `key` where there is no link and `sentAt` `null` where they know no date: they count as sent, however long ago. One that they did not apply to after all: `J result <its step in J sent> not_sent --person "<their words>"`. From notes or a skill take what they want, skip and answer into the document, in their words. Show them first what comes over and what does not, and write it after their yes. Their old files stay, and an old search that runs by itself ends only on their word. Read only what they named, and never a key, a password or an env file.
 
 **3. The ways to work.**
 
@@ -35,20 +35,27 @@ When your list of skills has one of theirs for a job search, ask here whether to
 >
 > By default:
 > - As soon as the first jobs are read, I'll show you the best 5 and get their applications ready. Nothing goes out until you say yes.
-> - I'll bring you up to 5 new jobs a day. If you want me to also look while you're away, tell me when.
+> - I'll look every day that you open this: up to 5 new jobs a day. If you want me to also look while you're away, tell me when.
 >
 > Please let me know what you prefer and if you like to change any default behavior
 
-A number that they pick is their own sentence about sending. A mix is fine too ("send corporate roles yourself, show me startups first"). No clear answer is the default. For way 4 see 6.
+Without the `claude-in-chrome` tools add: "Claude in Chrome is off in this session. Filling and sending need it." A number that they pick is their own sentence about sending. A mix is fine too ("send corporate roles yourself, show me startups first"). No clear answer is the default. For way 4 see 6.
 
-**4. The paid extras, then the search.** Write the document from the `template`, with their words in "What fits me" and "Answers I give". Then the offer of `references/paid.md`, 1. After the answer start the search at once, and in that same turn say this fifth text:
-
-> Looking now for (the roles) in (the places). A first search often takes 10 to 25 minutes, and nothing gets sent. You can step away, but keep the computer awake and this session open.
+**4. The paid extras, then the search.** Write the document from the `template`, with their words in "What fits me" and "Answers I give". Then the offer of `references/paid.md`, 1. After the answer run `J searches`, say its `tell` to the person as the fifth text, and in that same turn start the search.
 
 When you are not the largest model that `/model` offers, add once that the largest one plans and writes better.
 
-**5. The first list.** The first day works as every later one. As soon as some of what was read is worth their time, show the best 5 so far, or their number, and start to get those same jobs ready in that turn, while the search and the reading go on. A stronger one that is read later takes its place by `references/search.md`, 4. Each has a link and a reason that they can correct ("they want one more year of backend work than your resume shows"). One line says how many more good ones are saved. Nothing waits for an answer, so never ask which ones to get ready: say that these are in work and how to steer ("drop the third", "more like the first"). What they like or dislike changes the document, said back in one line, and the next jobs. When nothing fits, name what stands in the way and suggest one change.
-- Someone who only asked to see jobs gets no form and no search that comes back.
+**5. The first list.** The first day works as every later one. As soon as some of what was read is worth their time, show the best so far, up to their number, and start to get those same jobs ready in that turn, while the search and the reading go on:
+
+> Here are the (5) jobs I like most for you so far. I'm getting these ready:
+> 1. (company, title · place · pay, with the link and why it fits)
+>
+> (4 more strong fits and 9 possible ones) are saved. Ask to see them anytime.
+
+Each reason is one that they can correct ("they want one more year of backend work than your resume shows"). Nothing waits for an answer, so never ask which ones to get ready: say how to steer ("drop the third", "more like the first"). What they like or dislike changes the document, said back in one line, and the next jobs.
+- **Once, under this list,** together with the request for the resume file when that is open: "Can you get a referral at any of these? A referral often helps most. I'll wait for it before I send that one. Or type the companies, with who can refer you." Put each company that they name into the line `Ask first`, with who can refer them in brackets. No form waits for the answer.
+- **Nothing fits:** "I found no good fits yet. Most of what I saw was (what most of the skipped jobs were). Want me to (one change that would find more)?"
+- Someone who only asked to see jobs gets the list without "I'm getting these ready", no form and no search that comes back.
 - Pay and missing facts are asked when a form needs them.
 
 **6. Sending on your own from the start.** Before the first form goes out, one message: say back which jobs, where, how many and with which exceptions, that you answer open questions in your own words, ask where if no place is known, ask what pay to put where a form requires one, and advise them to see the first filled form before the rest goes out. One yes covers it, and words that said all this already are that yes. `Send` turns to `on my own` when they have seen that form, or when their words skip it ("skip the preview", "start, I am away until tonight"). "Do not interrupt me" alone skips nothing.
