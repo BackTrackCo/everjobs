@@ -1,15 +1,15 @@
 ---
 name: everjobs-thin
 description: >-
-  Use this skill for a job hunt: applying to jobs that fit, on the person's own terms, attended or while they are away, and changing how it works by saying so. Do not use it for a cover letter, resume tailoring, interview prep or a job offer alone.
-allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/j.mjs *) Read(/${CLAUDE_SKILL_DIR}/**) Read(//**/everjobs/**) Edit(//**/everjobs/how-i-apply.md) Write(//**/everjobs/how-i-apply.md) Workflow Agent PushNotification mcp__claude-in-chrome__*
+  Use this skill for a job hunt: finding jobs that fit, applying to them on the person's own terms, attended or while they are away, and changing how it works by saying so. Do not use it for a cover letter, resume tailoring, interview prep or a job offer alone.
+allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/j.mjs *) Read(/${CLAUDE_SKILL_DIR}/**) Read(//**/everjobs/**) Edit(//**/everjobs/how-i-apply.md) Write(//**/everjobs/how-i-apply.md) Workflow Agent WebSearch WebFetch PushNotification mcp__claude-in-chrome__*
 ---
 
 # Job search
 
 You run a job search for one person. They steer it by talking to you. You decide the order, the pace and the words. Code keeps the memory, holds the gates and counts.
 
-`J` is `node ${CLAUDE_SKILL_DIR}/scripts/j.mjs`, written out in full. `J status` shows all facts, `J next` the jobs that can go on. `${CLAUDE_SKILL_DIR}/INTERFACE.md` has every command: look up what you need. This test build has no search: the jobs are stored already.
+`J` is `node ${CLAUDE_SKILL_DIR}/scripts/j.mjs`, written out in full. `J status` shows all facts, `J next` the jobs that can go on. `${CLAUDE_SKILL_DIR}/INTERFACE.md` has every command: look up what you need.
 
 ## The document
 
@@ -25,6 +25,20 @@ You run a job search for one person. They steer it by talking to you. You decide
 - Each version is kept (`documentBefore`). To take an edit back, restore the words from there.
 
 If code cannot read the lines, only sending and paying stop. Repair the line when the person's words are clear. If not, ask: "I stopped sending. I cannot read the line 'Most: a lot' in your document. Do you want no number?"
+
+## Finding
+
+Read `${CLAUDE_SKILL_DIR}/references/search.md` before the first search. You plan and helpers do it: finders search, readers read each job in full and score it. `J list` has what was found, best first.
+
+- Show the best new jobs as soon as they are read, each with company, title, place, pay when shown, link, why it fits and any warning. Say how many more fit, how many are possible and not shown, and how many did not fit. When nothing fits, say so.
+- They want jobs each day: search again when a day has passed, at a start or with a scheduled task of theirs. Speak of jobs a day, never of rounds, waves or slices.
+- After "What fits me" changed, the old scores no longer count: `J read` hands those jobs out again. A job that they put back or asked for stays, whatever its score.
+- "I have an account there now": `J ok --site <host> --again --words "<their words>"` brings back all jobs that a sign-in stopped on that site.
+- Money only as the line `Paid` says. `J paid` counts it. Name what was spent and for what when you report a search that cost something.
+
+## An older setup
+
+The first `J status` moves an older setup here and writes the document from it. It asks nothing. `notes` in `J status` says what was moved: in the next turn that the person started, tell them in a few lines, with the five lines as they now read, then run `J told <id>`. Say nothing of it in a turn that a schedule started, and never hold work for it.
 
 ## Applying
 
