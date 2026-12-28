@@ -37,6 +37,7 @@ export const oldScore = (j, wants) => Boolean(wants && j.wants && j.wants !== wa
 export const holdsOf = (j) => [...new Set([...(j.holdWarnings || []), ...(j.readHolds || [])])];
 
 const OLDER = { ok: false, error: 'older_setup', say: 'Your earlier setup is not written into the document yet, so nothing is sent or paid. Run J older and follow references/older.md.' };
+export const OLD_BATCH = 'A session from before the update still has applications in work, so nothing goes out here until it is done or was still for two hours. Tell the person to let it finish or to close it.';
 export function look(state, now = Date.now()) {
   const log = sends();
   // The state knows its sends too, so a record that is gone still counts.
@@ -49,7 +50,7 @@ export function look(state, now = Date.now()) {
   const any = log.length > 0 || Object.values(state.jobs).some((j) => j.end && ['sent', 'unknown'].includes(j.end.outcome));
   // Until the document of a moved setup is checked, no line of it counts for a send or a payment.
   const block = state.older ? OLDER : readBlock(any);
-  return { now, log, block, wants: wantsNow(state, block), yesWants: yesNow(state, block), text: sources(), out: running(state), ordered: Object.values(state.jobs).filter((j) => j.stop && j.stop.kind === 'page_gives_orders') };
+  return { now, log, block, showWritten: state.showWritten, wants: wantsNow(state, block), yesWants: yesNow(state, block), text: sources(), out: running(state), ordered: Object.values(state.jobs).filter((j) => j.stop && j.stop.kind === 'page_gives_orders') };
 }
 export const blockError = (b) => ({ ok: false, why: b.error || 'block', say: b.say || blockSay(b), line: b.line, problem: b.problem, allowed: b.allowed });
 
@@ -77,13 +78,14 @@ export function end(state, job, { outcome, words = '', kind = null, by = 'skill'
 }
 
 // What needs a "send it" from the person, tied to the exact answers they saw.
-export function needsYes(job, { block, log, now, wants, yesWants }) {
+export function needsYes(job, { block, log, now, wants, yesWants, showWritten }) {
   const why = [];
   const shown = [];
   const email = Boolean(job.form && job.form.email);
   if (block.send === 'show you first') shown.push('you want to see each one first');
   if (email && block.send === 'on my own') shown.push('emails are shown first');
   if (job.answers?.showFirst) shown.push(`you said: "${job.answers.showFirst}"`);
+  if (showWritten && job.answers?.items.some((x) => ['written', 'letter'].includes(x.by) || (x.kind === 'open' && x.own))) shown.push('it has a text that I wrote, and you have not said that such a text may go out unseen');
   const first = block.askFirst.find((e) => companyMatch(e, job));
   if (first) why.push(`"Ask first" names ${first.name}`);
   const like = block.never.find((e) => companyMatch(e, job) === 'like');
@@ -110,6 +112,7 @@ export function mayGo(state, job, ctx, step = null) {
   const no = (why, say, more = {}) => ({ ok: false, why, say, ...more });
   const { now, log, block, text, out, ordered } = ctx;
   if (!block.ok) return blockError(block);
+  if (ctx.oldBatch) return no('older_batch', OLD_BATCH);
   if (state.halt) return no('unchecked_send', `An application to ${state.halt.company} went out without its last check. Nothing more goes out until the person has looked at it.`);
   if (block.send === 'paused') return no('paused', 'Sending is paused in the document.');
   if (job.left) return no('left_out', `This job was left out: ${job.left.why}`);
@@ -158,6 +161,6 @@ export function stageOf(state, job, ctx) {
   const over = job.left || job.stop || job.reread || (job.end && ['sent', 'unknown'].includes(job.end.outcome));
   const old = over ? null : outdated(job) || (job.answers.wishes !== ctx.text.wishes ? 'answers' : null);
   const go = mayGo(state, job, ctx);
-  if (old && ['no_form', 'no_answers', 'question', 'words_changed', 'paused', 'block', 'older_setup', 'unchecked_send'].includes(go.why)) return old;
+  if (old && ['no_form', 'no_answers', 'question', 'words_changed', 'paused', 'block', 'older_setup', 'older_batch', 'unchecked_send'].includes(go.why)) return old;
   return go.ok ? 'fill' : ['words_gone', 'resume_changed'].includes(go.why) ? 'answers' : go.why;
 }

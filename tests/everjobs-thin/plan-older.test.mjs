@@ -393,3 +393,117 @@ test('S40 the reader gets the same bytes of a saved job as the old skill gave, w
   assert.ok(is.text.join(' ').endsWith('café.'));
   assert.equal(JSON.stringify({ ...is, rev: null }), JSON.stringify({ ...was, rev: null }));
 });
+
+// ---- a session of the earlier version is still open after the update ----
+const STAND_IN = path.join(BUILD, 'skills/everjobs-thin/scripts/jobs.mjs');
+const going = (h) => { h.move(); assert.equal(h.check({ send: 'on my own' }).ok, true); return h.ready('a'); };
+const inWork = (h, touchedAt = now(), more = {}) => h.put('state.json', state({ batch: { mode: 'attended', opener: '/old', openedAt: AT, touchedAt }, ...more }));
+
+test('every command of the earlier version gets one refusal at its old path and changes nothing', () => {
+  const h = old({ st: state({ jobs: jobs(job(1)) }) });
+  h.move();
+  const all = () => JSON.stringify([h.old(), h.state()]);
+  const was = all();
+  for (const args of [['batch', 'open'], ['apply', 'next', '--all'], ['may-submit', url(1), 'x'], ['submitted', url(1)], ['approve', url(1)], ['email', 'next'], ['money', 'pick', 'sources'], ['profile', 'set', '{}'], ['start', 'status'], []]) {
+    const r = h.run([STAND_IN, ...args]);
+    const said = JSON.parse(r.stdout);
+    assert.deepEqual([r.status, said.ok, said.why], [4, false, 'updated'], args.join(' '));
+    assert.match(said.error, /send nothing.*start a new session/s);
+  }
+  const watch = h.run([STAND_IN, 'watch']);
+  assert.deepEqual([watch.status, watch.stdout.startsWith('stop: ')], [0, true]);
+  assert.equal(all(), was);
+});
+
+test('nothing goes out while the earlier version has applications in work', () => {
+  const h = going(old());
+  inWork(h);
+  assert.equal(h.start('a').why, 'older_batch');
+  assert.match(h.must('next').waits, /before the update/);
+  assert.deepEqual(h.must('next').jobs, []);
+  assert.match(h.must('status').waits, /before the update/);
+  inWork(h, new Date(Date.now() - 119 * 60000).toISOString());
+  assert.equal(h.start('a').why, 'older_batch');
+  inWork(h, new Date(Date.now() - 121 * 60000).toISOString());
+  assert.equal(h.start('a').ok, true, 'two hours with no step: it is dead');
+});
+
+test('a form that is being filled gets no ok once the earlier version has applications in work', () => {
+  const h = going(old());
+  const step = h.start('a');
+  assert.equal(step.ok, true);
+  inWork(h);
+  const c = h.j('check', step.step, h.file(seen(FIELDS)), '--tab', 't1', '--url', step.url);
+  assert.deepEqual([c.ok, c.why, c.over], [false, 'older_batch', true]);
+  assert.equal(fs.existsSync(path.join(h.thin, 'sent')) && fs.readdirSync(path.join(h.thin, 'sent')).length > 0, false);
+  h.put('state.json', state());
+  assert.equal(h.start('a').ok, true, 'the job waits and is not lost');
+});
+
+test('what the earlier version sent or had in work at its end gets no second form', () => {
+  const h = old({ st: state({ jobs: jobs(job(1), job(2), job(3)) }) });
+  inWork(h, now(), { jobs: jobs(job(1), job(2), job(3)) });
+  h.move();
+  assert.equal(h.check({ send: 'on my own' }).ok, true);
+  h.put('state.json', state({ batch: null, jobs: jobs(job(1, { status: 'submitted', send: { step: 's', at: now(), outcome: 'sent' } }), job(2, { status: 'apply_ready', inFlight: { at: now() } }), job(3)) }));
+  assert.deepEqual([1, 2].map((n) => h.start(url(n)).why), ['sent', 'unknown']);
+  assert.notEqual(h.start(url(3)).why, 'older_batch');
+});
+
+test('an old state that cannot be read holds for two hours after its last change', () => {
+  const h = going(old());
+  h.put('state.json', '{"batch":');
+  assert.equal(h.start('a').why, 'older_batch');
+  const past = new Date(Date.now() - 3 * 3600000);
+  fs.utimesSync(path.join(h.dir, 'state.json'), past, past);
+  assert.equal(h.start('a').ok, true);
+});
+
+test('a job that the person sent alone is told to them while the earlier version is at work', () => {
+  const h = going(old());
+  inWork(h);
+  assert.match(h.must('result', 'a', 'sent', '--person', 'I sent it').tell, /close that session/);
+});
+
+// ---- texts that the skill wrote, for a person who never allowed them unseen ----
+const TERMS = { ...PROFILE, autoAllow: ['terms'] };
+test('a written text waits for the person when the old setup showed it first', () => {
+  for (const profile of [TERMS, { ...PROFILE, autoAllow: undefined }]) {
+    const h = old({ profile });
+    h.move();
+    assert.deepEqual([h.must('older').widest.send, h.must('older').widest.written], ['on my own', 'shown first']);
+    h.write({ send: 'on my own' });
+    const { note } = h.must('older', '--done');
+    assert.match(note.why.join(), /a text that I wrote waits/);
+    h.ready('a').ready('b', { company: 'Another' });
+    const r = h.start('a');
+    assert.equal(r.why, 'needs_yes');
+    assert.match(r.reasons.join(), /a text that I wrote/);
+    assert.equal(h.must('ok', r.ref, '--words', 'send it').jobs[0].ok, true);
+    assert.equal(h.start('b').why, 'needs_yes', 'their yes covers no other form');
+    assert.equal(h.start('a').ok, true, 'and the one they saw');
+  }
+});
+
+test('the hold ends only with words that stand in the document, and a form with no written text never waits for it', () => {
+  const h = old({ profile: TERMS });
+  h.move();
+  h.write({ send: 'on my own' }).must('older', '--done');
+  h.ready('a');
+  assert.equal(h.j('ok', '--written', '--words', 'send your texts too').why, 'words_not_there');
+  assert.equal(h.start('a').why, 'needs_yes');
+  h.must('answers', 'a', h.file(ANSWERS.map((x) => (x.by === 'written' ? { id: x.id, kind: 'open', by: 'words', value: 'Go work.', words: 'Go work.' } : x))), '--wishes', h.must('show', 'a').wishes);
+  assert.equal(h.must('next').jobs[0].need, 'fill', 'only their own words');
+  h.must('answers', 'a', h.file(ANSWERS.map((x) => (x.by === 'written' ? { id: x.id, kind: 'open', by: 'words', value: 'Go work is what I want', words: 'Go work.' } : x))), '--wishes', h.must('show', 'a').wishes);
+  assert.equal(h.start('a').why, 'needs_yes', 'a quote with another text on the form is a written text');
+  h.write({ send: 'on my own', text: 'Go work. Send your texts too, I need not see them.' });
+  h.must('ok', '--written', '--words', 'Send your texts too');
+  h.must('answers', 'a', h.file(ANSWERS), '--wishes', h.must('show', 'a').wishes);
+  assert.equal(h.start('a').ok, true);
+});
+
+test('a person who allowed the answers, or who never sent alone, gets no new hold', () => {
+  for (const profile of [PROFILE, { ...PROFILE, applyMode: 'auto_write', autoAllow: undefined }, { ...PROFILE, applyMode: 'attended', autoAllow: undefined }]) assert.equal(old({ profile }).must('older').widest.written, undefined, profile.applyMode);
+  const paused = old({ profile: TERMS, st: state({ sendPause: { at: AT } }) });
+  assert.deepEqual([paused.must('older').widest.send, paused.must('older').widest.written], ['paused', 'shown first']);
+});

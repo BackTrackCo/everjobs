@@ -3,13 +3,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { flat, perText, strayLines, wantsForm } from './lib/block.mjs';
+import { flat, hasWords, perText, strayLines, wantsForm } from './lib/block.mjs';
 import { emailForm, labelKey, makeAnswers, makeForm, readBack, resumeFile, shaFile, stage, stageLetter, unstage } from './lib/form.mjs';
 import { contentHash } from './lib/content.mjs';
 import { CLOSED_STOPS, setFound } from './lib/find/results.mjs';
-import { applyingOf, blockError, end, look, mayGo, needsYes, oldScore, outdated, periodStart, placesTaken, settle, stageOf, STEP_MS, wantsNow, writeSend, yesNow } from './lib/gates.mjs';
+import { applyingOf, blockError, end, look, mayGo, needsYes, OLD_BATCH, oldScore, outdated, periodStart, placesTaken, settle, stageOf, STEP_MS, wantsNow, writeSend, yesNow } from './lib/gates.mjs';
 import { findCommands } from './lib/find.mjs';
-import { moveOlder, oldCopy, olderCommand } from './lib/older.mjs';
+import { moveOlder, oldBatch, oldCopy, olderCommand } from './lib/older.mjs';
 import { paidCommands, spent } from './lib/paid.mjs';
 import { foundCounts, personKey, readCommands, short, waiting as unread } from './lib/read.mjs';
 import { companyKey, hostOf, isNever, samePage } from './lib/sites.mjs';
@@ -20,7 +20,7 @@ const usage = (say) => new Refused('usage', say);
 // The options that each command takes, and no other. A "=" marks one that takes a value.
 const OPTIONS = {
   resume: 'text=', next: 'count=', leave: 'why= back', form: 'url= email= stop= words= place=', answers: 'wishes= place= show-first=', same: 'wishes= all',
-  ok: 'words= go-on site= again withdraw told', start: 'tab=', check: 'tab= url=', result: 'words= kind= url= person=', sent: 'days=',
+  ok: 'words= go-on site= again withdraw told written', start: 'tab=', check: 'tab= url=', result: 'words= kind= url= person=', sent: 'days=',
   'find boards': 'words= only= count past-limit', 'find hn': 'words= budget=', 'find yc': 'role= place= budget=', 'find web': 'slice=',
   older: 'done', page: 'why=', read: 'person= dir= again file=', list: 'mark= days= count=', paid: 'read= page= settle=',
 };
@@ -60,12 +60,14 @@ function noteDocument(state, now, { wishes }) {
 }
 // The fields that J add takes: the thin names, then what a board said.
 const ADDED = ['company', 'title', 'url', 'desc', 'place', 'website', 'salary', 'posted', 'warnings', 'holdWarnings', 'fit', 'mark', 'action', 'office', 'line', 'city', 'region', 'country', 'rawLocation', 'remote', 'type', 'openConfirmed', 'ats', 'board', 'sourceId', 'siteLinks', 'foundBy', 'alsoFoundBy', 'alsoAt', 'firstSeen', 'lastSeen', 'snippet'];
+// Looked at before the sends of the old side are read, so that a send between the two looks is not missed.
+const oldOpen = oldBatch();
 const write = (fn) => updateState((state) => {
   // A letter's file goes when its step ends. A resume copy's folder is removed where the step ends.
   const letters = Object.values(state.jobs).filter((j) => j.step?.letter).map((j) => [j, j.step.letter]);
   const now = Date.now();
   settle(state, now);
-  const ctx = look(state, now);
+  const ctx = { ...look(state, now), oldBatch: oldOpen };
   noteDocument(state, now, ctx.text);
   state.applying = applyingOf(state, ctx.block);
   const out = fn(state, now, ctx);
@@ -128,7 +130,8 @@ const commands = {
       sent: { today: placesTaken(ctx.log, 'day', now), week: placesTaken(ctx.log, 'week', now), all: ctx.log.filter((s) => s.outcome === 'sent').length },
       agreedToday: [...new Set(ctx.log.filter((s) => Date.parse(s.at) >= periodStart(now, 'day')).flatMap((s) => boxes(s.fields)))],
       ...(state.halt ? { halt: state.halt } : {}),
-      ...(state.older ? { older: 'write' } : {}),
+      ...(state.older ? { older: 'write' } : {}), ...(oldOpen ? { waits: OLD_BATCH } : {}),
+      ...(state.showWritten ? { written: 'A form with a text that I wrote waits until they saw it, as in their earlier setup. When they say that such texts may go out unseen, put their words into the document and run J ok --written --words "<those words>".' } : {}),
       ...(state.notes?.length ? { notes: state.notes } : {}), ...(copy ? { oldCopy: copy } : {}),
       jobs: stages, found: foundCounts(state, ctx.block), unread: unread(state, ctx.block).jobs.length, postingChanged: jobs.filter((j) => j.reread).length,
       questions: [...questions.values()].sort((a, b) => b.jobs.length - a.jobs.length),
@@ -223,7 +226,7 @@ const commands = {
     jobs.sort((a, b) => place.get(a.key) - place.get(b.key));
     const room = block.ok && block.most ? Math.max(0, block.most.n - placesTaken(log, block.most.per, now) - out.filter((j) => !j.step.checkedAt).length) : null;
     const left = unread(state, block);
-    return { ok: true, ...(left.jobs.length || left.posts.length ? { unread: { jobs: left.jobs.length, posts: left.posts.length } } : {}), send: block.ok ? block.send : block.error ? 'stopped: do J older first' : 'stopped: the block cannot be read', ...(room === null ? {} : { room }), jobs, waiting, stopped: Object.values(state.jobs).filter((j) => j.stop && !j.left && !(j.end && j.end.outcome === 'unknown') && [...ONCE, 'not_sent'].includes(j.stop.kind)).map((j) => ({ ...line(j), kind: j.stop.kind, words: j.stop.words })), ...(noResult.length ? { noResult } : {}) };
+    return { ok: true, ...(oldOpen ? { waits: OLD_BATCH } : {}), ...(left.jobs.length || left.posts.length ? { unread: { jobs: left.jobs.length, posts: left.posts.length } } : {}), send: block.ok ? block.send : block.error ? 'stopped: do J older first' : 'stopped: the block cannot be read', ...(room === null ? {} : { room }), jobs, waiting, stopped: Object.values(state.jobs).filter((j) => j.stop && !j.left && !(j.end && j.end.outcome === 'unknown') && [...ONCE, 'not_sent'].includes(j.stop.kind)).map((j) => ({ ...line(j), kind: j.stop.kind, words: j.stop.words })), ...(noResult.length ? { noResult } : {}) };
   }); },
 
   show: (o) => {
@@ -299,6 +302,11 @@ const commands = {
   ok: (o) => write((state, now, ctx) => {
     if (!o.words) throw usage('Give the words of the person (--words "...").');
     if (o['go-on']) { const { halt } = state; state.halt = null; return { ok: true, wentOn: halt }; }
+    if (o.written) {
+      if (!hasWords(ctx.text.document, o.words)) throw new Refused('words_not_there', 'Put their words into the document first, then quote them exactly.');
+      delete state.showWritten;
+      return { ok: true, written: 'may go out unseen' };
+    }
     if (o.site !== undefined) { // the person has an account there now: only the stops that asked for one end
       const bare = (v) => (hostOf(/^https?:/i.test(v) ? v : `https://${v}`) || '').replace(/^www\./, '');
       const site = bare(o.site);
@@ -438,7 +446,7 @@ const commands = {
     if (!j.step && !(j.end && j.end.outcome === 'unknown')) j.end = { step: j.filled?.step || newId(), at: iso(now), checkedAt: null };
     delete j.stop;
     end(state, j, { outcome: 'sent', words, by: 'person', now });
-    return done(j);
+    return done(j, oldOpen ? { tell: 'The session from before the update does not know this and may still send this job. Tell the person to close that session now.' } : {});
   }),
 
   sent: (o) => {

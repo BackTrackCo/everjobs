@@ -39,6 +39,18 @@ function oldRecords() {
   return { records, corrupt: names.length - records.length };
 }
 
+// The earlier skill had applications in work and finishes them on its own code, after an update too. It counts them as dead after two hours with
+// no step, and so does this. A state that cannot be read counts as in work for two hours after its last change.
+export function oldBatch(now = Date.now()) {
+  let touched;
+  try {
+    const { batch } = JSON.parse(fs.readFileSync(oldFile('state.json'), 'utf8'));
+    if (!batch) return false;
+    touched = Date.parse(batch.touchedAt);
+  } catch (e) { if (e.code === 'ENOENT') return false; touched = mtime(oldFile('state.json')); }
+  return !(now - touched >= 2 * 3600000);
+}
+
 // ---- what went out, or may have ----
 const SENT = ['submitted', 'confirmed', 'interview', 'offer', 'rejected', 'withdrawn'];
 const when = (...all) => all.find((x) => Date.parse(x)) || new Date().toISOString();
@@ -212,8 +224,10 @@ function widest({ bad, state, profile, rules, lessons }) {
   const { never, fill } = exclusions(rules, profile);
   const pending = Object.entries(obj(profile.referrals)).filter(([, r]) => obj(r).status === 'pending').map(([k, r]) => r.company || k);
   const askFirst = [...fill, ...[...pending, ...lessons.filter((l) => l.effect === 'company_attended').map((l) => l.subject)].map((name) => ({ name, sites: [] }))];
+  // They let it send alone and never allowed the answers that it writes.
+  const written = auto && profile.applyMode !== 'auto_write' && !list(profile.autoAllow).includes('answers');
   const real = (e) => /[\p{L}\p{N}]/u.test(str(e.name)); // a name with no letter or digit names nobody
-  return { send, most, paid: { on: limit ? on : [], limit }, never: never.filter(real), askFirst: askFirst.filter(real), why };
+  return { send, most, paid: { on: limit ? on : [], limit }, never: never.filter(real), askFirst: askFirst.filter(real), why, ...(written ? { written: 'shown first' } : {}) };
 }
 
 // What the earlier setup paid today still counts. A search with no cost on record counts its full price.
@@ -319,7 +333,7 @@ function bothWays(was, all) {
   const union = (line) => [...new Map([...was[line], ...now[line]].map((e) => [JSON.stringify(e), e])).values()];
   return {
     ...was, send: RANK[Math.min(RANK.indexOf(was.send), RANK.indexOf(now.send))], most: slow ? { ...slow, n: Math.min(slow.n, (fast || slow).n) } : null,
-    paid: { on, limit: on.length ? limit : null }, never: union('never'), askFirst: union('askFirst'), why: [...new Set([...was.why, ...now.why])],
+    paid: { on, limit: on.length ? limit : null }, never: union('never'), askFirst: union('askFirst'), why: [...new Set([...was.why, ...now.why])], ...(now.written ? { written: now.written } : {}),
   };
 }
 const paidText = (paid) => (paid ? `at most ${paid.usd} USD a ${paid.per} on ${paid.on.join(', ')}` : 'free only');
@@ -359,7 +373,8 @@ function done() {
     const lines = wider(block, was);
     if (lines.length) return { ok: false, why: 'wider', say: lines.join(' ') };
     const { counts, notMoved } = hasOld() ? summary(all) : {}; // with the folder gone there is nothing to count
-    const note = { id: newId(), at: new Date().toISOString(), counts, why: was.why, notMoved: { ...notMoved, ...(was.noResume && !state.resume ? { resume: 'missing' } : {}) } };
+    if (was.written) state.showWritten = true;
+    const note = { id: newId(), at: new Date().toISOString(), counts, why: [...was.why, ...(was.written ? ['a form with a text that I wrote waits until you have seen it, as before'] : [])], notMoved: { ...notMoved, ...(was.noResume && !state.resume ? { resume: 'missing' } : {}) } };
     (state.notes ||= []).push(note);
     delete state.older;
     return { ok: true, note };
