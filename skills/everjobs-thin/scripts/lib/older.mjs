@@ -323,10 +323,14 @@ function settings() {
   const { resumeText: _, ...profile } = all.profile;
   const kept = loadState().older;
   const older = kept && bothWays(kept, all);
-  const answers = all.answers.map((e) => {
+  // Only what they typed: a text that the skill wrote is not their words, also after their yes. A job's own copy of an answer that they gave for
+  // every job says nothing more.
+  const typed = all.answers.filter((e) => e.how === 'typed');
+  const general = typed.filter((e) => !e.perJob);
+  const answers = typed.filter((e) => !(e.perJob && general.some((g) => g.q === e.q && g.answer === e.answer))).map((e) => {
     const job = obj(obj(all.state.jobs)[e.source]);
-    const oneJob = e.how === 'approved' || e.perJob;
-    return { q: e.q, answer: e.answer, how: e.how, ...(oneJob ? { perJob: true, ...(job.company ? { company: job.company } : {}) } : {}), ...(list(e.options).length && e.answer === e.options[0] ? { firstOption: true } : {}) };
+    const givenFor = [job.company, e.office || job.rawLocation || [job.city, job.country].filter(Boolean).join(', ')].filter(Boolean).join(', ');
+    return { q: e.q, answer: e.answer, ...(e.perJob ? { perJob: true } : {}), ...(givenFor ? { givenFor } : {}), ...(list(e.options).length && e.answer === e.options[0] ? { firstOption: true } : {}) };
   });
   const writing = ['rules', 'samples'].map((n) => path.join(root(), 'writing', `${n}.md`)).filter(mtime);
   return { ok: true, document: documentFile(), widest: older || null, profile, rules: all.rules, lessons: all.lessons, note: str(all.prefs.note) || null, answers, writing, contacts: obj(all.state.contacts), events: obj(obj(all.state.events).items), ...(hasOld() ? summary(all) : {}), ...(older?.noResume ? { resume: 'missing' } : {}) };

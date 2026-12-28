@@ -89,12 +89,12 @@ test('S44 what the old skill spent still counts after the move', () => {
 });
 
 test('a paid search of today in the old setup counts at its price, and a cost that is no number stops the payment', () => {
-  const searched = (more) => old({ wallet: '{"ok":true,"data":{"value":0.01}}', st: state({ money: { features: ['sources'] }, ...more }) });
-  const paid = (h) => { h.move(); assert.equal(h.check({ paid: 'at most 0.01 USD a day on searches' }).ok, true); return h; };
+  const searched = (more) => old({ wallet: '{"ok":true,"data":{"value":0.025}}', st: state({ money: { features: ['sources'] }, ...more }) });
+  const paid = (h) => { h.move(); assert.equal(h.check({ paid: 'at most 0.025 USD a day on searches' }).ok, true); return h; };
   const h = paid(searched({ search: { history: [1, 2].map(() => ({ paid: true, at: now(), input: { tool: 'exa-search' } })) } }));
-  assert.deepEqual(h.state().spend.map((x) => x.usd), [0.004, 0.004]);
-  assert.equal(h.j('paid', 'searches', '0.003').why, 'amount');
-  assert.equal(h.j('paid', 'searches', '0.002').ok, true);
+  assert.deepEqual(h.state().spend.map((x) => x.usd), [0.01, 0.01]);
+  assert.equal(h.j('paid', 'searches', '0.006').why, 'amount');
+  assert.equal(h.j('paid', 'searches', '0.005').ok, true);
   const bad = paid(searched({ paidCalls: [{ need: 'contacts', cents: 'a few', at: now() }] }));
   assert.equal(bad.j('paid', 'searches', '0.001').why, 'amount');
   assert.equal(bad.j('paid', 'searches', '0.001').why, 'amount');
@@ -124,6 +124,21 @@ test('S46 old answers and an old yes allow no click, and a click that may have h
   assert.equal(h.state().jobs[url(1)].answers, undefined);
 });
 
+// Files that the earlier skill's own commands stored, in the shape before and after it kept a second copy of each answer: two invented jobs, a
+// text of ours with a yes and one without, an answer for every job and an answer for one job.
+for (const shape of ['one-copy', 'two-copies']) {
+  test(`the move of stored forms and answers (${shape}): no text of ours is taken for the person's words, and no answer comes twice`, () => {
+    const { state: st, answers } = JSON.parse(fs.readFileSync(new URL(`./fixtures/older-answers/${shape}.json`, import.meta.url), 'utf8'));
+    const h = old({ st: { ...st, consent: YES }, answers: answers.entries });
+    const r = h.must('older');
+    assert.deepEqual(r.answers.map((x) => [x.answer, Boolean(x.perJob), x.givenFor.split(',')[0]]), [['No', false, 'Acme Placeholder'], ['Six weeks, for you only', true, 'Beta Placeholder']]);
+    const moved = Object.values(h.state().jobs);
+    assert.equal(moved.length, 2);
+    for (const j of moved) assert.deepEqual([j.form, j.answers, j.ok], [undefined, undefined, undefined], 'the form is read and answered again, and waits for a new yes');
+    assert.doesNotMatch(JSON.stringify([r.answers, moved]), /maps that Acme|Beta builds/);
+  });
+}
+
 test('J older prints the old settings as data, read anew each time', () => {
   const entry = (q, answer, more = {}) => ({ q, answer, how: 'typed', ...more });
   const h = old({
@@ -140,7 +155,7 @@ test('J older prints the old settings as data, read anew each time', () => {
   assert.equal(r.profile.resumeText, undefined);
   assert.deepEqual([r.profile.facts, r.profile.applyMode], [PROFILE.facts, 'auto_no_new']);
   assert.deepEqual([r.rules.length, r.lessons.map((l) => l.text), r.note], [1, ['holds'], 'No ad tech.']);
-  assert.deepEqual(r.answers, [{ q: 'notice', answer: 'Two weeks', how: 'typed' }, { q: 'level', answer: 'Junior', how: 'typed', firstOption: true }, { q: 'why us', answer: 'A draft', how: 'approved', perJob: true, company: 'Company 1' }, { q: 'met before', answer: 'No', how: 'typed', perJob: true, company: 'Company 1' }]);
+  assert.deepEqual(r.answers, [{ q: 'notice', answer: 'Two weeks' }, { q: 'level', answer: 'Junior', firstOption: true }, { q: 'met before', answer: 'No', perJob: true, givenFor: 'Company 1' }]);
   assert.deepEqual(r.writing, [path.join(h.env.TENJIN_SKILLS_DIR, 'writing/rules.md')]);
   assert.deepEqual(r.counts, { jobs: 2, sent: 1, mayHaveBeenSent: 1, unreadableRecords: 1, unreadableFiles: [] });
   assert.deepEqual(r.notMoved, { leads: 2, contacts: 0, events: 0, scheduledSearch: true });

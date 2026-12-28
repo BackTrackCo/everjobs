@@ -1,0 +1,680 @@
+{
+ "state": {
+  "schemaVersion": 1,
+  "jobs": {
+   "https://boards.greenhouse.io/co1/jobs/1": {
+    "key": "https://boards.greenhouse.io/co1/jobs/1",
+    "url": "https://boards.greenhouse.io/co1/jobs/1",
+    "employerPosting": {
+     "url": "https://boards.greenhouse.io/co1/jobs/1",
+     "system": "greenhouse",
+     "token": "co1",
+     "jobId": "1",
+     "source": "apply_link",
+     "confidence": "exact",
+     "checkedAt": "2026-12-28T08:55:14.303Z"
+    },
+    "openConfirmed": true,
+    "ats": "greenhouse",
+    "board": "greenhouse:acme",
+    "title": "Engineer",
+    "company": "Acme Placeholder",
+    "city": "Toronto",
+    "region": "",
+    "country": "Canada",
+    "remote": false,
+    "posted": "2026-12-28T08:55:14.303Z",
+    "type": "Full-time",
+    "salary": null,
+    "desc": "build things",
+    "place": "Berlin|",
+    "hash": "h1",
+    "status": "apply_ready",
+    "firstSeen": "2026-12-28T08:55:14.303Z",
+    "lastSeen": "2026-12-28T08:55:14.303Z",
+    "verifiedAt": "2026-12-28T08:55:14.302Z",
+    "warnings": [],
+    "parked": null,
+    "form": {
+     "first name": {
+      "is": "first_name",
+      "from": "ask"
+     },
+     "last name": {
+      "is": "last_name",
+      "from": "ask"
+     },
+     "email": {
+      "is": "email",
+      "from": "ask"
+     },
+     "phone": {
+      "is": "phone",
+      "from": "ask"
+     },
+     "resume cv": {
+      "is": "resume",
+      "from": "ask"
+     },
+     "resume": {
+      "is": "resume",
+      "from": "ask"
+     },
+     "location city": {
+      "is": "location",
+      "from": "ask"
+     },
+     "linkedin": {
+      "is": "linkedin",
+      "from": "ask"
+     },
+     "github": {
+      "is": "github",
+      "from": "ask"
+     },
+     "cover letter": {
+      "from": "ask"
+     },
+     "are you legally authorized to work in the us": {
+      "is": "work",
+      "from": "ask"
+     },
+     "work authorization": {
+      "is": "work",
+      "from": "ask"
+     },
+     "visa": {
+      "is": "work",
+      "from": "ask"
+     },
+     "will you now or in the future require sponsorship": {
+      "is": "work",
+      "from": "ask"
+     },
+     "are you currently a student": {
+      "is": "student_status",
+      "from": "ask"
+     },
+     "i agree to the arbitration agreement": {
+      "is": "legal",
+      "from": "ask"
+     },
+     "i confirm the information is accurate and complete": {
+      "is": "attest",
+      "from": "ask"
+     },
+     "i certify the information in this application is true and complete": {
+      "is": "attest",
+      "from": "ask"
+     },
+     "when can you start": {
+      "is": "start_date",
+      "from": "ask"
+     },
+     "when can you start a new role": {
+      "is": "start_date",
+      "from": "ask"
+     },
+     "preferred start date": {
+      "is": "start_date",
+      "from": "ask"
+     },
+     "available from": {
+      "is": "start_date",
+      "from": "ask"
+     },
+     "do you hold a security clearance": {
+      "is": "work",
+      "from": "ask"
+     },
+     "are you a us citizen": {
+      "is": "work",
+      "from": "ask"
+     },
+     "expected salary in euros": {
+      "is": "wanted_pay",
+      "from": "ask"
+     },
+     "referred by": {
+      "is": "referral",
+      "from": "ask"
+     },
+     "how did you hear about this role": {
+      "is": "heard_about",
+      "from": "said",
+      "answer": "Greenhouse job board"
+     },
+     "how did you hear about this job": {
+      "is": "heard_about",
+      "from": "said",
+      "answer": "Greenhouse job board"
+     },
+     "why us": {
+      "from": "ask"
+     },
+     "why do you want to work here": {
+      "from": "wrote",
+      "answer": "I like the maps that Acme makes."
+     },
+     "tell us": {
+      "from": "ask"
+     },
+     "anything else": {
+      "from": "ask"
+     },
+     "pick one": {
+      "from": "ask"
+     },
+     "status": {
+      "from": "ask"
+     },
+     "current company": {
+      "is": "current_company",
+      "from": "ask"
+     },
+     "current employer": {
+      "is": "current_company",
+      "from": "ask"
+     },
+     "school": {
+      "is": "school",
+      "from": "ask"
+     },
+     "earliest start date": {
+      "is": "start_date",
+      "from": "ask"
+     },
+     "notice period": {
+      "is": "notice_period",
+      "from": "ask"
+     },
+     "export control": {
+      "from": "ask"
+     },
+     "favourite colour": {
+      "from": "ask"
+     }
+    },
+    "readFrom": {},
+    "contactTitles": [
+     "Engineering Manager",
+     "Head of Engineering"
+    ],
+    "mark": "fit",
+    "wantsFor": "f964b970d2ca",
+    "fit": 85,
+    "office": "Toronto",
+    "questions": [
+     {
+      "id": "first name",
+      "label": "First Name",
+      "required": true,
+      "type": "input_text"
+     },
+     {
+      "id": "last name",
+      "label": "Last Name",
+      "required": true,
+      "type": "input_text"
+     },
+     {
+      "id": "email",
+      "label": "Email",
+      "required": true,
+      "type": "input_text"
+     },
+     {
+      "id": "why do you want to work here",
+      "label": "Why do you want to work here?",
+      "required": true,
+      "type": "textarea"
+     },
+     {
+      "id": "notice period",
+      "label": "Notice period",
+      "required": true,
+      "type": "input_text"
+     },
+     {
+      "id": "will you now or in the future need sponsorship to work in this country",
+      "label": "Will you now or in the future need sponsorship to work in this country?",
+      "required": true,
+      "type": "multi_value_single_select",
+      "options": [
+       "No",
+       "Yes"
+      ]
+     }
+    ],
+    "sheet": {
+     "job": "https://boards.greenhouse.io/co1/jobs/1",
+     "fields": [
+      {
+       "id": "first name",
+       "label": "First Name",
+       "tag": "fact",
+       "required": true,
+       "is": "first_name",
+       "value": "Pat"
+      },
+      {
+       "id": "last name",
+       "label": "Last Name",
+       "tag": "fact",
+       "required": true,
+       "is": "last_name",
+       "value": "Example"
+      },
+      {
+       "id": "email",
+       "label": "Email",
+       "tag": "fact",
+       "required": true,
+       "is": "email",
+       "value": "pat@example.test"
+      },
+      {
+       "id": "why do you want to work here",
+       "label": "Why do you want to work here?",
+       "tag": "answer",
+       "required": true,
+       "how": "approved",
+       "value": "I like the maps that Acme makes."
+      },
+      {
+       "id": "notice period",
+       "label": "Notice period",
+       "tag": "fact",
+       "required": true,
+       "is": "notice_period",
+       "value": "Two months"
+      },
+      {
+       "id": "will you now or in the future need sponsorship to work in this country",
+       "label": "Will you now or in the future need sponsorship to work in this country?",
+       "tag": "answer",
+       "required": true,
+       "value": "No"
+      }
+     ],
+     "unanswered": [],
+     "forbidden": [],
+     "aiUseNever": [],
+     "unmapped": [],
+     "eeoMissing": false,
+     "eeoFields": [],
+     "unclear": [],
+     "hash": "2bc3e1bf33e06ec3",
+     "passed": true
+    },
+    "missingFacts": [
+     "Will you now or in the future need sponsorship to work in this country?"
+    ],
+    "awaitingApproval": false,
+    "fillReady": null,
+    "submitNow": null,
+    "approvalShown": {
+     "hash": "2bc3e1bf33e06ec3",
+     "at": "2026-12-28T08:55:14.582Z",
+     "first": "2bc3e1bf33e06ec3"
+    },
+    "kept": true
+   },
+   "https://boards.greenhouse.io/co2/jobs/2": {
+    "key": "https://boards.greenhouse.io/co2/jobs/2",
+    "url": "https://boards.greenhouse.io/co2/jobs/2",
+    "employerPosting": {
+     "url": "https://boards.greenhouse.io/co2/jobs/2",
+     "system": "greenhouse",
+     "token": "co2",
+     "jobId": "2",
+     "source": "apply_link",
+     "confidence": "exact",
+     "checkedAt": "2026-12-28T08:55:14.340Z"
+    },
+    "openConfirmed": true,
+    "ats": "greenhouse",
+    "board": "greenhouse:acme",
+    "title": "Engineer",
+    "company": "Beta Placeholder",
+    "city": "Berlin",
+    "region": "",
+    "country": "Germany",
+    "remote": false,
+    "posted": "2026-12-28T08:55:14.340Z",
+    "type": "Full-time",
+    "salary": null,
+    "desc": "build things",
+    "place": "Berlin|",
+    "hash": "h1",
+    "status": "apply_ready",
+    "firstSeen": "2026-12-28T08:55:14.340Z",
+    "lastSeen": "2026-12-28T08:55:14.340Z",
+    "verifiedAt": "2026-12-28T08:55:14.340Z",
+    "warnings": [],
+    "parked": null,
+    "form": {
+     "first name": {
+      "is": "first_name",
+      "from": "ask"
+     },
+     "last name": {
+      "is": "last_name",
+      "from": "ask"
+     },
+     "email": {
+      "is": "email",
+      "from": "ask"
+     },
+     "phone": {
+      "is": "phone",
+      "from": "ask"
+     },
+     "resume cv": {
+      "is": "resume",
+      "from": "ask"
+     },
+     "resume": {
+      "is": "resume",
+      "from": "ask"
+     },
+     "location city": {
+      "is": "location",
+      "from": "ask"
+     },
+     "linkedin": {
+      "is": "linkedin",
+      "from": "ask"
+     },
+     "github": {
+      "is": "github",
+      "from": "ask"
+     },
+     "cover letter": {
+      "from": "ask"
+     },
+     "are you legally authorized to work in the us": {
+      "is": "work",
+      "from": "ask"
+     },
+     "work authorization": {
+      "is": "work",
+      "from": "ask"
+     },
+     "visa": {
+      "is": "work",
+      "from": "ask"
+     },
+     "will you now or in the future require sponsorship": {
+      "is": "work",
+      "from": "ask"
+     },
+     "are you currently a student": {
+      "is": "student_status",
+      "from": "ask"
+     },
+     "i agree to the arbitration agreement": {
+      "is": "legal",
+      "from": "ask"
+     },
+     "i confirm the information is accurate and complete": {
+      "is": "attest",
+      "from": "ask"
+     },
+     "i certify the information in this application is true and complete": {
+      "is": "attest",
+      "from": "ask"
+     },
+     "when can you start": {
+      "is": "start_date",
+      "from": "ask"
+     },
+     "when can you start a new role": {
+      "is": "start_date",
+      "from": "ask"
+     },
+     "preferred start date": {
+      "is": "start_date",
+      "from": "ask"
+     },
+     "available from": {
+      "is": "start_date",
+      "from": "ask"
+     },
+     "do you hold a security clearance": {
+      "is": "work",
+      "from": "ask"
+     },
+     "are you a us citizen": {
+      "is": "work",
+      "from": "ask"
+     },
+     "expected salary in euros": {
+      "is": "wanted_pay",
+      "from": "ask"
+     },
+     "referred by": {
+      "is": "referral",
+      "from": "ask"
+     },
+     "how did you hear about this role": {
+      "is": "heard_about",
+      "from": "said",
+      "answer": "Greenhouse job board"
+     },
+     "how did you hear about this job": {
+      "is": "heard_about",
+      "from": "said",
+      "answer": "Greenhouse job board"
+     },
+     "why us": {
+      "from": "ask"
+     },
+     "why do you want to work here": {
+      "from": "wrote",
+      "answer": "Beta builds tools I use."
+     },
+     "tell us": {
+      "from": "ask"
+     },
+     "anything else": {
+      "from": "ask"
+     },
+     "pick one": {
+      "from": "ask"
+     },
+     "status": {
+      "from": "ask"
+     },
+     "current company": {
+      "is": "current_company",
+      "from": "ask"
+     },
+     "current employer": {
+      "is": "current_company",
+      "from": "ask"
+     },
+     "school": {
+      "is": "school",
+      "from": "ask"
+     },
+     "earliest start date": {
+      "is": "start_date",
+      "from": "ask"
+     },
+     "notice period": {
+      "is": "notice_period",
+      "from": "ask"
+     },
+     "export control": {
+      "from": "ask"
+     },
+     "favourite colour": {
+      "from": "ask"
+     }
+    },
+    "readFrom": {},
+    "contactTitles": [
+     "Engineering Manager",
+     "Head of Engineering"
+    ],
+    "mark": "fit",
+    "wantsFor": "f964b970d2ca",
+    "fit": 85,
+    "office": "Berlin",
+    "questions": [
+     {
+      "id": "first name",
+      "label": "First Name",
+      "required": true,
+      "type": "input_text"
+     },
+     {
+      "id": "last name",
+      "label": "Last Name",
+      "required": true,
+      "type": "input_text"
+     },
+     {
+      "id": "email",
+      "label": "Email",
+      "required": true,
+      "type": "input_text"
+     },
+     {
+      "id": "why do you want to work here",
+      "label": "Why do you want to work here?",
+      "required": true,
+      "type": "textarea"
+     },
+     {
+      "id": "notice period",
+      "label": "Notice period",
+      "required": true,
+      "type": "input_text"
+     }
+    ],
+    "sheet": {
+     "job": "https://boards.greenhouse.io/co2/jobs/2",
+     "fields": [
+      {
+       "id": "first name",
+       "label": "First Name",
+       "tag": "fact",
+       "required": true,
+       "is": "first_name",
+       "value": "Pat"
+      },
+      {
+       "id": "last name",
+       "label": "Last Name",
+       "tag": "fact",
+       "required": true,
+       "is": "last_name",
+       "value": "Example"
+      },
+      {
+       "id": "email",
+       "label": "Email",
+       "tag": "fact",
+       "required": true,
+       "is": "email",
+       "value": "pat@example.test"
+      },
+      {
+       "id": "why do you want to work here",
+       "label": "Why do you want to work here?",
+       "tag": "new_writing",
+       "required": true,
+       "value": "Beta builds tools I use."
+      },
+      {
+       "id": "notice period",
+       "label": "Notice period",
+       "tag": "answer",
+       "required": true,
+       "is": "notice_period",
+       "value": "Six weeks, for you only"
+      }
+     ],
+     "unanswered": [],
+     "forbidden": [],
+     "aiUseNever": [],
+     "unmapped": [],
+     "eeoMissing": false,
+     "eeoFields": [],
+     "unclear": [],
+     "hash": "a8ec9e3581f9f8c3",
+     "passed": true
+    },
+    "missingFacts": [
+     "notice_period"
+    ],
+    "awaitingApproval": false,
+    "fillReady": null,
+    "submitNow": null
+   }
+  },
+  "approvals": {
+   "https://boards.greenhouse.io/co1/jobs/1": {
+    "sheetHash": "2bc3e1bf33e06ec3",
+    "at": "2026-12-28T08:55:14.590Z"
+   }
+  }
+ },
+ "answers": {
+  "entries": [
+   {
+    "q": "will you now or in the future need sponsorship to work in this country",
+    "field": "will you now or in the future need sponsorship to work in this country",
+    "answer": "No",
+    "how": "typed",
+    "date": "2026-12-28",
+    "source": "https://boards.greenhouse.io/co1/jobs/1",
+    "type": "multi_value_single_select",
+    "options": [
+     "No",
+     "Yes"
+    ],
+    "perJob": true,
+    "office": "Toronto"
+   },
+   {
+    "q": "will you now or in the future need sponsorship to work in this country",
+    "answer": "No",
+    "how": "typed",
+    "date": "2026-12-28",
+    "source": "https://boards.greenhouse.io/co1/jobs/1",
+    "type": "multi_value_single_select",
+    "options": [
+     "No",
+     "Yes"
+    ]
+   },
+   {
+    "q": "notice period",
+    "field": "notice period",
+    "answer": "Six weeks, for you only",
+    "how": "typed",
+    "date": "2026-12-28",
+    "source": "https://boards.greenhouse.io/co2/jobs/2",
+    "type": "input_text",
+    "options": null,
+    "perJob": true,
+    "office": "Berlin"
+   },
+   {
+    "q": "why do you want to work here",
+    "field": "why do you want to work here",
+    "answer": "I like the maps that Acme makes.",
+    "how": "approved",
+    "date": "2026-12-28",
+    "source": "https://boards.greenhouse.io/co1/jobs/1",
+    "type": "textarea",
+    "options": null,
+    "perJob": true,
+    "office": "Toronto"
+   }
+  ]
+ }
+}
