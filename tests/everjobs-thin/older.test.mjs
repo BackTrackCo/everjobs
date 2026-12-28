@@ -341,16 +341,21 @@ test('a setup that only found jobs says so where the readers look', () => {
   assert.match(h.doc(), /## What fits me\n\nOnly show me the jobs\./);
 });
 
-test('a job that the old setup left to the person on a job site is held, and their wish is in the document', () => {
+test('a setup that applies on a job site shows each one first, says why, and holds no job by itself', () => {
   for (const [where, line] of [['site', /Apply on the job site, not at the employer\./], ['ask', /Ask me where to apply\./]]) {
-    const h = old({ profile: { ...PROFILE, apply: { where, source: 'person' } }, st: state({ jobs: jobs(job(1, { siteLinks: ['https://jobs.example.org/1'] }), job(2)) }) });
-    h.move();
+    const h = old({ profile: { ...PROFILE, apply: { where, source: 'person' } }, st: state({ jobs: jobs(job(1, { siteLinks: ['https://jobs.example.org/1'] })) }) });
+    assert.match(h.move().note.text, /where to apply for a job site/);
+    assert.equal(h.block().send, 'show you first');
     assert.match(h.doc(), line);
-    assert.deepEqual([h.job(1).askFirst, h.job(2).askFirst], [true, undefined]);
+    assert.equal(h.job(1).askFirst, undefined);
   }
-  const h = old({ st: state({ jobs: jobs(job(1, { applyVia: 'site' })) }) });
-  h.move();
-  assert.equal(h.job(1).askFirst, true);
+  for (const own of [{ applyVia: 'site' }, { linkedinUrl: 'https://jobs.example.org/1' }]) {
+    const h = old({ st: state({ jobs: jobs(job(1, own)) }) });
+    h.move();
+    assert.equal(h.block().send, 'show you first', JSON.stringify(own));
+    assert.match(h.doc(), /For some jobs I apply on the job site/);
+    assert.equal(h.job(1).askFirst, undefined);
+  }
 });
 
 test('J next, J start and J check bring a send that an old session made after the move', () => {

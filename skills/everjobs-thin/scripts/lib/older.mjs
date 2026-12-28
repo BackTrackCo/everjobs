@@ -111,7 +111,7 @@ function foundOf(j, posts) {
 }
 const STOPS = { captcha: 'bot_check', login: 'sign_in', sign_in: 'sign_in', account: 'account', email_code: 'email_code', injection_suspected: 'page_gives_orders' };
 const ASKS = ['needs_facts', 'unknown_field', 'eeo_missing', 'needs_resume_file']; // the question comes again from the writer
-function moveJob(o, key, { state, profile, counts, wants }) {
+function moveJob(o, key, { state, counts, wants }) {
   const desc = typeof o.desc === 'string' ? o.desc : '';
   const j = { key };
   for (const f of CARRIED) if (o[f] !== undefined && o[f] !== null) j[f] = o[f];
@@ -120,7 +120,6 @@ function moveJob(o, key, { state, profile, counts, wants }) {
   if (o.employerWebsite) j.website = o.employerWebsite;
   if (o.via === 'web') j.snippet = true;
   for (const f of ['kept', 'askFirst', 'readHolds']) if (o[f] !== undefined) j[f] = o[f];
-  if (onSite(o, profile)) j.askFirst = true; // the old setup left it to the person to apply on the job site
   const found = foundOf({ ...o, key }, list(state.posts));
   if (found) j.found = found;
 
@@ -156,7 +155,7 @@ function moveJob(o, key, { state, profile, counts, wants }) {
 // ---- the old setup's own rules, copied ----
 const bySite = (v) => (v === 'linkedin' ? 'site' : v); // an older name of the job-site choice
 const whereOf = (p) => bySite(obj(p.apply).where);
-const onSite = (o, profile) => bySite(o.applyVia) === 'site' || (bySite(o.applyVia) !== 'employer' && list(o.siteLinks).length > 0 && ['site', 'ask'].includes(whereOf(profile)));
+const onSite = (o) => bySite(o.applyVia) === 'site' || o.linkedinUrl !== undefined;
 const placesOf = (p) => (Array.isArray(p.places) ? p.places : obj(p.search).place ? [p.search.place] : []);
 const remoteOf = (p) => (typeof obj(p.search).remote === 'boolean' ? p.search.remote : typeof p.remote === 'boolean' ? p.remote : null);
 const canonical = (v) => (Array.isArray(v) ? `[${v.map(canonical).join(',')}]` : v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}` : JSON.stringify(v));
@@ -310,6 +309,9 @@ function documentOf({ state, profile, prefs, rules, lessons, answers, bad }) {
     u.remote !== undefined && (u.remote === true) !== (remoteOf(profile) === true) && (u.remote === true ? 'that are remote' : 'that are not remote'),
     u.roles !== undefined && !list(u.roles).some((r) => str(r).toLowerCase() === str(s.role).toLowerCase()) && `for these roles: ${andList(list(u.roles))}`,
   ].filter(Boolean);
+  const where = whereOf(profile);
+  const jobSite = ['site', 'ask'].includes(where) || Object.values(obj(state.jobs)).some((o) => onSite(obj(o)));
+  if (auto && jobSite) why.push('you had chosen where to apply for a job site, which I do not do on my own');
   if (auto && copy.length) why.push(`your automatic sending had its own copy of the search and only sent jobs ${andList(copy)}`);
   if (neverLine.failed.length + askLine.failed.length) why.push('the block cannot hold the name of a company that you named');
   if (bad.includes('state.json')) why.push('the record of what went out could not be read');
@@ -335,7 +337,7 @@ function documentOf({ state, profile, prefs, rules, lessons, answers, bad }) {
     ...(remoteOf(profile) === null ? [] : [remoteOf(profile) ? 'Remote jobs are fine.' : 'No remote jobs: in person or hybrid only.']),
     ...(!person.freelance || person.freelance === 'off' ? [] : [person.freelance === 'only' ? 'Freelance and contract work only.' : 'Freelance and contract work too.']),
     ...(str(prefs.note) ? [own(prefs.note)] : []),
-    ...(whereOf(profile) === 'site' ? ['Apply on the job site, not at the employer.'] : whereOf(profile) === 'ask' ? ['Ask me where to apply.'] : []),
+    ...(where === 'ask' ? ['Ask me where to apply.'] : where === 'site' ? ['Apply on the job site, not at the employer.'] : jobSite ? ['For some jobs I apply on the job site, not at the employer.'] : []),
     ...words(['place', 'remote', 'exclude_term', 'require_term', 'min_pay', 'employment_type', 'note']),
     ...[...neverLine.failed, ...askLine.failed].map((n) => item(`Do not apply without asking me: ${n}`)),
     ...limits.map(item),
@@ -442,7 +444,7 @@ export function moveOlder() {
     let jobs = 0;
     for (const [key, o] of Object.entries(obj(old.jobs))) {
       if (!o || typeof o !== 'object') continue;
-      const moved = moveJob(o, key, { state: old, profile, counts, wants });
+      const moved = moveJob(o, key, { state: old, counts, wants });
       // A document of their own does not hold the old exclusions, so the jobs that came with them are left.
       if (kept && doc.excluded.some((e) => companyMatch(e, moved) === 'same')) moved.left ||= { why: 'you excluded this company before', at: new Date().toISOString() };
       jobs++;
