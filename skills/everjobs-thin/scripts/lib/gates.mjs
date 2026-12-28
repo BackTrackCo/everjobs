@@ -57,7 +57,9 @@ export const blockError = (b) => ({ ok: false, why: 'block', say: blockSay(b), l
 export function settle(state, now) {
   for (const j of running(state)) {
     if (now - Date.parse(j.step.checkedAt || j.step.at) < STEP_MS) continue;
-    end(state, j, { outcome: 'unknown', words: 'no result came back', now });
+    // A result that reached the record and not the state keeps its outcome.
+    const known = sends().find((s) => s.step === j.step.id && !['pending', 'unknown'].includes(s.outcome));
+    end(state, j, known ? { outcome: known.outcome, words: known.page, by: known.by, now } : { outcome: 'unknown', words: 'no result came back', now });
   }
 }
 const recordOf = (job, step) => ({ step: step.id, key: job.key, company: job.company, title: job.title, ...(job.form && job.form.email ? { email: job.form.email } : {}), url: (job.form || {}).url || job.url || null, at: step.checkedAt || step.at, checked: Boolean(step.checkedAt) });

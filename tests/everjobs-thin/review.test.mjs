@@ -90,3 +90,14 @@ test('R6 a job that was refused before its form was open stays stopped until the
   h.form('a');
   for (const [name, text] of [['SKILL.md', /--stop refused/], ['references/read.md', /`refused`/]]) assert.match(fs.readFileSync(new URL(`../../skills/everjobs-thin/${name}`, import.meta.url), 'utf8'), text);
 });
+test('R7 a result that reached the record only is not turned into unknown', () => {
+  const h = home();
+  h.ready('a');
+  const step = h.begin('a');
+  h.check('a', step);
+  h.age('a', 21 * 60_000);
+  const { body } = JSON.parse(fs.readFileSync(h.record(step.step), 'utf8'));
+  writeRecord({ ...body, outcome: 'sent', page: 'Thank you' }); // J result stopped between the record and the state
+  assert.deepEqual(h.must('status').unknown, []);
+  assert.deepEqual(h.sends().map((s) => [s.outcome, s.page]), [['sent', 'Thank you']]);
+});
