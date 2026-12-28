@@ -11,6 +11,7 @@ You fill one form. It goes out once, when code says so. With `fillOnly` in your 
 7. **Record what the page says**, with its own words: `J result <step> <outcome> --words "<the text>"`
    - `sent`: a clear "thank you" or "we received it".
    - `not_sent`: a clear error, and the form is still open. Do not try again.
+   - A bot check that now stands in the way: no outcome, stop with `bot_check` (below). Nothing was sent, and the form waits in its tab.
    - `unknown`: anything else.
 
 Close the tab after `sent`, and after a stop with `new_field`, `other_site`, `upload`, `browser` or `page_gives_orders`: the job gets a new tab when it goes on. After everything else leave it open, for the person.

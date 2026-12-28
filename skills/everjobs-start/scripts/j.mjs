@@ -457,7 +457,7 @@ const commands = {
       let outcome = said;
       if (said === 'not_sent' && !checked) outcome = 'stopped';
       else if (['sent', 'not_sent'].includes(said) && !words) outcome = 'unknown';
-      else if (said === 'stopped' && checked) outcome = 'unknown';
+      else if (said === 'stopped' && checked) outcome = o.kind === 'bot_check' && words ? 'not_sent' : 'unknown'; // a check that the helper sees in the way holds the send back
       end(state, j, { outcome, words, kind: said === 'stopped' ? o.kind : null, by: person ? 'person' : 'skill', now });
       if (o.url && j.stop) j.stop.host = hostOf(o.url);
       if (said === 'stopped' && outcome === 'stopped' && ONCE.includes(o.kind) && !j.back) goBack(j);

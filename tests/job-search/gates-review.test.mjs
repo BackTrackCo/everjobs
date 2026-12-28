@@ -107,12 +107,26 @@ test('G40, G41, G42 and G85 a stop at a sign-in, an email code, a bot check or a
     assert.ok(h.begin('a').step);
   }
 });
-test('G86 a bot check after the last check', () => {
-  const h = home(); h.ready('a');
-  const s = h.begin('a');
-  assert.equal(h.check('a', s).ok, true);
-  assert.equal(h.j('result', s.step, 'stopped', '--kind', 'bot_check', '--words', 'a puzzle').recorded, 'unknown');
-  no(h.start('a'), 'unknown');
+test('G86 a bot check that shows after the last check: not sent, and the form waits in its tab for the person', () => {
+  const h = home({ document: doc({ most: '2 a day' }) }); h.ready('a'); h.ready('b', { company: 'Company a' });
+  const checked = (key, tab) => { const s = h.begin(key, tab); assert.equal(h.check(key, s).ok, true); return s; };
+  const s = checked('a', 't7');
+  assert.equal(h.j('result', s.step, 'stopped', '--kind', 'bot_check', '--words', 'a puzzle').recorded, 'not_sent');
+  assert.deepEqual(h.must('status').stopped.map((x) => [x.key, x.kind, x.tab]), [['a', 'bot_check', 't7']]);
+  no(h.start('a'), 'stopped');
+  no(h.start('b'), 'out'); // the same job under another key: the person may still submit the open form
+  assert.equal(h.must('result', s.step, 'sent', '--person', 'I did the puzzle and sent it').recorded, 'sent');
+  no(h.start('a'), 'sent');
+  // With their word it is tried again. A stop that names nothing on the page, or is of another kind, may have gone out.
+  h.ready('c'); h.must('result', checked('c').step, 'stopped', '--kind', 'bot_check', '--words', 'a puzzle');
+  h.must('ok', 'c', '--again', '--words', 'try it again');
+  assert.ok(h.begin('c').step);
+  const g = home(); g.ready('a'); g.ready('b');
+  for (const [key, ...flags] of [['a', '--kind', 'bot_check'], ['b', '--kind', 'browser', '--words', 'it froze']]) {
+    const t = g.begin(key); g.check(key, t);
+    assert.equal(g.must('result', t.step, 'stopped', ...flags).recorded, 'unknown');
+    no(g.start(key), 'unknown');
+  }
 });
 test('G87 a new place needs new answers', () => {
   const h = home(); h.ready('a');
