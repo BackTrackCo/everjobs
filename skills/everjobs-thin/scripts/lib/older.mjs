@@ -119,7 +119,7 @@ function moveJob(o, key, { state, counts, wants }) {
   if (found) j.found = found;
 
   const counted = wants !== null && typeof o.fit === 'number' && counts(o);
-  if (counted) Object.assign(j, { fit: o.fit, mark: o.mark || 'no', line: o.fitLine || '', wants, ...(o.placeFit ? { placeFit: o.placeFit } : {}), ...(o.contactTitles ? { contactTitles: o.contactTitles } : {}) });
+  if (counted) Object.assign(j, { fit: o.fit, mark: o.mark || 'no', line: o.fitLine || '', wants, ...(o.mark === 'possible' && o.fit < 50 ? { sunk: true } : {}), ...(o.placeFit ? { placeFit: o.placeFit } : {}), ...(o.contactTitles ? { contactTitles: o.contactTitles } : {}) });
   const declined = Object.keys(obj(o.declined)).length;
   const hold = [...list(o.holdWarnings), ...(o.fillOnly ? ['you said to fill this one and not to send it'] : []), ...(list(o.warnings).includes('injection_suspected') ? ['the posting has text aimed at AI tools'] : []), ...(declined ? ['you declined a legal box on this form'] : [])];
   if (hold.length) j.holdWarnings = hold;
@@ -302,7 +302,7 @@ function documentOf({ state, profile, prefs, rules, lessons, answers, bad }) {
   }
   if (neverLine.failed.length + askLine.failed.length) why.push('the block cannot hold the name of a company that you named');
   if (bad.includes('state.json')) why.push('the record of what went out could not be read');
-  const send = state.sendPause ? 'paused' : auto && !why.length ? 'on my own' : 'show you first';
+  const send = state.sendPause ? 'paused' : auto && !why.length ? 'on my own, only the sure ones' : 'show you first'; // the earlier version sent only those
 
   const on = paidOn(state);
   const limit = on.length ? dailyLimit() : null;
@@ -372,6 +372,7 @@ function noteOf({ doc, kept, jobs, sent, unknown, held, bad, noResume, old }) {
   return [
     `I moved your earlier setup into this version of EverVerb: ${count(jobs, 'job')}, ${sent} sent and ${unknown} that may have been sent. None of those goes out again. Old forms, drafts and approvals did not come over.`,
     kept ? `You already had a document, so I did not change it.${doc.excluded.length ? ` Before, you excluded ${andList([...new Set(doc.excluded.map((e) => e.name))])}: add them under "Never" if you still mean it.` : ''}` : `Your settings are now in ${documentFile()}. Sending is "${doc.send}"${doc.why.length && doc.send !== 'paused' ? ` because ${andList(doc.why)}` : ''}.`,
+    !kept && doc.send.startsWith('on my own') ? 'A job that only may fit waits for your yes. Tell me if those should go out on their own too.' : '',
     !kept && doc.noLimit ? `Paid work was on for ${andList(doc.noLimit)}, but I found no daily limit, so it is "free only". Name an amount a day to switch it on.` : '',
     held ? `${count(held, 'saved answer')} stayed behind, because I cannot tell that you chose ${held === 1 ? 'it' : 'them'} for every form. A form will ask again.` : '',
     extra.length ? `Not moved: ${andList(extra.map(([w, n]) => (w === 'scheduled search' ? 'your scheduled search' : count(n, w))))}.` : '',

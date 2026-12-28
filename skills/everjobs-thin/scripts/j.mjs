@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { flat, hasWords, strayLines } from './lib/block.mjs';
+import { flat, goesAlone, hasWords, strayLines } from './lib/block.mjs';
 import { emailForm, labelKey, makeAnswers, makeForm, readBack, resumeFile, shaFile, stage, stageLetter, unstage } from './lib/form.mjs';
 import { contentHash } from './lib/content.mjs';
 import { setFound } from './lib/find/results.mjs';
@@ -64,7 +64,7 @@ const write = (fn) => updateState((state) => {
   for (const [j, file] of letters) if (!j.step) unstage(file);
   return out;
 });
-const lines = (b) => (b.ok ? { send: b.send, most: b.most ? `${b.most.n} a ${b.most.per}` : 'no number', paid: b.paid ? `at most ${b.paid.usd} USD a ${b.paid.per} on ${b.paid.on.join(', ')}` : 'free only', never: b.never.map((e) => e.name), askFirst: b.askFirst.map((e) => e.name), ...(b.defaults ? { from: 'defaults: there is no document yet' } : {}) } : blockError(b));
+const lines = (b) => (b.ok ? { send: b.sendAs || b.send, most: b.most ? `${b.most.n} a ${b.most.per}` : 'no number', paid: b.paid ? `at most ${b.paid.usd} USD a ${b.paid.per} on ${b.paid.on.join(', ')}` : 'free only', never: b.never.map((e) => e.name), askFirst: b.askFirst.map((e) => e.name), ...(b.defaults ? { from: 'defaults: there is no document yet' } : {}) } : blockError(b));
 const boxes = (fields) => (fields || []).filter((f) => f.by !== 'none' && ['legal', 'attest'].includes(f.kind)).map((f) => `${f.label}: ${f.by === 'words' ? [].concat(f.answer ?? f.value).join(', ') : f.by}. "${f.text}"`);
 const letters = (s) => flat(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const OWN_TEXT = ['written', 'letter']; // the skill's own words
@@ -98,7 +98,7 @@ const commands = {
     const ready = [];
     for (const j of jobs) {
       const st = stageOf(state, j, ctx);
-      if (j.mark === 'no' && ['form', 'answers', 'fill', 'needs_yes', 'question'].includes(st)) continue; // no work waits for it
+      if (j.mark === 'no' && !j.ok && !goesAlone(ctx.block, j) && ['form', 'answers', 'fill', 'needs_yes', 'question'].includes(st)) continue; // no work waits for it
       stages[st] = (stages[st] || 0) + 1;
       if (st === 'needs_yes') { const { why } = needsYes(j, ctx); const agreed = boxes(j.answers.items.map((x) => ({ ...j.form.fields.find((f) => f.id === x.id), ...x }))); ready.push({ ...line(j), ref: refOf(j), ...(agreed.length ? { boxes: agreed } : {}), ...(why.length ? { tell: why } : {}) }); }
       if (st !== 'question') continue;
@@ -190,17 +190,17 @@ const commands = {
     const jobs = [];
     const max = o.count === undefined ? 30 : Number(o.count);
     if (!Number.isInteger(max) || max < 1) throw usage('--count is a whole number.');
-    for (const j of Object.values(state.jobs).filter((x) => x.fit !== undefined && x.mark !== 'no').sort(byFit)) {
+    for (const j of Object.values(state.jobs).filter((x) => x.fit !== undefined && (x.mark !== 'no' || x.ok || goesAlone(block, x))).sort(byFit)) {
       const need = stageOf(state, j, ctx);
       if (!['form', 'answers', 'fill'].includes(need)) wait(need);
-      else if (j.mark !== 'fit' && !o.possible && !j.ok) wait('not marked as fitting');
+      else if (!goesAlone(block, j) && !o.possible && !j.ok) wait('not marked as fitting');
       else if (need === 'form' && isNever(j.url)) wait('only on a site I never open');
       else if (taken.has(companyKey(j))) wait('one form at a time for a company');
       else if (jobs.length >= max) wait('more');
       else { taken.add(companyKey(j)); jobs.push({ ...line(j), url: (j.form || {}).url || j.url, ...(j.form && j.form.email ? { email: j.form.email } : {}), need, ...(j.back ? { note: `${j.back.kind}: ${j.back.words}` } : {}) }); }
     }
     const room = block.ok && block.most ? Math.max(0, block.most.n - placesTaken(log, block.most.per, now) - out.filter((j) => !j.step.checkedAt).length) : null;
-    return { ok: true, send: block.ok ? block.send : 'stopped: the block cannot be read', ...(room === null ? {} : { room }), jobs, waiting, stopped: Object.values(state.jobs).filter((j) => j.stop && !j.left && !(j.end && j.end.outcome === 'unknown') && [...ONCE, 'not_sent'].includes(j.stop.kind)).map((j) => ({ ...line(j), kind: j.stop.kind, words: j.stop.words })) };
+    return { ok: true, send: block.ok ? block.sendAs || block.send : 'stopped: the block cannot be read', ...(room === null ? {} : { room }), jobs, waiting, stopped: Object.values(state.jobs).filter((j) => j.stop && !j.left && !(j.end && j.end.outcome === 'unknown') && [...ONCE, 'not_sent'].includes(j.stop.kind)).map((j) => ({ ...line(j), kind: j.stop.kind, words: j.stop.words })) };
   }),
 
   show: (o) => {

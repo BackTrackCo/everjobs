@@ -2,10 +2,11 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { blockSay } from './block.mjs';
 import { noteText } from './content.mjs';
 import { evenGroups, packGroups, postFacts, postTextOf, READ_POST_MAX } from './find/postinfo.mjs';
 import { needsPage as noPage } from './find/results.mjs';
-import { periodStart } from './gates.mjs';
+import { look, needsYes, periodStart, yes } from './gates.mjs';
 import { companyMatch, NEVER_HOSTS } from './sites.mjs';
 import { documentFile, hashOf, loadState, readOr, Refused, resumeText, textFile } from './store.mjs';
 
@@ -40,6 +41,20 @@ export function foundCounts(state, block) {
   const jobs = Object.values(state.jobs).filter((j) => !j.left);
   const now = present(state);
   return { ...marks(jobs), olderWishes: now ? jobs.filter((j) => j.fit !== undefined && j.wants !== now.wants).length : 0, posts: (state.posts || []).filter((p) => p.status === 'new').length, noPage: jobs.filter((j) => needsPage(j, block)).length };
+}
+
+// Would this job go out with no word from the person? True, or what holds it.
+function alone(j, ctx) {
+  const { block } = ctx;
+  if (j.end && ['sent', 'unknown'].includes(j.end.outcome)) return [j.end.outcome === 'sent' ? 'sent' : 'nobody can tell if it went out'];
+  if (j.left) return [`left out: ${j.left.why}`];
+  if (j.stop) return [`stopped: ${j.stop.kind}. ${j.stop.words}`];
+  if (!block.ok) return [blockSay(block)];
+  const named = block.never.find((e) => companyMatch(e, j) === 'same');
+  if (named) return [`"Never" names ${named.name}`];
+  const { shown, why } = needsYes(j, ctx);
+  const open = [...(block.send === 'paused' ? ['sending is paused'] : []), ...(j.reread ? [j.reread] : []), ...(yes(j) ? why.filter((w) => !j.ok.told.includes(w)) : [...shown, ...why])];
+  return open.length ? open : true;
 }
 
 const wrap = (t) => {
@@ -98,7 +113,9 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
     const open = waiting.filter((j) => o.again || !(now - Date.parse(j.handedOut) < OPEN_MS));
     const size = new Map(open.map((j) => [j.key, String(j.desc || '').length]));
     const slices = evenGroups(open.map((j) => j.key), SLICE_MAX).flatMap((g) => packGroups(g, (k) => size.get(k), SLICE_MAX)).map((keys, n) => put('slice', n, keys, keys.length));
-    for (const j of open) j.handedOut = iso(now);
+    for (const j of open) Object.assign(j, { handedOut: iso(now), handed: (j.handed || 0) + 1 });
+    // A helper can end with no score. The job stays waiting, and from the second time it is named.
+    const noScore = waiting.filter((j) => j.handed > 1).map((j) => ({ key: j.key, company: j.company, title: j.title, times: j.handed }));
     const fresh = (state.posts || []).filter((p) => p.status === 'new');
     const role = { role: head.person.role, roleWords: head.person.roleWords };
     const posts = packGroups(fresh, (p) => postTextOf(p).length, POST_BATCH).map((batch, n) => put('posts', n, { read: POSTS_READ, person: role, posts: batch.map(postFacts).map((p) => ({ ...p, text: wrap(p.text) })) }, batch.length));
@@ -110,6 +127,7 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
       calls: chunks([...slices, ...posts, ...pages], PER_CALL),
       jobs: open.length, slices: slices.length, posts: fresh.length, pages: lost.length,
       ...(open.length < waiting.length ? { inOpenSlice: waiting.length - open.length } : {}),
+      ...(noScore.length ? { noScore } : {}),
     };
   });
 
@@ -151,7 +169,9 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
     if (op.rev !== undefined && !(typeof op.rev === 'string' && op.rev.trim())) throw usage('rank rev is the rev that J read --file gave.');
     if (op.rev === undefined && job.reread && job.fit !== undefined) throw usage(`rank of ${op.key} needs the rev that J read --file gave: its posting changed since its last score.`);
     Object.assign(job, { fit: op.fit, mark, line: String(op.line || '').slice(0, 200), placeFit: op.placeFit || null, contactTitles: titles && titles.length ? [...new Set(titles.map((x) => x.trim()))] : null, wants: job.reviewRead.wants });
+    if (mark === 'possible' && op.fit < POSSIBLE) job.sunk = true; else delete job.sunk;
     delete job.reviewRead;
+    delete job.handed;
     delete job.handedOut;
     delete job.reread;
   }
@@ -189,10 +209,12 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
   function list(o) {
     if (o.mark !== undefined && !['fit', 'possible', 'no'].includes(o.mark)) throw usage('--mark is fit, possible or no.');
     const from = o.days === undefined ? null : periodStart(Date.now(), 'day') - (count(o.days, 'days') - 1) * 86400000;
-    const all = Object.values(loadState().jobs).filter((j) => !j.left && (from === null || Date.parse(j.firstSeen) >= from));
+    const state = loadState();
+    const ctx = look(state);
+    const all = Object.values(state.jobs).filter((j) => from === null || Date.parse(j.firstSeen) >= from);
     const match = all.filter((j) => o.mark === undefined || j.mark === o.mark).sort((a, b) => (b.fit ?? -1) - (a.fit ?? -1));
-    const jobs = (o.count === undefined ? match : match.slice(0, count(o.count, 'count'))).map((j) => ({ company: j.company, title: j.title, place: j.place, pay: j.salary, posted: j.posted, url: j.url, fit: j.fit, line: j.line, warnings: j.warnings || [], found: j.found }));
-    return { ok: true, jobs, counts: { ...marks(all), shown: jobs.length, more: match.length - jobs.length } };
+    const jobs = (o.count === undefined ? match : match.slice(0, count(o.count, 'count'))).map((j) => ({ key: j.key, mark: j.mark, placeFit: j.placeFit, alone: alone(j, ctx), company: j.company, title: j.title, place: j.place, pay: j.salary, posted: j.posted, url: j.url, fit: j.fit, line: j.line, warnings: j.warnings || [], found: j.found }));
+    return { ok: true, jobs, counts: { ...marks(all.filter((j) => !j.left)), shown: jobs.length, more: match.length - jobs.length } };
   }
 
   return {

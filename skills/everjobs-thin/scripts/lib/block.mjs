@@ -5,15 +5,22 @@ import { onlyLegalForm } from './sites.mjs';
 export const FIRST = 'CHECKED BEFORE EACH SEND AND PAYMENT';
 export const LAST = 'END';
 export const ALLOWED = {
-  Send: 'show you first | on my own | on my own, emails too | paused',
+  Send: 'show you first | on my own[, only the sure ones | , every job][, emails too] | paused',
   Most: '<number> a day or week | no number',
   Paid: 'free only | at most <n> USD a day, week or month [on searches, contacts, writing]',
   Never: '<company> (<its site>), <company>, <site>, or nothing. Only commas separate, and a name with "and" takes "&"',
   'Ask first': '<company> (<reason>), <company>, or nothing. Only commas separate, and a name with "and" takes "&"',
 };
 export const PAID_FOR = ['searches', 'contacts', 'writing'];
-const SENDS = ['show you first', 'on my own', 'on my own, emails too', 'paused'];
-export const DEFAULTS = { send: 'show you first', most: null, paid: null, never: [], askFirst: [] };
+// The person's words choose which marks go out alone. A score under 50 that stays `possible` for the work on file (`sunk`) counts as `no`.
+const ALONE = { ', only the sure ones': ['fit'], ', every job': ['fit', 'possible', 'no'] };
+function sendOf(v) {
+  if (v === 'show you first' || v === 'paused') return { send: v, alone: ['fit'] };
+  const m = /^on my own(, only the sure ones|, every job)?(, emails too)?$/.exec(v);
+  return m && { send: `on my own${m[2] || ''}`, sendAs: v, alone: ALONE[m[1]] || ['fit', 'possible'] };
+}
+export const goesAlone = (block, job) => (block.alone || ['fit']).includes(job.sunk ? 'no' : job.mark);
+export const DEFAULTS = { send: 'show you first', alone: ['fit'], most: null, paid: null, never: [], askFirst: [] };
 
 const isSite = (s) => /^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(s);
 // "Acme (acme.com), Globex": commas inside brackets do not split. A site in the brackets is the company's, anything else there is a reason.
@@ -33,7 +40,7 @@ function companies(text) {
   return out.includes(null) ? null : out;
 }
 const READ = {
-  Send: (v) => (SENDS.includes(v.toLowerCase()) ? { send: v.toLowerCase() } : null),
+  Send: (v) => sendOf(v.toLowerCase()),
   Most: (v) => { if (/^no number$/i.test(v)) return { most: null }; const m = /^(\d+) a (day|week)$/i.exec(v); return m && { most: { n: Number(m[1]), per: m[2].toLowerCase() } }; },
   Paid: (v) => {
     if (/^free only$/i.test(v)) return { paid: null };

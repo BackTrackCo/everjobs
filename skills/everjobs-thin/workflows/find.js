@@ -8,7 +8,7 @@ const guide = (name) => `Read ${dir}/references/${name} and follow it for this w
 // The first line says what the helper is asked to do.
 const kinds = {
   finder: (a) => `Your task: find job postings for the person with one search, and store them. The search: ${a.task}\n${guide('find.md')}`,
-  slice: (a) => `Your task: read the job postings of one file for the person and score how well each fits. Run exactly: J read --file ${a.file}\n${guide('slice.md')}`,
+  slice: (a) => `Your task: read the job postings of one file for the person and score how well each fits. Do both steps: first J read --file ${a.file}, then hand in a score for every job of it with J score.\n${guide('slice.md')}`,
   posts: (a) => `Your task: read the hiring posts of one file and hand in the openings in them. The file: ${a.file}\n${guide('posts.md')}`,
   pages: (a) => `Your task: for each job of one file, find the employer's page where a person can apply. The file: ${a.file}\n${guide('page.md')}`,
 }

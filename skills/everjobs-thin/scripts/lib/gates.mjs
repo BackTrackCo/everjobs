@@ -1,5 +1,5 @@
 // What may go out. `mayGo` is the one list of gates: `J start` and `J check` both run all of it, each time with the document as it is now.
-import { blockSay, flat, readBlock, sources } from './block.mjs';
+import { blockSay, flat, goesAlone, readBlock, sources } from './block.mjs';
 import { resumeFile, shaFile, unstage, wordsGone } from './form.mjs';
 import { companyMatch, isNever, isPage, onePosting, sameJobKey } from './sites.mjs';
 import { sends, writeRecord } from './store.mjs';
@@ -58,12 +58,12 @@ export function needsYes(job, { block, log, now }) {
   const email = Boolean(job.form && job.form.email);
   if (block.send === 'show you first') shown.push('you want to see each one first');
   if (email && block.send === 'on my own') shown.push('emails are shown first');
-  if (job.answers.showFirst) shown.push(`you said: "${job.answers.showFirst}"`);
+  if (job.answers?.showFirst) shown.push(`you said: "${job.answers.showFirst}"`);
   const first = block.askFirst.find((e) => companyMatch(e, job));
   if (first) why.push(`"Ask first" names ${first.name}`);
   const like = block.never.find((e) => companyMatch(e, job) === 'like');
   if (like) why.push(`the name looks like ${like.name}, which is under "Never"`);
-  if (job.mark !== 'fit') why.push('it is not marked as a job that fits');
+  if (!goesAlone(block, job)) why.push('it is not marked as a job that fits');
   if (job.placeFit !== 'yes') why.push('the reader did not confirm the place');
   if ((job.holdWarnings || []).length) why.push(job.holdWarnings.join('; '));
   const okAt = yes(job) ? Date.parse(job.ok.at) : 0;
@@ -72,7 +72,7 @@ export function needsYes(job, { block, log, now }) {
   if (email && log.some((s) => before(s) && s.email === job.form.email)) why.push('this address had an email before');
   return { shown, why };
 }
-const yes = (job) => Boolean(job.ok && job.answers && job.ok.hash === job.answers.hash);
+export const yes = (job) => Boolean(job.ok && job.answers && job.ok.hash === job.answers.hash);
 export const outdated = (job) => (job.reread ? 'posting' : !job.form || job.form.posting !== job.hash ? 'form' : job.answers && job.answers.jobPlace !== (job.place || null) ? 'answers' : !job.answers || job.answers.form !== job.form.hash || job.answers.posting !== job.hash ? 'answers' : null);
 
 export function mayGo(state, job, ctx, step = null) {
