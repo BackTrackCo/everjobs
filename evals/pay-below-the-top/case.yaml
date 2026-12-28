@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: pay-below-the-top
-context:
-  scaffold_script: scaffold.sh

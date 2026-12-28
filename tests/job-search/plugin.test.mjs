@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { ROOT, tmpHome } from './helpers/env.mjs';
+import { fileURLToPath } from 'node:url';
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
 const json = (...p) => JSON.parse(read(...p));
 
@@ -38,8 +39,8 @@ test('a release holds only what the plugin needs, and the skill runs from it', (
   assert.equal(git('rev-parse', `${commit}:skills`), git('rev-parse', 'HEAD:skills'));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-'));
   execFileSync('tar', ['-x', '-C', dir], { input: execFileSync('git', ['archive', commit], { cwd: ROOT, maxBuffer: 1 << 26 }) });
-  const home = tmpHome();
-  const out = execFileSync(process.execPath, [path.join(dir, 'skills', 'everjobs-start', 'scripts', 'jobs.mjs'), 'start', 'status'], { encoding: 'utf8', env: { ...process.env, HOME: home } });
-  assert.ok(JSON.parse(out));
-  fs.rmSync(dir, { recursive: true });
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'release-home-'));
+  const out = execFileSync(process.execPath, [path.join(dir, 'skills', 'everjobs-start', 'scripts', 'j.mjs'), 'status'], { cwd: home, encoding: 'utf8', env: { ...process.env, HOME: home, TENJIN_SKILLS_DIR: path.join(home, 'skills') } });
+  assert.equal(JSON.parse(out).ok, true);
+  for (const d of [dir, home]) fs.rmSync(d, { recursive: true });
 });

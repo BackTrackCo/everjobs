@@ -1,6 +1,6 @@
 {
   "name": "everjobs",
-  "description": "Job Search: every day it reads company job boards, ranks what is new, and prepares applications that you approve one by one.",
+  "description": "Job Search: finds jobs that fit you and fills out or sends applications the way you say. By default nothing goes out without your yes.",
   "license": "MIT",
   "author": {
     "name": "BackTrack PBC"

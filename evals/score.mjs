@@ -16,14 +16,14 @@ const key = read(path.join(DATA, 'labels.json'))[person];
 if (!key || !runs.length) throw new Error('usage: node evals/score.mjs <person in labels.json> <state.json> [<state.json> ...]');
 const jobs = read(path.join(DATA, 'jobs.json')).filter((j) => key[j.id]);
 // The pile as the graders read it: skipped is no; a mark counts only once the job left new.
-const pileOf = (j) => (!j || j.status === 'new' ? 'not reviewed' : j.status === 'skipped' ? 'no' : j.status === 'closed' ? 'closed' : { fit: 'strong', possible: 'maybe' }[j.mark] || 'no mark');
+const pileOf = (j) => (!j || j.status === 'new' ? 'not reviewed' : j.status === 'skipped' ? 'no' : j.status === 'closed' ? 'closed' : { fit: 'strong', possible: 'maybe', no: 'no' }[j.mark] || 'no mark');
 const DID = { maybe: 'marked maybe', no: 'skipped' };
 const wrong = {};
 let lostAny = false;
 let openAny = false;
 runs.forEach((file, n) => {
   const state = read(file).jobs;
-  const got = jobs.map((j) => ({ id: j.id, ...key[j.id], got: pileOf(state[j.url]), why: (state[j.url] || {}).skipReason || (state[j.url] || {}).fitLine || '' }));
+  const got = jobs.map((j) => ({ id: j.id, ...key[j.id], got: pileOf(state[j.url]), why: (state[j.url] || {}).skipReason || (state[j.url] || {}).fitLine || (state[j.url] || {}).line || '' }));
   const right = got.filter((g) => g.got === g.pile || g.got === g.also);
   const names = (list) => list.map((g) => g.id).join(', ') || 'none';
   console.log(`run ${n + 1}: ${right.length}/${jobs.length} right; strong but not strong: ${names(got.filter((g) => g.got === 'strong' && g.pile !== 'strong'))}; not reviewed: ${got.filter((g) => g.got === 'not reviewed').length}`);

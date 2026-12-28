@@ -1,210 +1,163 @@
+// Fresh isolated home per test, `J` as the agent runs it, and short builders. All people and companies are invented.
+import { spawn, spawnSync } from 'node:child_process';
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { fieldsOf } from '../../../skills/everjobs-start/scripts/lib/fields.mjs';
-import { mapContext } from '../../../skills/everjobs-start/scripts/lib/sheet.mjs';
-import { wantsVersion } from '../../../skills/everjobs-start/scripts/lib/wants.mjs';
-import { hintLedger, takeHints } from '../../../skills/everjobs-start/scripts/lib/work.mjs';
-import { commands, main } from '../../../skills/everjobs-start/scripts/jobs.mjs';
+import { run } from '../../../skills/everjobs-start/scripts/j.mjs';
+import { updateState, writeRecord } from '../../../skills/everjobs-start/scripts/lib/store.mjs';
 
-export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-export const SKILL = path.join(ROOT, 'skills', 'everjobs-start');
-export const JOBS = path.join(SKILL, 'scripts', 'jobs.mjs');
-export const FIX = path.join(ROOT, 'tests', 'job-search', 'fixtures');
-export const fixture = (n) => JSON.parse(fs.readFileSync(path.join(FIX, n), 'utf8'));
-
-// Every test that touches settings or state runs in a temporary HOME. Never the real one.
-export function tmpHome() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobsearch-test-'));
-  process.env.HOME = dir;
-  process.env.TENJIN_SKILLS_DIR = path.join(dir, '.tenjin-skills');
-  process.env.CLAUDE_PROJECT_DIR = dir; // where a resume is staged: test files that run side by side must not share it
-  fs.mkdirSync(path.join(dir, '.claude'), { recursive: true });
-  return dir;
+export const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../skills/everjobs-start');
+export const J = path.join(SKILL, 'scripts/j.mjs');
+// Each home is a fresh folder under the system's temp folder. All go when the test file ends, also after a failure.
+const homes = [];
+process.on('exit', () => homes.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));
+export function tmp(name) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), name));
+  homes.push(root);
+  return root;
 }
 
-export const OFFLINE = `--import=${new URL('./offline.mjs', import.meta.url).href}`;
-// Only `J` records which hints it showed. A test that calls the library records none.
-hintLedger.on = false;
-
-// Runs `J` as the agent does. A command that has nothing to wait for runs in this process, which takes a few milliseconds. One that may wait
-// for the network, or that a test gives another folder, starts the real process.
-export function runJobs(home, args, { input, cwd, offline = false } = {}) {
-  // A form a test writes by label reads as a page that gives each control an id, so its field map and drafts can name the fields.
-  const at = args.indexOf('--questions') + 1;
-  if (at && fs.existsSync(args[at])) {
-    let q = null;
-    try { q = JSON.parse(fs.readFileSync(args[at], 'utf8')); } catch {}
-    if (Array.isArray(q) && q.every((f) => f && f.label)) fs.writeFileSync(args[at], JSON.stringify(withFieldIds(q)));
-  }
-  const env = { HOME: home, TENJIN_SKILLS_DIR: path.join(home, '.tenjin-skills'), PATH: '/usr/bin:/bin' };
-  const waits = commands[args[0]]?.constructor.name === 'AsyncFunction';
-  const r = waits || cwd ? spawnSync(process.execPath, [JOBS, ...args], { encoding: 'utf8', input, cwd, env: { ...process.env, ...env, ...(offline ? { NODE_OPTIONS: OFFLINE } : {}) } }) : runHere(args, env, input);
-  let json = null;
-  try { json = JSON.parse(r.stdout); } catch {}
-  return { code: r.status, json, stdout: r.stdout, stderr: r.stderr };
-}
-
-function runHere(args, env, input = '') {
-  if (!env.HOME.startsWith(os.tmpdir())) throw new Error(`a test may only use a temporary HOME, not ${env.HOME}`);
-  // The variables are set one by one on the real process.env: os.homedir() does not follow a replaced object.
-  const envBefore = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]]));
-  const { argv, exitCode } = process;
-  const { write } = process.stdout;
-  const { readFileSync } = fs;
-  let stdout = '';
+// Runs `fn` with the folders of one home, and puts back what was there. The variables are set one by one: os.homedir() does not follow a replaced object.
+export function within(own, fn) {
+  const was = Object.fromEntries(Object.keys(own).map((k) => [k, process.env[k]]));
+  const cwd = process.cwd();
+  const set = (vars) => { for (const [k, v] of Object.entries(vars)) if (v === undefined) delete process.env[k]; else process.env[k] = v; };
   try {
-    Object.assign(process.env, env);
-    process.argv = [process.execPath, JOBS, ...args];
-    process.exitCode = undefined;
-    process.stdout.write = (text) => { stdout += text; return true; };
-    fs.readFileSync = (file, ...rest) => (file === 0 ? input : readFileSync(file, ...rest));
-    hintLedger.on = true;
-    main();
-    return { status: process.exitCode ?? 0, stdout, stderr: '' };
+    set(own);
+    process.chdir(own.CLAUDE_PROJECT_DIR);
+    return fn();
   } finally {
-    for (const [k, v] of Object.entries(envBefore)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
-    process.argv = argv;
-    process.exitCode = exitCode;
-    process.stdout.write = write;
-    fs.readFileSync = readFileSync;
-    hintLedger.on = false;
-    takeHints();
+    set(was);
+    process.chdir(cwd);
   }
 }
+// The commands that may wait for a network or a seller run as the real process, with `env`. All others run in this one, which takes milliseconds.
+const WAITS = ['find', 'posts', 'paid'];
+export function runJ(own, args, env = own) {
+  const read = (code, out, err) => { try { return { ...JSON.parse(out), code }; } catch { return assert.fail(`J ${args.join(' ')} exit ${code}: ${out}${err}`); } };
+  if (WAITS.includes(args[0])) {
+    const r = spawnSync(process.execPath, [J, ...args], { env, cwd: own.CLAUDE_PROJECT_DIR, encoding: 'utf8' });
+    return read(r.status, r.stdout, r.stderr);
+  }
+  const { exitCode } = process;
+  try {
+    process.exitCode = undefined;
+    const out = within(own, () => run(args));
+    assert.ok(!(out instanceof Promise), `J ${args[0]} waits: add it to WAITS`);
+    return read(process.exitCode ?? 0, JSON.stringify(out), '');
+  } finally { process.exitCode = exitCode; }
+}
 
-export function fakeFetch(map) {
-  const calls = [];
-  const f = async (url) => {
-    calls.push(url);
-    const hit = Object.entries(map).filter(([k]) => url.startsWith(k)).sort((a, b) => b[0].length - a[0].length)[0];
-    if (!hit) return { ok: false, status: 404, url, text: async () => '', json: async () => ({}) };
-    const v = hit[1];
-    if (typeof v === 'number') return { ok: v < 400, status: v, url, text: async () => '', json: async () => ({}) };
-    if (typeof v === 'string') return { ok: true, status: 200, url, text: async () => v, json: async () => JSON.parse(v) };
-    if (v && v.__page) return { ok: v.status < 400, status: v.status, url: v.url || url, text: async () => v.text, json: async () => ({}) };
-    return { ok: true, status: 200, url, text: async () => JSON.stringify(v), json: async () => v };
+export const PERSON = { name: 'Robin Vale', email: 'robin.vale@example.org' };
+export const RESUME = `${PERSON.name}\n${PERSON.email}\nBackend engineer. Built billing services in Go.\nBased in Toronto.\n`;
+export const FREE = 'I like small teams. I want to work on developer tools.';
+export const WHY = 'I like small teams and developer tools.';
+
+export const doc = ({ send = 'on my own', most = 'no number', paid = 'free only', never = '', ask = '', extra = null, end = true, text = FREE } = {}) =>
+  ['CHECKED BEFORE EACH SEND AND PAYMENT', `Send: ${send}`, `Most: ${most}`, `Paid: ${paid}`, `Never: ${never}`, `Ask first: ${ask}`, ...(extra ? [extra] : []), ...(end ? ['END'] : []), '', text, ''].join('\n');
+
+export const field = (id, label, more = {}) => ({ id, label, required: true, type: 'input_text', ...(more.type === 'checkbox' || ['legal', 'attest'].includes(more.kind) ? { text: `${label}, in full.` } : {}), ...more });
+export const seen = (fields, more = {}) => ({ orders: 'no', fields, ...more }); // what a reader hands in
+export const words = (id, value, more = {}) => ({ id, kind: 'fact', by: 'words', value, words: value, ...more });
+export const FIELDS = [field('name', 'Full name'), field('email', 'Email'), field('resume', 'Resume', { type: 'input_file' }), field('why', 'Why do you want to work here?', { type: 'textarea' })];
+export const ANSWERS = [words('name', PERSON.name), words('email', PERSON.email), { id: 'resume', kind: 'file', by: 'resume' }, { id: 'why', kind: 'open', by: 'written', value: WHY, gap: '' }];
+
+export function home({ document = doc(), resume = true } = {}) {
+  const root = tmp('everjobs-');
+  const skills = path.join(root, 'skills'), project = path.join(root, 'project');
+  for (const d of [skills, project]) fs.mkdirSync(d);
+  const own = { TENJIN_SKILLS_DIR: skills, CLAUDE_PROJECT_DIR: project, HOME: root, PATH: process.env.PATH, CLAUDE_CONFIG_DIR: undefined };
+  const env = { ...process.env, ...own };
+  const dir = path.join(skills, 'everjobs');
+  let n = 0;
+  const file = (v, ext = 'json') => { const f = path.join(root, `in-${++n}.${ext}`); fs.writeFileSync(f, typeof v === 'string' ? v : JSON.stringify(v)); return f; };
+  const j = (...args) => runJ(own, args, env);
+  const together = (...calls) => Promise.all(calls.map((args) => new Promise((resolve, reject) => {
+    const p = spawn(process.execPath, [J, ...args], { env, cwd: project });
+    let out = '', err = '';
+    p.stdout.on('data', (d) => { out += d; });
+    p.stderr.on('data', (d) => { err += d; });
+    p.on('close', (code) => { try { resolve({ ...JSON.parse(out), code }); } catch { reject(new Error(`J ${args.join(' ')} exit ${code}: ${out}${err}`)); } });
+  })));
+  const must = (...args) => { const r = j(...args); assert.equal(r.ok, true, `J ${args.join(' ')} => ${JSON.stringify(r)}`); return r; };
+
+  const h = {
+    root, dir, own, env, j, must, together, file,
+    change: (fn) => within(own, () => updateState(fn)), // what no command does: a time in the past, or another version's state
+    write(d) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'how-i-apply.md'), d); },
+    removeDocument() { fs.rmSync(path.join(dir, 'how-i-apply.md')); },
+    record: (step) => path.join(dir, 'sent', `${step}.json`),
+    records: () => (fs.existsSync(path.join(dir, 'sent')) ? fs.readdirSync(path.join(dir, 'sent')).filter((f) => f.endsWith('.json')) : []),
+    show: (key) => must('show', key).jobs[0],
+    wishes: (key) => must('show', key).wishes,
+
+    add(key, { company = `Company ${key}`, title = 'Backend Engineer', ...more } = {}) {
+      const slug = company.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const job = { key, company, title, url: `https://jobs.ashbyhq.com/${slug}/11111111-2222-4333-8444-${String(++n).padStart(12, '0')}`, desc: `${company} hires a ${title}. Go services.`, place: 'Toronto', website: `https://${slug}.com`, fit: 8, mark: 'fit', line: 'Go services', holdWarnings: [], ...more };
+      must('add', file([job]));
+      h.url ??= {};
+      h.url[key] = job.url;
+      return job;
+    },
+    form: (key, fields = FIELDS) => must('form', key, file(seen(fields)), '--url', h.url[key]),
+    answers: (key, answers = ANSWERS, ...flags) => j('answers', key, file(answers), '--wishes', h.wishes(key), ...flags),
+    // a job with form and answers
+    ready(key, { fields, answers, flags = [], ...job } = {}) {
+      h.add(key, job);
+      // a job to skip, only to show or with no action gets a form only when the person picks it
+      if (['show', 'skip'].includes(job.action) || ('action' in job && job.action === undefined)) must('next', key);
+      h.form(key, fields);
+      const r = h.answers(key, answers, ...flags);
+      assert.equal(r.ok, true, `answers ${key} => ${JSON.stringify(r)}`);
+      return r.ref;
+    },
+    // an email job
+    mail(key, address, { inPost = address, ...job } = {}) {
+      h.add(key, { desc: `We hire. Apply by email to ${inPost}.`, ...job });
+      const formed = j('form', key, '--email', address);
+      if (!formed.ok) return { formed };
+      const answered = h.answers(key, [{ id: 'subject', kind: 'open', by: 'written', value: 'Backend Engineer application', gap: '' }, { id: 'text', kind: 'open', by: 'written', value: WHY, gap: '' }]);
+      return { formed, answered };
+    },
+    ok: (ref, ...flags) => must('ok', ref, '--words', 'send it', ...flags).jobs[0],
+    start: (key, tab = 't1') => j('start', key, '--tab', tab),
+    begin: (key, tab = 't1') => must('start', key, '--tab', tab),
+    // the page after the helper filled it as `start` said; `over` changes values by field id
+    filled(step, fields = FIELDS, over = {}) {
+      const value = Object.fromEntries(step.fill.map((f) => [f.id, f.value]));
+      return fields.map((f) => ({ ...f, value: f.id in over ? over[f.id] : f.type === 'input_file' ? (step.file ? [path.basename(step.file)] : []) : value[f.id] ?? (f.type === 'checkbox' ? false : '') }));
+    },
+    check(key, step, { fields, over, tab = step.tab, url = h.url[key], page, said } = {}) {
+      return j('check', step.step, file(seen(page ?? h.filled(step, fields, over), said)), '--tab', tab, '--url', url);
+    },
+    result: (step, outcome, ...flags) => j('result', step, outcome, '--words', 'Thank you for applying.', ...flags),
+    send(key, opts = {}) {
+      const step = h.begin(key);
+      const c = h.check(key, step, opts);
+      assert.equal(c.ok, true, `check ${key} => ${JSON.stringify(c)}`);
+      assert.equal(h.result(step.step, 'sent').ok, true);
+      return step;
+    },
+    sends: () => must('sent').sends,
+    // ---- moving times into the past (there is no clock option) ----
+    age: (key, ms) => within(own, () => {
+      const back = (v) => (typeof v === 'number' ? v - ms : new Date(Date.parse(v) - ms).toISOString());
+      let id;
+      updateState((s) => {
+        const job = s.jobs[key], st = job.step;
+        id = st?.id ?? job.end?.step;
+        if (st?.at) st.at = back(st.at);
+        if (st?.checkedAt) st.checkedAt = back(st.checkedAt);
+      });
+      if (id && fs.existsSync(h.record(id))) {
+        const body = JSON.parse(fs.readFileSync(h.record(id), 'utf8')).body;
+        writeRecord({ ...body, at: back(body.at) });
+      }
+    }),
   };
-  f.calls = calls;
-  return f;
-}
-
-// What the round's writer call would map the test forms' labels to (a fact key, the resume, the referrer, where they heard of the job,
-// a work question, the kind of an agreement box, or none). A test job carries it unless it sets its own fieldMap; the map is keyed by the normalized label, as the skill keeps it.
-export const TEST_SOURCES = {
-  'First Name': 'first_name', 'First name': 'first_name', 'Last Name': 'last_name', Email: 'email', Phone: 'phone', 'Phone?': 'phone',
-  'Resume/CV': 'resume', Resume: 'resume', 'Location (City)': 'location', LinkedIn: 'linkedin', GitHub: 'github', 'Cover letter': 'none',
-  'Are you legally authorized to work in the US?': 'work', 'Work authorization': 'work',
-  'Visa?': 'work', 'Will you now or in the future require sponsorship?': 'work', 'Are you currently a student?': 'student_status',
-  'I agree to the arbitration agreement': 'legal', 'I confirm the information is accurate and complete': 'attest', 'I certify the information in this application is true and complete': 'attest',
-  'When can you start?': 'start_date', 'When can you start a new role?': 'start_date', 'Preferred start date': 'start_date', 'Available from': 'start_date',
-  'Do you hold a security clearance?': 'work', 'Are you a US citizen?': 'work', 'Expected salary in euros': 'wanted_pay',
-  'Referred by': 'referral', 'How did you hear about this role?': 'heard_about', 'How did you hear about this job?': 'heard_about',
-  'Why us?': 'none', 'Why do you want to work here?': 'none', 'Tell us': 'none', 'Anything else?': 'none', 'Pick one': 'none', 'Status?': 'none',
-  'Current company': 'current_company', 'Current employer': 'current_company', School: 'school', 'Earliest start date': 'start_date', 'Notice period': 'notice_period',
-  'Export control?': 'none', 'Work history with job titles': 'none', 'Previous employers and job titles': 'none', 'Favourite colour': 'none',
-};
-const normLabel = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-export const fieldMapOf = (sources = TEST_SOURCES) => Object.fromEntries(Object.entries(sources).map(([k, v]) => [normLabel(k), typeof v === 'string' ? { source: v } : v]));
-
-// The fields of a test form with an id on each, as a page gives them: here the normalized label, which is what `fieldMapOf` is keyed by.
-export const withFieldIds = (list) => (list || []).map((f) => (f.id ? f : { id: normLabel(f.label), ...f }));
-
-// What `buildSheet` takes, for a form a test writes by label: each field's id is its normalized label, so the test's drafts, its field map
-// and its yeses can name a field by its label.
-const byLabel = (map) => Object.fromEntries(Object.entries(map || {}).map(([l, v]) => [/^[\w-]+$/.test(l) ? l : normLabel(l), v]));
-const formOf = ({ questions, drafts, ...rest }) => ({ ...rest, questions: (questions || []).map((f) => ({ ...f, id: normLabel(f.label) })), drafts: byLabel(drafts) });
-
-export const byLabelSheet = (lib) => ({ ...lib, buildSheet: (o) => lib.buildSheet(formOf({ ...o, job: readNow(o.job, o.profile) })) });
-// The writer read the job's work questions from what the profile says now.
-const readNow = (job, profile) => ({ ...job, fieldMap: Object.fromEntries(Object.entries(job.fieldMap || {}).map(([id, m]) => [id, m.source === 'work' ? { ...m, by: mapContext(job, profile).work } : m])) });
-
-// The profile saved in this test's state folder: a job the test ranks carries the wants version a review of it would name.
-function savedProfile() {
-  try { return JSON.parse(fs.readFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), 'utf8')); } catch { return {}; }
-}
-
-// The wants version a review would name now, for a test that sets a job's verdict by hand.
-export const wantsNow = () => wantsVersion(savedProfile());
-
-export function mkJob(over = {}) {
-  const ats = over.ats === undefined ? 'greenhouse' : over.ats;
-  const key = over.key || `https://boards.greenhouse.io/acme/jobs/${Math.floor(Math.random() * 1e9)}`;
-  const epUrl = { greenhouse: /^https:/.test(key) ? key : 'https://boards.greenhouse.io/acme/jobs/1', lever: 'https://jobs.lever.co/acme/abc-1', ashby: 'https://jobs.ashbyhq.com/acme/abc-1' }[ats] || key;
-  const [, token = null, jobId = null] = ['greenhouse', 'lever', 'ashby'].includes(ats) ? new URL(epUrl).pathname.match(/^\/([^/]+)\/(?:jobs\/)?([^/]+)/) || [] : [];
-  const employerPosting = ats ? { url: epUrl, system: ats, token, jobId, source: 'apply_link', confidence: 'exact', checkedAt: new Date().toISOString() } : null;
-  const { questions, sheet, drafts, ...rest } = over;
-  const form = { ...(drafts ? { drafts: byLabel(drafts) } : {}), ...(questions === undefined ? {} : { questions: questions && withFieldIds(questions) }), ...(sheet === undefined ? {} : { sheet: sheet && { unanswered: [], forbidden: [], aiUseNever: [], unmapped: [], ...sheet, ...Object.fromEntries(['fields', 'unanswered', 'unmapped', 'eeoFields'].filter((k) => sheet[k]).map((k) => [k, withFieldIds(sheet[k])])) } }) };
-  return readNow({ key, url: key, employerPosting, openConfirmed: true, ats: 'greenhouse', board: 'greenhouse:acme', title: 'Software Engineer', company: 'Acme', city: 'Berlin', region: '', country: '', remote: false, posted: new Date().toISOString(), type: 'Full-time', salary: null, desc: 'build things', place: 'Berlin|', hash: 'h1', status: 'new', firstSeen: new Date().toISOString(), lastSeen: new Date().toISOString(), verifiedAt: new Date().toISOString(), warnings: [], parked: null, fieldMap: fieldMapOf(), contactTitles: ['Engineering Manager', 'Head of Engineering'], ...(over.fit !== undefined && over.mark === undefined ? { mark: 'fit' } : {}), ...(over.fit !== undefined || over.mark !== undefined ? { wantsFor: wantsVersion(savedProfile()) } : {}), ...rest, ...form }, savedProfile());
-}
-
-// What the Opus writer reads: the file that its printed prompt names.
-export const writerReads = (printed) => fs.readFileSync(/^Your task is in (.+?) \(\d+ lines\)/.exec(printed.prompt)[1], 'utf8');
-
-// The id of the field of a job that has this label.
-export const idOf = (job, label) => { const f = fieldsOf(job).find((x) => normLabel(x.label) === normLabel(label)); return f && f.id; };
-
-// A job as an install from before fields had ids stored it: every field, answer and map entry named by the form's label only.
-export function oldJob(over = {}) {
-  const j = mkJob(over);
-  const bare = (list) => (list || []).map(({ id, ...f }) => f);
-  if (j.questions) j.questions = bare(j.questions);
-  if (j.sheet) for (const k of ['fields', 'unanswered', 'eeoFields']) if (j.sheet[k]) j.sheet[k] = bare(j.sheet[k]);
-  if (over.drafts) j.drafts = over.drafts;
-  return j;
-}
-
-// ---- one browser helper's turn on a handed-out form -----------------------------------------------------------------------------------
-const stateNow = () => JSON.parse(fs.readFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'state.json'), 'utf8'));
-// A job handed out to a helper, as `J apply next` leaves it in the state.
-export function handOut(state, key, over = {}) {
-  const at = new Date().toISOString();
-  const step = `step${(state.handouts ||= []).length + 1}`;
-  state.handouts.push({ key, step, at, counted: true });
-  state.jobs[key].inFlight = { step, at, host: 'h', mode: 'attended', submit: true, sheetHash: state.jobs[key].sheet.hash, ...over };
-}
-// The step of the job's handout, the last one also after it ended.
-export const stepOf = (key) => { const s = stateNow(); return ((s.jobs[key] || {}).inFlight || {}).step || ((s.handouts || []).findLast((h) => h.key === key) || {}).step || 'no-step'; };
-// The id that the last writer prompt of a round printed, as its result is handed in with it. `prompt` first asks for one.
-export const partId = (home, { prompt = false } = {}) => { if (prompt) runJobs(home, ['write-prompt', '--round']); return ['--part-id', stateNow().roundParts.issued.at(-1).id]; };
-// The turn up to the end of the fill, as references/fill.md has it: the live form is checked in the step's own tab, the file is staged,
-// and the filled form is read back whole. `change` edits the read-back, as a form that went wrong would show it.
-function filledForm(home, key, { tab = 'tab-1', change = (r) => r } = {}) {
-  const step = stepOf(key);
-  const job = () => stateNow().jobs[key];
-  const live = job().sheet.fields.map((f) => ({ id: f.id, label: f.label, required: Boolean(f.required), type: 'input_text' }));
-  const checked = runJobs(home, ['sheet', 'check', key, '--live', '-', '--step', step, '--tab', tab], { input: JSON.stringify(live) });
-  const { fields } = job().sheet;
-  const staged = fields.some((f) => f.value === '<resume>') ? runJobs(home, ['uploads', 'stage', key]).json : null;
-  const read = change([...fields.map((f) => ({ id: f.id, label: f.label, value: f.value === '<resume>' ? (staged || {}).name || '' : f.value, ...(f.parts ? { parts: f.parts } : {}) })), { id: 'comments', label: 'Comments', required: false, value: '' }]);
-  return { step, checked, args: ['--tab', tab, '--url', job().employerPosting.url, '--read', '-'], input: JSON.stringify(read) };
-}
-// The turn's end: the last check before a submit, or the end of a fill that is not submitted (`['fill', 'done']`, `['dryrun', 'record']`).
-export function lastCheck(home, key, hash, opts) {
-  const f = filledForm(home, key, opts);
-  return runJobs(home, ['may-submit', f.step, hash, ...f.args], { input: f.input });
-}
-export function endFill(home, cmd, key, opts) {
-  const f = filledForm(home, key, opts);
-  return runJobs(home, [...cmd, f.step, ...f.args], { input: f.input });
-}
-// The person saw one test form and said yes to it, for a test about what comes after.
-export const testFormSeen = (store) => store.updateState((s) => { s.consent.dryRun = { records: [{ key: 'seen', submitted: false }], confirmedAt: new Date().toISOString() }; });
-
-// A person who answered the referral question with "none": an answered, empty list, so no company waits for a referral.
-export function noReferrals() {
-  const file = path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json');
-  let p = {};
-  try { p = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify({ ...p, referrals: {}, referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } }));
-}
-
-// The one generic reader of routed answers: the ingest shape for a need, or a thrown reason, as the old per-seller readers did.
-export async function reader() {
-  const { readResult } = await import('../../../skills/everjobs-start/scripts/lib/reader.mjs');
-  const read = (kind, result, fields = {}) => { const r = readResult(kind, result, fields); if (!r.ok) throw new Error(r.reason); return r.ingest; };
-  return { read, readResult };
+  if (resume) must('resume', file('%PDF-1.4 invented resume', 'pdf'), '--text', file(RESUME, 'txt'));
+  if (document !== null) h.write(document);
+  return h;
 }

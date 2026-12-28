@@ -11,9 +11,9 @@ The notes now say both: Series A waits for review, other Toronto jobs still go o
 - **Main** talks to the person and runs the others.
 - **Search** finds jobs.
 - **Sorting** picks skip, show, prepare or send for each job, with the office and reason. Scores only rank jobs.
-- **Writing** answers the form for that office. It gets the whole search note only with forms, for required pay questions.
+- **Writing** answers the form for that office from the person's resume and whole document.
 - **Filling** fills the form, and sends it if allowed.
-- **Storage** saves and the **loop** wakes main. Both are code. Code enforces limits: it can stop a send, never authorize one.
+- **Storage** saves, and it is code. Code enforces limits: it can stop a send, never authorize one.
 
 The queue, report and final check reuse Sorting's pick. If the posting or preferences change, refresh it before acting. Pausing keeps it.
 
@@ -43,7 +43,7 @@ When uncertain, hold that action and explain why. Never automatically retry a po
 
 - Check [#30](https://github.com/BackTrackCo/everjobs/issues/30) for planned replacements, and name the relevant step before fixing a bug.
 - In the PR, add the `part:` label of every part whose behavior changes, and list removed logic under `Deletes:`.
-- `J` starts at `skills/everjobs-start/scripts/jobs.mjs`. For incompatible saved state, add one repair in `skills/everjobs-start/scripts/lib/upkeep.mjs`.
+- `J` starts at `skills/everjobs-start/scripts/j.mjs`. For incompatible saved state, add one repair where `skills/everjobs-start/scripts/lib/store.mjs` loads it.
 - Test what can break. A harmless rewrite should pass. A broken rule should fail. Extend the test that already covers a rule instead of adding another. Check text directly only when it defines what ships, a format shared by code and instructions, or a safeguard that no behavior test covers. Use a [focused model evaluation](evals/README.md#run) to check interpretation.
 - While you work, run only the test files for what you change (`node --test tests/job-search/<file>.test.mjs`); GitHub runs the full set on every push. Then run `npm run check:skills` and `npm run check:dashes`.
 - For reviews and replies, use `.claude/skills/review-everjobs/SKILL.md`.

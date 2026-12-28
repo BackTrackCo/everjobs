@@ -2,28 +2,27 @@
 
 ## Unreleased
 
-- Say in your own words what to do with each kind of job: "apply in Toronto, prepare San Francisco for my review, just show me New York". Sending automatically now also works while you chat. Your old limits (title words, sites, lowest score) go into your note, and saved jobs are read again before anything goes out on its own. Picking a job means you want it: it goes out on its own only when the review says send, and otherwise it waits for your yes. Newly found recruiter posts and unnamed companies no longer wait for you unless you ask for that. With "Find the jobs", you get a list with links. Picking a job opens its page, and no form is written.
-- A job that your search stored is read before it is set aside, also when its title looks wrong.
-- Correct what you said about your work permit, and every form that is not sent yet gets the new answer first.
-- Two changes to your profile at the same moment are both kept: a fact you give while your resume link loads is no longer lost.
-- With no saved number, the first round takes up to 20 jobs and each round after it up to 5 (not 24 and 8), and hiring managers start at the 5 best jobs each week (not 8). The setup choices are 20 and 5, 40 and 10, and 80 and 20. A saved number stays. Applications still go in sets of 8.
-- While you wait for a search, see good matches with their links as each group of jobs is checked, before the full list.
-- A form that is filled, or that stopped for you (a login, a missing fact), no longer uses up a place in the next rounds, so new forms keep being prepared, and sending automatically keeps going until your number is sent.
-- The watcher no longer wakes your session every 20 minutes for the same unchanged work.
-- A hiring post is no longer dropped for its words: "my DMs are open" or "for hire" in a real job offer hid it from you. One post missed in a review no longer sends the whole batch back.
-- A form that shows an error after submit is reported as not sent and held, also through later rebuilds, and a required question the page names is asked. Only a clear success page counts as submitted.
-- Read forms with one fixed read-only page script: see the required star on forms that draw it with styling only, such as Ashby, get long questions and options whole, ask about a field whose mark could not be seen (a choice question with no star counts as optional once another choice question on the form shows one), except a voluntary demographic one, which stays empty unless your saved words answer it. Every check now compares the whole question: an answer saved under a question that was cut at 100 characters no longer counts for it, so it is asked once more.
-- Both writers use the same five removable defaults and guidance for each type of writing. The bundled rewriting guide and separate style summary call are gone.
-- Letters can end on the contribution. Outreach makes one simple request. Project stories stop at the result, and technical answers focus on one example and how you checked it.
-- Review the actual words a writer can see before sharing any sample, including one saved in a previous version.
-- Check generated answers and messages for unsupported figures and copied passages.
-- Read every filled form back in its own tab before it is sent. A required field that is still blank stops the send, and so does a page that is not this job's own posting.
-- Keep a record of each application that went out: every field with its source, the file, the letter and the employer's confirmation. An application with an unknown outcome is said as unknown and never sent again on its own. "Pause" stops all sending, intro emails too.
-- Take your yes only for forms that were on a card: "send all" covers the cards shown so far, not the rest.
-- Pick the pay for each form that requires one from your note and the posting, and show it with the reason. When you send automatically, a clear pay goes out without your yes, and an unclear one waits. The pay saved for all forms moves into your note. The agent reads its currency from your words and asks only when it is unclear.
-- Estimate paid calls using the current instructions, approved excerpts and contact posting text.
-- When you start the skill, it reads its own guide files without asking you.
-- A form page that the skill does not trust, such as one that asks for money, stops that job, and you are told why.
+The job search is rebuilt. It keeps its name and the command `/everjobs-start`.
+
+When you update:
+
+- A session that was open during the update stops its job search. Start a new session. Applications that the old session has in work are waited for.
+- Your jobs, your resume and what you sent come over, and the old files stay as they are. Nothing is sent or paid until your moved settings are checked.
+- Nothing goes out on its own after the update, also when it did before. One sentence from you turns that on again, and you are told the limits you had.
+- Saved jobs are read and scored again, and forms that waited are made new and need a new yes.
+- A search that ran by itself has ended. everjobs offers to set it up again.
+- Saved contacts, leads and events are not carried into the new search.
+
+What is different:
+
+- What you want is one document in your own words. There are no settings cards and no consent card. Five lines at its top (how to send, how many, what to pay, who never, who to ask about) are checked by code before each send and payment.
+- The first time is four short messages. Then the best jobs are shown and their forms are started, with no list to pick from first. The default is 5 jobs a day.
+- To search while you are away, tell it when, and it sets up a wake on your computer. There is no background watcher.
+- A form is checked before and after it is filled, and each send keeps a record of what went out.
+- More company boards: Teamtailor, Workable, Recruitee and Pinpoint, and public daily job files of other hiring systems.
+- Paid sources are offered once. A LinkedIn profile link can be read as your resume, after your yes to its price.
+- A second resume can serve one kind of job, and a form that asks for a cover letter file gets one.
+- Referral follow-up and the paid writer are gone. Text samples go into your document as examples of how you write.
 
 ## 0.1.0
 
