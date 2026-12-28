@@ -85,10 +85,15 @@ test('a read with no search under way frees the disk of the downloaded pages, an
   fs.mkdirSync(path.join(files, 'pages'));
   fs.writeFileSync(path.join(files, 'pages', 'workday-1'), 'x'); // the saved files have no page of the kind that is kept
   const other = (at) => change((s) => { s.search.history = s.search.history.filter((h) => !h.open).concat({ id: 's9', kind: 'boards', input: {}, at: new Date(at).toISOString(), open: true }); });
-  other(Date.now());
+  other(Date.now() - 3600000);
   assert.equal((await J('read')).ok, true);
   assert.deepEqual(fs.readdirSync(path.join(files, 'pages')), ['workday-1'], 'another box still reads them');
-  other(Date.now() - 86400000); // a search that died
+  other(Date.now() - 3 * 3600000); // a search that died
+  fs.chmodSync(path.join(files, 'pages'), 0o500);
+  const stuck = await J('read', '--again');
+  fs.chmodSync(path.join(files, 'pages'), 0o700);
+  assert.ok(stuck.jobs > 0, 'pages that cannot be removed stop no read');
+  assert.ok(fs.existsSync(path.join(files, 'pages', 'workday-1')));
   const r = await J('read', '--again');
   assert.equal(fs.existsSync(path.join(files, 'pages')), false);
   assert.deepEqual(rows(), kept);

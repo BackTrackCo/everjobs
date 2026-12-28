@@ -73,7 +73,8 @@ const prunePages = (now) => {
 };
 
 // The pages only save a download between the boxes of one search: each stored job has its text in the store.
-export const dropPages = () => fs.rmSync(pagesDir(), { recursive: true, force: true });
+// When they cannot be removed, the read goes on all the same.
+export const dropPages = () => { try { fs.rmSync(pagesDir(), { recursive: true, force: true }); } catch { /* the next read tries again */ } };
 
 // A copy is a run of blocks, each a length and a gzip of one JSON value: a head, then the rows of one row group as columns. So a
 // reader holds one block at a time.
