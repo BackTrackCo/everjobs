@@ -32,7 +32,7 @@ test('a reviewed resume supplies vocabulary while the rest of the resume stays o
   const r = J('writing', 'sample', 'add', '--from-resume');
   assert.match(r.json.excerpts.resume, /billing rebuild/);
   assert.doesNotMatch(r.json.excerpts.resume, /Pat Example/);
-  const form = () => writing.buildWritingRequest({ job: { title: 'Engineer', company: 'Acme' }, questions: [{ label: 'Why us?' }], profile: {} }).prompt;
+  const form = () => writing.buildRoundRequest({ sheets: [{ job: { title: 'Engineer', company: 'Acme' }, fields: [{ label: 'Why us?' }] }], profile: {} }).prompt;
   assert.doesNotMatch(form(), /billing rebuild/);
   assert.equal(J('writing', 'sample', 'approve', '--hash', r.json.hash).code, 0);
   assert.match(form(), /borrow only vocabulary and tone/);
@@ -46,11 +46,11 @@ test('a reviewed resume supplies vocabulary while the rest of the resume stays o
   const projectPrompt = writing.buildRoundRequest({ sheets: [{ job, fields }], profile: {} }).prompt;
   assert.doesNotMatch(projectPrompt, /billing rebuild/);
   assert.match(projectPrompt, /how I write in paragraphs/);
-  const upload = writing.buildRoundRequest({ sheets: [{ job, map: [{ label: 'CV', type: 'input_file' }] }], profile: {} }).prompt;
+  const upload = writing.buildRoundRequest({ sheets: [{ job, fields: [{ label: 'CV', type: 'input_file' }] }], profile: {} }).prompt;
   assert.doesNotMatch(upload, /writing_examples/);
 });
 
-const { buildSheet, normMap } = await import('../../skills/everjobs-start/scripts/lib/sheet.mjs');
+const { buildSheet } = await import('../../skills/everjobs-start/scripts/lib/sheet.mjs');
 
 test('a new resume invalidates the old paste and a manual file changes only its own application', async () => {
   const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
@@ -59,7 +59,7 @@ test('a new resume invalidates the old paste and a manual file changes only its 
   const q = { id: 'paste', label: 'Paste here', required: true, type: 'textarea' };
   store.updateState((s) => {
     for (const key of ['one', 'two']) {
-      const job = { key, status: 'apply_ready', questions: [q], fieldMap: normMap([q], { [q.label]: 'resume' }) };
+      const job = { key, status: 'apply_ready', questions: [q], form: { paste: { is: 'resume', from: 'ask' } } };
       job.sheet = buildSheet({ job, questions: [q], profile });
       s.jobs[key] = job;
       s.approvals[key] = { sheetHash: job.sheet.hash };

@@ -35,7 +35,7 @@ async function jobOn(n, fields = FIELDS, answers = ANSWERS, facts = FACTS) {
   const form = await testForm(fields);
   open.push(form);
   const questions = fields.map((f) => ({ required: false, type: f.options ? 'multi_value_single_select' : 'input_text', options: [], ...f }));
-  const job = mkJob({ key: `https://jobs.site${n}.test/${n}`, ats: 'employer_site', company: `Co${n}`, status: 'prepared', fit: 95, mark: 'fit', action: 'send', verifiedAt: new Date().toISOString(), questions, mappedAt: 'x', fieldMap: { email: { source: 'email' }, phone: { source: 'phone' }, bonus: { source: 'other_pay' }, location: { source: 'location' } } });
+  const job = mkJob({ key: `https://jobs.site${n}.test/${n}`, ats: 'employer_site', company: `Co${n}`, status: 'prepared', fit: 95, mark: 'fit', action: 'send', verifiedAt: new Date().toISOString(), questions, form: { email: { is: 'email', from: 'ask' }, phone: { is: 'phone', from: 'ask' }, bonus: { is: 'other_pay', from: 'ask' }, location: { is: 'location', from: 'ask' } } });
   job.employerPosting = { url: form.url, system: 'employer_site', token: null, jobId: null, source: 'careers_page', confidence: 'confirmed' };
   const typed = fields.filter((f) => answers[f.id]).map((f) => ({ q: questionKey(f), field: f.id, how: 'typed', ...(answers[f.id].answer ? answers[f.id] : { answer: answers[f.id] }), type: f.options ? 'multi_value_single_select' : 'input_text', source: job.key, perJob: true }));
   job.sheet = sheets.buildSheet({ job, questions, profile: { facts }, answers: typed });

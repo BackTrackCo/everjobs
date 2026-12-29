@@ -126,7 +126,7 @@ test('a value from the page is never taken in as an answer, and the last check r
   for (const [label, value] of [['Name', 'Ada'], ['Why us?', why], ['Office', 'London'], ['Relocate?', 'Yes']]) assert.equal(J('answer', 'add', '--key', job.key, '--label', label, '--value', value).code, 0);
   J('sheet', 'build', job.key, '--questions', file(read(form).result));
   assert.deepEqual(J('fact', 'set', 'work_status', 'No sponsorship needed.').json.readAgain, [job.key]); // the writer answers this one from what they said
-  assert.equal(J('write-result', '--round', '--result', file({ map: { [job.key]: { visa: 'work' } }, answers: { [job.key]: { visa: 'No' } } }), ...partId(home, { prompt: true })).code, 0);
+  assert.equal(J('write-result', '--round', '--result', file({ forms: { [job.key]: { visa: { is: 'work', from: 'said', answer: 'No' } } } }), ...partId(home, { prompt: true })).code, 0);
   assert.equal(store.loadState().jobs[job.key].sheet.fields.length, 5);
   const back = filled().filter((f) => !['Days', 'Note'].includes(f.label));
   const { readBack } = await import('../../skills/everjobs-start/scripts/lib/sends.mjs');

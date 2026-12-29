@@ -46,13 +46,13 @@ test('one writer call per round covers the sheets, the new leads and the contact
     s.contacts[b.key] = [{ name: 'Person A', title: 'CTO', sourceUrl: 'https://example.test/a', how: 'DM', cares: 'speed', channel: 'x' }];
   });
   const st = store.loadState();
-  const req = writing.buildRoundRequest({ sheets: [{ job: st.jobs[b.key], fields: prep.writableFields(sheet).map((u) => writes.find((q) => q.label === u.label)) }], leads: st.leads, intros: [{ job: st.jobs[b.key], contacts: st.contacts[b.key] }], profile, rulesText: '' });
+  const req = writing.buildRoundRequest({ sheets: [{ job: st.jobs[b.key], fields: sheet.unmapped.map((u) => writes.find((q) => q.label === u.label)) }], leads: st.leads, intros: [{ job: st.jobs[b.key], contacts: st.contacts[b.key] }], profile, rulesText: '' });
   assert.equal(req.model, 'opus');
   assert.deepEqual(req.counts, { sheets: 1, leads: 1, intros: 1 });
   assert.equal((req.prompt.match(/<data>/g) || []).length, 1, 'one call');
-  const result = writing.parseRoundResult(JSON.stringify({ answers: { [b.key]: { 'Why do you want to work here?': 'I like building careful systems.' } }, leads: { 'https://x.com/someone/status/1': { text: 'Hi, I saw your post.' } }, intros: { [b.key]: { 'Person A': { text: 'Hello Person A.' } } } }));
+  const result = writing.parseRoundResult(JSON.stringify({ forms: { [b.key]: { 'Why do you want to work here?': { from: 'wrote', answer: 'I like building careful systems.' } } }, leads: { 'https://x.com/someone/status/1': { text: 'Hi, I saw your post.' } }, intros: { [b.key]: { 'Person A': { text: 'Hello Person A.' } } } }));
   const out = store.updateState((s) => {
-    const r = prep.applyRoundDrafts(s, result.answers, profile);
+    const r = prep.applyForms(s, result.forms, profile, [{ key: b.key, saw: {}, fields: sheet.unmapped }]);
     store.applyOp(s, { op: 'intro', key: b.key, name: 'Person A', text: result.intros[b.key]['Person A'].text });
     return r;
   });
@@ -62,5 +62,5 @@ test('one writer call per round covers the sheets, the new leads and the contact
 });
 
 function syncSheet(job) {
-  return { ...buildSheet({ job, questions: job.questions, profile, answers: [], drafts: {} }), passed: false };
+  return { ...buildSheet({ job, questions: job.questions, profile, answers: [] }), passed: false };
 }
