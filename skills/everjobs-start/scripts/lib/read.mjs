@@ -7,7 +7,7 @@ import { noteText, sectionText } from './content.mjs';
 import { evenGroups, packGroups, postFacts, postTextOf, READ_POST_MAX } from './postinfo.mjs';
 import { needsPage as noPage } from './results.mjs';
 import { holdsOf, look, needsYes, oldScore, periodStart, personNow, wantsNow, wantsOf, yes } from './gates.mjs';
-import { companyMatch, NEVER_HOSTS } from './sites.mjs';
+import { isNever, companyMatch, NEVER_HOSTS } from './sites.mjs';
 import { documentFile, hashOf, loadState, readOr, Refused, resumeText, textFile } from './store.mjs';
 
 const OPEN_MS = 30 * 60000; // a job in an open slice is not handed out again
@@ -50,6 +50,7 @@ function alone(j, ctx) {
   if (j.filled) return ['filled, waits for you in its tab'];
   if (j.stop) return [`stopped: ${j.stop.kind}. ${j.stop.words}`];
   if (!block.ok) return [block.say || blockSay(block)];
+  if (!j.form && isNever(j.url)) return ['only on a site I never open'];
   const named = block.never.find((e) => companyMatch(e, j) === 'same');
   if (named) return [`"Never" names ${named.name}`];
   const { shown, why } = needsYes(j, ctx);

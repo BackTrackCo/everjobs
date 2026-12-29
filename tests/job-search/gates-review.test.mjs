@@ -339,3 +339,9 @@ test('a company where they press submit themselves: filled, and sent only after 
   assert.equal(two.fillOnly, undefined);
   assert.equal(h.check('b', two).ok, true);
 });
+
+test('J list does not call a job alone that is only on a site the skill never opens', () => {
+  const h = home();
+  h.add('a', { url: 'https://www.linkedin.com/jobs/view/456' });
+  assert.deepEqual(h.must('list').jobs[0].alone, ['only on a site I never open']);
+});
