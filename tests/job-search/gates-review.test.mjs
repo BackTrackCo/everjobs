@@ -450,3 +450,9 @@ test('a job that was left, closed or skipped more than 90 days ago is dropped at
   h.add('e');
   assert.deepEqual(['a', 'b', 'c', 'd', 'e'].filter((k) => h.j('show', k).ok), ['c', 'd', 'e']);
 });
+
+test('a written answer waits for their yes unless the block says to show nothing first', () => {
+  const sent = (extra) => { const h = home({ document: doc({ extra }) }); h.ready('a'); return h.start('a'); };
+  no(sent(null), 'needs_yes');
+  assert.equal(sent('Show first: nothing').ok, true);
+});

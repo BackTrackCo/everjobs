@@ -13,7 +13,7 @@ test('the move writes no document, keeps the widest, brings no verdict, and a se
   const before = fs.readFileSync(path.join(h.dir, 'state.json'), 'utf8');
   assert.deepEqual(h.move(), { moved: true });
   assert.equal(fs.existsSync(h.document), false);
-  assert.deepEqual(h.widest(), { send: 'on my own', alone: h.widest().alone, showFirst: [], limits: [], most: { n: 5, per: 'day' }, paid: { on: [] }, never: [], askFirst: [], why: h.widest().why });
+  assert.deepEqual(h.widest(), { send: 'on my own', alone: h.widest().alone, showFirst: ['nothing'], limits: [], most: { n: 5, per: 'day' }, paid: { on: [] }, never: [], askFirst: [], why: h.widest().why });
   const j = h.job(1);
   assert.deepEqual([j.fit, j.mark, j.action, j.line, j.office, j.wants], [undefined, undefined, undefined, undefined, undefined, undefined]);
   assert.deepEqual([j.kept, j.askFirst, j.readHolds], [true, true, ['unnamed company']]);

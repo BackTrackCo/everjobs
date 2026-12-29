@@ -134,7 +134,7 @@ function answerOne(f, a, text) {
     const wrong = f.options.length || value === true || DATE.test(plain) ? [] : draftProblems(plain, `${text.document}\n${text.resume}\n${by === 'found' ? text.found : ''}${number ? counts(`\n${text.document}\n${text.resume}`) : ''}`).filter((p) => !(worked && AMOUNT.test(plain) && p.startsWith('the number ')));
     if (wrong.length) return { bad: wrong.join('; ') };
   }
-  return fits(f, value) || { item: { ...base, value, ...(quoted && !f.options.length && typeof value === 'string' && !(by === 'found' ? [text.found] : [text.document, text.resume]).some((t) => hasWords(t, value)) ? { own: true } : {}), ...(worked ? { posting: String(a.posting) } : {}), ...(quoted ? { words: String(a.words), in: by === 'found' ? 'found' : hasWords(text.document, a.words) ? 'document' : 'resume' } : {}), ...(by === 'written' && a.gap ? { gap: String(a.gap) } : {}) } };
+  return fits(f, value) || { item: { ...base, value, ...(quoted && !f.options.length && typeof value === 'string' && !(by === 'found' ? [text.found] : kind === 'open' ? [text.document] : [text.document, text.resume]).some((t) => hasWords(t, value)) ? { own: true } : {}), ...(worked ? { posting: String(a.posting) } : {}), ...(quoted ? { words: String(a.words), in: by === 'found' ? 'found' : hasWords(text.document, a.words) ? 'document' : 'resume' } : {}), ...(by === 'written' && a.gap ? { gap: String(a.gap) } : {}) } };
 }
 function fits(f, value) {
   if (f.options.length && ![].concat(value).every((v) => f.options.includes(v))) return { bad: `the value is not one of the form's options: ${f.options.slice(0, 30).join(' | ')}. When none of them is true, use none and ask` };

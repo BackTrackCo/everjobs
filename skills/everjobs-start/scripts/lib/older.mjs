@@ -278,7 +278,7 @@ function widest({ bad, state, profile, rules, lessons }) {
   const real = (e) => /[\p{L}\p{N}]/u.test(str(e.name)); // a name with no letter or digit names nobody
   const pick = obj(obj(state.start).pick).status === 'pending' && profile.applyMode !== 'open_only'; // their pick from the first list still waits
   const jobSites = { site: 'you apply', ask: 'ask me' }[bySite(obj(profile.apply).where)];
-  return { ...(jobSites ? { jobSites } : {}), send, alone, showFirst: auto ? showFirstOf(profile) : [], limits: auto ? limitsOf(obj(profile.unattended)).map((x) => x.word) : [], ...(pick ? { pick } : {}), most, paid: { on }, never: never.filter(real), askFirst: askFirst.filter(real), why };
+  return { ...(jobSites ? { jobSites } : {}), send, alone, showFirst: !auto ? [] : showFirstOf(profile).length ? showFirstOf(profile) : ['nothing'], limits: auto ? limitsOf(obj(profile.unattended)).map((x) => x.word) : [], ...(pick ? { pick } : {}), most, paid: { on }, never: never.filter(real), askFirst: askFirst.filter(real), why };
 }
 
 function moveResume(state, profile) {
@@ -404,7 +404,7 @@ function bothWays(was, all) {
   const [slow, fast] = [was.most, now.most].filter(Boolean).sort((a, b) => rate(a) - rate(b));
   const union = (line) => [...new Map([...was[line], ...now[line]].map((e) => [JSON.stringify(e), e])).values()];
   return {
-    ...was, send: RANK[Math.min(RANK.indexOf(was.send), RANK.indexOf(now.send))], alone: now.alone, showFirst: [...new Set([...list(was.showFirst), ...now.showFirst])], limits: now.limits, most: slow ? { ...slow, n: Math.min(slow.n, (fast || slow).n) } : null,
+    ...was, send: RANK[Math.min(RANK.indexOf(was.send), RANK.indexOf(now.send))], alone: now.alone, showFirst: [...new Set([...list(was.showFirst), ...now.showFirst])].filter((x, _, all) => x !== 'nothing' || all.length === 1), limits: now.limits, most: slow ? { ...slow, n: Math.min(slow.n, (fast || slow).n) } : null,
     pick: Boolean(was.pick && now.pick), ...(LISTING.find((x) => [was.jobSites, now.jobSites].includes(x)) ? { jobSites: LISTING.find((x) => [was.jobSites, now.jobSites].includes(x)) } : {}), paid: { on: was.paid.on.filter((k) => now.paid.on.includes(k)) }, never: union('never'), askFirst: union('askFirst'), why: [...new Set([...was.why, ...now.why])],
   };
 }
@@ -413,7 +413,7 @@ function wider(block, was) {
   const out = [];
   const add = (line, stands, most) => out.push(`"${line}" is "${stands}". The most is "${most}".`);
   if (!(was.send === 'on my own' ? RANK : ['paused', was.send]).includes(block.send)) add('Send', block.send, was.send);
-  const shown = list(was.showFirst).filter((x) => !list(block.showFirst).includes(x));
+  const shown = list(was.showFirst).filter((x) => x !== 'nothing' && !list(block.showFirst).includes(x));
   if (shown.length && block.send !== 'you press submit') out.push(`"Show first" does not name: ${shown.join(', ')}. The earlier version sent no such form on its own.`);
   if (was.jobSites && !(block.jobSites === 'you apply' || block.jobSites === was.jobSites)) out.push(`The line "Job site listings: ${was.jobSites}" is missing.`);
   if (was.pick && !block.pick) out.push('Their pick from the first list still waits, and the line "First list: you pick" is missing.');

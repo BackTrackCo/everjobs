@@ -12,7 +12,7 @@ export const ALLOWED = {
   Never: '<company> (<its site>), <company>, <site>, or nothing. Only commas separate, and a name with "and" takes "&"',
   'Ask first': '<company> (<reason>), <company>, or nothing. Only commas separate, and a name with "and" takes "&"',
   'First list': 'you pick, or no such line',
-  'Show first': 'legal boxes, written answers, or no such line',
+  'Show first': 'legal boxes, written answers, or nothing. With no such line: written answers',
   'Job site listings': 'you apply, ask me, or no such line',
 };
 const SHOW_FIRST = ['legal boxes', 'written answers']; // what goes out only after their yes, also with "on my own"
@@ -22,7 +22,7 @@ export const perText = ({ n, per, every }) => (every > 1 ? `${n} every ${every} 
 export const onJobSite = (job, block, choice) => Boolean(block.jobSites === choice && job.siteLinks?.length && !job.viaEmployer);
 // The jobs that a form is written for.
 export const wantsForm = (job) => Boolean(job.ok || job.kept) || ['send', 'prepare'].includes(job.action);
-export const DEFAULTS = { send: 'show you first', most: { n: 5, per: 'day' }, paid: null, never: [], askFirst: [], pick: true };
+export const DEFAULTS = { send: 'show you first', most: { n: 5, per: 'day' }, paid: null, never: [], askFirst: [], pick: true, showFirst: ['written answers'] };
 
 const isSite = (s) => /^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(s);
 const hostPart = (s) => s.replace(/^https?:\/\//i, '').replace(/[/?#].*$/, ''); // a site may be written as a link
@@ -50,7 +50,7 @@ const READ = {
   'Ask first': (v) => { const askFirst = companies(v); return askFirst && { askFirst }; },
   'First list': (v) => (/^you pick$/i.test(v) ? { pick: true } : null),
   'Job site listings': (v) => (/^(you apply|ask me)$/i.test(v) ? { jobSites: v.toLowerCase() } : null),
-  'Show first': (v) => { const showFirst = v.toLowerCase().split(',').map((x) => x.trim()); return showFirst.every((x) => SHOW_FIRST.includes(x)) ? { showFirst } : null; },
+  'Show first': (v) => { if (/^nothing$/i.test(v)) return { showFirst: [] }; const showFirst = v.toLowerCase().split(',').map((x) => x.trim()); return showFirst.every((x) => SHOW_FIRST.includes(x)) ? { showFirst } : null; },
 };
 const no = (line, problem, name) => ({ ok: false, line, problem, allowed: name ? { [name]: ALLOWED[name] } : { first: FIRST, ...ALLOWED, last: LAST } });
 
@@ -62,7 +62,7 @@ export function parseBlock(text) {
   if (starts.length > 1) return no(FIRST, 'the block is there twice');
   const end = lines.indexOf(LAST, starts[0]);
   if (end < 0) return no(null, `the block has no line "${LAST}"`);
-  const out = { paid: null };
+  const out = { paid: null, showFirst: DEFAULTS.showFirst };
   const seen = new Set();
   for (const line of lines.slice(starts[0] + 1, end).filter(Boolean)) {
     const [, name, rest] = /^([^:]+):(.*)$/.exec(line) || [];
