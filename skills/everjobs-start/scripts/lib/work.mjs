@@ -192,7 +192,7 @@ export const unclaimedDue = (state, items, now = Date.now()) => items.filter((i)
 // Every write to an item raises its state version: the version is a hash of the job's own record, apart from the clocks
 // that a re-verify touches without any news.
 export function itemVersion(job) {
-  const { handedOut, lastSeen, verifiedAt, firstSeen, statusAt, siteShownAt, siteAskedV, broughtAt, inFlight, openedAt, foundBy, alsoFoundBy, finder, ...rest } = job;
+  const { handedOut, lastSeen, verifiedAt, firstSeen, statusAt, siteShownAt, siteAskedV, broughtAt, inFlight, openedAt, foundBy, alsoFoundBy, finder, boardSays, ...rest } = job;
   return sha(canonical(rest)).slice(0, 10);
 }
 // What waits for the person never wakes the model: a sheet that needs their yes, a filled form waiting for their submit. Each keeps its one
@@ -244,6 +244,50 @@ export function plannedJobs(state, profile, overlay, now = Date.now()) {
   const taken = started.filter((j) => Date.parse(j.statusAt) >= start || !left(j)).length;
   return [...started, ...all.filter((j) => !began(j)).slice(0, Math.max(0, limit - taken))];
 }
+
+// ---- a saved job that closed ----------------------------------------------------------------------------------------------------
+// "Not listed on its board, by a read that worked" and "its page says closed" are facts, and code applies them. No age limit, word
+// list, score or formula closes a job. A form that is being filled, is filled, or may be out is never touched, nor a page the person
+// was sent to.
+const formMayBeOut = (job, now) => Boolean(job.fillReady || job.mayAt || job.unknownSend || job.submitNow || job.siteShownAt || job.openedAt || inFlight(job, now));
+// The saved jobs whose boards are read: those that can be used now, those in an open first-run pick, and each closed one that the
+// person picked or was asked about, so that it comes back when its board lists it again.
+export function checkSet(state, profile, overlay, now = Date.now()) {
+  const today = periodStart(now);
+  const applied = importMatcher(state);
+  const usable = Object.values(state.jobs).filter((j) => PLAN_STATES.includes(j.status) && !j.left && !awaitsKeep(state, j) && !notForThem(j) && !applied(j)).sort(byMarkThenScore);
+  const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
+  const reviewed = usable.filter((j) => j.status === 'reviewed');
+  const inPick = pickPending(state) ? pickShown(state).filter((j) => PLAN_STATES.includes(j.status)) : [];
+  const set = new Set([...usable.filter((j) => j.status !== 'reviewed'), ...(limit === null ? reviewed : reviewed.slice(0, limit)), ...plannedJobs(state, profile, overlay, now), ...inPick]);
+  const back = Object.values(state.jobs).filter((j) => (j.closed || {}).asked);
+  return [...[...set].filter((j) => !formMayBeOut(j, now) && !(Date.parse(j.firstSeen) >= today)), ...back];
+}
+// Sets a job to `closed`, with why. Its yes goes: nothing is sent for a job the person was told we took out. Returns false, with
+// nothing changed, for a job past the list.
+export function closeJob(state, job, { why, closedPage = false, now = Date.now() }) {
+  // A closed page is the helper's own read of the form it holds, so only a send with no known result keeps that job as it is.
+  if (!PLAN_STATES.includes(job.status) || (closedPage ? job.unknownSend : formMayBeOut(job, now))) return false;
+  // What the person did with it: it decides whether the short report tells them.
+  const asked = job.kept ? 'picked' : state.approvals[job.key] ? 'said yes to' : job.approvalShown || (job.sheet && ['prepared', 'apply_ready'].includes(job.status)) ? 'were asked about' : null;
+  const at = new Date(now).toISOString();
+  delete state.approvals[job.key];
+  if (state.shownApprove && state.shownApprove.sheets) delete state.shownApprove.sheets[job.key];
+  Object.assign(job, { status: 'closed', statusAt: at, closed: { why, asked }, parked: null, awaitingApproval: false, needsWriting: false, inFlight: null, submitNow: null, fillReady: null, approvalShown: null });
+  if (closedPage) { job.sheet = null; job.questions = null; delete job.questionsTried; }
+  bump(job);
+  return true;
+}
+// The one place where the board fact is applied (`J work --commit`, after the board reads).
+export function takeOutUnlisted(state, now = Date.now()) {
+  const today = periodStart(now);
+  const applied = importMatcher(state);
+  const unlisted = (b) => Boolean(b && b.says === 'not_listed' && !b.anyway && Date.parse(b.at) >= today);
+  return Object.values(state.jobs).filter((j) => !j.left && unlisted(j.boardSays) && !applied(j) && closeJob(state, j, { why: 'its board no longer lists it', now })).map((j) => j.key);
+}
+// The jobs the person picked or was asked about that closed, and not yet told: one line each, once.
+export const untoldClosed = (state) => Object.values(state.jobs).filter((j) => (j.closed || {}).asked && !j.closed.told);
+export const closedLine = (j) => `I took out ${j.title} at ${j.company}, which you ${j.closed.asked}: ${j.closed.why}. Say "try it anyway" to keep it.`;
 
 // ---- the first-run pick ----------------------------------------------------------------------------------------------------------
 // The jobs the pick can show: passed the check and reviewed, not left, not one the person already applied to (an import), best first
@@ -577,7 +621,7 @@ export function waitingSetRaw(state) {
 }
 
 // Every part of a push is a phrase a person understands, never an internal reason code.
-const STOP_PHRASE = { no_apply: 'no way to apply on the page', captcha: 'a bot check', login: 'a sign-in', email_code: 'a verification code', assessment: 'an assessment', account: 'an account to create', upload_blocked: 'the resume could not be attached', needs_facts: 'a missing answer', unknown_field: 'a question it cannot answer', forbidden_field: 'a form question that could not be read', ai_use_never: 'a form that requires you to confirm no AI was used (you said not to confirm it)', same_label: 'two fields with the same name on the form', sent_unknown: 'I can\'t tell if it went out', fill_problem: 'a field that did not fill right', injection_suspected: 'text aimed at AI tools', new_answer_needs_yes: 'a written answer waiting for your yes', needs_resume_file: 'a resume file', form_changed: 'a form that changed', referral_pending: 'a referral you are waiting for' };
+const STOP_PHRASE = { closed: 'the page says the job is closed', no_apply: 'no way to apply on the page', captcha: 'a bot check', login: 'a sign-in', email_code: 'a verification code', assessment: 'an assessment', account: 'an account to create', upload_blocked: 'the resume could not be attached', needs_facts: 'a missing answer', unknown_field: 'a question it cannot answer', forbidden_field: 'a form question that could not be read', ai_use_never: 'a form that requires you to confirm no AI was used (you said not to confirm it)', same_label: 'two fields with the same name on the form', sent_unknown: 'I can\'t tell if it went out', fill_problem: 'a field that did not fill right', injection_suspected: 'text aimed at AI tools', new_answer_needs_yes: 'a written answer waiting for your yes', needs_resume_file: 'a resume file', form_changed: 'a form that changed', referral_pending: 'a referral you are waiting for' };
 export const plainReason = (r) => STOP_PHRASE[r] || String(r).replace(/_/g, ' ');
 const HELD_PHRASE = { chrome_disconnected: 'Claude in Chrome lost its connection', no_chrome_tools: 'Claude in Chrome is not available in this session', stopped: 'a job stopped' };
 export const plainHeld = (reason, detail = '') => `${HELD_PHRASE[reason] || String(reason).replace(/_/g, ' ')}${detail ? ` (${String(detail).replace(/_/g, ' ')})` : ''}`;

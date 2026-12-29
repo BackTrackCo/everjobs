@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { bump, companyTitleKey, normLabel } from './store.mjs';
+import { bump, companyTitleKey, normLabel, reopen } from './store.mjs';
 import { parseBoardUrl } from './boards.mjs';
 
 // gh_jid is kept: on an employer's own page it names the job.
@@ -155,6 +155,7 @@ export function mergeJobs(state, swept, nowIso) {
       const other = j.foundBy && existing.foundBy && j.foundBy !== existing.foundBy ? [...new Set([...(existing.alsoFoundBy || []), j.foundBy])] : existing.alsoFoundBy;
       Object.assign(existing, { ...j, salary, key, hash: changed ? h : existing.hash, lastSeen: nowIso, foundBy: existing.foundBy || j.foundBy, ...(other ? { alsoFoundBy: other } : {}), status: existing.status, firstSeen: existing.firstSeen, parked: existing.parked, fit: existing.fit, mark: existing.mark, contactTitles: existing.contactTitles, fitLine: existing.fitLine, warnings: existing.warnings, reviewedHash: existing.reviewedHash, statusAt: existing.statusAt, ...kept });
       index(existing);
+      if (existing.closed && (existing.boardSays || {}).listed === false && (onBoard(j) || (j.employerPosting || {}).jobId)) reopen(existing, { listed: true });
       if (changed) {
         if (existing.reviewedHash) existing.reviewAgain = true;
         bump(existing); // new data for this job: a changed posting

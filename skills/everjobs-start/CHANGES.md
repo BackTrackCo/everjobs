@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A saved job is closed when its board no longer lists it or its application page says it is closed. Boards are read once a day, when the work list runs, and a board that is down removes nothing. A job that its board lists again comes back when a search or a pasted link finds it there, or the daily read does for one you picked or were asked about. You can also ask for it. The report names one you picked or were asked about, with the reason. A form that is being filled, or may be out, is left alone.
 - Long forms are read whole: a long school list no longer hides the questions after it, and in a city or school box a suggestion gets clicked. When a list does not hold your school, the form's own "Other" or "Not listed" is taken.
 - A form that is read again keeps the choices of a list it did not open again, so you are not asked for the same agreement twice.
 - `--help` and `-h` on any `J` command print its usage and change nothing: a command such as `start record --help` no longer saves a setup, and no state or update check is written.

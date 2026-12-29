@@ -39,6 +39,14 @@ export const pickLapsed = (state, profile = {}, now = Date.now()) => {
   const pick = (state.start || {}).pick || {};
   return pick.status === 'pending' && Boolean(pick.shownAt) && periodStart(now, frequencyOf(profile)) > Date.parse(pick.shownAt);
 };
+// Back from `closed`: its board lists it again, or the person asked. The same "not listed" does not close it again.
+export function reopen(job, { listed = false } = {}) {
+  if (listed) job.boardSays = { ...job.boardSays, says: 'listed', listed: true };
+  else if (job.boardSays && job.boardSays.listed === false) job.boardSays.anyway = true;
+  Object.assign(job, { status: job.mark ? 'reviewed' : 'new', statusAt: new Date().toISOString() });
+  delete job.closed;
+  bump(job);
+}
 // The jobs the person kept that are still live: passed the check and not done with (sent, closed or skipped).
 export const keptLive = (state) => Object.values(state.jobs).filter((j) => j.kept && passedCheck(j) && !graph().terminal.includes(j.status));
 export function awaitsKeep(state, job) {
@@ -421,7 +429,7 @@ export function compactState(state, now = Date.now()) {
   for (const l of state.leads || []) if (l && l.status !== 'new' && 'postText' in l) delete l.postText;
   for (const [key, j] of Object.entries(state.jobs || {})) {
     if (!j || !PRUNE_STATUSES.has(j.status)) continue;
-    if (!j.appliedImport && typeof j.desc === 'string' && j.desc.length > ENDED_TEXT_KEEP) j.desc = `${j.desc.slice(0, ENDED_SIDE).trimEnd()} ... ${j.desc.slice(-ENDED_SIDE).trimStart()}`;
+    if (!j.appliedImport && !j.closed && typeof j.desc === 'string' && j.desc.length > ENDED_TEXT_KEEP) j.desc = `${j.desc.slice(0, ENDED_SIDE).trimEnd()} ... ${j.desc.slice(-ENDED_SIDE).trimStart()}`;
     const ts = Date.parse(j.statusAt || j.lastSeen || j.firstSeen || '');
     if (!Number.isFinite(ts) || now - ts <= PRUNE_JOB_MS) continue;
     delete state.jobs[key];

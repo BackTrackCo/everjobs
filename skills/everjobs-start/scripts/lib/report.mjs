@@ -1,4 +1,4 @@
-import { notifyLine, pickList, plannedJobs, stillLeft } from './work.mjs';
+import { closedLine, notifyLine, pickList, plannedJobs, stillLeft, untoldClosed } from './work.mjs';
 import { filledCheck } from './fillonly.mjs';
 import { dmLink, emailConsentCurrent, handleIn, mailto, due as pendingEmails, emailState } from './email.mjs';
 import { graph } from './graph.mjs';
@@ -212,6 +212,7 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
     for (const j of done) L.push(`- ${scoreOf(j)} | ${j.title}, ${j.company} | ${sentWords(j)}`, ...(justSent(j) ? mineLines(j) : []));
     if (done.some(justSent)) L.push('', SENT_ALL);
   }
+  for (const j of untoldClosed(state)) L.push('', closedLine(j));
   const readyYes = jobs.filter((j) => ((j.status === 'apply_ready' && j.sheet) || (j.status === 'prepared' && j.awaitingApproval)) && j.employerPosting && live(j) && wantsForm(j) && yesNeeded(state, profile, j, overlay)).sort(byMarkThenScore);
   L.push(...toSeeLines(toSee(state, profile), profile, since));
   if (readyYes.length) {
@@ -326,6 +327,9 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
     L.push('', `## First application on a new site (${firstHosts.length})`);
     for (const h of firstHosts) L.push(`- first application on ${h.host}: ${h.title}, ${h.company}`);
   }
+  for (const j of untoldClosed(state)) L.push('', closedLine(j));
+  const shut = jobs.filter((x) => x.closed && !(x.closed.asked && !x.closed.told));
+  if (shut.length) L.push('', `## Closed (${shut.length})`, ...shut.slice(-40).map((x) => `- ${x.title}, ${x.company}: ${x.closed.why}`));
   const readyYes = jobs.filter((j) => j.status === 'apply_ready' && j.sheet && j.employerPosting && live(j) && wantsForm(j) && yesNeeded(state, profile, j, overlay)).sort(byMarkThenScore);
   L.push(...toSeeLines(see, profile || {}, null));
   if (readyYes.length) {
