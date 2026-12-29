@@ -363,7 +363,8 @@ function settings() {
     const givenFor = [job.company, e.office || job.rawLocation || [job.city, job.country].filter(Boolean).join(', ')].filter(Boolean).join(', ') || (e.perJob && e.source);
     return { q: e.q, answer: e.answer, ...(e.perJob ? { perJob: true } : {}), ...(givenFor ? { givenFor } : {}), ...(isFirst(e) ? { firstOption: true } : {}) };
   });
-  const writing = ['rules', 'samples'].map((n) => path.join(root(), 'writing', `${n}.md`)).filter(mtime);
+  // Samples that they kept private are not handed over.
+  const writing = ['rules', ...(obj(obj(all.state.consent).excerpts).hash ? ['samples'] : [])].map((n) => path.join(root(), 'writing', `${n}.md`)).filter(mtime);
   return { ok: true, document: documentFile(), widest: older || null, profile, rules: all.rules, lessons: all.lessons, note: str(all.prefs.note) || null, answers, textsLeftOut: all.answers.length - typed.length, writing, contacts: obj(all.state.contacts), leads: leadsOf(all.state).filter(([, l]) => l.intro).map(([key, l]) => ({ key, status: l.status, draft: l.intro })), events: obj(obj(all.state.events).items), ...(hasOld() ? summary(all) : {}), ...(older?.noResume ? { resume: 'missing' } : {}) };
 }
 

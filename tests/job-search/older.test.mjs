@@ -254,3 +254,13 @@ test('"only fill it" for one company stays through the move and is told', () => 
   assert.equal(h.check({ ask: 'Globex (globex.com, only fill)' }).ok, true);
   assert.match(h.stored().notes[0].tell.join(' '), /press submit yourself stay so: Globex/);
 });
+
+test('writing samples are listed only when they allowed the excerpts', () => {
+  const listed = (consent) => { const h = old({ st: state({ consent }) });
+    const dir = path.join(h.own.TENJIN_SKILLS_DIR, 'writing');
+    fs.mkdirSync(dir);
+    for (const [name, text] of [['samples.md', 'A private letter.'], ['rules.md', 'Short.']]) fs.writeFileSync(path.join(dir, name), text);
+    h.move(); return h.must('older').writing.map((f) => path.basename(f)); };
+  assert.deepEqual(listed(YES), ['rules.md']);
+  assert.deepEqual(listed({ ...YES, excerpts: { hash: 'abc', at: AT } }), ['rules.md', 'samples.md']);
+});
