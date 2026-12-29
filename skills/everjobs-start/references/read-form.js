@@ -88,8 +88,16 @@
     const inline = els.map((el) => clean(parts(el).filter((n) => n.nodeType === 3 || getComputedStyle(n).display.startsWith('inline')).map(text).join(''))).join(' ');
     return clean(inline) || els.map(own).join(' ');
   };
+  // A list that the page draws itself: its options come only when it opens, and what stands in it may be a choice, a prompt or typed words.
+  const drawn = (c) => c.matches('[role=combobox]') && !c.matches('select');
+  const shows = (c) => {
+    let n = c;
+    while (n.parentElement !== document.body && n.parentElement.children.length === 1) n = n.parentElement;
+    const beside = [...n.parentElement.children].filter((s) => s !== n && !s.matches('label') && !s.querySelector(CONTROL));
+    return clean([c.value || '', ...beside.map(text)].join(' '));
+  };
   // What the form holds now: an empty box is '', no pick is [] or false. No value when it cannot be read from the
-  // control (a password is never read, a file input or a dropdown the page draws itself may hold nothing though one was chosen).
+  // control (a password is never read, a file input or a list the page draws itself says only what it `shows`).
   const picked = (m) => Boolean(m.checked) || m.getAttribute('aria-checked') === 'true' || m.getAttribute('aria-pressed') === 'true';
   const held = (members, group) => {
     const c = members[0];
@@ -100,7 +108,7 @@
       const chosen = [...c.selectedOptions].filter((o) => o.value !== '').map((o) => clean(o.textContent));
       return c.multiple ? chosen : chosen[0] ?? '';
     }
-    if (c.matches('[role=combobox]') && !c.value) return undefined;
+    if (drawn(c)) return undefined;
     return pieces(c.matches('input, textarea') ? c.value : c.innerText.trim());
   };
   const read = [...groups.values()].map((members) => {
@@ -137,6 +145,7 @@
       label: pieces(bare(words)), required, type,
       ...(c.maxLength > 0 ? { maxLength: c.maxLength } : {}),
       ...(options.length ? { options: hundreds(options.map(pieces)) } : {}),
+      ...(drawn(c) ? { drawn: true, shows: pieces(shows(c)) } : {}),
       ...(value === undefined ? {} : { value }),
     };
     return { field, members, group };
@@ -152,5 +161,21 @@
   });
   // Every application marks something. A form where nothing came out required has marks this script cannot see, so it states none.
   if (!fields.some((f) => f.required)) for (const f of fields) delete f.required;
-  return fields;
+  // The frames that show now. A site loads its bot check hidden with every form, and only `read_page` names such a frame.
+  const frames = [...document.querySelectorAll('iframe')].flatMap((f) => {
+    const { width, height, right, bottom } = f.getBoundingClientRect();
+    const shows = width > 1 && height > 1 && right + scrollX > 0 && bottom + scrollY > 0 && f.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+    return shows ? [{ title: clean(f.title), size: `${Math.round(width)}x${Math.round(height)}` }] : [];
+  });
+  // Each field says its number of how many, so a list that was cut on its way shows it. The browser tool passes on 50 KB: the longest
+  // lists of options give way before that, and `many` says how long such a list is.
+  const out = { fields: fields.map((f, i) => ({ n: `${i + 1}/${fields.length}`, ...f })), frames };
+  const bytes = (v) => new TextEncoder().encode(JSON.stringify(v)).length;
+  while (bytes(out) > 30000) {
+    const longest = out.fields.filter((f) => f.options).sort((a, b) => bytes(b.options) - bytes(a.options))[0];
+    if (!longest) break;
+    longest.many = longest.options.flat().length;
+    delete longest.options;
+  }
+  return out;
 })()

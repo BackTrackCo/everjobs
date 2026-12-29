@@ -88,7 +88,7 @@ test('no read-back, a part of one, an old one, one of another tab or another pag
   const part = may(h, t, { read: t.read().slice(1) });
   assert.deepEqual([part.code, part.json.why, part.json.fields.map((f) => f.id)], [4, 'required_blank', ['email']]);
   assert.equal(form.received.length, 0);
-  assert.equal(may(h, t).code, 0);
+  assert.equal(may(h, t, { read: { fields: t.read(), frames: [] } }).code, 0, 'the object that the page script returns is taken too');
   assert.equal(await t.submit(), CONFIRMATION);
   assert.equal(may(h, t).json.why, 'already_checked', 'one pass, one click');
   assert.equal(sentOps(h, CONFIRMATION).code, 0);

@@ -143,7 +143,7 @@ export function parseGreenhouseQuestions(json) {
 // The browser's field list, as `--questions` or `--live` takes it in. A field with no true or false for `required` is one whose mark
 // nobody saw: it counts as required, so the person is asked and it is never left blank in silence.
 export const unknownIsRequired = (list) => wholeFields(list).map((f) => {
-  const { value, ...field } = f; // what the page held at the read is never taken in: it is not the person's answer
+  const { value, shows, n, ...field } = f; // what the page held at the read is never taken in: it is not the person's answer
   return typeof field.required === 'boolean' ? field : { ...field, required: true, requiredUnknown: true };
 });
 
