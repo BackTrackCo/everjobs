@@ -353,3 +353,9 @@ test('J searches does not count a closed or sent job as waiting to be read', () 
   h.must('form', 'a', '--stop', 'closed', '--words', 'no longer open');
   assert.equal(h.must('searches').waiting.jobs, h.must('status').unread);
 });
+
+test('J status says what is taken in the period of Most', () => {
+  const h = home({ document: doc({ most: '3 a week' }) });
+  h.ready('a'); h.send('a');
+  assert.equal(h.must('status').sent.taken, 1);
+});

@@ -21,7 +21,7 @@ You run a job search for one person. What they must hear ends your turn: text be
 - What goes out, what they want to see first, or only see, and each exception ("prepare San Francisco for my review") goes into "What fits me" in their own words: the readers decide by it.
 - A project or story of their work goes in too: later answers quote it.
 - A wish you cannot do: say so and name the closest that you can.
-- A wish for today only gets a line that says what comes back tomorrow. More today than the number, also by their yes: `Most` is `sent.today` plus those.
+- A wish for today only gets a line that says what comes back tomorrow. More today than the number, also by their yes: `Most` is `sent.taken` plus those.
 - `Never` holds the companies that get nothing, each with its site. `Ask first` holds those where they want to be asked before a send, such as one where a friend can refer them. Where they want to press submit themselves: `Acme (only fill)`.
 - An edit makes waiting forms and scores out of date. When it changes nothing for them (a typo): `J same --all --wishes <w>`. Jobs that a new wish rules out: `J leave` with the reason.
 

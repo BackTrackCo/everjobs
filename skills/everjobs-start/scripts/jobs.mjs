@@ -148,7 +148,7 @@ const commands = {
       ok: true, now: new Date(now).toString(), document: documentFile(), ...(readOr(documentFile()) === null ? { template: path.join(SKILL, 'assets', 'how-i-apply.md') } : {}),
       ...(state.doc.before ? { documentBefore: state.doc.before } : {}),
       block: lines(ctx.block), ...(strayLines().length ? { notRead: strayLines() } : {}),
-      sent: { today: placesTaken(ctx.log, 'day', now), week: placesTaken(ctx.log, 'week', now), all: ctx.log.filter((s) => s.outcome === 'sent').length },
+      sent: { ...(ctx.block.ok && ctx.block.most ? { taken: takenIn(state, ctx.log, ctx.block.most, now) } : {}), today: placesTaken(ctx.log, 'day', now), week: placesTaken(ctx.log, 'week', now), all: ctx.log.filter((s) => s.outcome === 'sent').length },
       agreedToday: [...new Set(ctx.log.filter((s) => Date.parse(s.at) >= periodStart(now, 'day')).flatMap((s) => boxes(s.fields)))],
       ...(state.halt ? { halt: state.halt } : {}),
       ...(state.older ? { older: 'write' } : {}), ...(oldOpen ? { waits: OLD_BATCH } : {}),
