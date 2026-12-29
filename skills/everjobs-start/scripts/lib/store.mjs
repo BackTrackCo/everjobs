@@ -233,9 +233,7 @@ export function applyOp(state, op) {
       job.contactTitles = op.contactTitles && op.contactTitles.length ? [...new Set(op.contactTitles.map((x) => x.trim()))] : null;
       if (job.action !== op.action) job.actionAt = new Date().toISOString(); // the report names a job to look at once, from this time
       job.action = op.action;
-      const office = op.office ? op.office.trim() : null;
-      if (office !== job.office) job.oldOffice ||= job.office; // what is on the form was written for it (sheet.mjs)
-      job.office = office;
+      job.office = op.office ? op.office.trim() : null;
       if (state.approvals[op.key]) job.kept = true; // a yes from before `kept` was saved with it
       if (newHold(job, op.holds || [])) delete state.approvals[op.key];
       job.readHolds = (op.holds || []).reduce(addTo, []);
@@ -322,15 +320,14 @@ export function applyOp(state, op) {
       c.intro = { channel: c.channel, subject: c.channel === 'email' ? String(op.subject) : null, text, writtenAt: op.at || new Date().toISOString(), sources: [c.sourceUrl] };
       break;
     }
-    case 'draft':
-      job.drafts = { ...(job.drafts || {}), [op.field]: String(op.text) };
-      break;
     case 'approve':
       if (!job.sheet || job.sheet.hash !== op.sheetHash) throw new Error('the yes must name this job and its current sheet hash');
       if (job.sheet.passed !== true) throw new Error('the yes needs a complete sheet that passed its check');
       // `changed`: the person changed something after the page first showed it (the offer to send on their own counts only yeses with none).
       state.approvals[op.key] = { sheetHash: op.sheetHash, at: op.at || new Date().toISOString(), ...(op.changed === true ? { changed: true } : {}) };
       job.kept = true; // they want this job
+      // Our texts on it are theirs now, for this office: the writer never writes them again.
+      for (const f of job.sheet.fields || []) if (f.tag === 'new_writing' && job.form?.[f.id]) job.form[f.id].yes = job.office || '';
       break;
   }
 }

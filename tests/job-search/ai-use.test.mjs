@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fieldMapOf, mkJob, runJobs, tmpHome, byLabelSheet } from './helpers/env.mjs';
+import { formRead, mkJob, runJobs, tmpHome, byLabelSheet } from './helpers/env.mjs';
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const s = byLabelSheet(await import(`${S}sheet.mjs`));
@@ -27,7 +27,7 @@ const FORM = [peloton, airbnb, sierra, twilio];
 
 // The writer's reading of each box: Peloton's and Airbnb's say the person did not use AI; Sierra's is an attestation, Twilio's a legal term.
 const READING = { [PELOTON]: 'ai_use', [AIRBNB]: 'ai_use', [SIERRA]: 'attest', [TWILIO]: 'legal' };
-const writerMap = (qs = FORM) => ({ ...fieldMapOf(), ...Object.fromEntries(qs.map((q) => [store.normLabel(q.label), { source: READING[q.label] }])) });
+const writerMap = (qs = FORM) => ({ ...formRead(), ...Object.fromEntries(qs.map((q) => [store.normLabel(q.label), { is: READING[q.label], from: 'ask' }])) });
 const profile = { resumePath: '/r.pdf', places: ['Berlin'], facts: { first_name: 'Ada', last_name: 'Lovelace', email: 'ada@example.com' } };
 const terms = { ...profile, applyMode: 'auto_no_new', autoAllow: ['terms'] };
 const attended = { ...profile, applyMode: 'attended' };
@@ -37,7 +37,7 @@ const rows = (fields) => fields.map((f) => [f.label, f.value, f.src]);
 
 test('with no answer yet the box is never ticked, by the terms setting, the approval or an earlier yes: it asks the person; a truth statement or a policy acknowledgment is not asked as AI use', () => {
   // an earlier per-job yes to the Peloton box (J agree) is not the person's "always"
-  const job = mkJob({ status: 'prepared', fieldMap: writerMap(), acks: { [store.normLabel(PELOTON)]: 'at' } });
+  const job = mkJob({ status: 'prepared', form: writerMap(), acks: { [store.normLabel(PELOTON)]: 'at' } });
   // Sierra's attestation is covered by the approval and asked in fill-only; Twilio's optional legal term is left blank by the terms
   // setting and asked without it
   const ai = [[PELOTON, 'ai_use'], [AIRBNB, 'ai_use']];
@@ -49,7 +49,7 @@ test('with no answer yet the box is never ticked, by the terms setting, the appr
 });
 
 test('"always" picks the form\'s own agreeing option; "never" picks its own decline and stops a required box that has no decline; a truth statement or a policy acknowledgment follows neither', () => {
-  const job = mkJob({ status: 'prepared', fieldMap: writerMap() });
+  const job = mkJob({ status: 'prepared', form: writerMap() });
   // Sierra's attestation is ticked by the approval, as any attestation; Twilio's policy acknowledgment is asked as a legal term
   const yes = s.buildSheet({ job, questions: FORM, profile: attended, overlay: said('always') });
   assert.deepEqual([rows(yes.fields), yes.unanswered.map((u) => [u.label, u.ack])], [[[PELOTON, 'Yes', 'ai_use'], [AIRBNB, 'I agree', 'ai_use'], [SIERRA, 'checked', 'attest']], [[TWILIO, 'legal']]]);
@@ -86,7 +86,7 @@ const aiRules = () => J('rules').json.filter((r) => r.effect === 'ai_use').map((
 
 test('a pick from the AI use card saves the choice the person picked: a value that reverses it, "Skip this job", or a label no card offers saves nothing', () => {
   const jobs = [peloton, airbnb].map((q, i) => {
-    const j = mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${i + 10}`, company: ['Peloton', 'Airbnb'][i], status: 'prepared', questions: [q], fieldMap: writerMap([q]) });
+    const j = mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${i + 10}`, company: ['Peloton', 'Airbnb'][i], status: 'prepared', questions: [q], form: writerMap([q]) });
     return { ...j, sheet: { ...s.buildSheet({ job: j, questions: [q], profile: attended, overlay: NONE }), passed: false } };
   });
   reset(jobs, attended);
@@ -104,7 +104,7 @@ test('a pick from the AI use card saves the choice the person picked: a value th
 test('the live read\'s ai_use reading outlasts a rebuild: the pick, a rule for another company, and a later read that names no kind or calls the box legal keep the form\'s own "No"', () => {
   const key = 'https://boards.greenhouse.io/peloton/jobs/8399937';
   // a sheet prepared before ai_use, which read Peloton's box as a legal term: the terms setting ticked it "Yes"
-  const old = mkJob({ key, company: 'Peloton', status: 'apply_ready', questions: [peloton], fieldMap: { ...fieldMapOf(), [store.normLabel(PELOTON)]: { source: 'legal' } } });
+  const old = mkJob({ key, company: 'Peloton', status: 'apply_ready', questions: [peloton], form: { ...formRead(), [store.normLabel(PELOTON)]: { is: 'legal', from: 'ask' } } });
   const seed = () => reset([{ ...old, sheet: { ...s.buildSheet({ job: old, questions: [peloton], profile: terms, overlay: NONE }), passed: true } }], terms);
   const asAi = file('live-peloton-ai.json', [{ ...peloton, kind: 'ai_use' }]);
   const box = () => rows(store.loadState().jobs[key].sheet.fields);

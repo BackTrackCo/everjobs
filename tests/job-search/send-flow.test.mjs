@@ -36,9 +36,10 @@ const reset = (jobs = [], profile = BASE, extra = () => {}) => {
 test('the approval page shows what goes out in the person\'s name, and its yes counts only for the form shown', () => {
   const fields = [
     { label: 'Email', value: 'a@b.test', tag: 'fact', required: true },
-    { label: 'Work authorization', value: 'Canadian, needs TN for the US', tag: 'new_writing', required: true },
-    { label: 'When can you start?', value: 'In 2 weeks', tag: 'answer', required: true },
-    { label: 'Expected salary in euros', value: '90000', tag: 'answer', required: true },
+    { label: 'Work authorization', value: 'Canadian, needs TN for the US', tag: 'fact', src: 'said', required: true },
+    { label: 'Pick one', value: 'Evenings', tag: 'fact', src: 'said', required: true },
+    { label: 'When can you start?', is: 'start_date', value: 'In 2 weeks', tag: 'answer', required: true },
+    { label: 'Expected salary in euros', is: 'wanted_pay', value: '90000', tag: 'answer', required: true },
     { label: 'Why us?', value: 'Your inference work is the next step for me.', tag: 'new_writing', required: true },
   ];
   const a = ready(1, { sheet: { hash: 'h1', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields } });
@@ -46,11 +47,12 @@ test('the approval page shows what goes out in the person\'s name, and its yes c
   const card = J('ask', 'approve').json;
   assert.equal(card.questions.length, 1);
   const page = card.questions[0].question;
-  assert.match(page, /Work status, "Work authorization": Canadian, needs TN for the US/);
+  assert.match(page, /From what you told me, "Work authorization": Canadian, needs TN for the US/);
+  assert.match(page, /From what you told me, "Pick one": Evenings/, 'also an answer that no topic names');
   assert.match(page, /Software Engineer · on jobs\.site1\.test/, 'the site the answers go to');
   assert.match(page, /Start date: In 2 weeks/);
   assert.match(page, /Pay: 90000/);
-  assert.match(page, /I wrote this, check it:\nWhy us\? "Your inference work is the next step for me\."/, 'the writer\'s answer is marked; the work answer shows as the work status');
+  assert.match(page, /I wrote this, check it:\nWhy us\? "Your inference work is the next step for me\."/, 'only the text the writer wrote is marked as ours');
   assert.doesNotMatch(page, /a@b\.test/, 'a fact from the profile is not what the page asks about');
   // "Change something": the answer changes (the sheet is built again), the old page no longer counts, and the page is shown again
   store.updateState((s) => { s.jobs[a.key].sheet = { ...s.jobs[a.key].sheet, hash: 'h1b', fields: s.jobs[a.key].sheet.fields.map((f) => (f.label === 'Why us?' ? { ...f, value: 'I like fast models.' } : f)) }; });

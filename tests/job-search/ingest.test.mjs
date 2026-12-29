@@ -98,3 +98,16 @@ test('the ingest command reads a file; a broken file holds, exits 4 and never th
   assert.equal(r.code, 4);
   assert.match(r.json.held[0], /not an object/);
 });
+
+test('each hand-in shape in the helper guides passes as it is written, with only its blanks filled in', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const guide = (f) => fs.readFileSync(path.join(path.resolve(import.meta.dirname, '..', '..'), 'skills', 'everjobs-start', 'references', f), 'utf8');
+  const shapes = ['find.md', 'posts.md', 'page.md'].flatMap((f) => [...guide(f).matchAll(/```json\n([\s\S]*?)\n```/g)].map((m) => JSON.parse(m[1])));
+  assert.deepEqual(shapes.map((s) => s.need), ['web_search', 'job_postings', 'hn_hiring_posts', 'careers_page']);
+  const [, posting, posts] = shapes;
+  for (const p of [...posting.postings, ...posts.postings]) Object.assign(p, { title: 'Engineer', employer: 'Acme', sourceUrl: 'https://acme.test/1', applyLinks: [{ ...p.applyLinks[0], url: 'https://acme.test/1' }] });
+  posts.batch = ['hn:100'];
+  posts.outcomes[0].url = 'hn:100';
+  for (const s of shapes) assert.equal(ing.validateIngest(s), null, `${s.need}: the file as written passes`);
+});

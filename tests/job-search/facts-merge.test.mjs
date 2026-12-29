@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { TEST_SOURCES, fieldMapOf, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { TEST_SOURCES, formRead, mkJob, runJobs, tmpHome, writerReads } from './helpers/env.mjs';
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
@@ -49,22 +49,23 @@ test('the same fact asked by two forms is one page that names both jobs and fill
   assert.equal(J('ask', 'facts').json.count, 0, 'nothing left to ask');
 });
 
-test('a fact the profile or an earlier answer already gives is never asked', () => {
+test('a fact the profile already gives is never asked, and an answer from one form reaches the writer with the next one', () => {
   reset({ facts: { first_name: 'Pat', last_name: 'Example', email: 'pat@example.test', current_company: 'Placeholder Corp', school: 'Example University' } });
   prepared(3, 'Acme Placeholder', [q('Current company'), q('School')]);
   assert.equal(J('ask', 'facts').json.count, 0);
-  // an earlier answer fills a later form
   reset();
-  const a = prepared(4, 'Acme Placeholder', [sel('Are you open to relocation?', ['Yes', 'No'])]);
+  prepared(4, 'Acme Placeholder', [sel('Are you open to relocation?', ['Yes', 'No'])]);
   const asked = J('ask', 'facts');
   assert.equal(asked.json.count, 1);
   const ans = J('facts', 'answer', asked.json.cards[0].ids[0], 'Yes');
   assert.equal(ans.code, 0, ans.stdout);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'answers.json'), 'utf8')).entries.length, 1, ans.stdout);
-  const b = prepared(5, 'Beta Placeholder', [sel('Are you open to relocation?', ['Yes', 'No'])]);
-  assert.equal(J('ask', 'facts').json.count, 0, 'the same question is answered from the earlier answer');
-  assert.equal(store.loadState().jobs[b.key].sheet.passed, true);
-  assert.ok(a.key);
+  assert.deepEqual([ans.json.jobs[0].missing, J('ask', 'facts').json.count], [0, 0]);
+  // another form words it another way: the writer sees what they said, and for which job
+  const MOVE = 'Would you move for this job?';
+  const b = mkJob({ key: 'https://boards.greenhouse.io/co5/jobs/5', status: 'shortlisted', company: 'Beta Placeholder', questions: [sel(MOVE, ['Yes', 'No'])], form: {} });
+  store.updateState((s) => { s.jobs[b.key] = b; });
+  J('work');
+  assert.match(writerReads(J('write-prompt', '--round').json), /"earlierAnswers":\[\{"question":"are you open to relocation","answer":"Yes","givenFor":"Acme Placeholder/);
 });
 
 // ---- an answer given for one job never fills another job's form ---------------------------------------------------------------
@@ -77,9 +78,9 @@ test('a question about pay that is not the pay they want is asked for each job a
   const NOW = 'Current base salary';
   const SUITS = 'Does our salary range suit you?';
   // the writer's map for these two questions
-  const fieldMap = fieldMapOf({ ...TEST_SOURCES, [NOW]: 'other_pay', [SUITS]: 'other_pay' });
-  const a = prepared(48, 'Acme Placeholder', [q(NOW), q(SUITS)], { fieldMap });
-  const b = prepared(49, 'Beta Placeholder', [q(NOW), q(SUITS)], { fieldMap });
+  const form = formRead({ ...TEST_SOURCES, [NOW]: 'other_pay', [SUITS]: 'other_pay' });
+  const a = prepared(48, 'Acme Placeholder', [q(NOW), q(SUITS)], { form });
+  const b = prepared(49, 'Beta Placeholder', [q(NOW), q(SUITS)], { form });
   assert.deepEqual([fieldOf(a, NOW), fieldOf(a, SUITS)], [undefined, undefined]);
   const ids = J('ask', 'facts').json.cards.flatMap((c) => c.ids);
   assert.equal(ids.length, 4, 'each job asks its own');

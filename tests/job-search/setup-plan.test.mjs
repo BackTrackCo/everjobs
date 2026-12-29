@@ -113,8 +113,8 @@ test('Send automatically: J ask auto is one short card whose answer is the saved
   const says = (on, text, why) => {
     assert.equal(text.includes('tick the legal checkboxes'), on.includes('terms'), `${why}: ${text}`);
     assert.equal(text.includes('with answers I write'), on.includes('answers'), `${why}: ${text}`);
-    assert.equal(text.includes('other new answers I write wait') || text.includes('Other new answers I write wait'), !on.includes('answers'), `${why}: ${text}`);
-    assert.match(text, /pay answer/, 'the one exception is said in every case');
+    assert.equal(/texts I write, like "Why us\?", wait/i.test(text), !on.includes('answers'), `${why}: ${text}`);
+    assert.match(text, /answers that come from what you told me/, 'what always goes out from their words is said in every case');
   };
   fresh({ ...profile, resumeText: 'x' });
   const none = record('--mode', 'auto_no_new');
