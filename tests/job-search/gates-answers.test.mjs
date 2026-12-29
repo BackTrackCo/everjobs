@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { home, PERSON, doc, field, words, FIELDS, ANSWERS, FREE, RESUME, seen, WHY } from './helpers/env.mjs';
+import { home, PERSON, doc, field, words, FIELDS, ANSWERS, FREE, RESUME, seen, WHY, tmp, within } from './helpers/env.mjs';
+import { makeAnswers, makeForm } from '../../skills/everjobs-start/scripts/lib/form.mjs';
 
 const refused = (h, r, label = '') => {
   assert.equal(r.ok, false, `${label} ${JSON.stringify(r)}`);
@@ -327,4 +328,47 @@ test('a resume that is only text goes up by the words of the person and not with
   const words = ANSWERS.map((x) => (x.by === 'resume' ? { ...x, words: 'The text file is fine for employers.' } : x));
   assert.equal(h.answers('b', words).ok, true, JSON.stringify(h.answers('b', words)));
   assert.equal(h.start('b').ok, true);
+});
+
+test('what a form and its answers refuse', async (t) => {
+  const own = { TENJIN_SKILLS_DIR: tmp('everjobs-refuse-'), CLAUDE_PROJECT_DIR: process.cwd() };
+  const job = { url: 'https://jobs.example.org/1', company: 'Acme', title: 'Engineer', hash: 'p' };
+  const text = { document: 'Robin Vale. No. Show me this one.', resume: 'Robin Vale', wishes: 'w' };
+  const PAGE = 'https://jobs.example.org/1/apply';
+  const choice = { type: 'multi_value_single_select', options: ['Yes', 'No'] };
+  const legal = (more) => field('q', 'Do you agree?', { kind: 'legal', text: 'The terms.', ...more });
+  // a form that is refused whole
+  const forms = [
+    ['no fields', [], PAGE, 'no_fields'],
+    ['no page', [field('q', 'Name')], 'http://jobs.example.org/1/apply', 'no_page'],
+    ['unknown kind of a field', [field('q', 'Name', { kind: 'nonsense' })], PAGE, 'unknown_kind'],
+    ['required not said', [field('q', 'Name', { required: undefined })], PAGE, 'required_not_said'],
+    ['no question', [field('q', '*')], PAGE, 'no_question'],
+  ];
+  for (const [name, fields, url, why] of forms) {
+    await t.test(name, () => assert.throws(() => makeForm(job, url, fields), (e) => e.out?.why === why));
+  }
+  const answers = (f, given, more) => within(own, () => makeAnswers({ ...job, form: makeForm(job, PAGE, [f]) }, given, text, null, more));
+  // one answer that is not taken
+  const bad = [
+    ['unknown kind of an answer', field('q', 'Name'), { kind: 'nonsense', by: 'words', value: 'Robin Vale', words: 'Robin Vale' }, /^kind is one of/],
+    ['empty letter', field('q', 'Cover letter', { type: 'input_file' }), { by: 'letter', value: ' ', name: 'Robin Vale' }, /^the value is empty/],
+    ['empty value', field('q', 'Name'), { by: 'words', value: '', words: 'Robin Vale' }, /^the value is empty/],
+    ['own text for a choice', field('q', 'Why us?', choice), { kind: 'open', by: 'written', value: 'Yes' }, /^a choice is not an open question/],
+    ['decline on an optional box', legal({ ...choice, required: false }), { by: 'decline', value: 'No', words: 'No' }, /^an optional box stays empty/],
+    ['decline with no option of the form', legal(), { by: 'decline', value: 'No', words: 'No' }, /^decline takes the form's own option/],
+  ];
+  for (const [name, f, given, problem] of bad) {
+    await t.test(name, () => assert.match(answers(f, [{ id: 'q', ...given }]).bad[0]?.problem ?? 'taken', problem));
+  }
+  // answers that are refused whole
+  const whole = [
+    ['answers that are no list', field('q', 'Name'), {}, {}, 'no_answers'],
+    ['hold words that are not in the document', field('q', 'Name'), [], { showFirst: 'never said' }, 'words_not_there'],
+    ['an answer for no field', field('q', 'Name'), [{ id: 'other', by: 'none' }], {}, 'unknown_field'],
+    ['the resume with no resume on file', field('q', 'Resume', { type: 'input_file' }), [{ id: 'q', by: 'resume' }], {}, 'no_resume'],
+  ];
+  for (const [name, f, given, more, why] of whole) {
+    await t.test(name, () => assert.throws(() => answers(f, given, more), (e) => e.out?.why === why));
+  }
 });

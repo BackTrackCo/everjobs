@@ -68,7 +68,7 @@ everjobs looks for the employer's application page. It never applies on LinkedIn
 - **Searches** use role, company and location terms. A paid search sends them to eververb. A LinkedIn profile link of yours is read through eververb only after your yes to its price.
 - **Tool suggestions** of eververb apply across Claude Code chats on this computer. When suggestions are on, eververb receives your current prompt and up to six preceding messages. Even skipped suggestions can use your balance. You can turn suggestions off separately.
 - **Writing** runs in your Claude Code session: the writer reads your resume, your document, the posting and the form.
-- **Applications** send form answers and uploads to the employer. An email goes through your own mail tool, only to an address published in a hiring post. You see it first unless you said that emails go out on their own too.
+- **Applications** send form answers and uploads to the employer. An email goes through your own mail tool, only to an address published in a hiring post, or to your referrer when you ask and say yes. You see it first unless you said that emails go out on their own too.
 - **Remote Control** stores the session transcript on Anthropic’s servers to sync your devices.
 
 ## Updates and removal
