@@ -206,7 +206,7 @@ test('a whole text that a reader hands in while it reads is judged after one mor
   assert.deepEqual([again.text, again.place], [['The whole posting of a billing engineer.'], 'Toronto']);
   assert.equal(rank(again.rev).ranked, 1);
   web('Another snippet');
-  assert.deepEqual([JSON.parse(fs.readFileSync(h.must('read', '--file', file).file, 'utf8')).jobs[0].text, listed(h, key).alone], [['The whole posting of a billing engineer.'], true]);
+  assert.deepEqual([JSON.parse(fs.readFileSync(h.must('read', '--file', file).file, 'utf8')).jobs[0].text, listed(h, key).alone], [['The whole posting of a billing engineer.'], ['only on a site I never open']]);
 });
 test('J same --all stamps only the scores that were good for the version just before', () => {
   const h = home({ document: doc({ text: fitting('Backend wrok.') }) });

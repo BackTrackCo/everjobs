@@ -220,9 +220,9 @@ test('empty entries in the old lists stop nothing', () => {
 test('the sites of a company where they only fill are held under Ask first', () => {
   const h = old({ rules: [{ effect: 'fill_only', value: { name: 'Hooli', domains: ['www.hooli.com'] }, words: 'fill Hooli only' }] });
   h.move();
-  assert.deepEqual(h.must('older').widest.askFirst, [{ name: 'Hooli', sites: ['hooli.com'] }]);
+  assert.deepEqual(h.must('older').widest.askFirst, [{ name: 'Hooli', sites: ['hooli.com'], fill: true }]);
   assert.match(h.check({ ask: 'Hooli' }).say, /"Ask first".*hooli\.com/);
-  assert.equal(h.check({ ask: 'Hooli (hooli.com)' }).ok, true);
+  assert.equal(h.check({ ask: 'Hooli (hooli.com, only fill)' }).ok, true);
 });
 
 test('the note tells that waiting forms keep their answers and their yes, and counts no form that went out', () => {
