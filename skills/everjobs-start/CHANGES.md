@@ -22,6 +22,7 @@ What is different:
 - Paid sources are offered once, and EverVerb's own spending limits hold for them. What you paid for before stays on. A LinkedIn profile link can be read as your resume, after your yes to its price.
 - A second resume can serve one kind of job, and a form that asks for a cover letter file gets one.
 - The paid writer is gone. Text samples go into your document as examples of how you write.
+- Forms are answered from everything you said, in your document and your resume. You are asked only what they don't settle. Correct what you said, and every form that is not sent yet gets the new answer first.
 
 ## 0.1.0
 

@@ -54,7 +54,7 @@ The writer uses your resume and your document, including what you put there abou
 | **Fill them, you press submit** | everjobs fills the form and leaves it open for you to check and submit. |
 | **Send on its own** | Only after your own sentence about sending, everjobs applies to the jobs that fit what you told it. Say which jobs to send, which to show you first and which only to list. |
 
-Before it starts sending on its own, everjobs tells you which jobs, where and how many, and advises you to check the first filled form. It agrees to required legal terms only when you have said it may, and leaves optional boxes empty. It checks a box saying you didn't use AI only when your own words say so.
+Before it starts sending on its own, everjobs tells you which jobs, where and how many, and advises you to check the first filled form. It agrees to required legal terms only when you have said it may, and leaves optional boxes empty. It checks a box saying you didn't use AI only when your own words say so. Answers that come from what you told it, such as visa or relocation, go out without asking again. When your words do not settle one, it holds that application and goes on with the others.
 
 **If a form requires pay,** everjobs uses what you said to ask for. The lowest pay you would take is not treated as the pay to ask for. With no rule from you, it asks.
 
