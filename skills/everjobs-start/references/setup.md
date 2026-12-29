@@ -32,4 +32,4 @@ Until they pick, no job from the first list is prepared, filled or sent. Jobs fo
 
 ## The card after the pick
 
-Once the forms of the kept jobs are read (with `--no-pick`, of the first jobs), run `J ask after-pick`: one card with who can refer them, then the missing form answers. Make its cards in order and record as its `next` says, then `J ask after-pick --done`. On a wake, ask nothing: the jobs wait, one push tells them, and the card is ready when they are back.
+Once the forms of the kept jobs are read (with `--no-pick`, of the first jobs), run `J ask after-pick`: who can refer them, then the missing form answers. Do what its `next` says. On a wake, ask nothing: the jobs wait, and one push tells them.

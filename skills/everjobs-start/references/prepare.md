@@ -7,30 +7,18 @@ Planned jobs are the ones the review answered `send` or `prepare`, and the ones 
 ## Steps
 
 1. **The questions.** Code reads Greenhouse forms and builds their sheets. For any other form without a sheet, give the browser helper gate 8's task and the printed `prepare_due` item. It reads the form and builds the sheet.
-2. **The sheet.** Leave terms, AI use and demographic questions for the person's own answers.
-3. **The writer.** One call for the whole round: `J write-prompt --round`, then hand in its answer as `next` says. It gets each form as it stands, keeps what is filled, and gives every other field an answer from their words, its own text, or a question for them. Code saves that and checks the texts.
-4. **What is still open.** `J ask facts`: what neither the resume, the saved answers nor the writer could settle.
+2. **The sheet.** Leave terms and AI use for the person's own answers.
+3. **The writer.** One call for the whole round: `J write-prompt --round`, then hand in its answer as `next` says. It gets each form as it stands, keeps what is filled, and gives every other field an answer from their words, its own text, or a question for them. Code saves that.
+4. **What is still open.** `J ask facts`, then do its `next`: what neither the resume, what they said nor the writer could settle.
 5. **The check.** `J sheet check <key>`. Build again first if something changed.
 
 ## Whose answer counts
 
-- What they typed on a form stays, until they change it or ask for that one again. It holds for its job only, and so does an approved text. The writer reads what they answered for every job.
-- **Work questions** (the right to work, sponsorship, a visa, citizenship, a clearance, relocation, days in the office) are answered for each job's place, from what they said. When that does not settle one, the person is asked for that job. Write what they say into `work_status`, with the place it is about.
+- What they say about themselves is saved once, and the writer reads all of it with every form. What they typed for one form, or a text they approved, stays on that form until they change it or ask for that one again.
 - **Pay they want** lives in the note and nowhere else. The writer reads the whole note with the posting and gives the answer for this form with its reason; the yes card shows both. An optional pay field stays blank. When the note gives no pay to ask for, or only a minimum, they are asked once for all forms.
 - **`readAgain`:** something the writer read changed (the note, a fact, the resume, the posting, the office), so the waiting forms go back to it. Do its `next`. A yes stays only when the form comes back the same.
-- **What they earn or earned,** and any other question about pay, is asked for each job. Never work it out from what they want.
 - **"Referred by"** comes only from this company's referral, and **"how did you hear about us"** from where the job was found.
-- **Demographics** require the person's own words. Never suggest or infer an answer. Ask in plain text with `J eeo question --key <job>`. With `saved: true`, first match the saved words to this form's options (`J eeo answer`), and ask only for what they do not cover (`J eeo add`). An optional one can stay empty (`J eeo skip`).
-
-## Asking for form answers
-
-`J ask facts` builds the card from every prepared job, so never write your own list. Yours to judge:
-
-- When it prints `group`, which questions ask the same thing.
-- An answer with an exception: `J facts answer <id> <answer> --except <company>[,...]` asks those jobs on their own.
-- A question with `parts`, such as a month and a year: read their date in any form, and add `--parts '[{"name":"Month","value":"March"},{"name":"Year","value":"2027"}]'`, each value one of that part's own options.
-
-`J answer add --key <job>` saves their own words as the answer, for that job only.
+- **Demographics** come only from the person's own words: `J eeo add "<their words>"`. Never suggest or infer an answer.
 
 ## The writer
 

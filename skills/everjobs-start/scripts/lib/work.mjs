@@ -15,7 +15,7 @@ import { cleanupStale, isActive, batchMode } from './batch.mjs';
 import { packGroups, postFacts, postTextOf } from './postinfo.mjs';
 import { setupDue, sourcesOff, runningFeatures } from './money.mjs';
 import { emailConsentCurrent, due as pendingEmails } from './email.mjs';
-import { collectFacts, splitByOptions } from './facts.mjs';
+import { openCount, openForms } from './facts.mjs';
 import { referralListWaiting, referralWaiting } from './referral.mjs';
 import { candidateEvents, eventsDue, pendingEventPages, unseenEvents } from './events.mjs';
 import { NOTES_NEXT, notesText, notesUnseen } from './notes.mjs';
@@ -331,8 +331,7 @@ const SKIP_STEP = 'or skip it: J approve <key> --withdraw --skip "<reason>"';
 const PARK_NEXT = {
   needs_facts: 'ask its missing answers with J ask facts, and a box to agree to (terms, or AI use) with J ask approval --key <key>',
   unknown_field: 'ask the form question with J ask facts',
-  eeo_missing: 'ask the plain demographic question with J eeo question --key <key>, then J eeo set, J eeo answer or J eeo skip',
-  forbidden_field: 'the form asks for something that is never filled, or has a question that could not be read: the person applies on the page themselves, or skip it',
+  forbidden_field: 'the form has a question that could not be read: the person applies on the page themselves, or skip it',
   ai_use_never: 'the form requires, or may require, a box that says the person did not use AI, and they said not to confirm it: they apply on the page themselves, change their choice with J rules add --effect ai_use, or skip it',
   same_label: 'the form has two fields with one name and the page does not say which is which, so an answer could go in the wrong one: the person applies on the page themselves, or skip it',
   form_changed: 'build its sheet again with J sheet build, then J sheet check',
@@ -553,14 +552,13 @@ export function waitingSetRaw(state) {
   const w = {};
   const profile = readProfile();
   const overlay = loadOverlay();
-  const factGroups = collectFacts(state).flatMap(splitByOptions);
-  const inFactGroup = new Set(factGroups.flatMap((g) => g.jobs.map((x) => x.key)));
-  if (factGroups.length) w[`facts:${factGroups.length}`] = sha(canonical(factGroups.map((g) => [g.id, g.jobs.map((x) => x.key)]))).slice(0, 10);
+  const forms = openForms(state);
+  if (forms.length) w[`facts:${openCount(state)}`] = sha(canonical(forms.map((f) => [f.key, f.open.map((q) => q.id)]))).slice(0, 10);
   for (const j of Object.values(state.jobs)) {
     if (graph().terminal.includes(j.status)) continue;
     if (j.parked?.codePending) w[`park:${j.key}`] = `${j.unknownSend}|email_code|${j.company}`;
     else if (j.fillReady) w[`fill:${j.key}`] = `${j.fillReady.at}|${j.company}`;
-    else if (j.parked && stopTold(j) && !(j.parked.reasons.length === 1 && j.parked.reasons[0] === 'needs_facts' && inFactGroup.has(j.key))) w[`park:${j.key}`] = `${j.parked.key}|${j.parked.reasons.join(',')}|${j.company}`;
+    else if (j.parked && stopTold(j) && !(j.parked.reasons.length === 1 && j.parked.reasons[0] === 'needs_facts' && forms.some((f) => f.key === j.key))) w[`park:${j.key}`] = `${j.parked.key}|${j.parked.reasons.join(',')}|${j.company}`;
     else if (j.status === 'apply_ready' && j.employerPosting && wantsForm(j) && yesNeeded(state, profile, j, overlay)) w[`yes:${j.key}`] = `${j.hash}|${j.sheet && j.sheet.hash}|${j.company}`; // a corrected sheet needs a new yes: a new push
   }
   { const rw = referralWaiting(state, profile, overlay, Date.now()); if (rw.due.length) w[`referral:due:${rw.due.length}`] = sha(canonical(rw.due.map((g) => g.id))).slice(0, 10); if (referralListWaiting(state, profile) && !pickPending(state)) w['referral:list'] = 'list'; }
@@ -579,7 +577,7 @@ export function waitingSetRaw(state) {
 }
 
 // Every part of a push is a phrase a person understands, never an internal reason code.
-const STOP_PHRASE = { no_apply: 'no way to apply on the page', captcha: 'a bot check', login: 'a sign-in', email_code: 'a verification code', assessment: 'an assessment', account: 'an account to create', upload_blocked: 'the resume could not be attached', needs_facts: 'a missing answer', unknown_field: 'a question it cannot answer', forbidden_field: 'a form asking for something it never fills', ai_use_never: 'a form that requires you to confirm no AI was used (you said not to confirm it)', eeo_missing: 'a demographic question', same_label: 'two fields with the same name on the form', sent_unknown: 'I can\'t tell if it went out', fill_problem: 'a field that did not fill right', injection_suspected: 'text aimed at AI tools', new_answer_needs_yes: 'a written answer waiting for your yes', needs_resume_file: 'a resume file', form_changed: 'a form that changed', referral_pending: 'a referral you are waiting for' };
+const STOP_PHRASE = { no_apply: 'no way to apply on the page', captcha: 'a bot check', login: 'a sign-in', email_code: 'a verification code', assessment: 'an assessment', account: 'an account to create', upload_blocked: 'the resume could not be attached', needs_facts: 'a missing answer', unknown_field: 'a question it cannot answer', forbidden_field: 'a form question that could not be read', ai_use_never: 'a form that requires you to confirm no AI was used (you said not to confirm it)', same_label: 'two fields with the same name on the form', sent_unknown: 'I can\'t tell if it went out', fill_problem: 'a field that did not fill right', injection_suspected: 'text aimed at AI tools', new_answer_needs_yes: 'a written answer waiting for your yes', needs_resume_file: 'a resume file', form_changed: 'a form that changed', referral_pending: 'a referral you are waiting for' };
 export const plainReason = (r) => STOP_PHRASE[r] || String(r).replace(/_/g, ' ');
 const HELD_PHRASE = { chrome_disconnected: 'Claude in Chrome lost its connection', no_chrome_tools: 'Claude in Chrome is not available in this session', stopped: 'a job stopped' };
 export const plainHeld = (reason, detail = '') => `${HELD_PHRASE[reason] || String(reason).replace(/_/g, ' ')}${detail ? ` (${String(detail).replace(/_/g, ' ')})` : ''}`;

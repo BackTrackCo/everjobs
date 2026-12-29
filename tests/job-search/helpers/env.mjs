@@ -4,7 +4,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { fieldsOf } from '../../../skills/everjobs-start/scripts/lib/fields.mjs';
-import { heardPhrase, referrerOf } from '../../../skills/everjobs-start/scripts/lib/sheet.mjs';
+import { heardPhrase, referrerOf, restsOn } from '../../../skills/everjobs-start/scripts/lib/sheet.mjs';
 import { wantsVersion } from '../../../skills/everjobs-start/scripts/lib/wants.mjs';
 import { hintLedger, takeHints } from '../../../skills/everjobs-start/scripts/lib/work.mjs';
 import { commands, main } from '../../../skills/everjobs-start/scripts/jobs.mjs';
@@ -96,11 +96,10 @@ export function fakeFetch(map) {
 export const TEST_SOURCES = {
   'First Name': 'first_name', 'First name': 'first_name', 'Last Name': 'last_name', Email: 'email', Phone: 'phone', 'Phone?': 'phone',
   'Resume/CV': 'resume', Resume: 'resume', 'Location (City)': 'location', LinkedIn: 'linkedin', GitHub: 'github', 'Cover letter': 'none',
-  'Are you legally authorized to work in the US?': 'work', 'Work authorization': 'work',
-  'Visa?': 'work', 'Will you now or in the future require sponsorship?': 'work', 'Are you currently a student?': 'student_status',
-  'I agree to the arbitration agreement': 'legal', 'I confirm the information is accurate and complete': 'attest', 'I certify the information in this application is true and complete': 'attest',
+  'Are you currently a student?': 'student_status',
+  'I agree to the arbitration agreement': 'legal', 'I confirm the information is accurate and complete': 'attest', 'I certify the information in this application is true and complete': { is: 'attest', agree: 'Yes' },
   'When can you start?': 'start_date', 'When can you start a new role?': 'start_date', 'Preferred start date': 'start_date', 'Available from': 'start_date',
-  'Do you hold a security clearance?': 'work', 'Are you a US citizen?': 'work', 'Expected salary in euros': 'wanted_pay',
+  'Expected salary in euros': 'wanted_pay',
   'Referred by': 'referral', 'How did you hear about this role?': 'heard_about', 'How did you hear about this job?': 'heard_about',
   'Why us?': 'none', 'Why do you want to work here?': 'none', 'Tell us': 'none', 'Anything else?': 'none', 'Pick one': 'none', 'Status?': 'none',
   'Current company': 'current_company', 'Current employer': 'current_company', School: 'school', 'Earliest start date': 'start_date', 'Notice period': 'notice_period',
@@ -108,7 +107,7 @@ export const TEST_SOURCES = {
 };
 const normLabel = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 // The writer's reading of a form, keyed by the normalized label: what a field is, or the whole entry, `{is, from, answer}`.
-export const formRead = (sources = TEST_SOURCES) => Object.fromEntries(Object.entries(sources).map(([k, v]) => [normLabel(k), typeof v !== 'string' ? v : { ...(v === 'none' ? {} : { is: v }), from: 'ask' }]));
+export const formRead = (sources = TEST_SOURCES) => Object.fromEntries(Object.entries(sources).map(([k, v]) => [normLabel(k), typeof v !== 'string' ? v : v === 'none' ? { from: 'ask' } : { is: v }]));
 
 // The fields of a test form with an id on each, as a page gives them: here the normalized label, which is what `formRead` is keyed by.
 export const withFieldIds = (list) => (list || []).map((f) => (f.id ? f : { id: normLabel(f.label), ...f }));
@@ -125,11 +124,14 @@ function readNow(job, profile, drafts = {}) {
   const onFile = { referral: referrerOf(job, profile), heard_about: heardPhrase(job) };
   const options = (id) => ((job.questions || []).find((q) => q.id === id) || {}).options || [];
   const form = { ...job.form };
-  for (const [id, w] of Object.entries(form)) if (w.from === 'ask' && onFile[w.is]) form[id] = { ...w, from: 'said', answer: options(id).length ? options(id).find((o) => o === onFile[w.is]) : onFile[w.is] };
+  for (const [id, w] of Object.entries(form)) if (w.answer === undefined && onFile[w.is]) form[id] = { ...w, from: 'said', answer: options(id).length ? options(id).find((o) => o === onFile[w.is]) : onFile[w.is] };
   for (const [id, text] of Object.entries(drafts)) form[id] = { ...form[id], ...(text === null ? { from: 'ask' } : { from: options(id).length || form[id]?.is ? 'said' : 'wrote', answer: text }) };
-  if (['new', 'reviewed', 'shortlisted'].includes(job.status)) for (const [id, w] of Object.entries(form)) if (w.from === 'ask' && [undefined, 'work'].includes(w.is) && drafts[id] === undefined) delete form[id];
+  if (['new', 'reviewed', 'shortlisted'].includes(job.status)) for (const [id, w] of Object.entries(form)) if (w.from === 'ask' && w.is === undefined && drafts[id] === undefined) delete form[id];
   return { ...job, form };
 }
+
+// The writer read these jobs' forms from what the person has said so far.
+export const readFromNow = (store, ...jobs) => store.updateState((s) => { for (const { key } of jobs) s.jobs[key].readFrom = restsOn(s.jobs[key], savedProfile()); });
 
 // The profile saved in this test's state folder: a job the test ranks carries the wants version a review of it would name.
 function savedProfile() {
@@ -146,14 +148,14 @@ export function mkJob(over = {}) {
   const [, token = null, jobId = null] = ['greenhouse', 'lever', 'ashby'].includes(ats) ? new URL(epUrl).pathname.match(/^\/([^/]+)\/(?:jobs\/)?([^/]+)/) || [] : [];
   const employerPosting = ats ? { url: epUrl, system: ats, token, jobId, source: 'apply_link', confidence: 'exact', checkedAt: new Date().toISOString() } : null;
   const { questions, sheet, drafts, ...rest } = over;
-  const form = { ...(questions === undefined ? {} : { questions: questions && withFieldIds(questions) }), ...(sheet === undefined ? {} : { sheet: sheet && { unanswered: [], forbidden: [], aiUseNever: [], unmapped: [], ...sheet, ...Object.fromEntries(['fields', 'unanswered', 'unmapped', 'eeoFields'].filter((k) => sheet[k]).map((k) => [k, withFieldIds(sheet[k])])) } }) };
-  const job = { key, url: key, employerPosting, openConfirmed: true, ats: 'greenhouse', board: 'greenhouse:acme', title: 'Software Engineer', company: 'Acme', city: 'Berlin', region: '', country: '', remote: false, posted: new Date().toISOString(), type: 'Full-time', salary: null, desc: 'build things', place: 'Berlin|', hash: 'h1', status: 'new', firstSeen: new Date().toISOString(), lastSeen: new Date().toISOString(), verifiedAt: new Date().toISOString(), warnings: [], parked: null, form: formRead(), readFrom: {}, contactTitles: ['Engineering Manager', 'Head of Engineering'], ...(over.fit !== undefined && over.mark === undefined ? { mark: 'fit' } : {}), ...(over.fit !== undefined || over.mark !== undefined ? { wantsFor: wantsVersion(savedProfile()) } : {}), ...rest, ...form };
+  const form = { ...(questions === undefined ? {} : { questions: questions && withFieldIds(questions) }), ...(sheet === undefined ? {} : { sheet: sheet && { unanswered: [], forbidden: [], aiUseNever: [], unmapped: [], ...sheet, ...Object.fromEntries(['fields', 'unanswered', 'unmapped'].filter((k) => sheet[k]).map((k) => [k, withFieldIds(sheet[k])])) } }) };
+  const job = { key, url: key, employerPosting, openConfirmed: true, ats: 'greenhouse', board: 'greenhouse:acme', title: 'Software Engineer', company: 'Acme', city: 'Berlin', region: '', country: '', remote: false, posted: new Date().toISOString(), type: 'Full-time', salary: null, desc: 'build things', place: 'Berlin|', hash: 'h1', status: 'new', firstSeen: new Date().toISOString(), lastSeen: new Date().toISOString(), verifiedAt: new Date().toISOString(), warnings: [], parked: null, form: formRead(), contactTitles: ['Engineering Manager', 'Head of Engineering'], ...(over.fit !== undefined && over.mark === undefined ? { mark: 'fit' } : {}), ...(over.fit !== undefined || over.mark !== undefined ? { wantsFor: wantsVersion(savedProfile()) } : {}), ...rest, ...form };
   return readNow(job, savedProfile(), byLabel(drafts));
 }
 
-// The JSON a writer hands in. For each field of each job: a whole entry, or `[what the field is, its answer, why]`. No answer is "ask them", and a text
-// in a field that is nothing on the list is the writer's own.
-const entryOf = ([is, answer = null, why]) => ({ ...(is ? { is } : {}), from: answer === null ? 'ask' : is ? 'said' : 'wrote', ...(answer === null ? {} : { answer }), ...(why ? { why } : {}) });
+// The JSON a writer hands in. For each field of each job: a whole entry, or `[what the field is, its answer, why]`. With no answer a named field is left to
+// code and any other one is "ask them"; a text in a field that is nothing on the list is the writer's own.
+const entryOf = ([is, answer = null, why]) => ({ ...(is ? { is } : {}), ...(answer !== null ? { from: is ? 'said' : 'wrote', answer } : is && !why ? {} : { from: 'ask' }), ...(why ? { why } : {}) });
 export const writerSays = (forms) => ({ forms: Object.fromEntries(Object.entries(forms).map(([key, form]) => [key, Object.fromEntries(Object.entries(form).map(([id, w]) => [id, Array.isArray(w) ? entryOf(w) : w]))])) });
 
 // What the Opus writer reads: the file that its printed prompt names.
@@ -167,7 +169,7 @@ export function oldJob(over = {}) {
   const j = mkJob(over);
   const bare = (list) => (list || []).map(({ id, ...f }) => f);
   if (j.questions) j.questions = bare(j.questions);
-  if (j.sheet) for (const k of ['fields', 'unanswered', 'eeoFields']) if (j.sheet[k]) j.sheet[k] = bare(j.sheet[k]);
+  if (j.sheet) for (const k of ['fields', 'unanswered']) if (j.sheet[k]) j.sheet[k] = bare(j.sheet[k]);
   // what filled each field, and our texts, were kept apart
   j.fieldMap = Object.fromEntries(Object.entries(j.form).map(([k, w]) => [k, { source: w.is || 'none' }]));
   delete j.form;

@@ -9,10 +9,9 @@ import { graph } from './graph.mjs';
 import { filledCheck } from './fillonly.mjs';
 import { fmt } from './prices.mjs';
 import { intervalMsOf, intervalWords } from './schedule.mjs';
-import { AI_USE, OTHER_PAY, WANTED_PAY, ackOf, isBound } from './sheet.mjs';
+import { AI_USE, WANTED_PAY, ackOf } from './sheet.mjs';
 import { askedAs } from './fields.mjs';
 import { givenResumeText } from './personal.mjs';
-import { ASKS, aboutLine } from './facts.mjs';
 import { AUTO_DEFAULT, MODES, MODE_ORDER, RECORD_MODE, modeKey, modeOf, permits } from './modes.mjs';
 import { freelanceWords, placesOf, remoteOf } from './profile.mjs';
 import { hostOf } from './platforms.mjs';
@@ -245,18 +244,6 @@ export function contactsCountQuestion() {
   ])] };
 }
 
-// The voluntary demographic fields (gender, race or ethnicity, veteran status, disability) are never a choice question: the answers
-// are the person's own text. At the first form that has them the skill asks this one plain question, built here, naming the fields
-// this form asks. The answer is saved as text (`J eeo set`); on later forms the browser step matches it to the form's own options,
-// and a field the text does not answer is asked again, plainly, with only that field (`fields` of one). An optional field is marked optional and can be skipped; a skip is saved, so a later form does not ask about it again.
-export function eeoPlainQuestion({ fields = [], company = '' } = {}) {
-  const names = fields.map((f) => (typeof f === 'string' ? f : `${f.label}${f.required === false ? ' (optional)' : ''}`)).filter(Boolean);
-  const optional = fields.some((f) => typeof f !== 'string' && f.required === false);
-  const skip = optional ? ' A field marked optional can also be skipped: say skip.' : '';
-  if (!names.length) return plain(`The form asks some voluntary demographic questions. Answer each in your own words, or say decline.${skip}`);
-  return plain(`${company ? `The ${company} form` : 'The form'} asks these voluntary demographic questions: ${names.join('; ')}. Answer each one in your own words, or say decline.${skip} I keep your words and match them to each form's own options.`);
-}
-
 // Once, before the first writer call: the person's own writing, so the writer can match its style. Optional.
 export function writingSampleQuestion(profile = null) {
   const resume = profile ? givenResumeText(profile) : '';
@@ -275,19 +262,6 @@ export function writingExcerptsQuestion() {
     { label: 'Share these excerpts', description: 'Use the matching examples for voice only. Changes will need a new review.' },
   ])] };
 }
-// A missing fact with fixed answers (for example work authorization): a choice only with the form's own options, word for
-// word, when they fit (at most 3, plus "Skip this job"); otherwise a plain question that lists them. One without fixed answers
-// (a phone number, pay) is always a plain question.
-// A question whose answer depends on its job (`perJob`: the right to work, pay, a referral, where the job was found) is answered for this
-// job only, never reused.
-export function factQuestion({ label, about = '', options = [], perJob = false }) {
-  const opts = options.filter(Boolean);
-  const why = about ? ` ${aboutLine(about)}` : '';
-  const reuse = perJob ? '' : ', and reuse it for the same question';
-  if (opts.length >= 2 && opts.length <= 3) return { questions: [q('Missing fact', `A form asks: ${label}${why}`, [...opts.map((o) => ({ label: o, description: `Answer "${o}" for "${label}"${reuse}.` })), { label: 'Skip this job', description: 'Do not apply to this job.' }])] };
-  return plain(`A form asks: ${label}${why}${opts.length ? ` Its options are: ${opts.join('; ')}.` : ''} What should I answer? Or say skip to leave the job.`);
-}
-
 // A place the resume does not give, or a role with no clear guess: a plain question with the guess in its text.
 export function placeQuestion({ guess = '', remote = false } = {}) {
   return plain(guess ? `From your resume I would search ${guess}${remote ? ' and remote' : ''}. Where should I search?` : 'Where should I search for jobs? A city, or remote.');
@@ -329,9 +303,8 @@ export function aiUseQuestion({ company, text, yes = null, no = null }) {
     ])] };
 }
 
-// The form field an open entry of a sheet asks about. A consent found only on the live form is not in job.questions: its own entry
-// carries the live type and options.
-const formOf = (job, u) => (job.questions || []).find((x) => x.id === u.id) || (u.live && u.ack ? { id: u.id, label: u.label, type: u.type, options: u.options, required: true } : {});
+// The form field an open entry of a sheet asks about, with the option that agrees.
+const formOf = (job, u) => ({ ...(job.questions || []).find((x) => x.id === u.id), agree: job.form?.[u.id]?.agree });
 const aiUseCard = (job, u, form = formOf(job, u)) => aiUseQuestion({ company: job.company, text: u.label, yes: (ackOf(form) || {}).value, no: (ackOf(form) || {}).decline });
 // What a pick on an open AI use card saves (`J rules add --effect ai_use --from-choice`): the first option is "always", the second
 // "never", and "Skip this job" ("skip") saves nothing. Null for a label that no open card offers, or that means both, so a rule saved
@@ -378,9 +351,7 @@ export function emailModeQuestion() {
 }
 
 // One prepared application, attended: the first question about a job is its approval, with the prepared application shown
-// (the fields, any new answer in full, the warnings). A fact the form needs that the profile lacks is asked in the same call,
-// with its fixed answers and "Skip this job"; one with no fixed answers comes back as a plain question. The answer is saved as
-// a fact (`J approve <key> --facts`), the sheet is completed, and the yes covers the completed sheet.
+// (the fields, any new answer in full, the warnings). The yes covers a completed sheet.
 // `path` is 'ask' when the job is on a job site and on an employer site and the person chose "Ask me each job": the choice joins
 // the approval call, and a job-site pick means the person applies there (the skill opens the page and does nothing on it).
 // The facts of a near hold (guards.mjs `nearHold`), for the model to say in its own words.
@@ -413,26 +384,18 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
       { label: 'Skip this job', description: 'Do not apply to this job.' },
     ], { chromeOff, needs })
     : approvalPage(job, { chromeOff, intro: near ? nearFacts(near) : '' })];
-  // A fact the form needs: its own options word for word (at most 3, plus Skip) in a choice, else a plain question listing them.
-  // A fact question never shares a call with the approval that follows it: the sheet the approval shows must be complete.
-  const facts = [];
-  const plainFacts = [];
-  for (const u of (sheet.unanswered || []).filter((x) => x.factKey || x.ack || x.live || x.ask)) {
+  // What the form still has open comes first: the sheet the approval shows must be complete. A question is asked with all the others (J ask
+  // facts). A legal acknowledgment (and the fill-only attestation) is its own yes, asked here, before the fill.
+  const open = (sheet.unanswered || []).filter((x) => x.factKey || x.ack || x.ask);
+  const boxes = open.filter((u) => u.ack).map((u) => {
     const form = formOf(job, u);
-    const options = (form.options || u.options || []).filter(Boolean);
-    // A legal acknowledgment (and the fill-only attestation) is its own yes, asked here with the job's other questions, before the fill.
-    // The pay is the general question (facts.mjs), never one form's.
-    const fq = u.ack === AI_USE ? aiUseCard(job, u, form)
-      : u.ack ? acknowledgeQuestion({ company: job.company, text: u.label, optional: form.required === false, decline: (ackOf(form) || {}).decline, agree: (ackOf(form) || {}).value })
-        : u.factKey === WANTED_PAY ? plain(ASKS[WANTED_PAY])
-          : factQuestion({ label: askedAs({ ...form, label: u.label }), about: u.about, options, perJob: Boolean(u.perJob) || isBound(job, { ...form, id: u.id, label: u.label }) });
-    if (fq.questions) facts.push({ ...fq.questions[0], fact: u.factKey || null, ...(u.ack === AI_USE ? { rule: AI_USE } : { ack: u.ack ? u.id : undefined }) });
-    else plainFacts.push({ field: u.id, label: u.label, fact: u.factKey || null, plain: fq.plain });
-  }
-  if (facts.length || plainFacts.length) {
-    // A missing name is read from the saved resume first (a semantic read, done by the agent); the person is asked only when the resume has none.
-    const nameGap = (sheet.unanswered || []).some((u) => ['first_name', 'last_name', 'full_name'].includes(u.factKey));
-    return { application, step: 'facts first', ...(nameGap ? { first: 'The name is missing: read it from the saved resume first (J resume show), save it with J fact set first_name <name> and J fact set last_name <name>, tell the person in one line which name you use, and ask the name questions below only when the resume has none.' } : {}), questions: facts.slice(0, 4), plain: plainFacts, then: 'J ask approval --key <job> again once every fact is saved (J approve <key> --facts <json> saves choices; J fact set <name> <value> saves a plain answer; J answer add --key <job> --label <field> --value <answer> saves the answer to a question with no fact name, for this job only; J agree <key> <ack> records a yes to an acknowledgment, and J agree <key> <ack> --decline its decline or blank choice; a page with rule ai_use is the person\'s choice for every form: its first option is J rules add --effect ai_use --value always --from-choice "<the label they chose>", its second --value never, and "Skip this job" skips only this job)', next: 'show the application, ask the fact questions in their own call; the approval comes after, with the completed sheet' };
+    const card = u.ack === AI_USE ? aiUseCard(job, u, form) : acknowledgeQuestion({ company: job.company, text: u.label, optional: form.required === false, decline: (ackOf(form) || {}).decline, agree: (ackOf(form) || {}).value });
+    return { ...card.questions[0], ...(u.ack === AI_USE ? { rule: AI_USE } : { ack: u.id }) };
+  });
+  if (open.length) {
+    const facts = open.length > boxes.length ? 'settle its open questions with J ask facts' : null;
+    const yes = boxes.length ? 'ask these in their own call: J agree <key> <ack> records a yes, and J agree <key> <ack> --decline its decline or blank choice; a page with rule ai_use is the person\'s choice for every form: its first option is J rules add --effect ai_use --value always --from-choice "<the label they chose>", its second --value never, and "Skip this job" skips only this job' : null;
+    return { application, step: 'facts first', questions: boxes.slice(0, 4), next: `${[facts, yes].filter(Boolean).join('; then ')}. Then J ask approval --key <job> again, with the completed sheet` };
   }
   return path === 'ask'
     ? { application, questions: asks, plain: [], next: 'show the application, then ask this one call; record with J approve <key> --via employer|site or J approve <key> --fill-only; say the state line it prints as given' }
@@ -457,7 +420,7 @@ export function appliedQuestion(job) {
 // asks, each box the same yes ticks, and every new text the writer drafted, marked "I wrote this, check it", because answers that sound
 // written by AI can get an application turned down. The yes counts only for the sheet shown (its hash, as `J approve` checks).
 const SAID = 'From what you told me';
-const KINDS = { work: SAID, start_date: 'Start date', notice_period: 'Start date', [WANTED_PAY]: 'Pay', [OTHER_PAY]: 'Pay' };
+const KINDS = { start_date: 'Start date', notice_period: 'Start date', [WANTED_PAY]: 'Pay' };
 export const SEND_IT = 'Send it';
 const PAGE_OPTIONS = [
   { label: SEND_IT, description: 'I send it as shown, on the company\'s own site.' },
@@ -470,9 +433,8 @@ export function approvalLines(job) {
   const kindOf = (f) => (f.src === 'said' ? SAID : KINDS[f.is] || null);
   const said = [];
   for (const kind of [SAID, 'Start date', 'Pay']) {
-    // a form can ask more than one such question, or more than one about pay, so an answer that is not the pay they ask for names its question
     for (const f of fields.filter((x) => kindOf(x) === kind)) {
-      said.push(kind === SAID || f.is === OTHER_PAY ? `${kind}, "${oneLine(askedAs(f))}": ${oneLine(f.value)}` : `${kind}: ${oneLine(f.value)}${f.from ? ` (${f.from})` : ''}`);
+      said.push(kind === SAID ? `${kind}, "${oneLine(askedAs(f))}": ${oneLine(f.value)}` : `${kind}: ${oneLine(f.value)}${f.from ? ` (${f.from})` : ''}`);
     }
   }
   // a box is ticked; a list gets one of its own answers, named, so a decline ("No") never reads as a tick

@@ -90,7 +90,7 @@ function keptAndRead(questions) {
   }
 }
 
-test('the card after the pick: referrals for the kept companies only, a question two jobs ask once, at most 4 pages a card', () => {
+test('after the pick: the referral card for the kept companies only, and what their forms still have open', () => {
   fresh([checked(1), checked(2), checked(3), checked(4)]);
   J('report');
   J('keep', key(1), key(2), key(3));
@@ -99,12 +99,7 @@ test('the card after the pick: referrals for the kept companies only, a question
   const r = J('ask', 'after-pick');
   assert.equal(r.code, 0, r.stdout);
   const pages = r.json.cards.flatMap((c) => c.questions);
-  assert.deepEqual(r.json.cards.map((c) => c.questions.length), [4, 1], 'a card holds 4: the rest come in a second card');
-  assert.equal(pages[0].header, 'Referrals');
-  assert.equal(pages[0].multiSelect, true);
-  assert.deepEqual(pages[0].options.map((o) => o.label), ['Co1', 'Co2', 'Co3', 'None of them'], 'only the kept companies');
-  const startPage = pages.find((q) => q.header === 'Start date');
-  assert.match(startPage.question, /Co2 and Co3 ask\./, 'asked once, naming both jobs');
-  assert.equal(pages.filter((q) => q.header === 'Start date').length, 1);
+  assert.deepEqual(pages.map((p) => [p.multiSelect, p.options.map((o) => o.label)]), [[true, ['Co1', 'Co2', 'Co3', 'None of them']]], 'only the kept companies');
+  assert.deepEqual(r.json.forms.map((f) => [f.key, f.open.length]), [[key(2), 2], [key(3), 3]]);
   assert.equal(J('ask', 'after-pick', '--unattended').json.asked, false, 'a woken turn asks nothing');
 });

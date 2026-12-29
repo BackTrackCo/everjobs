@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mkJob, partId, runJobs, tmpHome, writerReads, writerSays } from './helpers/env.mjs';
+import { formRead, mkJob, partId, readFromNow, runJobs, tmpHome, writerReads, writerSays } from './helpers/env.mjs';
 
 // An answer about the right to work, sponsorship or citizenship depends on the job's place: the writer answers each form from the person's
 // words, and no answer is saved beside them.
@@ -22,7 +22,7 @@ const reset = (profile) => {
   J('profile', 'set', JSON.stringify({ eeoText: 'Decline every voluntary demographic question (test placeholder).', applyMode: 'attended', ...profile, facts: { first_name: 'Pat', last_name: 'Example', email: 'pat@example.test', ...(profile.facts || {}) } }));
 };
 function prepared(n, company, place) {
-  const j = mkJob({ key: `https://boards.greenhouse.io/co${n}/jobs/${n}`, status: 'prepared', company, title: 'Backend Engineer', ...place });
+  const j = mkJob({ key: `https://boards.greenhouse.io/co${n}/jobs/${n}`, status: 'prepared', company, title: 'Backend Engineer', form: formRead({ Email: 'email', [SPONSOR]: 'none' }), ...place });
   store.updateState((s) => { s.jobs[j.key] = j; });
   const file = path.join(home, `q${n}.json`);
   fs.writeFileSync(file, JSON.stringify([{ label: 'Email', required: true, type: 'input_text' }, sel(SPONSOR)]));
@@ -31,7 +31,7 @@ function prepared(n, company, place) {
   return j;
 }
 const field = (j) => store.loadState().jobs[j.key].sheet.fields.find((f) => f.label === SPONSOR);
-const asked = (r) => r.json.cards.flatMap((c) => c.questions.map((q, i) => ({ id: c.ids[i], text: q.question })));
+const asked = (r) => r.json.forms.flatMap((f) => f.open.map((q) => ({ key: f.key, id: q.id, text: [q.question, f.job].join(' | ') })));
 
 // A form that waits for the writer, and one writer round over every form that waits: `says` maps a company to its answer.
 const asking = (n, company, label = SPONSOR, place = TORONTO) => { const j = mkJob({ key: `https://boards.greenhouse.io/co${n}/jobs/${n}`, status: 'shortlisted', company, title: 'Backend Engineer', mark: 'fit', fit: 90, action: 'send', form: {}, questions: [{ id: 'work', ...sel(label) }], ...place }); store.updateState((s) => { s.jobs[j.key] = j; }); return j; };
@@ -40,7 +40,7 @@ const round = (says) => {
   const prompt = writerReads(J('write-prompt', '--round').json);
   const waiting = Object.values(store.loadState().jobs).filter((j) => j.needsWriting);
   const file = path.join(home, 'round.json');
-  fs.writeFileSync(file, JSON.stringify(writerSays(Object.fromEntries(waiting.map((j) => [j.key, { email: ['email'], [j.questions.at(-1).id]: ['work', says[j.company]] }]))))); // the work question is the form's last
+  fs.writeFileSync(file, JSON.stringify(writerSays(Object.fromEntries(waiting.map((j) => [j.key, { email: ['email'], [j.questions.at(-1).id]: says[j.company] ? { from: 'said', answer: says[j.company] } : { from: 'ask' } }]))))); // the work question is the form's last
   const r = J('write-result', '--round', '--result', file, ...partId(home));
   assert.equal(r.code, 0, r.stdout);
   return prompt;
@@ -48,23 +48,20 @@ const round = (says) => {
 const yes = (j) => { J('ask', 'approval', '--key', j.key); assert.equal(J('approve', j.key).code, 0); };
 const now = (j) => { const x = store.loadState().jobs[j.key]; return [(x.sheet.fields.find((f) => f.id === 'work') || {}).value, x.status, Boolean(store.loadState().approvals[j.key])]; };
 
-test('the sponsorship question is asked for each job; what they answer is kept only in their words, and the writer fills each form from them', () => {
+test('what they say about the right to work is saved once, and the writer fills each form from it', () => {
   reset({ places: ['Toronto', 'New York'] });
   const ca = asking(1, 'Maple Placeholder');
   const us = asking(2, 'Hudson Placeholder', SPONSOR, NEW_YORK);
   round({});
-  const qs = asked(J('ask', 'facts'));
-  assert.equal(qs.length, 2, 'one question per job, never one answer for both');
-  const caQ = qs.find((q) => /Maple Placeholder asks, for its job in Toronto/.test(q.text));
-  assert.ok(caQ, 'each question names the company and the job\'s place');
-  assert.doesNotMatch(caQ.text, /Hudson/);
-  for (const r of [J('facts', 'answer', caQ.id, 'No'), J('answer', 'add', '--key', us.key, '--label', 'work', '--value', 'No')]) assert.match(r.json.next, /J fact set work_status/);
-  assert.deepEqual([loadAnswers().entries, now(ca)[0], now(us)[0]], [[], undefined, undefined], 'code keeps no answer of its own');
-  assert.deepEqual(J('fact', 'set', 'work_status', 'No sponsorship needed for jobs in Canada.').json.readAgain, [ca.key, us.key]);
-  assert.match(round({ 'Maple Placeholder': 'No' }), /No sponsorship needed for jobs in Canada\./);
-  assert.deepEqual([now(ca)[0], now(us)[0]], ['No', undefined]);
+  assert.deepEqual(asked(J('ask', 'facts')).map((q) => /(Maple|Hudson) Placeholder.*(Toronto|New York)/.exec(q.text).slice(1)), [['Maple', 'Toronto'], ['Hudson', 'New York']], 'each question comes with its job and place');
+  assert.deepEqual(J('fact', 'set', 'work_status', 'Canadian citizen. TN for jobs in the US.').json.readAgain, [ca.key, us.key]);
+  assert.match(round({ 'Maple Placeholder': 'No', 'Hudson Placeholder': 'Yes' }), /Canadian citizen\. TN for jobs in the US\./);
+  assert.deepEqual([now(ca)[0], now(us)[0], asked(J('ask', 'facts'))], ['No', 'Yes', []]);
   assert.match(J('report').stdout, /from what you told me, "Will you now or in the future require sponsorship\?": No/, 'a report that asks for the yes shows it');
-  assert.deepEqual(asked(J('ask', 'facts')).map((q) => /Hudson/.test(q.text)), [true], 'their words do not settle the US job: only it asks again');
+  // the next job asks nothing: the writer reads the same words
+  const next = asking(3, 'Granite Placeholder', SPONSOR, NEW_YORK);
+  assert.match(round({ 'Granite Placeholder': 'Yes' }), /TN for jobs in the US\./);
+  assert.deepEqual([now(next)[0], asked(J('ask', 'facts'))], ['Yes', []]);
 });
 
 test('what they said answers any question: the writer sees the note whole, a changed note or fact sends the form back, and what the person answered on the form stays', () => {
@@ -86,14 +83,14 @@ test('what they said answers any question: the writer sees the note whole, a cha
   };
   const filled = () => Object.fromEntries(store.loadState().jobs[j.key].sheet.fields.map((f) => [f.id, f.value]));
   const canada = { from: 'said', answer: 'Yes' };
-  assert.match(write({ move: ['work', 'Yes'], days: ['work', '3 days a week'], sms: [null], home: canada }), /No more than 3 days a week in an office\./);
+  assert.match(write({ move: canada, days: { from: 'said', answer: '3 days a week' }, sms: [null], home: canada }), /No more than 3 days a week in an office\./);
   assert.deepEqual(filled(), { move: 'Yes', days: '3 days a week', home: 'Yes' });
   const [ask] = asked(J('ask', 'facts'));
   assert.match(ask.text, /May we text you\?/, 'the note does not settle it');
-  assert.equal(J('facts', 'answer', ask.id, 'No').code, 0);
+  assert.equal(J('answer', 'add', '--key', ask.key, '--label', ask.id, '--value', 'No').code, 0);
   assert.deepEqual(say('Jobs in San Francisco. 5 days a week in an office is fine.').readAgain, [j.key]);
   assert.deepEqual(filled(), { sms: 'No' }, 'nothing worked out from the old note is left');
-  write({ move: ['work', 'Yes'], days: ['work', '5 days a week'], home: canada });
+  write({ move: canada, days: { from: 'said', answer: '5 days a week' }, home: canada });
   assert.deepEqual(filled(), { move: 'Yes', days: '5 days a week', sms: 'No', home: 'Yes' });
   assert.deepEqual(J('fact', 'set', 'location', 'San Francisco, CA').json.readAgain, [j.key]);
   assert.deepEqual(filled(), { sms: 'No' }, 'nor from the old address');
@@ -116,7 +113,7 @@ test('a text written for one job knows the form\'s limit, shows as ours on the c
   assert.match(prompt, /"limit":400/, 'and the form\'s limit');
   const says = (text) => { const file = path.join(home, 'why-answer.json'); fs.writeFileSync(file, JSON.stringify(writerSays({ [j.key]: { why: [null, text] } }))); return file; };
   assert.match(J('write-result', j.key, '--result', says('I like compilers.')).json.error, /--part-id/, 'a result says which prompt it answers');
-  assert.match(J('write-result', j.key, '--result', says('I like compilers. '.repeat(30)), '--part-id', p.id).json.refused[0].problems[0], /400/);
+  assert.match(J('write-result', j.key, '--result', says('I like compilers. '.repeat(30)), '--part-id', p.id).json.refused[0].takes, /400/);
   assert.equal(J('write-result', j.key, '--result', says('I like compilers.'), ...partId(home, { prompt: [j.key] })).code, 0);
   assert.deepEqual(store.loadState().jobs[j.key].sheet.fields.map((f) => [f.value, f.tag]), [['I like compilers.', 'new_writing']]);
   assert.match(J('ask', 'approval', '--key', j.key).json.questions[0].question, /I wrote this, check it:\nWhy us\? "I like compilers\."/);
@@ -179,7 +176,9 @@ test('one job\'s answer rests on what its prompt showed: a fact that changed whi
   assert.equal(hand(() => J('fact', 'set', 'account', 'jobs.example.test')), undefined);
   assert.equal(J('fact', 'set', 'account', 'more.example.test').json.readAgain, undefined);
   store.updateState((s) => { Object.assign(s.jobs[j.key], { form: {}, readFrom: undefined }); s.jobs[j.key].sheet.fields = []; });
-  assert.deepEqual(hand(() => J('fact', 'set', 'location', 'San Francisco, CA')), [j.key]);
+  hand(() => J('fact', 'set', 'location', 'San Francisco, CA'));
+  const back = store.loadState().jobs[j.key];
+  assert.deepEqual([back.status, back.needsWriting, back.sheet.fields], ['shortlisted', true, []]);
 });
 
 test('a form that waits in Chrome with a bot check or a code is not filled again when a fact changes: they may have submitted it', () => {
@@ -267,9 +266,10 @@ test('a browser stop stays when an answer builds the sheet again', () => {
   for (const [n, applyMode] of [[70, 'attended'], [71, 'auto_no_new']]) {
     reset({ places: ['Toronto', 'New York'], applyMode });
     const a = prepared(n, 'Stopgap Placeholder', NEW_YORK);
+    readFromNow(store, a);
     assert.equal(J('stop', a.key, '--kind', 'captcha').code, 0);
-    // an answer to another question builds the sheet again, still open: the stop stays next to the sheet's own hold
-    assert.equal(J('answer', 'add', '--label', 'Anything else?', '--value', 'No', '--key', a.key).code, 0);
+    // a rebuild leaves the sheet still open: the stop stays next to the sheet's own hold
+    J('sheet', 'check', a.key);
     assert.equal(field(a), undefined, `${applyMode}: the sheet was built again, still open`);
     const parked = store.loadState().jobs[a.key].parked;
     assert.ok(parked && parked.reasons.includes('captcha'), `${applyMode}: the captcha stop stays until the person lifts it`);

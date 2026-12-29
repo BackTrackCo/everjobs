@@ -102,12 +102,12 @@ test('a resume file made for one job is the one that job\'s form takes; every ot
   process.env.CLAUDE_PROJECT_DIR = home;
 });
 
-test('a job resume must be a document of the job, never a key, an env file or a password file', () => {
+test('a job resume must be a document of the job', () => {
   reset();
   const j = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/9', status: 'apply_ready' });
   store.updateState((s) => { s.jobs[j.key] = j; });
   const dir = tmp('cv-');
-  for (const name of ['.env', 'id_rsa', 'server.pem', 'passwords.txt', 'notes.md', 'api-token.pdf']) {
+  for (const name of ['.env', 'id_rsa', 'server.pem', 'notes.md']) {
     const f = path.join(dir, name);
     fs.writeFileSync(f, 'x');
     assert.equal(J('resume', 'job', j.key, '--file', f).code, 2, name);

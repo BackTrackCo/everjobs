@@ -17,19 +17,16 @@ test('the writing prompt carries the person\'s rules; an empty rules file adds n
   assert.doesNotMatch(none, /own writing rules/, 'an empty file adds no rule of the person\'s own');
 });
 
-test('a form comes back checked: an option is one of the form\'s own, a text has no link, a figure of ours needs a source, and a field left out has no answer', () => {
+test('a form comes back checked: an option is one of the form\'s own, a text fits its limit, and a field left out has no answer', () => {
   const pick = { id: 'days', label: 'Days in the office', required: true, options: ['3 days', '5 days'] };
-  const read = (given, more = {}) => w.readForm([...qs, pick], given, { ...profile, ...more });
-  const good = read({ why: { from: 'wrote', answer: 'I like compilers.' }, days: { is: 'work', from: 'said', answer: '3 Days' } });
-  assert.deepEqual(good.form, { why: { from: 'wrote', answer: 'I like compilers.' }, else: {}, days: { is: 'work', from: 'said', answer: '3 days' } });
+  const read = (given) => w.readForm([...qs.map((q) => ({ ...q, maxLength: 60 })), pick], given);
+  const good = read({ why: { from: 'wrote', answer: 'I like compilers.' }, days: { from: 'said', answer: '3 Days' } });
+  assert.deepEqual(good.form, { why: { from: 'wrote', answer: 'I like compilers.' }, else: {}, days: { from: 'said', answer: '3 days' } });
   assert.deepEqual([good.refused, good.accepted], [[], 2]);
-  const bad = read({ why: { from: 'wrote', answer: 'see https://x.com' }, days: { from: 'said', answer: '4 days' } });
+  const bad = read({ why: { from: 'wrote', answer: 'x'.repeat(61) }, days: { from: 'said', answer: '4 days' } });
   assert.deepEqual([bad.form.why, bad.form.days, bad.refused.map((r) => r.id)], [{ from: 'ask' }, { from: 'ask' }, ['why', 'days']]);
-  // the same figure: refused in a text of ours, taken when the writer says that the person said it (a start date in the note)
-  const start = 'I can start in March 2027.';
-  assert.deepEqual([read({ why: { from: 'wrote', answer: start } }).refused.length, read({ why: { is: 'start_date', from: 'said', answer: start } }).form.why.answer], [1, start]);
-  // a kind that code or the person settles never carries an answer
-  assert.deepEqual(read({ why: { is: 'other_pay', from: 'said', answer: '90000' }, days: { is: 'demographic', from: 'said', answer: '3 days' } }).form, { why: { is: 'other_pay', from: 'ask' }, else: {}, days: { is: 'demographic', from: 'ask' } });
+  // the person's own yes is never an answer of the writer
+  assert.deepEqual(read({ why: { is: 'legal', from: 'said', answer: 'I agree' }, days: { is: 'ai_use', from: 'said', answer: '3 days' } }).form, { why: { is: 'legal', from: 'ask' }, else: {}, days: { is: 'ai_use', from: 'ask' } });
 });
 
 const LEAD1 = { url: 'https://x.com/someone/status/1', key: 'x:1', channel: 'x', author: 'someone', employer: 'Acme', role: 'Engineer', excerpt: 'hiring', status: 'new', intro: null };

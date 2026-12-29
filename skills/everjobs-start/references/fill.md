@@ -17,10 +17,11 @@ The script never gives these. Before you hand a list in, add them yourself where
 - `"type":"date","parts":[{"name":"Month","options":[…]},{"name":"Year","options":[…]}]` in place of the separate controls of one date.
 - `kind`:
   - `phone_country`: a separate list of countries beside a phone number, often called "Country", with entries like "Canada +1". Never the box for the number itself.
-  - `pay`: any question about pay.
   - `ai_use`: a box that says the person did not use AI, or attests to how they used it. It wins over the next two.
   - `attest`: a statement that the information is true, or is the person's own.
   - `legal`: any other agreement, consent or policy, a background check and an AI use policy too.
+- `agree`, on one of the last three with two options: the option that agrees.
+- `"required": false`: a voluntary demographic question (gender, race, veteran status, disability) with no mark that you can see.
 
 ## First read (a `prepare_due` item)
 
@@ -28,7 +29,7 @@ Open `url` in a new tab and check that it is this job and still open. If it send
 
 ## Fill
 
-1. **Check the live form.** Open `url` in a new tab, never one that is already open (other helpers work beside you). Read the form, add the `kind`s and run `J sheet check <key> --live - --step <step> --tab <tab id>`. Unless it prints `ok: true`, fill nothing and return what it printed. If it prints `alsoFill`, fill those fields too and use its `sheetHash` from then on.
+1. **Check the live form.** Open `url` in a new tab, never one that is already open (other helpers work beside you). Read the form, add the `kind`s and run `J sheet check <key> --live - --step <step> --tab <tab id>`. With `reworded`, do its `next`. Otherwise, unless it prints `ok: true`, fill nothing and return what it printed. If it prints `alsoFill`, fill those fields too and use its `sheetHash` from then on.
 2. **Fill** exactly the handout's `fields`, each in the control with its `id`; with no `id` on the page, the one with its question, below the question in `after`. Write a value the way the box takes it. Pick the number's country for a phone. Leave every other field empty, and clear what the site put there.
 3. **The file**, for a field whose value is `<resume>`: run `J uploads stage <key>`, give `file_upload` exactly the path it prints in the field's own file box (never an "Autofill from resume" box: it can change other answers), then run `J uploads unstage <key>` at once, also when the upload failed. No path: stop with `--kind upload_blocked`.
 4. **Check your work.** Nobody checks the values after you. Run the whole script again and compare every field with its answer. The site may write a value its own way ("$150,000" for 150000). Put right what means something else, such as another amount or cut text. If you cannot, stop with `--kind fill_problem` and name the field.

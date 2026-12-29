@@ -16,15 +16,27 @@ export const wholeFields = (list) => (Array.isArray(list) ? list : []).filter((f
 const POSITION = /^pos-(\d+)$/;
 const siteId = (f) => { const id = String((f && f.id) ?? '').trim(); return id && !POSITION.test(id) ? id : null; };
 const sameLabel = (list, label) => { const k = labelKey(label); return (list || []).filter((x) => labelKey(x.label) === k); };
+// A question's key: its words, after those of the question it follows when it has one ("If yes, please explain" is another question after another
+// parent).
+export const questionKey = (f) => [f.parent, f.label].filter(Boolean).map(labelKey).join(' > ');
+// The fields that ask what this one asks: the same words, and after the same question when the words alone name more than one.
+const asking = (list, f) => {
+  const same = sameLabel(list, f.label);
+  const after = same.filter((x) => questionKey(x) === questionKey(f));
+  return same.length > 1 && after.length ? after : same;
+};
 
-// The stored field that a newly read one is: the one with its label, or, when several share the label, the one with its site id. Null when
-// it is none of them, or when the page does not say which.
+// The stored field that a newly read one is: the one with its words, else the one with its site id, when no other field of the page has that
+// one's words. Null when it is none of them, or when the page does not say which.
 export function matchField(field, known, list) {
-  const mine = sameLabel(known, field.label);
-  if (mine.length === 1 && sameLabel(list, field.label).length === 1) return mine[0];
+  const mine = asking(known, field);
+  if (mine.length === 1 && asking(list, field).length === 1) return mine[0];
   const id = siteId(field);
-  return (id && mine.find((x) => x.id === id)) || null;
+  const was = id && list.filter((x) => siteId(x) === id).length === 1 && (mine.length ? mine : known).find((x) => x.id === id);
+  return was && (mine.length || !asking(list, was).length) ? was : null;
 }
+// The control of a known field with other words: only a reader can say whether it still asks the same.
+export const reworded = (f, was) => Boolean(was) && labelKey(f.label) !== labelKey(was.label);
 
 // A list of fields with an id on each. A field that `known` holds already keeps its id, so a second read never moves an answer to another
 // field. A site id that two fields of the list share is no id.
@@ -42,13 +54,14 @@ export function withIds(list, known = []) {
   });
 }
 
-// The labels that two or more fields share while the page gives at least one of them no id: nobody can tell which answer goes where.
-export const unclearLabels = (list) => [...new Set((list || []).filter((f) => f && !siteId(f) && sameLabel(list, f.label).length > 1).map((f) => f.label))];
+// The labels that two or more fields share while the page gives at least one of them no id and no question before it that tells them apart:
+// nobody can tell which answer goes where.
+export const unclearLabels = (list) => [...new Set((list || []).filter((f) => f && !siteId(f) && asking(list, f).length > 1).map((f) => f.label))];
 
 // Every field a job knows: its questions, and what its sheet holds or still asks (a field found only on the live form).
 export function fieldsOf(job) {
   const s = (job && job.sheet) || {};
-  const all = [...((job && job.questions) || []), ...(s.fields || []), ...(s.unanswered || []), ...(s.eeoFields || [])];
+  const all = [...((job && job.questions) || []), ...(s.fields || []), ...(s.unanswered || [])];
   return [...new Map(all.filter((f) => f && f.id).map((f) => [f.id, f]).reverse()).values()].reverse();
 }
 // The field that an id or a label names. A label that two fields share is refused: the id says which one.
@@ -60,11 +73,15 @@ export function fieldOf(job, ref) {
   if (same.length > 1) throw new Error(`more than one field of this form is called "${ref}". Give the id of the one you mean: ${same.map((f) => `${f.id}${f.parent ? ` (after "${f.parent}")` : ''}`).join(', ')}`);
   return same[0] || null;
 }
-// A field found only on the live form joins the job's questions once the person answers it, so its id, and the answer kept under it, stay
-// with it when the form is read again.
-export function keepField(job, f) {
-  if (!(job.questions ||= []).some((q) => q.id === f.id)) job.questions.push({ id: f.id, label: f.label, required: f.required !== false, type: f.type, options: f.options || [] });
+// A field as the live form has it joins the job's questions, so its id and its answer stay with it when the form is read again. One that asks
+// something else than the control did before takes its place, and what was said for the old question goes.
+export function keepField(job, { kind, agree, new: other, ...f }) {
+  const at = (job.questions ||= []).findIndex((q) => q.id === f.id);
+  if (at < 0) job.questions.push(f);
+  else if (reworded(f, job.questions[at])) { forget(job, f.id); job.questions[at] = f; }
+  else job.questions[at] = { ...job.questions[at], ...f, kind: null };
 }
+export function forget(job, id, keys = ['form', 'acks', 'declined']) { for (const k of keys) if (job[k]) delete job[k][id]; }
 // Values a model or a page gives for a list of fields, keyed by the id, or by the label when just one of them has it. A name that is none
 // of them, or that two share, gives nothing.
 export function byId(given, list) {

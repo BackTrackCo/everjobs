@@ -23,7 +23,7 @@ const plain = [{ label: 'First name', required: true, type: 'input_text' }, { la
 const student = { label: 'Are you currently a student?', required: true, type: 'multi_value_single_select', options: ['Yes', 'No'] };
 const planned = (n, over = {}) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${n}`, status: 'reviewed', fit: 90 - n, company: `Co${n}`, title: `Engineer ${n}`, questions: plain, v: 1, layoffCheckedAt: '2026-12-01T00:00:00Z', ...over });
 
-test('attended: a missing fact is asked inside the approval, with its fixed answers and "Skip this job"; the yes covers the completed sheet', async () => {
+test('attended: a missing fact is asked before the approval; the yes covers the completed sheet', async () => {
   const j = planned(4, { city: 'New York', region: 'NY', questions: [...plain, student, { label: 'Notice period', required: true, type: 'input_text' }] });
   const profile = reset([j]);
   await prep.prepareInCode({ fetch: null, profile });
@@ -34,17 +34,16 @@ test('attended: a missing fact is asked inside the approval, with its fixed answ
   assert.deepEqual(held.missingFacts.sort(), ['notice_period', 'student_status']);
   const ask = J('ask', 'approval', '--key', j.key).json;
   assert.equal(ask.step, 'facts first', 'a fact never shares a call with the approval');
-  assert.equal(ask.questions[0].header, 'Missing fact');
-  assert.deepEqual(ask.questions[0].options.map((o) => o.label), ['Yes', 'No', 'Skip this job'], 'the form\'s own options, word for word');
-  assert.deepEqual(ask.plain.map((p) => p.fact), ['notice_period'], 'a fact with no fixed answers is a plain question');
-  assert.deepEqual(qs.validateAsk({ questions: ask.questions }), []);
+  assert.deepEqual(ask.questions, []);
+  assert.match(ask.next, /J ask facts/);
   assert.ok(ask.application.some((l) => /^Email: ada@example\.test \(fact\)/.test(l)), 'the prepared application is shown');
   // no yes without the completed sheet
   assert.equal(J('approve', j.key).code, 4);
   const before = store.loadState().jobs[j.key].sheet.hash;
-  assert.equal(J('approve', j.key, '--facts', '{"student_status":"No"}').code, 4, 'still one fact short');
-  const done = J('approve', j.key, '--facts', '{"notice_period":"Two weeks"}');
-  assert.equal(done.code, 0, done.stdout);
+  J('fact', 'set', 'student_status', 'No');
+  assert.equal(J('approve', j.key).code, 4, 'still one fact short');
+  J('fact', 'set', 'notice_period', 'Two weeks');
+  assert.equal(J('ask', 'facts').json.count, 0);
   assert.equal(store.loadState().approvals[j.key], undefined, 'saving facts approves nothing');
   const ask2 = J('ask', 'approval', '--key', j.key).json;
   assert.equal(ask2.step, undefined, 'the approval comes after, with the completed sheet');
@@ -66,7 +65,7 @@ test('attended: an answer to a field the writer left blank is on the next approv
   await prep.prepareInCode({ fetch: null, profile });
   const ask = J('ask', 'approval', '--key', j.key).json;
   assert.equal(ask.step, 'facts first');
-  assert.deepEqual(ask.plain.map((p) => p.label), ['Tell us']);
+  assert.deepEqual(J('ask', 'facts').json.forms[0].open.map((p) => p.question), ['Tell us']);
   assert.equal(J('answer', 'add', '--label', 'Tell us', '--value', 'I like building compilers.', '--key', j.key).code, 0);
   const ask2 = J('ask', 'approval', '--key', j.key).json;
   assert.equal(ask2.record[qs.SEND_IT], `J approve ${j.key}`, 'the answer is on the sheet: the approval is next');
