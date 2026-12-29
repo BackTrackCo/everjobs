@@ -12,6 +12,7 @@ When you update:
 - Saved jobs are read and scored again. Forms that waited keep their answers, and a yes you gave holds when the form still takes the same answers.
 - A search that ran by itself goes on at the same pace while a session is open.
 - Saved contacts, events, hiring posts and their drafts come over. A referral that you wait for still holds that company.
+- The company job boards that you follow and your past searches come over.
 
 What is different:
 
