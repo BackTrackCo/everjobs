@@ -10,7 +10,6 @@ import { applySystemOf, hostOf, isNeverAutomated, systemHostsOf } from './platfo
 import { parseBoardUrl } from './boards.mjs';
 import { resumeSourceFor, stagedPathFor } from './uploads.mjs';
 import { inLedger } from './import.mjs';
-import { NEEDS_HISTORY } from './sheet.mjs';
 import { referralHold } from './referral.mjs';
 import { guardExact, guardNear } from './guards.mjs';
 import { ruleValue } from './overlay.mjs';
@@ -261,7 +260,6 @@ export function jobFailure({ job, state, profile, overlay, now }) {
   if (!job.sheet || !job.sheet.passed) return 'sheet_not_checked';
   if (job.sheet.eeoMissing) return 'eeo_missing';
   // A resume given as text only has no file: a form that requires one holds this job, which asks once for the file.
-  if (profile.resumeThin && [...(job.sheet.fields || []), ...(job.sheet.unanswered || [])].some((f) => NEEDS_HISTORY.test(f.label))) return 'needs_resume_file';
   if ((job.sheet.fields || []).some((f) => f.tag === 'upload') && profile.resumeSource && !(resumeSourceFor(job, profile) && fs.existsSync(resumeSourceFor(job, profile)))) return 'needs_resume_file';
   if (duplicateWithin(state, job, now, graph().unattendedWindow.duplicateDays)) return 'applied_to_company_title_within_90_days';
   if (inLedger(state, job)) return 'already_applied';
