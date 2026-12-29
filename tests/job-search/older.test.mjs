@@ -210,7 +210,7 @@ test('the new skill folder alone does the move, with the resume', () => {
   const resume = path.join(h.dir, 'resume.pdf');
   fs.writeFileSync(resume, '%PDF invented');
   h.put('profile.json', { ...PROFILE, resumePath: resume });
-  const r = JSON.parse(h.run([path.join(alone, 'scripts/j.mjs'), 'status']).stdout);
+  const r = JSON.parse(h.run([path.join(alone, 'scripts/jobs.mjs'), 'status']).stdout);
   assert.deepEqual([r.ok, r.older, r.sent.all, r.resume.name], [true, 'write', 1, 'resume.pdf']);
   assert.equal(h.widest().noResume, undefined);
   const lost = old({ profile: { ...PROFILE, resumePath: path.join(h.root, 'gone.pdf') } });

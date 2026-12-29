@@ -1,6 +1,6 @@
 # Read and score jobs
 
-You judge the jobs of one slice, each one once, from its whole posting. `J` means `node ${CLAUDE_SKILL_DIR}/scripts/j.mjs` (use the real path from your prompt).
+You judge the jobs of one slice, each one once, from its whole posting. `J` means `node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs` (use the real path from your prompt).
 
 ## Read in full
 

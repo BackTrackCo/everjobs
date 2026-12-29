@@ -1,7 +1,7 @@
 export const meta = { name: 'everjobs-apply', description: 'Read, answer, fill and send 20 to 40 applications', phases: [{ title: 'Read' }, { title: 'Write' }, { title: 'Fill' }] }
 // args: { skillDir, jobs: [{ key, company, title, url, need }], words?: string for every helper, prepare?: true to read and answer the forms and fill none, botChecks?: bot checks on one hiring system before its other forms wait (2) }
 const dir = args.skillDir
-const script = `${dir}/scripts/j.mjs`
+const script = `${dir}/scripts/jobs.mjs`
 const J = `J is node ${/\s/.test(script) ? `"${script}"` : script}, written out in full.${args.words ? ` The person said: "${args.words}".` : ''}\n`
 const guide = (name) => `Read ${dir}/references/${name} and follow it for this work only.\n`
 // For every helper.

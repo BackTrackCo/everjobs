@@ -1,7 +1,7 @@
 export const meta = { name: 'everjobs-find', description: 'Find jobs, read them, and look for a page to apply on', phases: [{ title: 'Find' }] }
 // args: { skillDir, agents: [{ kind: 'finder', task } | { kind: 'slice' | 'posts' | 'pages', file }], words?: string for every helper }
 const dir = args.skillDir
-const script = `${dir}/scripts/j.mjs`
+const script = `${dir}/scripts/jobs.mjs`
 const J = `J is node ${/\s/.test(script) ? `"${script}"` : script}, written out in full.${args.words ? ` The person said: "${args.words}".` : ''}\n`
 // For every helper, as in apply.js. The one exception is for an answer that was bought.
 const rules = `\nEach J call is one plain command. Write no script and no wrapper, except a few lines of code that turn a bought answer in a file into what a J command takes. When Claude Code's permission check refuses something, do not do it again and do not reach it in another form. Leave that part, say "refused" and the reason in your reply, and go on with the rest.`

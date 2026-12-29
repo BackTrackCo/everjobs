@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const EVALS = path.dirname(fileURLToPath(import.meta.url));
-const J_FILE = path.join(EVALS, '..', 'skills', 'everjobs-start', 'scripts', 'j.mjs');
+const J_FILE = path.join(EVALS, '..', 'skills', 'everjobs-start', 'scripts', 'jobs.mjs');
 const read = (f) => JSON.parse(fs.readFileSync(path.join(EVALS, 'data', f), 'utf8'));
 const [name] = process.argv.slice(2);
 // A two-people case takes its person and the postings that the key labels. Every other case is Cam.

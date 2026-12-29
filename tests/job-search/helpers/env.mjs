@@ -5,11 +5,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { run } from '../../../skills/everjobs-start/scripts/j.mjs';
+import { run } from '../../../skills/everjobs-start/scripts/jobs.mjs';
 import { updateState, writeRecord } from '../../../skills/everjobs-start/scripts/lib/store.mjs';
 
 export const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../skills/everjobs-start');
-export const J = path.join(SKILL, 'scripts/j.mjs');
+export const J = path.join(SKILL, 'scripts/jobs.mjs');
 // Each home is a fresh folder under the system's temp folder. All go when the test file ends, also after a failure.
 const homes = [];
 process.on('exit', () => homes.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));

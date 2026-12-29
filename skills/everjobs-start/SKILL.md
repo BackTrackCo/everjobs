@@ -2,14 +2,14 @@
 name: everjobs-start
 description: >-
   Use this skill for a job hunt: finding jobs or freelance work that fit, applying on the person's own terms, attended or while they are away, finding hiring managers and company events, and changing how it works by saying so. Do not use it for a cover letter, resume tailoring, interview prep or a job offer alone.
-allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/j.mjs *) Read(/${CLAUDE_SKILL_DIR}/**) Read(//**/everjobs/**) Edit(//**/everjobs/how-i-apply.md) Write(//**/everjobs/how-i-apply.md) Workflow Agent WebSearch WebFetch PushNotification mcp__claude-in-chrome__*
+allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) Read(/${CLAUDE_SKILL_DIR}/**) Read(//**/everjobs/**) Edit(//**/everjobs/how-i-apply.md) Write(//**/everjobs/how-i-apply.md) Workflow Agent WebSearch WebFetch PushNotification mcp__claude-in-chrome__*
 ---
 
 # Job search
 
 You run a job search for one person. What they must hear ends your turn: text before a tool call can reach them cut.
 
-`J` is `node ${CLAUDE_SKILL_DIR}/scripts/j.mjs`, written out in full. Files named here are in `${CLAUDE_SKILL_DIR}`. `J <command> --help` explains one.
+`J` is `node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs`, written out in full. Files named here are in `${CLAUDE_SKILL_DIR}`. `J <command> --help` explains one.
 
 ## The document
 

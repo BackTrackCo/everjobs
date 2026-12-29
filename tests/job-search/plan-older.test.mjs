@@ -352,24 +352,27 @@ test('an old copy of the skill that differs in text asks nothing', () => {
 });
 
 // ---- a session of the earlier version is still open after the update ----
-const STAND_IN = path.join(SKILL, 'scripts/jobs.mjs');
 const going = (h) => { h.move(); assert.equal(h.check().ok, true); h.write({ send: 'on my own' }); return h.ready('a'); };
 const inWork = (h, touchedAt = now(), more = {}) => h.put('state.json', state({ batch: { mode: 'attended', opener: '/old', openedAt: AT, touchedAt }, ...more }));
 
-test('every command of the earlier version gets one refusal at its old path and changes nothing', () => {
+test('every call of the earlier version gets one refusal at its command file and changes nothing', () => {
   const h = old({ st: state({ jobs: jobs(job(1)) }) });
   h.move();
   const all = () => JSON.stringify([h.old(), h.state()]);
   const was = all();
-  for (const args of [['batch', 'open'], ['apply', 'next', '--all'], ['may-submit', url(1), 'x'], ['submitted', url(1)], ['approve', url(1)], ['email', 'next'], ['money', 'pick', 'sources'], ['profile', 'set', '{}'], ['start', 'status'], []]) {
-    const r = h.run([STAND_IN, ...args]);
+  for (const args of [['batch', 'open'], ['apply', 'next', '--all'], ['may-submit', url(1), 'x'], ['submitted', url(1)], ['approve', url(1)], ['email', 'next'], ['money', 'pick', 'sources'], ['profile', 'set', '{}'], ['start', 'status'], ['start', 'record', '--mode', 'x'], ['resume'], ['resume', 'job', url(1), '--file', 'r.pdf'], ['leave', url(1), '--reason', 'duplicate'], ['boards', '--stats'], ['yc', 'roles'], ['referral', 'list'], ['work', '--commit']]) {
+    const r = h.run([J, ...args]);
     const said = JSON.parse(r.stdout);
     assert.deepEqual([r.status, said.ok, said.why], [4, false, 'updated'], args.join(' '));
     assert.match(said.error, /send nothing.*start a new session/s);
   }
-  const watch = h.run([STAND_IN, 'watch']);
+  // An earlier copy that is still installed hands its calls over, also under a name that this version has too.
+  for (const args of [['status'], ['list'], []]) assert.equal(JSON.parse(h.run([J, ...args], { JOB_SEARCH_HANDED_OVER: '/old' }).stdout).why, 'updated', args.join(' '));
+  const watch = h.run([J, 'watch']);
   assert.deepEqual([watch.status, watch.stdout.startsWith('stop: ')], [0, true]);
   assert.equal(all(), was);
+  // The same names in their new shapes are this version's.
+  for (const args of [['resume', '--help'], ['start', 'a', '--tab', 't1'], ['leave', 'a', '--why', 'x']]) assert.notEqual(JSON.parse(h.run([J, ...args]).stdout).why, 'updated', args.join(' '));
 });
 
 test('nothing goes out while the earlier version has applications in work', () => {

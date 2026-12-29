@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { run } from '../../../skills/everjobs-start/scripts/j.mjs';
+import { run } from '../../../skills/everjobs-start/scripts/jobs.mjs';
 import { loadState, updateState } from '../../../skills/everjobs-start/scripts/lib/store.mjs';
 import { tmp } from './env.mjs';
 
