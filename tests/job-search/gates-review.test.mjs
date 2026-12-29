@@ -412,3 +412,12 @@ test('taking back a job after its form went out says so', () => {
   assert.deepEqual([r.withdrawn, r.outcome], [false, 'sent']);
   assert.deepEqual(h.must('leave', 'a', '--why', 'stop').already, [{ key: 'a', outcome: 'sent' }]);
 });
+
+test('a wrong "I sent it" can be taken back', () => {
+  const h = home();
+  h.ready('a');
+  h.must('result', 'a', 'sent', '--person', 'I sent it');
+  const step = h.must('sent', '--days', '1').sends[0].step;
+  h.must('result', step, 'not_sent', '--person', 'that was another one');
+  assert.equal(h.start('a').ok, true);
+});
