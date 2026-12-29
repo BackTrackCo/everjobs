@@ -264,3 +264,17 @@ test('writing samples are listed only when they allowed the excerpts', () => {
   assert.deepEqual(listed(YES), ['rules.md']);
   assert.deepEqual(listed({ ...YES, excerpts: { hash: 'abc', at: AT } }), ['rules.md', 'samples.md']);
 });
+
+// The earlier version kept a company of an imported application as letters a to z and digits alone: "soci t g n rale".
+test('an application from before holds a company with an accent in its name, as it did', () => {
+  const companies = ['Société Générale', 'Müller Technik', 'Northwind'];
+  const applications = companies.map((c, i) => ({ key: `import:x:${i}`, companyKey: `${c.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()}|backend engineer`, at: AT, source: 'import' }));
+  const h = old({ st: state({ applications }) });
+  h.move();
+  assert.equal(h.check({ send: 'on my own' }).ok, true);
+  companies.forEach((company, i) => {
+    h.ready(`n${i}`, { company });
+    const r = h.start(`n${i}`);
+    assert.deepEqual([r.ok, r.why, r.reasons], [false, 'needs_yes', ['you applied to the same company and title before']], company);
+  });
+});

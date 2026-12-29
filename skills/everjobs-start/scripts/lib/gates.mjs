@@ -132,10 +132,13 @@ export function needsYes(job, { block, log, now, wants, yesWants }) {
   if (oldScore(job, wants)) shown.push('its score is for older words');
   const okAt = yes(job) ? Date.parse(job.ok.at) : 0;
   const before = (s) => s.outcome !== 'not_sent' && s.key !== job.key && !(Date.parse(s.outcomeAt || s.at) <= okAt); // a date that cannot be read holds
-  const same = log.filter((s) => before(s) && sameJobKey(s) === sameJobKey(job));
+  // The earlier version kept some names as letters a to z and digits alone ("soci t g n rale"), so they are compared that way too.
+  const ascii = (x) => [x.company, x.title].map((v) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim());
+  const asKept = (s) => { const [company, title] = ascii(s), [c, t] = ascii(job); return Boolean(company) && company === c && title === t; };
+  const same = log.filter((s) => before(s) && (sameJobKey(s) === sameJobKey(job) || asKept(s)));
   if (same.some((s) => s.by === 'before')) why.push('you applied to the same company and title before'); // at any age: their own dates are often unknown
   else if (same.some((s) => !(now - Date.parse(s.at) >= AGAIN_MS))) why.push('the same company and title had an application in the last 90 days');
-  if (log.some((s) => before(s) && sameJobKey(s) !== sameJobKey(job) && samePlainPage(job, s))) why.push('an application already went out from the same page');
+  if (log.some((s) => before(s) && !same.includes(s) && samePlainPage(job, s))) why.push('an application already went out from the same page');
   if (email && log.some((s) => before(s) && s.email === job.form.email)) why.push('this address had an email before');
   return { shown, why };
 }
