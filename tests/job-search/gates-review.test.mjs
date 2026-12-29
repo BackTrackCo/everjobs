@@ -456,3 +456,12 @@ test('a written answer waits for their yes unless the block says to show nothing
   no(sent(null), 'needs_yes');
   assert.equal(sent('Show first: nothing').ok, true);
 });
+
+test('after a new wish the writer sees the answers that stand, so only what was asked for changes', () => {
+  const h = home();
+  h.ready('a');
+  h.write(doc({ text: `${FREE}\nWrite the answer about why us again, less formal.` }));
+  const [j] = h.must('show', 'a', '--to-write').jobs;
+  assert.equal(j.answers.items.find((x) => x.by === 'written').value, WHY);
+  assert.equal(j.answers.items.length, j.form.fields.length);
+});
