@@ -6,14 +6,14 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { graph } from './lib/graph.mjs';
 import { SKILL_DIR, ensureDir, stateDir, writingRulesPath, writingSamplesPath, writingStylePath } from './lib/paths.mjs';
-import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, companyTitleKey, holdsOf, loadState, normLabel, passedCheck, pickPending, readRev, recordWriting, takenOut, updateState, view } from './lib/store.mjs';
+import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, companyTitleKey, holdsOf, loadState, normLabel, passedCheck, pickPending, readRev, recordWriting, reopen, updateState, view } from './lib/store.mjs';
 
 import { addRule, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule } from './lib/overlay.mjs';
 import { READ_POST_MAX, chunkCalls, evenGroups, packGroups } from './lib/postinfo.mjs';
 import { reviewPerson, roleOf, verdictStale, wantsForm, wantsVersion } from './lib/wants.mjs';
 import { guardHits, guardNear, guardOf, nearHold } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
-import { markShown, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady, checkSet, comeBack, formMayBeOut, takeOut, takeOutUnlisted, takenOutLine, untoldTakenOut } from './lib/work.mjs';
+import { markShown, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady, checkSet, closeJob, takeOutUnlisted, closedLine, untoldClosed } from './lib/work.mjs';
 import { applyForms, checkJobSheet, prepareInCode, rereadForms, syncReferralState } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
@@ -48,7 +48,7 @@ import { FALLBACK_REASONS, FEATURES, NOT_READY, PAYMENT_LINE, costChange, partMo
 import * as qs from './lib/questions.mjs';
 import { frequencyOf, intervalWords, parseInterval, periodStart } from './lib/schedule.mjs';
 import { ingest, joinLeads, leadKey } from './lib/ingest.mjs';
-import { addAndStore, boardRefsOf, boardsOf, persistBox, readBoardFacts, runBoxSweep } from './lib/boardsearch.mjs';
+import { addAndStore, boardsOf, persistBox, readBoardFacts, runBoxSweep } from './lib/boardsearch.mjs';
 import { candidateEvents, clearEventPages, confirmedEvents, dedupeEvents, eventsDue, eventsRouteDue, filterEvents, matchTargets, pendingEventPages, planTargets, runEvents, saveEvents, windowDays } from './lib/events.mjs';
 import { MESSAGE_MAX, bestJobAt, delayDays, followUpQuestion, mayBeRecordOf, messageOf, referralEntry, referralKey, referralListAnswered, referralListOf, referralNote, referralWaiting } from './lib/referral.mjs';
 import { CARD_PAGES, applyFactAnswer, cardsOf, collectFacts, factPages, factValueOf, mergeFacts, openToGroup, referralPages, splitByOptions, splitShowable } from './lib/facts.mjs';
@@ -91,17 +91,6 @@ const contactsOfferFits = (st) => (st.tenjin || {}).status === 'ready' && runnin
 // "Approve all listed" covers only what the report showed. A job that waits for the person's referral is not one of them.
 export function readySheets(st, profile = readProfile(), overlay = loadOverlay()) {
   return Object.values(st.jobs).filter((j) => ((j.status === 'apply_ready' && j.sheet) || (j.status === 'prepared' && j.awaitingApproval && j.sheet)) && j.employerPosting && wantsForm(j) && yesNeeded(st, profile, j, overlay)).sort(byMarkThenScore).map((j) => ({ key: j.key, company: j.company, title: j.title, mark: j.mark || null, fitLine: j.fitLine || '', missingFacts: j.awaitingApproval ? j.missingFacts || [] : [], newAnswers: (j.sheet.fields || []).filter((f) => f.tag === 'new_writing').map((f) => ({ label: f.label, value: f.value })) }));
-}
-// No job is offered for a yes or handed to the browser before this period's board facts are applied to it. Facts already read are applied
-// here; with none yet, `J work --commit` reads the boards first. Nothing is read from a board here.
-function boardCheckFirst(now = Date.now()) {
-  const profile = readProfile();
-  const overlay = loadOverlay();
-  const since = periodStart(now, frequencyOf(profile));
-  const unread = checkSet(loadState(), profile, overlay, now).some((j) => ['prepared', 'apply_ready'].includes(j.status) && boardRefsOf(j).length && !(Date.parse((j.boardSays || {}).at) >= since));
-  if (unread) return { error: 'the boards of the saved jobs are not read yet in this period: the work list comes first', why: 'work_first', next: 'run J work --commit, then this command again' };
-  for (const k of updateState((s) => takeOutUnlisted(s, profile, now))) releaseStage(k);
-  return null;
 }
 const heldForReferral = (j) => `${j.company}: the referral is pending, so this job waits; it gets no approval until J referral in <company> or J referral without <company>`;
 // One job as the check reads it: the board's own facts, how sure we are that it is open, and the text the state keeps.
@@ -861,16 +850,15 @@ const commands = {
         pruneResults(after, now);
       } catch {}
     }
-    // Before anything is prepared, the boards of the saved jobs that can be used now are read, and a job its board no longer lists leaves.
-    // One that leaves makes room for the next, so this goes on until no board is left to read.
+    // Before anything is prepared, the boards of the saved jobs are read, once a day, and a job its board no longer lists is closed.
+    // One that closes makes room for the next, so this goes on until no board is left to read.
     if (flags.commit === true && flags.reason === undefined) {
       const profile = readProfile();
       const overlay = loadOverlay();
-      const since = periodStart(now, frequencyOf(profile));
       let read;
       do {
-        read = await readBoardFacts({ keys: checkSet(loadState(), profile, overlay, now).map((j) => j.key), fetch: globalThis.fetch, since, load: loadState, update: updateState, now });
-        for (const k of updateState((s) => takeOutUnlisted(s, profile, now))) releaseStage(k);
+        read = await readBoardFacts({ keys: checkSet(loadState(), profile, overlay, now).map((j) => j.key), fetch: globalThis.fetch, since: periodStart(now), load: loadState, update: updateState, now });
+        for (const k of updateState((s) => takeOutUnlisted(s, now))) releaseStage(k);
       } while (read);
     }
     await prepareInCode({ fetch: globalThis.fetch, profile: readProfile() });
@@ -1038,8 +1026,6 @@ const commands = {
     // A batch idle past its window stays closed: it is cleaned up here, never revived by this call.
     batch.cleanupStale();
     if (batch.isActive(Date.now(), loadState())) batch.touchBatch();
-    const due = boardCheckFirst();
-    if (due) return out(due, 4);
     const profile = readProfile();
     const overlay = loadOverlay();
     const ctx = { profile, overlay, all: flags.all === true, workingFolder: workingFolder() };
@@ -1417,8 +1403,8 @@ const commands = {
       const openForm = check && flags.filled === true && Boolean(kind === 'captcha' || step || job.fillReady);
       const filled = openForm && !unknown;
       if (known) markNotSent(job);
-      // The helper read on the page that the job is closed: it leaves the list, with no lookup of another page.
-      if (kind === 'closed' && !unknown && takeOut(s, job, readProfile(), { why: 'its application page says it is closed', closedPage: true })) return { left: 'gone', next: 'the job left the list: nothing more to do with it' };
+      // The helper read on the page that the job is closed: it closes, with no lookup of another page.
+      if (kind === 'closed' && !unknown && closeJob(s, job, { why: 'its application page says it is closed', closedPage: true })) return { closed: true, next: 'the job is closed: nothing more to do with it' };
       if (filled) {
         keepTestFill(s, key);
         leaveFilled(job);
@@ -1511,7 +1497,7 @@ const commands = {
       const cur = loadOverlay().rules.filter((r) => r.effect === 'contact_count').pop();
       const n = cur.value === 'all' ? Infinity : Number(cur.value) || graph().contacts.recommended;
       const st = loadState(); // a job the first-run pick has not kept gets no contact search
-      keys = Object.values(st.jobs).filter((j) => ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && !awaitsKeep(st, j) && !takenOut(j)).sort(byMarkThenScore).slice(0, n).map((j) => j.key);
+      keys = Object.values(st.jobs).filter((j) => ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && !awaitsKeep(st, j)).sort(byMarkThenScore).slice(0, n).map((j) => j.key);
     }
     return out(updateState((s) => {
       s.contactsRequested = [...new Set([...(s.contactsRequested || []), ...keys])];
@@ -1729,8 +1715,8 @@ const commands = {
       }
       markWritingLines(st, text);
       for (const c of st.consentLog || []) c.acked = true;
-      // the line about a taken out job the person picked or said yes to is said once, to the person
-      if (forPerson) for (const j of untoldTakenOut(st)) if (text.includes(takenOutLine(j))) j.left.told = true;
+      // the line about a closed job the person picked or was asked about is said once, to the person
+      if (forPerson) for (const j of untoldClosed(st)) if (text.includes(closedLine(j))) j.closed.told = true;
       markShown(st); // the person is shown the waiting items now: no push repeats them
       (st.events ||= { items: {}, shown: [], lastAt: null }).shown = [...new Set([...(st.events.shown || []), ...confirmedEvents(st).map((x) => x.event.id)])];
       // the short report does not list the update lines, so they stay unshown for the full report and the push
@@ -2336,13 +2322,9 @@ const commands = {
     const arg = flags.json ? readJsonArg(flags.json) : {};
     if (kind === 'approval') {
       if (!attendedTurn(flags)) return out({ error: 'no questions in an unattended turn: nobody can answer; the job waits for the person' }, 4);
-      // A form that is filled or may be out is left alone by the board check, so it is never held for it.
-      const asked = loadState().jobs[flags.key];
-      const due = asked && formMayBeOut(asked) ? null : boardCheckFirst();
-      if (due) return out(due, 4);
       const job = loadState().jobs[flags.key];
+      if (job && job.closed) return out({ error: `${job.company}: this job was taken out, ${job.closed.why}. J retry ${job.key} keeps it`, why: 'closed' }, 4);
       if (!job || !job.sheet) return out({ error: 'ask approval --key <job>: prepare its sheet first' }, 2);
-      if (job.left && job.left.reason === 'gone') return out({ error: `${job.company}: this job was taken out, ${job.left.why}. J retry ${job.key} keeps it`, why: 'gone' }, 4);
       if (referralHeld(job, readProfile(), loadOverlay(), { submitNow: Boolean(job.fillReady) })) return out({ error: heldForReferral(job), why: 'referral_pending' }, 4); // a filled form offers "Submit it now"
       const check = filledCheck(job);
       if (check) return out(check, 4);
@@ -2426,8 +2408,6 @@ const commands = {
     // one that waits for where to apply, gets its own `J ask approval --key`.
     if (kind === 'approve') {
       if (!attendedTurn(flags)) return out({ error: 'no questions in an unattended turn: nobody can answer; the jobs wait for the person' }, 4);
-      const due = boardCheckFirst();
-      if (due) return out(due, 4);
       const st = loadState();
       const profile = readProfile();
       const rows = readySheets(st, profile);
@@ -2976,8 +2956,8 @@ const commands = {
       const unknown = [];
       for (const k of keys) {
         const job = s.jobs[k];
-        if (takenOut(job)) comeBack(job);
-        else if (job) job.left = null;
+        if (job && job.status === 'closed') reopen(job);
+        if (job) job.left = null;
         else if (itemKind(k) === 'job' && !(s.leftItems && s.leftItems[k])) unknown.push(k);
         if (s.leftItems && s.leftItems[k]) delete s.leftItems[k];
         // A job the writer stopped (its result could not be read) goes back to be written again, in the next round's writer call.
@@ -3118,7 +3098,7 @@ const commands = {
     return out(updateState((s) => { s.notesSeen = LATEST_NOTE; delete s.upkeepSaid; return { seen: LATEST_NOTE }; }));
   },
   // The person's answer to the first-run pick: the keys of the jobs they mean, read from their words (J report gives every key the pick
-  // counts), or none (--none). Only the kept jobs are worked on. A job skipped or closed since is left out and named; the others are kept, one taken out of the list too.
+  // counts), or none (--none). Only the kept jobs are worked on. A job that closed since is left out and named; the others are kept.
   // `--ask-first`: they want to see these forms before they go out.
   keep(keys, flags) {
     const none = flags.none === true;
@@ -3132,7 +3112,7 @@ const commands = {
     if (r.refused) return out({ refused: r.refused, next: 'pass the keys J report gave for the jobs the person named; ask once if it is unclear' }, 4);
     const overlay = loadOverlay();
     const testForm = String(profile.applyMode || '').startsWith('auto') && !dryRunDone(loadState());
-    // Every job they named was skipped or closed since: nothing was kept, so the pick stays open and the reply asks for the others.
+    // Every job they named closed since: nothing was kept, so the pick stays open and the reply asks for the others.
     const open = Boolean(r.pick && r.pick.status === 'pending');
     return out({
       kept: r.kept.map((j) => ({ key: j.key, company: j.company, title: j.title })),

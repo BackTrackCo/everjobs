@@ -57,7 +57,7 @@ export const NOTES = [
     'If I only find jobs for you, I now list each one with its link and my reason. I write no answers and open no page for a job unless you pick it.',
   ] },
   { id: 13, lines: [
-    'Before I bring you a saved job, I now check that its board still lists it, and I take it out if it is closed. If you picked it or said yes to it, I tell you why, and it comes back when you ask for it.',
+    'Once a day I now check that the boards of your saved jobs still list them, and I take a job out if it closed. If you picked it or I asked you about it, I tell you why, and you can ask me to try it anyway.',
   ] },
 ];
 export const LATEST_NOTE = NOTES[NOTES.length - 1].id;

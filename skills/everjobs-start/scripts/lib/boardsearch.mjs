@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { reopen } from './store.mjs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { graph } from './graph.mjs';
@@ -324,7 +325,7 @@ export async function runBoxSweep({ state, profile, overlay, words, fetch, now =
 
 // ---- what a board says about the saved jobs ------------------------------------------------------------------------------------
 // Listed, not listed, or the board could not be read. It changes no status, score or hash. A failed or empty read is `unread`, never
-// `not_listed` (fetchBoard gives both as not ok), and so is a job absent from a `partial` read. work.mjs takeOutUnlisted applies it.
+// `not_listed` (fetchBoard gives both as not ok). work.mjs takeOutUnlisted applies it, and a job closed that way is read again here.
 // Every board link of one posting: the employer's posting, the job's own board, and the other links it was saved under.
 export function boardRefsOf(job) {
   const ref = (ats, token, jobId, url) => (graph().hosts.includes(ats) && token && jobId && SLUG.test(token) ? { ats, token, jobId: String(jobId), region: apiRegion(ats, (parseBoardUrl(url || '') || {}).region) } : null);
@@ -334,12 +335,12 @@ export function boardRefsOf(job) {
   return [ref(ep.system, ep.token, ep.jobId, ep.url), ref(ats, token, job.sourceId, job.url), ...[ep.url, job.url, ...(job.applyLinks || []), ...(job.alsoAt || [])].map(link)].filter(Boolean);
 }
 const boardKey = (b) => boardId(b).toLowerCase();
-// The saved jobs that are still live, by board, with every id each has there.
+// The saved jobs that are still live or that the board check closed, by board, with every id each has there.
 export function savedOnBoards(state) {
   const by = new Map();
   for (const j of Object.values(state.jobs || {})) {
     const mine = new Map();
-    for (const r of graph().terminal.includes(j.status) ? [] : boardRefsOf(j)) mine.set(boardKey(r), [...(mine.get(boardKey(r)) || []), r.jobId.toLowerCase()]);
+    for (const r of graph().terminal.includes(j.status) && !j.closed ? [] : boardRefsOf(j)) mine.set(boardKey(r), [...(mine.get(boardKey(r)) || []), r.jobId.toLowerCase()]);
     for (const [board, ids] of mine) by.set(board, [...(by.get(board) || []), { key: j.key, ids, oneBoard: mine.size === 1 }]);
   }
   return by;
@@ -349,24 +350,23 @@ export function savedOnBoards(state) {
 // "not listed" by one of them.
 function factsOf(b, res, saved) {
   const listed = new Set((res.ok ? res.jobs : []).map((j) => String(j.sourceId).toLowerCase()));
-  return (saved.get(boardKey(b)) || []).map(({ key, ids, oneBoard }) => ({ key, says: res.ok && ids.some((id) => listed.has(id)) ? 'listed' : res.ok && !res.partial && oneBoard ? 'not_listed' : 'unread' }));
+  return (saved.get(boardKey(b)) || []).map(({ key, ids, oneBoard }) => ({ key, says: res.ok && ids.some((id) => listed.has(id)) ? 'listed' : res.ok && oneBoard ? 'not_listed' : 'unread' }));
 }
-// `listed` is what the last good read said. A job that was off its board and is on it again is counted in `relisted`: that is news for a
-// job that was taken out (work.mjs inputsHash). It also ends the person's `anyway` (work.mjs comeBack).
+// `listed` is what the last good read said. A closed job that was off its board and is on it again comes back.
 export function recordBoardFacts(state, facts, at) {
   for (const f of facts || []) {
     const job = state.jobs[f.key];
     if (!job) continue;
     const now = { ...job.boardSays, at, says: f.says };
     if (f.says === 'listed') {
-      if (now.listed === false) now.relisted = (now.relisted || 0) + 1;
+      if (now.listed === false && job.closed) reopen(job);
       delete now.anyway;
     }
     if (f.says !== 'unread') now.listed = f.says === 'listed';
     job.boardSays = now;
   }
 }
-// The boards of these jobs, each read once in a period (`since` is its start), at most READ_AT_ONCE at a time. Free requests.
+// The boards of these jobs, each read once a day (`since` is its start), at most READ_AT_ONCE at a time. Free requests.
 export async function readBoardFacts({ keys, fetch, since, load, update, now = Date.now() }) {
   const state = load();
   const boards = new Map();
@@ -377,7 +377,7 @@ export async function readBoardFacts({ keys, fetch, since, load, update, now = D
   }
   if (!boards.size) return 0;
   const saved = savedOnBoards(state);
-  const facts = await pool([...boards.values()], READ_AT_ONCE, async ({ ats, token, region }) => factsOf({ ats, token, region }, await fetchBoard({ ats, token, region, name: '' }, fetch), saved));
+  const facts = await pool([...boards.values()], READ_AT_ONCE, async ({ ats, token, region }) => factsOf({ ats, token, region }, await fetchBoard({ ats, token, region, name: '' }, fetch).catch(() => ({ ok: false })), saved));
   update((s) => recordBoardFacts(s, facts.flat(), new Date(now).toISOString()));
   return boards.size;
 }
