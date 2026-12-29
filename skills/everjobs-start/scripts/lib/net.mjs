@@ -92,7 +92,7 @@ export function assertYcRead(url) {
   if (!YC_PATHS.some((re) => re.test(u.pathname))) throw new Error(`not a readable Y Combinator page: ${u.pathname}`);
 }
 
-// `allowUrl` names one exact URL that may be read once, outside the fixed host list (the resume link the person gave). It
+// `allowUrl` names one exact URL that may be read once, outside the fixed host list. It
 // never lifts the never-automated list or the local and private addresses, and it is https only.
 export function assertAllowed(url, { allowUrl = null, yc = false, freelance = false } = {}) {
   if (freelance) return assertFreelanceRead(url);

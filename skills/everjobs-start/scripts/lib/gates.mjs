@@ -85,7 +85,7 @@ const recordOf = (job, step) => ({ step: step.id, key: job.key, company: job.com
 export function writeSend(job, step, more) { const old = sends().find((s) => s.step === step.id); writeRecord({ ...recordOf(job, step), ...(old || {}), ...more, by: old ? old.by : more.by }); }
 export function end(state, job, { outcome, words = '', kind = null, by = 'skill', now }) {
   const step = job.step || { id: job.end.step, at: job.end.at, checkedAt: job.end.checkedAt };
-  if (outcome !== 'stopped') writeSend(job, step, { outcome, page: words, by, outcomeAt: new Date(now).toISOString() });
+  if (outcome !== 'stopped') writeSend(job, step, { ...job.filled?.record, outcome, page: words, by, outcomeAt: new Date(now).toISOString() });
   if (kind || outcome === 'stopped' || outcome === 'not_sent') job.stop = { kind: kind || 'not_sent', words, at: new Date(now).toISOString(), ...(step.tab ? { tab: step.tab } : {}) };
   // A send that never passed the last check: nobody knows what went out, so nothing more does until the person has looked.
   if (outcome === 'sent' && !step.checkedAt && by !== 'person') state.halt = { step: step.id, key: job.key, company: job.company, at: new Date(now).toISOString() };

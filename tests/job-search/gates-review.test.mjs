@@ -24,7 +24,7 @@ test('G74 demographic with words of the person', () => {
   const h = home({ document: doc({ text: 'I like small teams. Decline demographic questions.' }) });
   assert.equal(one(h, 'a', gender, { by: 'words', words: 'Decline demographic questions', value: 'I do not want to answer' }).next, 'fill');
   assert.equal(one(h, 'b', { ...gender, required: false }, null).next, 'fill');
-  assert.deepEqual(h.begin('b').leaveEmpty, ['Gender']);
+  assert.deepEqual(h.begin('b').leaveEmpty.map((x) => x.label), ['Gender']);
 });
 test('G75 required terms with no words: every such job waits with one question', () => {
   const h = home();
@@ -374,4 +374,104 @@ test('a site that is written as a link or a path still holds under Never', () =>
     h.ready('a', { company: 'Google', website: 'https://www.google.com' });
     no(h.start('a'), 'never');
   }
+});
+
+test('a hiring system under Never, with its site, does not stop every employer on it', () => {
+  const h = home({ document: doc({ never: 'Lever (lever.co)' }) });
+  h.ready('a', { company: 'Northwind', url: 'https://jobs.lever.co/northwind/11111111-2222-4333-8444-000000000001' });
+  assert.equal(h.start('a').ok, true);
+  h.ready('b', { company: 'Northwind Trade', title: 'Data Engineer', website: 'https://lever.co' });
+  no(h.start('b', 't2'), 'never');
+});
+
+test('"not that one" on a filled form ends it and removes its file', () => {
+  const h = home({ document: doc({ send: 'you press submit' }) });
+  h.ready('a');
+  const s = h.begin('a');
+  no(h.check('a', s), 'filled');
+  h.must('leave', 'a', '--why', 'not that one');
+  assert.deepEqual(h.must('status').filled, []);
+  assert.equal(fs.existsSync(s.file), false);
+});
+
+test('a form that the person submitted keeps what it held', () => {
+  const h = home({ document: doc({ send: 'you press submit' }) });
+  h.ready('a');
+  const s = h.begin('a');
+  h.check('a', s);
+  h.must('result', 'a', 'sent', '--person', 'I sent it');
+  const [send] = h.must('sent', s.step).sends;
+  assert.equal(send.fields.filter((f) => f.by === 'written')[0].value, WHY);
+});
+
+test('taking back a job after its form went out says so', () => {
+  const h = home();
+  h.ready('a');
+  h.send('a');
+  const [r] = h.must('ok', 'a', '--withdraw', '--words', 'stop').jobs;
+  assert.deepEqual([r.withdrawn, r.outcome], [false, 'sent']);
+  assert.deepEqual(h.must('leave', 'a', '--why', 'stop').already, [{ key: 'a', outcome: 'sent' }]);
+});
+
+test('a wrong "I sent it" can be taken back', () => {
+  const h = home();
+  h.ready('a');
+  h.must('result', 'a', 'sent', '--person', 'I sent it');
+  const step = h.must('sent', '--days', '1').sends[0].step;
+  h.must('result', step, 'not_sent', '--person', 'that was another one');
+  assert.equal(h.start('a').ok, true);
+});
+
+test('J status parses each link once, not once for each pair of jobs and sends', () => {
+  const h = home({ document: doc({ most: 'no number', never: 'Umbra (umbra.com), Globex' }) });
+  h.add('a');
+  h.change((state) => {
+    const one = state.jobs.a;
+    for (let i = 0; i < 120; i++) state.jobs[`k${i}`] = { ...one, key: `k${i}`, company: `Company k${i}`, url: `https://jobs.ashbyhq.com/k${i}/11111111-2222-4333-8444-${String(i).padStart(12, '0')}`, desc: undefined };
+  });
+  for (let i = 0; i < 20; i++) h.must('result', `k${i}`, 'sent', '--person', 'I sent it');
+  const Real = globalThis.URL;
+  let parsed = 0;
+  globalThis.URL = class extends Real { constructor(...a) { super(...a); parsed++; } };
+  try { h.must('status'); } finally { globalThis.URL = Real; }
+  assert.ok(parsed < 1500, `${parsed} links were parsed for 121 jobs and 20 sends`);
+});
+
+test('a job that was left, closed or skipped more than 90 days ago is dropped at the next hand-in', () => {
+  const h = home();
+  for (const k of ['a', 'b', 'c', 'd']) h.add(k);
+  const old = new Date(Date.now() - 91 * 86400000).toISOString();
+  h.change((s) => {
+    s.jobs.a.left = { why: 'no', at: old };
+    s.jobs.b.stop = { kind: 'closed', words: '', at: old };
+    Object.assign(s.jobs.c, { left: { why: 'no', at: new Date().toISOString() } });
+    Object.assign(s.jobs.d, { addedAt: old, firstSeen: old, lastSeen: old });
+  });
+  h.add('e');
+  assert.deepEqual(['a', 'b', 'c', 'd', 'e'].filter((k) => h.j('show', k).ok), ['c', 'd', 'e']);
+});
+
+test('a written answer waits for their yes unless the block says to show nothing first', () => {
+  const sent = (extra) => { const h = home({ document: doc({ extra }) }); h.ready('a'); return h.start('a'); };
+  no(sent(null), 'needs_yes');
+  assert.equal(sent('Show first: nothing').ok, true);
+});
+
+test('after a new wish the writer sees the answers that stand, so only what was asked for changes', () => {
+  const h = home();
+  h.ready('a');
+  h.write(doc({ text: `${FREE}\nWrite the answer about why us again, less formal.` }));
+  const [j] = h.must('show', 'a', '--to-write').jobs;
+  assert.equal(j.answers.items.find((x) => x.by === 'written').value, WHY);
+  assert.equal(j.answers.items.length, j.form.fields.length);
+});
+
+test('current pay is asked for each company, and an answer for one is not used for the next', () => {
+  const h = home({ document: doc({ text: `${FREE}\nMy current salary is 90,000 CAD.\nAt Company a my current salary is 90,000 CAD.` }) });
+  const fields = [...FIELDS, field('now', 'Current base salary', { kind: 'pay', number: true })];
+  const answer = (key, words) => { h.add(key); h.form(key, fields); return h.answers(key, [...ANSWERS, words ? { id: 'now', kind: 'other_pay', by: 'words', value: '90000', words } : { id: 'now', kind: 'other_pay', by: 'none' }]); };
+  assert.match(answer('a', 'My current salary is 90,000 CAD.').bad[0].problem, /for this job alone/);
+  assert.equal(answer('b', 'At Company a my current salary is 90,000 CAD.').ok, false);
+  assert.equal(answer('c', null).waits.length, 1);
+  assert.equal(h.answers('a', [...ANSWERS, { id: 'now', kind: 'other_pay', by: 'words', value: '90000', words: 'At Company a my current salary is 90,000 CAD.' }]).ok, true);
 });

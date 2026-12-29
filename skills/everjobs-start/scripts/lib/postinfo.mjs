@@ -56,5 +56,3 @@ export function evenGroups(list, max = 20, per = 8) {
   for (let i = 0, at = 0; i < g; i++) { const len = Math.floor(n / g) + (i < n % g ? 1 : 0); out.push(list.slice(at, at + len)); at += len; }
   return out;
 }
-// Lists of at most `per` items, each filled before the next starts.
-export const chunkCalls = (items, per = 8) => Array.from({ length: Math.ceil(items.length / per) }, (_, i) => items.slice(i * per, (i + 1) * per));

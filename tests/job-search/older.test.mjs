@@ -13,7 +13,7 @@ test('the move writes no document, keeps the widest, brings no verdict, and a se
   const before = fs.readFileSync(path.join(h.dir, 'state.json'), 'utf8');
   assert.deepEqual(h.move(), { moved: true });
   assert.equal(fs.existsSync(h.document), false);
-  assert.deepEqual(h.widest(), { send: 'on my own', alone: h.widest().alone, showFirst: [], limits: [], most: { n: 5, per: 'day' }, paid: { on: [] }, never: [], askFirst: [], why: h.widest().why });
+  assert.deepEqual(h.widest(), { send: 'on my own', alone: h.widest().alone, showFirst: ['nothing'], limits: [], most: { n: 5, per: 'day' }, paid: { on: [] }, never: [], askFirst: [], why: h.widest().why });
   const j = h.job(1);
   assert.deepEqual([j.fit, j.mark, j.action, j.line, j.office, j.wants], [undefined, undefined, undefined, undefined, undefined, undefined]);
   assert.deepEqual([j.kept, j.askFirst, j.readHolds], [true, true, ['unnamed company']]);
@@ -113,7 +113,7 @@ test('the names to never apply to, with their sites, and the names to ask first 
   h.move();
   const { never, askFirst, send } = h.widest();
   assert.equal(send, 'on my own');
-  assert.deepEqual(never, [{ name: 'Initech', sites: ['initech.com'] }, { name: 'Initech Labs', sites: [] }, { name: 'Salt and Pine, Inc.', sites: [] }, { name: 'AG', sites: [] }]);
+  assert.deepEqual(never, [{ name: 'Initech', sites: ['initech.com'] }, { name: 'Initech Labs', sites: [] }, { name: 'Salt and Pine', sites: [] }, { name: 'AG', sites: [] }]);
   assert.deepEqual(askFirst, ['Hooli', 'Globex', 'Vandelay'].map((name) => ({ name, sites: [], ...(name === 'Globex' ? { referral: true } : {}), ...(name === 'Hooli' ? { fill: true } : {}) })));
 });
 
@@ -277,4 +277,50 @@ test('an application from before holds a company with an accent in its name, as 
     const r = h.start(`n${i}`);
     assert.deepEqual([r.ok, r.why, r.reasons], [false, 'needs_yes', ['you applied to the same company and title before']], company);
   });
+});
+
+test('a setup with nothing in it is not moved, and no search is said to run', () => {
+  const h = old({ profile: null, st: { schemaVersion: 1, watcherEver: true, jobs: {} }, note: '' });
+  assert.equal(h.move(), null);
+  assert.equal(h.j('older').why, 'no_older');
+});
+
+test('a resume that they pasted comes over as their resume', () => {
+  const h = old();
+  h.move();
+  assert.equal(h.stored().resume.name, 'resume.txt');
+  assert.equal(h.stored().older.noResume, undefined);
+});
+
+test('the note asks about forms that were filled and wait for their submit', () => {
+  const h = old({ st: state({ jobs: jobs(job(1, { status: 'apply_ready', sheet: { hash: 'h', passed: true, fields: [] }, fillReady: { at: AT, tab: 't1' } })) }) });
+  h.move();
+  assert.equal(h.check({ send: 'on my own' }).ok, true);
+  assert.match(h.stored().notes[0].tell.join(' '), /1 form is filled and waits for your submit: did you press it\?/);
+});
+
+test('why sending was paused comes over', () => {
+  const why = (sendPause) => { const h = old({ st: state({ sendPause }) }); h.move(); return h.widest().why.join(' '); };
+  assert.match(why({ at: AT, why: 'person', words: 'hold everything until the 10th' }), /paused, as you asked\. You said: "hold everything until the 10th"/);
+  assert.match(why({ at: AT, why: 'unchecked_send', company: 'Northwind' }), /application to Northwind went out, and I have no record that its form passed the last check/);
+});
+
+test('a resume file that they chose for one job is named on the job', () => {
+  const h = old({ st: state({ jobs: jobs(job(1, { resumeFile: '/old/uploads/Vale-Resume-Northwind.pdf' })) }) });
+  h.move();
+  assert.deepEqual(h.job(1).holdWarnings, ['you had chosen another resume file for this job: Vale-Resume-Northwind.pdf']);
+});
+
+test('a company name with brackets or a comma is carried as names that the block can hold', () => {
+  const h = old({ rules: ['Meta (Facebook)', 'Initech, Inc.'].map((value) => ({ effect: 'exclude_company', value, words: 'no' })) });
+  h.move();
+  assert.deepEqual(h.widest().never.map((e) => e.name), ['Meta', 'Facebook', 'Initech']);
+  assert.equal(h.check({ never: 'Meta, Facebook, Initech' }).ok, true);
+});
+
+test('an application from before comes with what was written in it', () => {
+  const fields = [{ id: 'why', label: 'Why us?', value: 'I like small teams.', from: 'written' }];
+  const h = old({ st: state({ jobs: jobs(job(1, { status: 'submitted' })) }), files: { 'sent/one.json': { key: url(1), company: 'Company 1', title: 'Backend Engineer', checkedAt: AT, fields } } });
+  h.move();
+  assert.deepEqual(h.log()[0].fields, [{ label: 'Why us?', value: 'I like small teams.' }]);
 });

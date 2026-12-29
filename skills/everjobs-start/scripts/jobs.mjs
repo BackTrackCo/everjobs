@@ -9,7 +9,7 @@ import { flat, onJobSite, perText, strayLines, waitsForPick, wantsForm } from '.
 import { changedSince, emailForm, labelKey, makeAnswers, makeForm, readBack, resumeFile, resumeOf, resumes, shaFile, stage, stageLetter, textFile, unstage } from './lib/form.mjs';
 import { contentHash } from './lib/content.mjs';
 import { listOptions } from './lib/boards.mjs';
-import { CLOSED_STOPS, setFound } from './lib/results.mjs';
+import { CLOSED_STOPS, dropEnded, setFound } from './lib/results.mjs';
 import { applyingOf, referralOf, blockError, end, holdsOf, look, mayGo, needsYes, OLD_BATCH, oldScore, outdated, periodStart, placesTaken, fillsOnly, settle, takenIn, stageOf, STEP_MS, wantsNow, writeSend, yesNow } from './lib/gates.mjs';
 import { findCommands } from './lib/find.mjs';
 import { help, OPTIONS } from './lib/help.mjs';
@@ -53,6 +53,8 @@ function input(where) {
 const iso = (now) => new Date(now).toISOString();
 const today = (now) => { const d = new Date(now); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-'); }; // where the person is
 const jobOf = (state, key) => { if (!Object.hasOwn(state.jobs, key || '')) throw new Refused('no_such_job', `There is no job ${key}.`); return state.jobs[key]; };
+// What can no longer be taken back.
+const gone = (j) => (j.end && ['sent', 'unknown'].includes(j.end.outcome) ? j.end.outcome : j.step?.checkedAt ? 'past the last check' : null);
 const refOf = (j) => (j.answers ? `${j.key}#${j.answers.hash}` : null);
 const line = (j) => ({ key: j.key, company: short(j.company), title: short(j.title), ...(j.place ? { place: j.place } : {}), ...(j.fit === undefined ? {} : { fit: j.fit }), ...(j.line ? { why: j.line } : {}) });
 const byFit = (a, b) => (b.fit ?? -1) - (a.fit ?? -1);
@@ -147,7 +149,14 @@ const sticky = (j) => { if (j.stop && STICKY.includes(j.stop.kind)) throw new Re
 const sameWishes = (o, text) => { if (o.wishes !== text.wishes) throw new Refused('words_changed', 'Read the document now, then give the `wishes` that J show --to-write prints: the person\'s words changed, or you did not say which you read.', { wishes: text.wishes }); };
 
 const commands = {
-  status: () => { moveOlder(); const copy = oldCopy(); return write((state, now, ctx) => {
+  status: () => {
+    // A session reads only the start of a long print: each long list gives up its end and keeps its count. J show <key> has the detail.
+    const short = (out) => {
+      for (const name of ['ready', 'questions', 'stopped', 'unknown', 'filled']) {
+        while (out[name].length > 5 && Buffer.byteLength(JSON.stringify(out, null, 1)) > WHOLE) { out[name].pop(); out[`${name}More`] = (out[`${name}More`] || 0) + 1; }
+      }
+      return out;
+    }; moveOlder(); const copy = oldCopy(); return write((state, now, ctx) => {
     const jobs = Object.values(state.jobs);
     const stages = {};
     const questions = new Map();
@@ -166,7 +175,7 @@ const commands = {
         questions.set(k, q);
       }
     }
-    return {
+    return short({
       ok: true, now: new Date(now).toString(), document: documentFile(), ...(readOr(documentFile()) === null ? { template: path.join(SKILL, 'assets', 'how-i-apply.md') } : {}),
       ...(state.doc.before ? { documentBefore: state.doc.before } : {}),
       block: lines(ctx.block), ...(strayLines().length ? { notRead: strayLines() } : {}),
@@ -176,21 +185,22 @@ const commands = {
       ...(state.older ? { older: 'write' } : {}), ...(oldOpen ? { waits: OLD_BATCH } : {}),
       ...(state.notes?.length ? { notes: state.notes } : {}), ...(copy ? { oldCopy: copy } : {}),
       jobs: stages, found: foundCounts(state, ctx.block), unread: unread(state, ctx.block).jobs.length, postingChanged: jobs.filter((j) => j.reread).length,
-      questions: [...questions.values()].sort((a, b) => b.jobs.length - a.jobs.length),
-      ready: ready.slice(0, 40), ...(ready.length > 40 ? { readyMore: ready.length - 40 } : {}),
       filled: jobs.filter((j) => j.filled).map((j) => ({ ...line(j), page: j.filled.page, tab: j.filled.tab, at: j.filled.at, ...(j.filled.tell.length ? { tell: j.filled.tell } : {}), ...(j.filled.leftEmpty ? { leftEmpty: j.filled.leftEmpty } : {}), ...(j.filled.add ? { add: j.filled.add, noFile: j.filled.noFile } : {}) })),
       out: jobs.filter((j) => j.step).map((j) => ({ ...line(j), step: j.step.id, since: j.step.at, checked: Boolean(j.step.checkedAt) })),
       unknown: jobs.filter((j) => j.end && j.end.outcome === 'unknown').map((j) => ({ ...line(j), step: j.end.step, at: j.end.at, checked: Boolean(j.end.checkedAt) })),
       stopped: jobs.filter((j) => j.stop && (!j.left || j.stop.kind === ORDERS.why)).map((j) => ({ ...line(j), url: j.form?.url || j.url, ...j.stop })),
+      questions: [...questions.values()].sort((a, b) => b.jobs.length - a.jobs.length),
+      ready: ready.slice(0, 40), ...(ready.length > 40 ? { readyMore: ready.length - 40 } : {}),
       resume: state.resume ? { name: state.resume.name, text: resumeText() } : null, ...(state.resumes ? { resumes: others(state) } : {}),
       tools: toolsDir(),
-    };
+    });
   }); },
 
   // Stores jobs and what a reader said of them.
   add: (o) => { const list = input(o._[0]); return write((state, now) => {
     if (!Array.isArray(list)) throw usage('Give a JSON array of jobs.');
     const out = { ok: true, added: 0, changed: [] };
+    dropEnded(state, now);
     const rows = (bad) => list.flatMap((g, i) => (bad(g) ? [`${i + 1}${g?.company || g?.title ? ` (${short(g.title)}, ${short(g.company)})` : ''}`] : [])).join(', ');
     const bare = rows((g) => !g || !g.company || !g.title || !(g.key || g.url));
     if (bare) throw usage(`A job needs a company, a title and a url. Nothing was stored. Rows: ${bare}.`);
@@ -325,19 +335,22 @@ const commands = {
     const state = loadState();
     const row = (j) => ({ ...j, shown: undefined, desc: j.desc, ref: refOf(j), ...upload(state, j), ok: undefined, sendIt: j.ok && j.answers && j.ok.hash === j.answers.hash ? j.ok.words : null });
     const out = { ok: true, document: documentFile(), wishes: look(state).text.wishes, resume: resumeText(), resumeFile: state.resume?.name || null, ...(state.resumes ? { resumes: others(state) } : {}), jobs: o._.map((k) => row(jobOf(state, k))) };
-    if (o['to-write']) return out;
     const fits = () => Buffer.byteLength(JSON.stringify(out, null, 1)) <= WHOLE;
-    while (out.jobs.length > 1 && !fits()) Object.assign(out, { next: 'One call prints no more than this. Run J show again for the jobs in notPrinted.', notPrinted: [out.jobs.pop().key, ...(out.notPrinted || [])] });
-    const [one] = out.jobs;
-    // One job that is too long: the lists of options give way first, as the answers have what was picked, then the end of the posting.
-    if (!fits() && one.form) one.form = { ...one.form, fields: one.form.fields.map(({ options, ...f }) => ({ ...f, ...(options?.length ? { optionsCut: options.length } : {}) })) };
-    if (!fits() && one.desc) {
+    // The end of a posting gives way: what is left out is marked.
+    const cutDesc = (one) => {
+      if (fits() || !one.desc) return;
       const text = one.desc;
       let [most, over] = [0, text.length];
       one.descCut = true;
       while (over - most > 1) { const n = (most + over) >> 1; one.desc = text.slice(0, n); if (fits()) most = n; else over = n; }
       one.desc = text.slice(0, most);
-    }
+    };
+    if (o['to-write']) { for (const one of out.jobs) cutDesc(one); return out; }
+    while (out.jobs.length > 1 && !fits()) Object.assign(out, { next: 'One call prints no more than this. Run J show again for the jobs in notPrinted.', notPrinted: [out.jobs.pop().key, ...(out.notPrinted || [])] });
+    const [one] = out.jobs;
+    // One job that is too long: the lists of options give way first, as the answers have what was picked, then the end of the posting.
+    if (!fits() && one.form) one.form = { ...one.form, fields: one.form.fields.map(({ options, ...f }) => ({ ...f, ...(options?.length ? { optionsCut: options.length } : {}) })) };
+    cutDesc(one);
     // A session gets only the start of a print that is still too long, so it counts for no yes.
     const fresh = (s) => (fits() ? out.jobs : []).map((j) => jobOf(s, j.key)).filter((j) => j.answers && j.shown?.hash !== j.answers.hash);
     if (fresh(state).length) updateState((s) => { for (const j of fresh(s)) j.shown = { hash: j.answers.hash, at: iso(Date.now()) }; });
@@ -347,8 +360,9 @@ const commands = {
   leave: (o) => write((state, now) => {
     if (!o._.length || Boolean(o.back) === Boolean(o.why)) throw usage('J leave <key> ... --why "<reason>", or --back');
     notKey(state, o.why);
-    for (const j of o._.map((k) => jobOf(state, k))) { if (o.back) delete j.left; else { j.left = { why: o.why, at: iso(now) }; delete j.ok; delete j.kept; delete j.before?.yes; } } // leaving ends the yes and the pick
-    return { ok: true, [o.back ? 'back' : 'left']: o._ };
+    for (const j of o._.map((k) => jobOf(state, k))) { if (o.back) delete j.left; else { if (j.filled) { unstage(j.filled.upload); delete j.filled; } j.left = { why: o.why, at: iso(now) }; delete j.ok; delete j.kept; delete j.before?.yes; } } // leaving ends the yes and the pick
+    const already = o.back ? [] : o._.map((k) => ({ key: k, outcome: gone(jobOf(state, k)) })).filter((x) => x.outcome);
+    return { ok: true, [o.back ? 'back' : 'left']: o._, ...(already.length ? { already } : {}) };
   }),
 
   form: (o) => { const list = o.stop || o.email ? null : input(o._[1]); const save = (looked) => write((state, now, ctx) => {
@@ -439,8 +453,9 @@ const commands = {
     if (!o._.length) throw usage('J ok <key>#<hash> ... --words "<their words>": one ref for each job that the person saw.');
     return { ok: true, jobs: o._.map((ref) => {
       const j = jobOf(state, Object.hasOwn(state.jobs, ref) ? ref : ref.replace(/#[^#]*$/, ''));
-      if (o.withdraw) { delete j.ok; delete j.before?.yes; j.askFirst = true; return { key: j.key, withdrawn: true }; } // it does not go alone after they took the yes back
+      if (o.withdraw) { delete j.ok; delete j.before?.yes; j.askFirst = true; return { key: j.key, ...(gone(j) ? { withdrawn: false, outcome: gone(j) } : { withdrawn: true }) }; } // it does not go alone after they took the yes back
       if (o.again) {
+        if (j.end?.outcome === 'unknown') return { key: j.key, ok: false, why: 'unknown', say: `Nobody can tell if this application went out, so it is not tried again. When they looked and it did not: J result ${j.end.step} not_sent --person "<their words>".` };
         if (j.filled) { unstage(j.filled.upload); delete j.filled; return { key: j.key, again: true }; } // the tab is gone
         if (!j.stop) return { key: j.key, ok: false, why: 'no_stop' };
         if (j.stop.kind === ORDERS.why) (j.heard ||= []).push({ quote: flat(j.stop.words) || NO_QUOTE, words: o.words }); // the same words on the page do not stop it again
@@ -483,7 +498,7 @@ const commands = {
     return { ...base, url: j.form.url, tab: step.tab, ...(step.file && items.some(({ f, x }) => x.value === '<resume>' && !(f.id in seen)) ? { file: step.file } : {}),
       ...(step.seen ? { onPage: items.filter(({ f }) => f.id in seen).map(({ f }) => ({ id: f.id, label: f.label, value: seen[f.id] })) } : {}),
       fill: items.filter(({ f, x }) => x.by !== 'none' && !(f.id in seen)).map(({ f, x }) => ({ id: f.id, label: f.label, ...(f.parent ? { parent: f.parent } : {}), ...(f.required === false ? { optional: true } : {}), value: x.by === 'today' ? today(now) : x.value, ...(x.value === '<letter>' ? { file: step.letter } : {}) })),
-      leaveEmpty: items.filter(({ x }) => x.by === 'none').map(({ f }) => f.label) };
+      leaveEmpty: items.filter(({ x }) => x.by === 'none').map(({ f }) => ({ id: f.id, label: f.label, ...(f.parent ? { parent: f.parent } : {}) })) };
   }); },
 
   check: (o) => { const read = input(o._[1]); moveOlder(); return write((state, now, ctx) => {
@@ -533,10 +548,10 @@ const commands = {
     }
     if (fillOnly()) { // no send record, and it takes its place of `Most` as a filled page: the files stay for the person's submit
       const { shown, why } = needsYes(j, ctx);
-      j.filled = { step: step.id, at: iso(now), tab: step.tab, page: o.url || null, upload: step.file || step.letter, tell: [...shown, ...why], ...leftEmpty(fields), ...(add ? { add, noFile: o['no-file'] } : {}) };
+      j.filled = { step: step.id, at: iso(now), record: { place: j.answers.place, fields, ...(step.file ? { file: path.basename(step.file), fileSha: j.answers.resume } : {}) }, tab: step.tab, page: o.url || null, upload: step.file || step.letter, tell: [...shown, ...why], ...leftEmpty(fields), ...(add ? { add, noFile: o['no-file'] } : {}) };
       j.step = null;
       delete j.stop;
-      return filledAs(j.filled);
+      return j.form.email ? { ...FILLED, say: 'All is right. Do not send it: the person sends this email themselves.' } : filledAs(j.filled);
     }
     step.checkedAt = iso(now);
     writeSend(j, step, { outcome: 'pending', by: 'skill', place: j.answers.place, fields, ...(step.file ? { file: path.basename(step.file), fileSha: j.answers.resume } : {}), sendIt: go.asked ? j.ok.words : null });
@@ -583,7 +598,7 @@ const commands = {
       const was = j.end.outcome;
       if (was === said) return done(j, { already: true });
       // A late word of the page can only make a send known, or a doubt. That it did not go out is for the person to say.
-      const may = said === 'sent' ? was !== 'sent' && words : said === 'unknown' ? was === 'stopped' : said === 'not_sent' && (was === 'unknown' || j.end.by === 'before') && person;
+      const may = said === 'sent' ? was !== 'sent' && words : said === 'unknown' ? was === 'stopped' : said === 'not_sent' && (was === 'unknown' || ['before', 'person'].includes(j.end.by)) && person;
       if (!may) return { ok: false, why: 'recorded', say: `This step is recorded as ${was}. Only the person's word changes that (--person "<their words>").` };
       const never = said === 'not_sent' && was === 'sent'; // an application from before that they did not make after all: no tab, nothing to try again
       const stay = said !== 'sent' && j.stop && STICKY.includes(j.stop.kind) ? j.stop : null;
@@ -606,6 +621,7 @@ const commands = {
   }),
 
   sent: (o) => {
+    if (o.days !== undefined && !(Number.isInteger(Number(o.days)) && Number(o.days) >= 1)) throw usage('--days is a whole number.');
     write(() => null);
     const log = sends().reverse();
     if (o._[0]) { const r = log.filter((s) => s.step === o._[0] || s.key === o._[0]); if (!r.length) throw new Refused('no_such_send', 'No send of this is on file.'); return { ok: true, sends: r }; }

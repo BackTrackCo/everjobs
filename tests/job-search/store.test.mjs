@@ -31,3 +31,10 @@ test('a kill in the very first save does not lock the skill', () => {
   fs.writeFileSync(path.join(h.dir, 'state.copy.json'), '{"v":1');
   assert.equal(h.must('status').ok, true);
 });
+
+test('a data folder that was copied without its key says so', () => {
+  const h = home();
+  h.ready('a');
+  fs.rmSync(path.join(h.dir, '.key'));
+  assert.match(h.j('status').say, /hidden file \.key/);
+});

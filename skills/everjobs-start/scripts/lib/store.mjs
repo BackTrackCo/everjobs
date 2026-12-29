@@ -89,7 +89,7 @@ export function loadState({ locked = false, seen = () => {} } = {}) {
     return opened(copy);
   }
   if (!locked) return withLock(() => loadState({ locked: true })); // a reader that met a write half-way looks again
-  throw new Refused('state_changed_outside', 'My record of your jobs was changed by something other than my own commands, and the copy too. I stopped everything that writes to it, sending included.');
+  throw new Refused('state_changed_outside', 'My record of your jobs was changed by something other than my own commands, and the copy too. I stopped everything that writes to it, sending included. If you copied the data folder, copy its hidden file .key with it.');
 }
 // Writes only when the state changed.
 export function updateState(fn) {

@@ -7,6 +7,7 @@ import { ALL_SYSTEMS, boardTarget, fetchBoard, parseBoardUrl } from './boards.mj
 import { isFakeJob, noteFoundBoards, pool } from './boardsearch.mjs';
 import { classifyLinks } from './employer.mjs';
 import { jobSiteOf, siteLinksOf } from './platforms.mjs';
+import { wantsForm } from './block.mjs';
 import { companyTitleKey, updateState, loadState } from './shim.mjs';
 import { screenJob } from './verify.mjs';
 
@@ -72,6 +73,7 @@ const sameJobOnBoard = (a, b) => a.board && a.board === b.board && a.sourceId &&
 
 // Stores freshly read jobs. A job that is stored keeps its key. Returns the new keys. A job with no `found` came from a read of the employer.
 export function mergeJobs(state, swept, nowIso) {
+  dropEnded(state, Date.parse(nowIso) || Date.now());
   const added = [];
   // The stored jobs by board and job id, built once per merge.
   const byBoard = new Map();
@@ -358,5 +360,13 @@ export async function takeResults({ obj: given, fetch = globalThis.fetch, now = 
 // J page refuses a job with one of these stops, so no helper gets it.
 // The posting itself closed: the same role at a new link is a new job.
 const isClosed = (j) => j.stop?.kind === 'closed' || j.left?.why === 'the posting closed';
+// As the earlier version did: a job that was left, closed or skipped goes after 90 days. What was sent is in its own record.
+const KEEP_MS = 90 * 86400000;
+export function dropEnded(state, now = Date.now()) {
+  for (const [key, j] of Object.entries(state.jobs)) {
+    if (j.step || j.filled || j.end || !(j.left || j.stop?.kind === 'closed' || (j.action === 'skip' && !wantsForm(j)))) continue;
+    if (now - Date.parse(j.left?.at || j.stop?.at || j.lastSeen || j.firstSeen || j.addedAt) > KEEP_MS) delete state.jobs[key];
+  }
+}
 export const CLOSED_STOPS = ['private_data', 'not_sent', 'email_code', 'bot_check', 'page_gives_orders', 'refused'];
 export const needsPage = (j) => !j.paged && !j.left && !(j.end && ['sent', 'unknown'].includes(j.end.outcome)) && !(j.form && j.form.email) && (!isPage(j.url) || isNever(j.url) || Boolean(j.stop && ['sign_in', 'account', 'no_form'].includes(j.stop.kind))) && !CLOSED_STOPS.includes(j.stop?.kind);

@@ -27,7 +27,6 @@ export const remoteOf = (profile = {}) => { const r = (profile.search || {}).rem
 // There are no rules in code: no job is dropped for a word, and the look-back is the caller's.
 export const effectiveProfile = (profile) => ({ ...profile });
 export const applyRulesToJob = () => ({ drops: [], warnings: [] });
-export const loadOverlay = () => ({ rules: [] });
 
 export const stateDir = () => path.join(store.home(), 'find');
 export const readJson = (file, fallback) => { const text = store.readOr(file); return text === null ? fallback : JSON.parse(text); };
