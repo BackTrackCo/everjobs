@@ -1,5 +1,8 @@
-// The open batch of forms and where each of its jobs stands, for the line in the chat (hooks/register.js). It writes nothing.
+// The open batch of forms and where each of its jobs stands, for the line and bar in the chat (hooks/register.js). It writes nothing.
+import { applyNext } from './lib/apply.mjs';
 import * as batch from './lib/batch.mjs';
+import { loadOverlay } from './lib/overlay.mjs';
+import { readProfile } from './lib/profile.mjs';
 import { loadState } from './lib/store.mjs';
 
 const ASK = ['needs_facts', 'unknown_field', 'same_label'];
@@ -16,7 +19,21 @@ function stageOf(job) {
   return why.length && !has(['referral_pending']) ? 'stopped' : 'open';
 }
 
+// The jobs of the batch: those handed out since it opened, and those `apply next` still has for it: now, when their board is free,
+// or when the pause after a bot check ends.
+function batchJobs(state) {
+  const plan = applyNext({ state, profile: readProfile(), overlay: loadOverlay(), batchOpen: true, all: true, workingFolder: '.' });
+  const waiting = new Set([...plan.handouts.map((h) => h.key), ...plan.queue.filter((q) => ['host_busy', 'site_paused'].includes(q.reason)).map((q) => q.key)]);
+  const handed = (state.handouts || []).filter((h) => h.at >= state.batch.openedAt).map((h) => h.key);
+  return [...new Set([...handed, ...waiting])].filter((k) => state.jobs[k]).map((key) => {
+    const job = state.jobs[key];
+    let stage = stageOf(job);
+    // No helper holds it and none will get it: its helper ended. A filled test form waits for the person's look.
+    if (stage === 'open' && !job.inFlight && !waiting.has(key)) stage = state.consent.dryRun.records.some((r) => r.key === key) ? 'approve' : 'stopped';
+    return { key, stage };
+  });
+}
+
 const state = loadState();
 const open = batch.isActive(Date.now(), state);
-const keys = open ? [...new Set((state.handouts || []).filter((h) => h.at >= state.batch.openedAt).map((h) => h.key))] : [];
-process.stdout.write(`${JSON.stringify({ batch: open, jobs: keys.filter((k) => state.jobs[k]).map((k) => ({ key: k, stage: stageOf(state.jobs[k]) })) })}\n`);
+process.stdout.write(`${JSON.stringify({ batch: open, jobs: open ? batchJobs(state) : [] })}\n`);

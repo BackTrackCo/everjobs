@@ -55,6 +55,21 @@ test('the progress line: the jobs of the open batch and where each stands, and n
   const read = () => JSON.parse(execFileSync(process.execPath, [script], { encoding: 'utf8' }));
   assert.deepEqual(read(), { batch: true, jobs: jobs.slice(0, -1).map((j) => ({ key: j.key, stage: j.key })) });
   assert.equal(fs.readFileSync(file, 'utf8'), before);
+  // A job the batch has not handed out yet is one of its jobs too: its board is busy, or `apply next` has not run again.
+  const board = (n) => `https://boards.greenhouse.io/one/jobs/${n}`;
+  const [first, second] = [1, 2].map((n) => ready({ key: board(n) }));
+  store.updateState((st) => {
+    Object.assign(st.jobs, { [first.key]: first, [second.key]: second });
+    for (const j of [first, second]) st.approvals[j.key] = { sheetHash: 'sh1' };
+    st.jobs[first.key].inFlight = { step: 's', at };
+    handOut(st, first.key);
+  });
+  assert.deepEqual(read().jobs.slice(-2), [{ key: first.key, stage: 'open' }, { key: second.key, stage: 'open' }]);
+  store.updateState((st) => { st.stops = [{ kind: 'captcha', url: second.key, at }]; }); // a bot check pauses the site: the job still waits
+  assert.equal(read().jobs.at(-1).key, second.key);
+  // A helper that stopped at a sign-in wall leaves no park: the job waits for a look for another page, and is no longer open.
+  store.updateState((st) => { Object.assign(st.jobs[first.key], { inFlight: null, sheet: null, status: 'shortlisted' }); });
+  assert.equal(read().jobs.find((j) => j.key === first.key).stage, 'stopped');
   store.updateState((st) => { st.batch = null; });
   assert.deepEqual(read(), { batch: false, jobs: [] });
 });

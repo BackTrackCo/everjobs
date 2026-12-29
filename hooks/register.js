@@ -1,4 +1,4 @@
-// The row of a search, and one line above the prompt while a batch of forms is open. It only draws: it answers no question, gives no
+// The row of a search, and one line with a bar above the prompt while a batch of forms is open. It only draws: it answers no question, gives no
 // yes, adds no text for the model, and reads the record through `progress.mjs`, which writes nothing.
 import { atom, read, update } from 'claude-code'
 
@@ -112,9 +112,10 @@ export const register = (on) => {
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const open = await read($, batch)
-    const words = open && line(open)
-    if (e.props.hasSurvey || !words) return next(e)
-    const { Text } = $.ui.resolve(e)
-    return h(Text, null, words)
+    if (e.props.hasSurvey || !open?.jobs.length) return next(e)
+    const { Progress } = $.ui.resolve(e)
+    // Forms that are no longer open: sent, stopped, or waiting for the person.
+    const done = open.jobs.filter((j) => j.stage !== 'open').length
+    return h(Progress, { label: line(open) || 'EverVerb', value: done, max: open.jobs.length, valueText: `· ${done} of ${open.jobs.length}` })
   })
 }

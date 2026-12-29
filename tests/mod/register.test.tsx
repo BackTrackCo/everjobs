@@ -33,6 +33,14 @@ const workflow = ($: any, id: string, more: object) => $.tool.call({ tool: 'Work
 const wave = (...kinds: string[]) => ({ script: SCRIPT('everjobs-wave'), args: { agents: kinds.map((kind) => ({ kind })) } })
 const spawn = ($: any, id: string) => $.agent.spawn({ tool_use_id: id, prompt: 'p', description: 'd', subagentType: 'general-purpose', provider: { plugin: 'engine', tier: 'core' }, parentModel: 'm', background: true, fork: false, workflow: { runId: 'wf_1', agentIndex: 1 } })
 const end = ($: any, agentId?: string) => $.turn.complete({ turnId: 't', agentId, answer: '', durationMs: 1, isAborted: false, reason: 'answer' })
+// What the bar says: its figure, and the share of its track that is filled (the engine draws it as two Boxes).
+const bar = async ($: any, what: any) => {
+  const ui = await $.ui.mount(what)
+  const fill = (await ui.findAll({ type: 'Box' })).map((b: any) => b.props.width).filter((w: any) => w !== '100%' && w !== undefined)
+  const figure = (await ui.findAll({ type: 'Text' })).map((t: any) => t.text).find((t: string) => /^· \d+ of \d+$/.test(t))
+  await ui.unmount()
+  return figure && { figure: figure.match(/\d+/g).map(Number), filled: fill[0] }
+}
 const text = async ($: any, what: any) => {
   const ui = await $.ui.mount(what)
   const all = (await ui.findAll({ type: 'Text' })).map((t: any) => t.text).join(' | ')
@@ -41,6 +49,22 @@ const text = async ($: any, what: any) => {
 }
 
 for (const surface of ['terminal', 'desktop'] as const) {
+  test(`the bar on ${surface} counts the forms that are no longer open, out of the jobs of the batch`, async ($, on) => {
+    const record = world(on)
+    record.batch = true
+    record.jobs = []
+    await bash($, `${J} batch open`)
+    expect(await bar($, band(surface))).toBeUndefined() // no job, no bar
+    record.jobs = ['open', 'open', 'open', 'open'].map((stage, i) => ({ key: `${i}`, stage }))
+    await bash($, `${J} apply next --all`)
+    expect(await bar($, band(surface))).toEqual({ figure: [0, 4], filled: '0%' })
+    record.jobs = ['sent', 'question', 'stopped', 'open'].map((stage, i) => ({ key: `${i}`, stage }))
+    await bash($, `${J} may-submit s h`)
+    expect(await bar($, band(surface))).toEqual({ figure: [3, 4], filled: '75%' })
+    record.broken = true
+    await bash($, `${J} report`)
+    expect(await bar($, band(surface))).toBeUndefined() // no answer, no bar
+  })
   test(`a batch of forms on ${surface}: one line above the prompt says what went out and what waits, and goes with the batch`, async ($, on) => {
     const record = world(on)
     await bash($, 'ls')
@@ -51,13 +75,13 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(await text($, band(surface))).toBe('engine')
     record.jobs = [{ key: 'a', stage: 'open' }, { key: 'b', stage: 'question' }]
     await bash($, `${J} apply next --all`)
-    expect(await text($, band(surface))).toBe('EverVerb, waiting for you: 1 with a question | engine')
+    expect(await text($, band(surface))).toContain('EverVerb, waiting for you: 1 with a question')
     record.jobs = [{ key: 'a', stage: 'sent' }, { key: 'b', stage: 'question' }, { key: 'c', stage: 'submit' }, { key: 'd', stage: 'approve' }]
     await bash($, `${J} may-submit s h`) // a helper's call moves the line too
-    expect(await text($, band(surface))).toBe('EverVerb: 1 sent. Waiting for you: 1 to approve, 1 with a question, 1 to submit | engine')
+    expect(await text($, band(surface))).toContain('EverVerb: 1 sent. Waiting for you: 1 to approve, 1 with a question, 1 to submit')
     record.jobs = [{ key: 'a', stage: 'sent' }, { key: 'b', stage: 'stopped' }, { key: 'c', stage: 'unknown' }]
     await bash($, `${J} stop b --kind login`)
-    expect(await text($, band(surface))).toBe('EverVerb: 1 sent, 1 stopped, 1 may or may not have gone out | engine')
+    expect(await text($, band(surface))).toContain('EverVerb: 1 sent, 1 stopped, 1 may or may not have gone out')
     record.batch = false
     await bash($, `${J} batch close`)
     expect(await text($, band(surface))).toBe('engine')
