@@ -291,3 +291,10 @@ test('a resume that they pasted comes over as their resume', () => {
   assert.equal(h.stored().resume.name, 'resume.txt');
   assert.equal(h.stored().older.noResume, undefined);
 });
+
+test('the note asks about forms that were filled and wait for their submit', () => {
+  const h = old({ st: state({ jobs: jobs(job(1, { status: 'apply_ready', sheet: { hash: 'h', passed: true, fields: [] }, fillReady: { at: AT, tab: 't1' } })) }) });
+  h.move();
+  assert.equal(h.check({ send: 'on my own' }).ok, true);
+  assert.match(h.stored().notes[0].tell.join(' '), /1 form is filled and waits for your submit: did you press it\?/);
+});
