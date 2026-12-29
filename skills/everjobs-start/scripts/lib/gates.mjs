@@ -170,6 +170,9 @@ export function mayGo(state, job, ctx, step = null) {
   if (block.send === 'you press submit' && (step || wantsForm(job))) {
     if (step) return no('you_press_submit', 'The person presses submit. Do not click it.');
     const { shown, why } = needsYes(job, ctx);
+    // A file that is attached can go up at once, so a name near one under "Never" is asked about here too.
+    const like = why.filter((w) => w.endsWith('under "Never"') && !(yes(job) && job.ok.told.includes(w)));
+    if (like.length) return no('needs_yes', 'This one waits for the person\'s word before it is filled.', { reasons: like, tell: why, ref: `${job.key}#${job.answers.hash}` });
     return { ok: true, asked: false, fillOnly: true, tell: [...shown, ...why] };
   }
   // A yes lifts what the person was told with it, not what came up later.

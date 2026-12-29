@@ -288,3 +288,11 @@ test('a double space, a curly apostrophe or _ in the file name do not refuse a r
   const r = h.check('a', s, { fields: F, over: { p: 'No,  I don\u2019t', resume: [file.replace(/_/g, ' ')] } });
   assert.equal(r.ok, true, JSON.stringify(r));
 });
+
+test('in "you press submit" a name near one under Never is asked about before the form is filled', () => {
+  const h = home({ document: doc({ send: 'you press submit', never: 'Meta' }) });
+  const ref = h.ready('a', { company: 'Meta Platforms, Inc.' });
+  no(h.start('a'), 'needs_yes');
+  h.ok(ref, '--told');
+  assert.equal(h.begin('a').fillOnly, true);
+});
