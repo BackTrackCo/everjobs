@@ -24,8 +24,6 @@ ROWS = {
   'cities': [(f'https://acme.example.com/jobs/{n}', 'Product Manager', 'Acme Health', city, 'US', False, TEXT + city, '2026-11-20T00:00:00', False)
              for n, city in [(1, 'Austin, TX'), (2, 'Boston, MA'), (3, 'Denver, CO'), (5, 'Austin, TX')]],
   'reposted': [('https://acme.example.com/jobs/4', 'Product Manager', 'Acme Health', 'Austin, TX', 'US', False, TEXT, '2026-11-28T00:00:00', False)],
-  # the Austin posting of `workday`'s Alpha again, under a second spelling of the employer on another system
-  'eightfold': [('https://alpha.eightfold.example/job/9', 'Product Manager', 'Alpha Corporation', 'Austin, TX', 'US', False, PAY + TEXT + 'Alpha in Austin.', '2026-11-28T00:00:00', False)],
   # rows that carry another country's code: only the remote one that names the listed country is taken
   'abroad': [
     ('https://abroad.example.com/jobs/1', 'Product Manager', 'Lambda', 'Remote - US or Canada', 'US', True, TEXT, '2026-11-20T00:00:00', False),

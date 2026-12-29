@@ -338,9 +338,6 @@ export async function runFileSweep({ words, state, profile, overlay, fetch, now 
   const winners = new Map();
   const order = rank(w);
   const taken = new Set(); // link and title: the same posting under two spellings of the employer's name
-  // Which of two copies is kept does not hang on which download ends first: a stored job stays, then the systems decide in the order
-  // of their names, and the rows of one system in the order of their links.
-  let turn = Promise.resolve();
   for (const [, rows] of [...byJob].sort(([a], [b]) => a.localeCompare(b))) {
     const [best, ...others] = rows.sort((a, b) => order(a, b) || a.url.localeCompare(b.url));
     out.doubles += others.length;
@@ -350,9 +347,6 @@ export async function runFileSweep({ words, state, profile, overlay, fetch, now 
     winners.set(best.host, [...(winners.get(best.host) || []), { best, others }]);
   }
   await pool([...winners.keys()].sort(), FILES_AT_ONCE, async (host) => {
-    const before = turn;
-    let release;
-    turn = Promise.all([before, new Promise((r) => { release = r; })]);
     const list = winners.get(host).sort((a, b) => a.best.n - b.best.n);
     let file;
     try {
@@ -360,8 +354,7 @@ export async function runFileSweep({ words, state, profile, overlay, fetch, now 
       if (file.etag !== selected.get(host).etag) throw new Error('the file changed during the read');
       const texts = await file.readRows(list.map((x) => x.best.n), ['description']);
       const jobs = [];
-      await before;
-      for (const { best, others } of [...list].sort((a, b) => a.best.url.localeCompare(b.best.url))) {
+      for (const { best, others } of list) {
         const desc = strip(texts.get(best.n).description);
         if (w.text.length && !w.text.some((t) => desc.toLowerCase().includes(t))) { out.textNotMatched++; continue; }
         const job = { ...jobOf(best, others), desc, salary: payOf(desc) };
@@ -375,7 +368,6 @@ export async function runFileSweep({ words, state, profile, overlay, fetch, now 
     } catch (e) {
       failures.push({ host, reason: e.message, copy: null });
     } finally {
-      release();
       if (file) stats.bytes += file.stats.bytes;
     }
   });
