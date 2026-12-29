@@ -298,3 +298,9 @@ test('the note asks about forms that were filled and wait for their submit', () 
   assert.equal(h.check({ send: 'on my own' }).ok, true);
   assert.match(h.stored().notes[0].tell.join(' '), /1 form is filled and waits for your submit: did you press it\?/);
 });
+
+test('why sending was paused comes over', () => {
+  const why = (sendPause) => { const h = old({ st: state({ sendPause }) }); h.move(); return h.widest().why.join(' '); };
+  assert.match(why({ at: AT, why: 'person', words: 'hold everything until the 10th' }), /paused, as you asked\. You said: "hold everything until the 10th"/);
+  assert.match(why({ at: AT, why: 'unchecked_send', company: 'Northwind' }), /application to Northwind went out, and I have no record that its form passed the last check/);
+});

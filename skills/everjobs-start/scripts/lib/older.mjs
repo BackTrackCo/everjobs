@@ -262,6 +262,9 @@ function widest({ bad, state, profile, rules, lessons }) {
   if (list(obj(state.money).features).includes('writing')) why.push('paid writing was on, and it no longer exists: I write the texts myself');
   const on = paidOn(state);
   if (on.length) why.push(`paid ${on.join(' and ')} stay on, as before, within the limits that EverVerb holds for a call and for a day`);
+  const pause = obj(state.sendPause);
+  if (pause.why === 'unchecked_send') why.push(`sending is paused: the application to ${pause.company} went out, and I have no record that its form passed the last check. Look at what it got (your confirmation email, or the tab in Chrome) before you tell me to go on`);
+  else if (state.sendPause) why.push(`sending is paused, as you asked.${str(pause.words) ? ` You said: "${pause.words}"` : ''}`);
   const { never, fill } = exclusions(rules, profile);
   const pending = Object.entries(obj(profile.referrals)).filter(([, r]) => obj(r).status === 'pending').map(([k, r]) => r.company || k);
   const askFirst = [...fill, ...pending.map((name) => ({ name, sites: [], referral: true })), ...lessons.filter((l) => l.effect === 'company_attended').map((l) => ({ name: l.subject, sites: [] }))];
