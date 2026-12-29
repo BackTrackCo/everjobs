@@ -181,8 +181,10 @@ export function changedSince(before, fields, answers) {
 // ---- the read-back ----
 // An optional list that does not offer the answer stays empty, and the person is told.
 const skipped = (f, x) => Boolean(x && flat(x.notOffered) && blank(x.value) && f.required === false && x.required !== true);
+const PROMPT = /^\W*(?:please\s+)?(?:select|choose)\b/i;
 export function readBack(job, items, list, file, letter) {
-  const live = whole(list);
+  // The first line of a list that asks to choose is no value: there is nothing to clear, and nothing was chosen.
+  const live = whole(list).map((x) => (PROMPT.test(x.value) && x.options[0] === x.value ? { ...x, value: '' } : x));
   const used = new Set();
   const pairs = job.form.fields.map((f) => {
     const free = live.filter((x) => !used.has(x));

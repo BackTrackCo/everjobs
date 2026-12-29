@@ -214,3 +214,19 @@ test('the page of another job of the employer does not pass the last check, also
   no(h.check('a', s, { url: 'https://www.acme.com/careers?gh_jid=222222' }), 'other_page');
   assert.equal(h.check('a', s).ok, true);
 });
+
+test('the prompt of a list is not a value', () => {
+  for (const prompt of ['Please select', 'Select...', '-- Choose one --']) {
+    const h = home();
+    const list = field('g', 'Gender', { required: false, type: 'multi_value_single_select', options: [prompt, 'Woman', 'Man'], kind: 'demographic' });
+    h.ready('a', { fields: [...FIELDS, list], answers: [...ANSWERS, { id: 'g', kind: 'demographic', by: 'none' }] });
+    const s = h.begin('a');
+    const r = h.check('a', s, { over: { g: prompt }, fields: [...FIELDS, list] });
+    assert.equal(r.ok, true, JSON.stringify(r));
+  }
+  const h = home();
+  const list = field('g', 'Gender', { required: false, type: 'multi_value_single_select', options: ['Please select', 'Woman', 'Man'], kind: 'demographic' });
+  h.ready('a', { fields: [...FIELDS, list], answers: [...ANSWERS, { id: 'g', kind: 'demographic', by: 'none' }] });
+  const s = h.begin('a');
+  no(h.check('a', s, { over: { g: 'Woman' }, fields: [...FIELDS, list] }), 'form');
+});
