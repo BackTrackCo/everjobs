@@ -91,7 +91,9 @@ function answerOne(f, a, text) {
   if (a.by === 'resume' && LETTER.test(named) && !RESUME_NAMED.test(named)) return { bad: 'this field takes a cover letter, so no resume goes there: use by letter, written or none' };
   if (a.by === 'letter' && RESUME_NAMED.test(named) && !LETTER.test(named)) return { bad: 'this field takes a resume, so no letter goes there' };
   if (a.kind !== undefined && !KINDS[a.kind]) return { bad: `kind is one of ${ORDER.join(', ')}` };
-  const kind = kindIn([f.kind, a.kind, /file/i.test(f.type) && 'file']) || 'fact';
+  // A box for text takes no file, whatever it is called.
+  const textBox = /text/i.test(f.type) && !/file/i.test(f.type);
+  const kind = kindIn([...[f.kind, a.kind].filter((k) => !(textBox && k === 'file')), /file/i.test(f.type) && 'file']) || 'fact';
   const by = a.by;
   if (!KINDS[kind].includes(by)) return { bad: `a field of the kind ${kind} takes only ${KINDS[kind].join(', ')}` };
   const base = { id: f.id, kind, by };

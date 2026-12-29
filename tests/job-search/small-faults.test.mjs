@@ -75,3 +75,13 @@ test('an email that they send themselves says nothing about a tab', () => {
   assert.equal(r.why, 'filled');
   assert.doesNotMatch(r.say, /tab|click/);
 });
+
+test('a text box is no file field, whatever the writer calls it', () => {
+  const h = home({ resume: true });
+  h.add('a');
+  const fields = [...FIELDS, field('paste', 'Paste your resume', { type: 'textarea' })];
+  h.form('a', fields);
+  const r = h.answers('a', [...ANSWERS, { id: 'paste', kind: 'file', by: 'resume' }]);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.notEqual(h.show('a').answers.items.find((x) => x.id === 'paste').value, '<resume>');
+});
