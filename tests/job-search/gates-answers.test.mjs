@@ -372,3 +372,14 @@ test('what a form and its answers refuse', async (t) => {
     await t.test(name, () => assert.throws(() => answers(f, given, more), (e) => e.out?.why === why));
   }
 });
+
+test('the object that the page script returns is taken as the field list, at the read and at the check', () => {
+  const read = (fields) => ({ fields: fields.map((f, i) => ({ n: `${i + 1}/${fields.length}`, ...f })), frames: [] });
+  const h = home();
+  h.add('a');
+  h.must('form', 'a', h.file(seen(read(FIELDS))), '--url', h.url.a);
+  assert.equal(h.answers('a').ok, true);
+  const step = h.begin('a');
+  const r = h.j('check', step.step, h.file(seen(read(h.filled(step)))), '--tab', step.tab, '--url', h.url.a);
+  assert.equal(r.ok, true, JSON.stringify(r));
+});
