@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { file, home, J, jobs, network } from './helpers/find.mjs';
-import { field, seen } from './helpers/env.mjs';
+import { doc, field, seen } from './helpers/env.mjs';
 
 const PAGE = 'https://job-boards.greenhouse.io/acme/jobs/4001';
 const DATA = 'https://boards-api.greenhouse.io/v1/boards/acme/jobs/4001?questions=true';
@@ -17,7 +17,7 @@ const KNOWN = {
 const FORM = [field('name', 'Name'), list('question_7', 'Which tools?'), list('veteran_status', 'Veteran'), list('4033', 'Gender'), list('city', 'City')];
 const stored = () => Object.fromEntries(jobs()[0].form.fields.map((f) => [f.id, f.options]));
 async function start(url = PAGE) {
-  home();
+  home({ document: doc() });
   await J('add', file([{ key: 'a', company: 'Acme', title: 'Engineer', url, desc: 'Go services.', fit: 8, mark: 'fit', action: 'send', line: 'Go' }]));
 }
 const hand = (fields, url = PAGE) => J('form', 'a', file(seen(fields)), '--url', url);

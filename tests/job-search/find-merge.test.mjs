@@ -1,9 +1,11 @@
 // Results to stored jobs: what a second read keeps and changes, where a job was found, posts, pages and the searches. All invented.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { mergeJobs, needsPage, takeResults } from '../../skills/everjobs-start/scripts/lib/results.mjs';
 import { emailForm } from '../../skills/everjobs-start/scripts/lib/form.mjs';
-import { change, file, home, J, jobs, network, state } from './helpers/find.mjs';
+import { change, dir, file, home, J, jobs, network, state } from './helpers/find.mjs';
 
 const NOW = '2026-12-01T10:00:00.000Z';
 const board = (more = {}) => ({ url: 'https://jobs.ashbyhq.com/acme/1', ats: 'ashby', board: 'ashby:acme', sourceId: '1', title: 'Backend Engineer', company: 'Acme', city: 'Berlin', region: '', country: 'DE', rawLocation: 'Berlin | Remote', remote: false, desc: 'Go services.', place: 'Berlin|', applyLinks: ['https://jobs.ashbyhq.com/acme/1'], ...more });
@@ -112,6 +114,27 @@ test('J find pages takes the same title on the board of the company, once for a 
   const before = net.calls.length;
   await J('find', 'pages');
   assert.equal(net.calls.length, before);
+});
+
+test('a paid input with the name, email, phone or profile link of the person is refused before the call, and is not stored after it', async () => {
+  home({ document: ['CHECKED BEFORE EACH SEND', 'Send: show you first', 'Most: no number', 'Paid: searches', 'Never:', 'Ask first:', 'END', '', 'I like small teams such as github.com/vercel. I want 120000 - 140000 a year.', 'My profile is linkedin.com/in/robinvale-dev', ''].join('\n') });
+  fs.writeFileSync(path.join(dir(), 'resume.txt'), 'Resume\nRobin Vale | Backend Engineer\nrvale@example.org\n+1 (416) 555-0134\ngithub.com/robincodes\n');
+  const stored = async (slice, raw = []) => { const r = await J('find', 'web', file(raw.length ? { raw } : { results: [{ url: 'https://jobs.ashbyhq.com/acme/1', title: 'Backend Engineer', snippet: 'Go services.' }] }), '--slice', slice); return r.ok ? 'stored' : r.say; };
+  const OWN = { name: [{ q: 'jobs for robin  vale' }, { q: 'Vale, Robin' }, { q: 'Robin%20Vale' }, { q: 'robin+vale' }, { first_name: 'Robin', last_name: 'Vale' }], email: [{ q: 'RVale@example.org' }, { q: 'rvale%40example.org' }], phone: [{ q: 'call 416-555-0134' }], 'profile link': [{ url: 'https://github.com/robincodes' }, { q: 'robinvale-dev' }] };
+  for (const [kind, inputs] of Object.entries(OWN)) for (const input of inputs) {
+    const r = await J('paid', file(input));
+    assert.deepEqual([r.ok, r.why], [false, 'own_data'], JSON.stringify(input));
+    assert.match(r.say, new RegExp(`person's ${kind}`), JSON.stringify(input));
+    assert.match(await stored(`paid, 40.00: ${JSON.stringify({ tool: 'a-search', input })}`), new RegExp(`person's ${kind}`));
+  }
+  assert.match(await stored('paid, 40.00: backend jobs', [{ query: 'backend rvale@example.org', results: [] }]), /person's email/);
+  assert.deepEqual([(await J('searches')).history, (await J('status')).found.unread], [[], 0]);
+  change((s) => { s.person = { facts: { full_name: 'Robin Quill' } }; });
+  assert.equal((await J('paid', file({ q: 'jobs for Robin Quill' }))).why, 'own_data', 'a saved fact counts too');
+  for (const input of [{ q: 'backend', min: 120000, max: 140000 }, { query: 'backend engineer Toronto', limit: 100, date_from: '2026-12-28T10:30:00Z' }, { q: 'jobs at Vercel' }, { words: ['robin nests', 'vale of tears'] }, { q: 'backend engineer 100% remote' }]) {
+    assert.equal((await J('paid', file(input))).clear, true, JSON.stringify(input));
+    assert.equal(await stored(`paid, 0.02: ${JSON.stringify(input)}`), 'stored');
+  }
 });
 
 test('J searches gives the facts, with the words on paid work as the document has them', async () => {

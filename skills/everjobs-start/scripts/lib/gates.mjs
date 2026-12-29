@@ -1,5 +1,5 @@
 // What may go out. `mayGo` is the one list of gates: `J start` and `J check` both run all of it, each time with the document as it is now.
-import { blockSay, flat, perText, readBlock, sources, wantsForm } from './block.mjs';
+import { blockSay, flat, perText, readBlock, sources, waitsForPick, wantsForm } from './block.mjs';
 import { noteText } from './content.mjs';
 import { resumeFile, resumeOf, resumes, shaFile, textFile, unstage, wordsGone } from './form.mjs';
 import { companyMatch, isNever, isPage, onePosting, sameJobKey, samePlainPage } from './sites.mjs';
@@ -35,7 +35,7 @@ export const oldScore = (j, wants) => Boolean(wants && j.wants && j.wants !== wa
 // A hold that came with the reader's answer lasts until its next answer. Every other hold stays.
 export const holdsOf = (j) => [...new Set([...(j.holdWarnings || []), ...(j.readHolds || [])])];
 
-const OLDER = { ok: false, error: 'older_setup', say: 'Your earlier setup is not written into the document yet, so nothing is sent or paid. Run J older and follow references/older.md.' };
+const OLDER = { ok: false, error: 'older_setup', say: 'Your earlier setup is not written into the document yet, so nothing is sent. Run J older and follow references/older.md.' };
 export const OLD_BATCH = 'A session from before the update still has applications in work, so nothing goes out here until it is done or was still for two hours. Tell the person to close that session now.';
 export function look(state, now = Date.now()) {
   const log = sends();
@@ -47,19 +47,21 @@ export function look(state, now = Date.now()) {
     if (e && !['stopped', 'not_sent'].includes(e.outcome) && !known) log.push({ ...recordOf(j, { id: e.step, at: e.checkedAt || e.at }), outcome: e.outcome, by: e.by });
   }
   const any = log.length > 0 || Object.values(state.jobs).some((j) => j.end && ['sent', 'unknown'].includes(j.end.outcome));
-  // Until the document of a moved setup is checked, no line of it counts for a send or a payment.
-  const block = state.older ? OLDER : readBlock(any);
+  // Until the document of a moved setup is checked, no line of it counts.
+  const block = state.older ? { ...OLDER, pick: state.older.pick } : readBlock(any);
   return { now, log, block, wants: wantsNow(state, block), yesWants: yesNow(state, block), text: sources(), out: running(state), ordered: Object.values(state.jobs).filter((j) => j.stop && j.stop.kind === 'page_gives_orders') };
 }
 export const blockError = (b) => ({ ok: false, why: b.error || 'block', say: b.say || blockSay(b), line: b.line, problem: b.problem, allowed: b.allowed });
 
-// A step with no result after 20 minutes: nobody can tell, so the job is never started again on its own.
+// A step with no result after 20 minutes. Before the ok of `J check` nothing went out: the place comes back, and the job waits for the person, whose tab may still
+// be open. After it nobody can tell. Neither starts again on its own.
 export function settle(state, now) {
   for (const j of running(state)) {
     if (now - Date.parse(j.step.checkedAt || j.step.at) < STEP_MS) continue;
     // A result that reached the record and not the state keeps its outcome.
     const known = sends().find((s) => s.step === j.step.id && !['pending', 'unknown'].includes(s.outcome));
-    end(state, j, known ? { outcome: known.outcome, words: known.page, by: known.by, now } : { outcome: 'unknown', words: 'no result came back', now });
+    if (!known && !j.step.checkedAt) (j.quiet ||= []).push({ id: j.step.id, at: j.step.at }); // it can still come back and say that it sent
+    end(state, j, known ? { outcome: known.outcome, words: known.page, by: known.by, now } : { outcome: j.step.checkedAt ? 'unknown' : 'stopped', words: j.step.checkedAt ? 'no result came back' : 'the helper ended before the last check, so nothing was sent', now });
   }
 }
 const recordOf = (job, step) => ({ step: step.id, key: job.key, company: job.company, title: job.title, ...(job.form && job.form.email ? { email: job.form.email } : {}), url: (job.form || {}).url || job.url || null, at: step.checkedAt || step.at, checked: Boolean(step.checkedAt) });
@@ -83,6 +85,11 @@ export function needsYes(job, { block, log, now, wants, yesWants }) {
   const email = Boolean(job.form && job.form.email);
   if (block.send === 'show you first') shown.push('you want to see each one first');
   if (email && block.send === 'on my own') shown.push('emails are shown first');
+  if (block.showFirst && block.send.startsWith('on my own')) {
+    const items = (job.answers?.items || []).filter((x) => x.by !== 'none');
+    if (block.showFirst.includes('legal boxes') && items.some((x) => x.kind === 'legal')) shown.push('it has legal terms to agree to');
+    if (block.showFirst.includes('written answers') && items.some((x) => ['written', 'letter'].includes(x.by) || (x.own && x.kind === 'open'))) shown.push('it has an answer that I wrote');
+  }
   if (job.answers?.showFirst) shown.push(`you said: "${job.answers.showFirst}"`);
   const first = block.askFirst.find((e) => companyMatch(e, job));
   if (first) why.push(`"Ask first" names ${first.name}`);
@@ -128,6 +135,7 @@ export function mayGo(state, job, ctx, step = null) {
   if (twin) return no('out', `The same company and title is in work as ${twin.key}.`);
   const never = block.never.find((e) => companyMatch(e, job) === 'same');
   if (never) return no('never', `"Never" names ${never.name}.`);
+  if (waitsForPick(job, block)) return no('first_pick', 'This job waits for the person\'s pick from the first list (references/first.md, 5).');
   if (job.reread) return no('posting_changed', 'The posting changed after it was read. Read it again first.');
   const old = outdated(job);
   if (old) return no(`no_${old}`, old === 'form' ? 'The form was not read yet, or the posting changed since.' : 'The answers are missing, or the form or the posting changed since.');
@@ -160,6 +168,7 @@ export function stageOf(state, job, ctx) {
   if (job.step) return 'out';
   if (job.filled) return 'filled';
   const over = job.left || job.stop || job.reread || (job.end && ['sent', 'unknown'].includes(job.end.outcome));
+  if (!over && waitsForPick(job, ctx.block)) return 'first_pick';
   const old = over ? null : outdated(job) || (job.answers.wishes !== ctx.text.wishes ? 'answers' : null);
   const go = mayGo(state, job, ctx);
   if (old && ['no_form', 'no_answers', 'question', 'words_changed', 'paused', 'block', 'older_setup', 'older_batch', 'unchecked_send'].includes(go.why)) return old;

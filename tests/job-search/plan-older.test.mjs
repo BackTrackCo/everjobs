@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { updateState } from '../../skills/everjobs-start/scripts/lib/store.mjs';
-import { FIELDS, J, seen, SKILL, within } from './helpers/env.mjs';
+import { ANSWERS, FIELDS, J, seen, SKILL, within } from './helpers/env.mjs';
 import { AT, job, jobs, now, old as setup, PROFILE, state, url, YES } from './helpers/older.mjs';
 
 // Here the move is made by a command, as in a session.
@@ -94,7 +94,7 @@ test('J older prints the old settings as data, read anew each time', () => {
   assert.deepEqual(r.writing, [path.join(h.own.TENJIN_SKILLS_DIR, 'writing/rules.md')]);
   assert.deepEqual(r.counts, { jobs: 2, sent: 1, mayHaveBeenSent: 1, waitingForms: 0, unreadableRecords: 1, unreadableFiles: [] });
   assert.deepEqual(r.notMoved, { leads: 2, scheduledSearch: true });
-  assert.deepEqual([r.widest.send, r.widest.paid], ['show you first', { on: ['searches'] }]);
+  assert.deepEqual([r.widest.send, r.widest.paid], ['on my own', { on: ['searches'] }]);
   assert.equal(r.resume, undefined);
   h.put('prefs.json', { note: 'Changed.' });
   assert.equal(h.must('older').note, 'Changed.');
@@ -113,7 +113,7 @@ test('with no older setup, J older says so and writes nothing', () => {
 const NAMED = { profile: { ...PROFILE, unattended: { excludeCompanies: ['Salt and Pine, Inc.'] }, referrals: { globex: { company: 'Globex', status: 'pending' } } }, rules: [{ effect: 'exclude_company', value: { name: 'Initech', domains: ['initech.com'] }, words: 'w' }] };
 const NEVER = 'Initech (initech.com), Salt & Pine Inc';
 const CASES = [
-  ['sent alone before', {}, [{ send: 'show you first' }, { send: 'paused' }, { most: '1 a day' }, { most: '1 a week' }], { Send: [{ send: 'on my own' }, { send: 'on my own, emails too' }, { send: 'you press submit' }], Most: [{ most: 'no number' }, { most: '6 a day' }, { most: '1 an hour' }, { most: '6 a week' }, { most: '35 a week' }] }],
+  ['sent alone before', {}, [{ send: 'show you first' }, { send: 'you press submit' }, { send: 'paused' }, { most: '1 a day' }, { most: '1 a week' }], { Send: [{ send: 'on my own, emails too' }], Most: [{ most: 'no number' }, { most: '6 a day' }, { most: '1 an hour' }, { most: '6 a week' }, { most: '35 a week' }] }],
   ['show you first', { profile: { ...PROFILE, applyMode: 'attended' } }, [{ send: 'show you first' }], { Send: [{ send: 'on my own' }] }],
   ['you press submit', { profile: { ...PROFILE, applyMode: 'fill_only' } }, [{ send: 'you press submit' }, { send: 'paused' }], { Send: [{ send: 'show you first' }, { send: 'on my own' }] }],
   ['paused', { st: state({ sendPause: { at: AT } }) }, [{ send: 'paused' }], { Send: [{ send: 'you press submit' }, { send: 'show you first' }] }],
@@ -268,7 +268,7 @@ test('while the gate stands, nothing is sent, with a yes in hand', () => {
   // a job that already waits with the person's yes, in a setup of this version
   const aside = `${h.dir}.aside`;
   fs.renameSync(h.dir, aside);
-  h.write({ send: 'on my own' }).ready('a');
+  h.write({ send: 'on my own', most: '9 a day' }).ready('a');
   const { ref } = h.must('show', 'a').jobs[0];
   within(h.own, () => updateState((s) => { s.jobs.a.shown.at = AT; }));
   h.must('ok', ref, '--words', 'send it');
@@ -304,14 +304,14 @@ test('a move that is killed half way leaves the gate shut, and run again holds e
     const code = `import fs from 'node:fs';const r=fs.renameSync;let n=0;fs.renameSync=(a,b)=>{const hit=String(b).endsWith(${JSON.stringify(part)})||(${JSON.stringify(part)}==='/sent/'&&String(b).includes('/sent/'));if(hit)n++;if(hit&&n===${nth}&&!${after})process.exit(9);r(a,b);if(hit&&n===${nth}&&${after})process.exit(9)};`;
     const killed = h.run([J, 'status'], { NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(code)}` });
     assert.equal(killed.status, 9, `${part}: ${killed.stdout}${killed.stderr}`);
-    assert.equal(h.state().older.send, 'show you first', part);
+    assert.equal(h.state().older.send, 'on my own', part);
     assert.equal(h.j('start', url(1), '--tab', 't').why, 'older_setup', part);
     h.move();
     assert.deepEqual(h.old(), before);
     const s = h.state();
     assert.deepEqual(Object.keys(s.jobs).sort(), [url(1), url(2), url(3)], part);
     assert.equal(h.must('sent').sends.length, 2, part);
-    assert.equal(s.older.send, 'show you first', part);
+    assert.equal(s.older.send, 'on my own', part);
   }
 });
 
@@ -417,42 +417,77 @@ test('a job that the person sent alone is told to them while the earlier version
   assert.match(h.must('result', 'a', 'sent', '--person', 'I sent it').tell, /close that session/);
 });
 
-// ---- nobody comes over as "on my own" ----
-test('a setup that sent alone lands on show you first, with or without limits, and one sentence after the move turns it on', () => {
-  const all = { ...PROFILE, autoAllow: ['terms', 'answers'] };
-  const limits = [all, { ...PROFILE, autoAllow: undefined }, { ...PROFILE, autoAllow: [] }, { ...PROFILE, autoAllow: ['terms'] }, { ...PROFILE, autoAllow: ['answers'] }, { ...PROFILE, applyMode: 'auto_write' }, { ...all, unattended: { minScore: 90, excludeLevels: ['senior'], hosts: ['greenhouse'] } }];
-  for (const profile of limits) {
-    const h = old({ profile });
-    h.move();
-    const { widest } = h.must('older');
-    assert.equal(widest.send, 'show you first', JSON.stringify(profile.autoAllow));
-    assert.ok(widest.alone, 'the person is told that this changed');
-    assert.equal(h.check({ send: 'on my own' }).why, 'wider');
-    assert.ok(h.check({ send: widest.send }).note.why.length);
-    h.ready('a', { mark: 'possible' });
-    assert.equal(h.start('a').why, 'needs_yes');
-    h.write({ send: 'on my own' });
-    assert.equal(h.start('a').ok, true, 'their sentence, as for a new person');
+// ---- sending alone goes on with the limits that the earlier version held in code ----
+const sends = (h, lines = {}) => { const r = h.check({ send: 'on my own', ...lines }); assert.equal(r.ok, true, JSON.stringify(r)); return r.note.why.join(' '); };
+test('a person who sent alone still does, and one who did not never does', () => {
+  const h = old();
+  h.move();
+  assert.match(sends(h), /still send on my own/);
+  h.ready('a');
+  assert.equal(h.start('a').ok, true);
+  for (const setup of [{ profile: { ...PROFILE, applyMode: 'attended' } }, { st: state({ consent: { unattended: null, dryRun: YES.dryRun } }) }, { st: state({ consent: { ...YES, dryRun: { records: [], confirmedAt: null } } }) }]) {
+    const other = old(setup);
+    other.move();
+    assert.equal(other.check({ send: 'on my own' }).why, 'wider', JSON.stringify(setup));
   }
-  const asked = old({ profile: { ...PROFILE, applyMode: 'attended' } });
-  asked.move();
-  assert.deepEqual([asked.must('older').widest.why, asked.must('older').widest.alone], [[], null]);
 });
 
-test('the note names the old limits from the old files, and claims nothing about the document', () => {
-  const note = (setup) => { const h = old(setup); h.move(); return h.check({ send: h.must('older').widest.send }).note.why.join(' '); };
-  const limits = note({ profile: { ...PROFILE, autoAllow: undefined, unattended: { minScore: 90, excludeLevels: ['senior'], hosts: ['greenhouse'], emailMinScore: 95 } } });
-  for (const said of [/possible/, /90/, /senior/, /greenhouse/, /95/, /legal terms/, /answer that I wrote/, /how-i-apply\.md/]) assert.match(limits, said);
-  assert.doesNotMatch(limits, /are now lines/);
-  assert.doesNotMatch(note({}), /score|level|forms on|legal terms/);
-  assert.match(note({ st: state({ consent: { ...YES, dryRun: { records: [], confirmedAt: null } } }) }), /never confirmed/);
+test('a form with legal terms, or with a text that the skill wrote, waits as it did before unless they had allowed it', () => {
+  const [bare, given] = [FIELDS, ANSWERS].map((l) => l.filter((x) => x.id !== 'why')); // no text of the skill in them
+  const LEGAL = [...bare, { id: 'terms', label: 'I agree to the terms', text: 'I agree to the terms of use.', type: 'checkbox', kind: 'legal', required: true }];
+  const TICKED = [...given, { id: 'terms', kind: 'legal', by: 'agree', words: 'tick the terms' }];
+  const TEXT = [...bare, { id: 'why', label: 'Why us?', type: 'textarea', kind: 'open', required: true }];
+  const WRITTEN = [...given, { id: 'why', kind: 'open', by: 'written', value: 'The billing work is close to mine.' }];
+  const QUOTED = [...given, { id: 'why', kind: 'open', by: 'words', words: 'I like small teams', value: 'I like small teams.' }];
+  const LETTER = [...given, { id: 'why', kind: 'open', by: 'words', words: 'I like small teams', value: 'Small teams suit me, as I like them.' }];
+  const starts = (autoAllow, line, fields, answers, send = 'on my own') => {
+    const h = old({ profile: { ...PROFILE, autoAllow } });
+    h.move();
+    const text = 'Go work. tick the terms. I like small teams.';
+    if (line) assert.match(h.check({ send: 'on my own', text }).say, /"Show first" does not name/);
+    sends(h, { text, ...(line ? { extra: `Show first: ${line}` } : {}) });
+    h.write({ send, text, ...(line ? { extra: `Show first: ${line}` } : {}) });
+    h.ready('a', {}, fields, answers);
+    const r = h.start('a');
+    return r.ok ? 'goes' : r.reasons.join();
+  };
+  assert.match(starts(['answers'], 'legal boxes', LEGAL, TICKED), /legal terms/);
+  assert.equal(starts(['terms'], 'written answers', LEGAL, TICKED), 'goes');
+  assert.match(starts(['terms'], 'written answers', TEXT, WRITTEN), /that I wrote/);
+  assert.match(starts(['terms'], 'written answers', TEXT, WRITTEN, 'on my own, emails too'), /that I wrote/);
+  assert.match(starts(['terms'], 'written answers', TEXT, LETTER), /that I wrote/, 'their words made into another text');
+  assert.equal(starts(['terms'], 'written answers', TEXT, QUOTED), 'goes');
+  assert.equal(starts(['answers'], 'legal boxes', TEXT, WRITTEN), 'goes');
+  assert.match(starts(undefined, 'legal boxes, written answers', TEXT, WRITTEN), /that I wrote/);
+  for (const [fields, answers] of [[LEGAL, TICKED], [TEXT, WRITTEN]]) assert.equal(starts(['terms', 'answers'], null, fields, answers), 'goes');
+  const both = old({ profile: { ...PROFILE, autoAllow: ['terms'] } });
+  both.move();
+  both.put('profile.json', { ...PROFILE, autoAllow: ['answers'] });
+  assert.match(both.check({ send: 'on my own' }).say, /written answers, legal boxes/, 'what the move kept and what the old files say now');
+});
+
+test('their own limits from a still older setup have to stand in the document before anything goes out alone', () => {
+  const h = old({ profile: { ...PROFILE, unattended: { minScore: 90, excludeLevels: ['Staff'], hosts: ['greenhouse'] } } });
+  h.move();
+  for (const send of ['on my own', 'paused']) assert.match(h.check({ send, text: 'Send only from a score of 90.' }).say, /Staff, greenhouse/);
+  assert.match(sends(h, { text: 'Send alone only from a score of 90, no staff jobs, and only forms on Greenhouse. Show me the others.' }), /from a score of 90.*Staff.*greenhouse/);
+  assert.equal(old({ profile: { ...PROFILE, unattended: { minScore: 0, hosts: ['*'] } } }).must('older').widest.limits.length, 0);
+});
+
+test('the note says how sending stands, what is shown first, and why it does not go on', () => {
+  const note = (setup) => { const h = old(setup); h.move(); const w = h.must('older').widest; return h.check({ send: w.send, ...(w.showFirst.length ? { extra: `Show first: ${w.showFirst.join(', ')}` } : {}) }).note.why.join(' '); };
+  const strict = note({ profile: { ...PROFILE, autoAllow: undefined } });
+  for (const said of [/still send on my own/, /legal terms/, /answer that I wrote/]) assert.match(strict, said);
+  assert.doesNotMatch(note({}), /legal terms|Your own limits|Emails/);
+  const unconfirmed = note({ st: state({ consent: { ...YES, dryRun: { records: [], confirmedAt: null } } }) });
+  assert.match(unconfirmed, /never confirmed.*show you each form/);
+  assert.match(note({ profile: { ...PROFILE, apply: { where: 'site' } } }), /job site.*show you each form/);
+  assert.match(note({ profile: { ...PROFILE, unattended: { places: ['Berlin'] } } }), /not the ones of your search.*show you each form/);
+  assert.match(note({ profile: { ...PROFILE, emailMinScore: 95 }, st: state({ consent: { ...YES, email: { at: AT } } }) }), /Emails.*95.*each one/);
   assert.match(note({ st: state({ consent: YES, sendPause: { at: AT } }) }), /paused/);
   assert.equal(note({ rules: [{ effect: 'fill_only', value: true, words: 'w' }] }), '');
-  assert.doesNotMatch(note({ profile: { ...PROFILE, unattended: { hosts: ['*'] } } }), /only forms on/);
+  assert.equal(note({ profile: { ...PROFILE, applyMode: 'attended' } }), '');
   assert.match(note({ st: state({ money: { features: ['writing'] } }) }), /paid writing/);
-  const paused = old();
-  paused.move();
-  assert.match(paused.check({ send: 'paused' }).note.why.join(), /paused/, 'as the document says it');
 });
 
 test('open_only never becomes a way that fills without a yes, and --done takes only a way that the old setup had', () => {
