@@ -12,7 +12,7 @@ const J = (...a) => runJobs(home, a);
 const profile = { facts: { first_name: 'Ada' }, resumeText: 'Ada built compilers.' };
 const job = mkJob();
 const questions = [{ id: 'why', label: 'Why us?', required: true }];
-const request = () => w.buildWritingRequest({ job, profile, questions }).prompt;
+const request = () => w.buildRoundRequest({ sheets: [{ job, fields: questions }], profile }).prompt;
 const sample = (...args) => J('writing', 'sample', ...args);
 const reset = () => sample('remove');
 const approve = (result) => sample('approve', '--hash', result.json.hash);
@@ -97,10 +97,8 @@ test('unattended batches cannot grant permission and a sample cannot supply an a
   finally { store.updateState((s) => { s.batch = null; }); }
   assert.deepEqual(samples.approvedSamples(), {});
   assert.equal(approve(r).code, 0);
-  const answer = JSON.stringify({ 'Why us?': text });
-  const rejected = w.parseWritingResult(answer, questions, profile);
-  assert.match(rejected.problems[questions[0].id].join(), /copies eight/);
-  const supported = w.parseWritingResult(answer, questions, { ...profile, resumeText: text });
-  assert.equal(supported.ok, true, 'the resume may independently establish the same words');
+  const answer = { why: { from: 'wrote', answer: text } };
+  assert.match(w.readForm(questions, answer, profile).refused[0].problems.join(), /copies eight/);
+  assert.equal(w.readForm(questions, answer, { ...profile, resumeText: text }).form.why.answer, text, 'the resume may independently establish the same words');
   reset();
 });

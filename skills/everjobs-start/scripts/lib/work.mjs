@@ -340,7 +340,7 @@ const PARK_NEXT = {
   ai_use_never: 'the form requires, or may require, a box that says the person did not use AI, and they said not to confirm it: they apply on the page themselves, change their choice with J rules add --effect ai_use, or skip it',
   same_label: 'the form has two fields with one name and the page does not say which is which, so an answer could go in the wrong one: the person applies on the page themselves, or skip it',
   form_changed: 'build its sheet again with J sheet build, then J sheet check',
-  needs_resume_file: 'ask the person for a resume file or the text of their work history, then J resume',
+  needs_resume_file: 'ask the person for a resume file, then J resume',
   referral_pending: 'ask "Is your referral in?" with J ask referral',
   fill_problem: 'look at the filled form with the person, then J unpark <key> or skip it',
   sent_unknown: 'it passed its last check and no result came back, so nobody knows if it went out. Ask the person to look for the employer\'s confirmation email or the tab in Chrome. It went out: J submitted <key>. It did not: J unpark <key>, and it can be sent again',

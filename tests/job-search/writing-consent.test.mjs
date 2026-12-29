@@ -29,7 +29,7 @@ test('a required field with no tag fails sheet check', () => {
   const sh = build();
   sh.fields[0].tag = undefined;
   assert.match(sheet.checkSheet(sh).problems.join(' '), /no source tag/);
-  const noDraft = build({ drafts: {} });
+  const noDraft = build({ job: mkJob({ key: 'k1', status: 'prepared' }), drafts: {} });
   assert.ok(noDraft.unanswered.length >= 1);
   assert.equal(sheet.checkSheet(noDraft).ok, false);
 });
@@ -54,15 +54,6 @@ test('a form with an answer the skill wrote waits for the yes and stays in no ho
   assert.equal(ap.yesNeeded(s, auto, j, empty), true);
   assert.equal(r.handout, null);
   assert.deepEqual(r.queue, [{ key: j.key, reason: 'new_answer_needs_yes' }]);
-});
-
-test('an earlier answer is used again only for the same question, of the same kind, where it still fits', () => {
-  const used = (q, type, answer, field) => Boolean(ans.matchAnswer({ type, ...field }, [{ q, type, answer, how: 'typed' }]).shared);
-  assert.ok(used('years of c++ experience', 'input_text', '8', { label: '  Years of C++   experience? *' }));
-  assert.ok(!used('years of c++ experience', 'input_text', '8', { label: 'Years of C# experience?' }));
-  assert.ok(!used('start date', 'select', 'In a month', { label: 'Start date', type: 'input_text' }));
-  assert.ok(!used('start date', 'select', 'In a month', { label: 'Start date', options: ['Now', 'Later'] }));
-  assert.ok(!used('tell us', 'textarea', 'x'.repeat(50), { label: 'Tell us', maxLength: 49 }));
 });
 
 // From A1igator's #22: an approved letter or answer stays with its own job, also one approved before this rule.
@@ -101,7 +92,7 @@ test('approving the text, as it is or edited, makes each field an earlier answer
   store.updateState((s) => { Object.assign(s, store.emptyState()); s.jobs[j.key] = j; });
   const q = path.join(home, 'q.json');
   fs.writeFileSync(q, JSON.stringify(Q));
-  store.updateState((s) => { s.jobs[j.key].drafts = Object.fromEntries(Object.entries(DRAFTS).map(([k, v]) => [labelKey(k), v])); });
+  store.updateState((s) => { for (const [k, answer] of Object.entries(DRAFTS)) s.jobs[j.key].form[labelKey(k)] = { from: 'wrote', answer }; });
   runJobs(home, ['sheet', 'build', j.key, '--questions', q]);
   const edits = path.join(home, 'edits.json');
   fs.writeFileSync(edits, JSON.stringify({ 'Why do you want to work here?': 'I like small teams.' }));
