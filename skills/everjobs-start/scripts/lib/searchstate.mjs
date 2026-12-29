@@ -5,6 +5,7 @@ import { ruleValue } from './overlay.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 import { searchCostCents, toolCents } from './prices.mjs';
 import { sweepLimit } from './boardsearch.mjs';
+import { FILE_SOURCE } from './filejobs.mjs';
 import { awaitsKeep, pickLapsed, pickPending } from './store.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
 import { hnOff } from './hn.mjs';
@@ -24,7 +25,7 @@ export const searchOf = (state) => {
   se.seq ||= 0;
   return se;
 };
-export const KINDS = ['sweep', 'boards', 'hn', 'yc', 'freelance', 'paid', 'web'];
+export const KINDS = ['sweep', 'files', 'boards', 'hn', 'yc', 'freelance', 'paid', 'web'];
 const live = (j) => !['skipped', 'closed'].includes(j.status);
 const WAITING = ['reviewed', 'shortlisted', 'prepared', 'apply_ready'];
 
@@ -124,7 +125,7 @@ export function needOf(state, profile, overlay, now) {
 const short = (v, n = 110) => { const t = typeof v === 'string' ? v : JSON.stringify(v); return t.length > n ? `${t.slice(0, n - 3)}...` : t; };
 const inputText = (h) => {
   const i = h.input || {};
-  if (h.kind === 'sweep') return short({ ...(i.only ? { only: i.only } : {}), title: (i.words || {}).title, place: (i.words || {}).place, remote: (i.words || {}).remote });
+  if (h.kind === 'sweep' || h.kind === 'files') return short({ ...(i.only ? { only: i.only } : {}), title: (i.words || {}).title, place: (i.words || {}).place, remote: (i.words || {}).remote, ...((i.words || {}).country ? { country: i.words.country } : {}) });
   if (h.kind === 'paid') return short(`${i.tool}: ${i.query}${i.host ? ` @ ${[].concat(i.host).join(',')}` : ''}${i.country ? ` (${i.country})` : ''}`);
   if (h.kind === 'web') return short(i.slice || '');
   if (h.kind === 'hn') return short(i.words || []);
@@ -137,7 +138,7 @@ function compactHistory(state, entries, freq) {
     const per = periodStart(Date.parse(h.at), freq);
     const key = `${h.kind}|${JSON.stringify(h.input)}|${per}`; // the full input: two searches with the same short text stay two lines
     const c = countsBy(state, h.id);
-    const line = out.get(key) || { id: h.id, kind: h.kind, input: inputText(h), at: h.at, ids: [], runs: 0, found: 0, new: 0, posts: 0, fromPosts: 0, fit: 0, possible: 0, waiting: 0 };
+    const line = out.get(key) || { id: h.id, kind: h.kind, ...(h.kind === 'files' ? { source: FILE_SOURCE } : {}), input: inputText(h), at: h.at, ids: [], runs: 0, found: 0, new: 0, posts: 0, fromPosts: 0, fit: 0, possible: 0, waiting: 0 };
     line.id = h.id; line.ids.push(h.id); line.at = h.at; line.runs++; line.found += h.found || 0; line.new += h.new || 0; line.posts += h.posts || 0;
     for (const k of ['fit', 'possible', 'waiting', 'fromPosts']) line[k] += c[k];
     if (h.status) line.status = h.status;

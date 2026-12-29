@@ -6,7 +6,7 @@ First read the gates at the top of [SKILL.md](../SKILL.md). Gates 4, 6 and 9 bin
 
 Run only the commands your task names, from this list. Write no script of your own. Do not read the state file. Never read a job site or a job page yourself. When a path in your task does not exist, stop and say so: never search the disk for it.
 
-- **`J boards sweep --words <file> [--only <companies file>]`** reads each matching company board live. Give it a long timeout (600000 ms). If some boards failed (429), run it again with the same words file: it reads only those.
+- **`J boards sweep --words <file> [--only <companies file>] [--count]`** reads each matching company board live, then the daily files (`--count`: only counts their postings). Say each note of `files` that leaves jobs out. Give it a long timeout (600000 ms). If some boards failed (429), run it again with the same words file: it reads only those.
 - **`J boards add --file <file>`** adds companies and lists the names it could not match.
 - **`J hn --words <word...>`** and **`J yc`**: run again while `remaining` is above 0. A pair such as `"contract designer"` is one search.
 - **`J freelance read`** takes more than two minutes: timeout 600000 ms.

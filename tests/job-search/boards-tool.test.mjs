@@ -6,7 +6,7 @@ import { FIX, mkJob, tmpHome } from './helpers/env.mjs';
 tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const bs = await import('../../skills/everjobs-start/scripts/lib/boardsearch.mjs');
-const { readJobIndex, hasZstd } = await import('../../skills/everjobs-start/scripts/lib/jobindex.mjs');
+const { readJobIndex } = await import('../../skills/everjobs-start/scripts/lib/jobindex.mjs');
 const { SYSTEM_NAMES } = await import('../../skills/everjobs-start/scripts/lib/systems/index.mjs');
 
 const IDX = path.join(FIX, 'boards-index');
@@ -187,18 +187,14 @@ test('J boards add finds a board by the guess, then by the name, and lists a nam
   assert.ok(st.search.boards.every((b) => b.from === 'model'));
 });
 
-test('on the ZSTD files the sweep uses the file where Node has ZSTD, and falls back with one line where it does not', async () => {
+test('on the ZSTD files the sweep uses the file, also on a Node with no ZSTD of its own', async () => {
   reset();
   const st = store.emptyState();
   st.search.boards = [{ name: 'Pick Co', ats: 'greenhouse', token: 'pickco', region: 'us', from: 'model', lastRead: null }];
   const boards = { ...BOARDS, [`${GH}pickco`]: gh([1, 'Product Designer', 'Berlin']) };
   const p = await bs.runBoxSweep({ state: st, profile: {}, overlay: empty, words: BOX, fetch: world({ codec: 'zstd', boards }), now: NOW });
-  if (hasZstd()) {
-    assert.equal(p.line, null);
-    assert.equal(p.counts.length, 4, 'three boards from the file, and the pick');
-  } else {
-    assert.deepEqual(p.counts.map((c) => c.board), ['greenhouse:pickco']);
-  }
+  assert.equal(p.line, null);
+  assert.equal(p.counts.length, 4, 'three boards from the file, and the pick');
   assert.ok(p.jobs.length >= 1);
 });
 

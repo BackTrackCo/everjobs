@@ -49,6 +49,8 @@ import * as qs from './lib/questions.mjs';
 import { frequencyOf, intervalWords, parseInterval, periodStart } from './lib/schedule.mjs';
 import { ingest, joinLeads, leadKey } from './lib/ingest.mjs';
 import { addAndStore, boardsOf, persistBox, runBoxSweep } from './lib/boardsearch.mjs';
+import { dropPages, runFileSweep } from './lib/filejobs.mjs';
+import { mergeJobs } from './lib/dedupe.mjs';
 import { candidateEvents, clearEventPages, confirmedEvents, dedupeEvents, eventsDue, eventsRouteDue, filterEvents, matchTargets, pendingEventPages, planTargets, runEvents, saveEvents, windowDays } from './lib/events.mjs';
 import { MESSAGE_MAX, bestJobAt, delayDays, followUpQuestion, mayBeRecordOf, messageOf, referralEntry, referralKey, referralListAnswered, referralListOf, referralNote, referralWaiting } from './lib/referral.mjs';
 import { CARD_PAGES, applyFactAnswer, cardsOf, collectFacts, factPages, factValueOf, mergeFacts, openToGroup, referralPages, splitByOptions, splitShowable } from './lib/facts.mjs';
@@ -2155,6 +2157,7 @@ const commands = {
       if (flags.waves !== undefined && !/^\d+$/.test(String(flags.waves))) return out({ error: '--waves is a whole number' }, 2);
       // The search clock moves only when a search ran since the last round: later searches look back to it, so a round that ended with none
       // must not hide the days that nobody searched.
+      dropPages(); // the daily file pages only save a download between the sweeps of one round
       const r = updateState((st) => {
         const last = lastRoundAt(st) || 0;
         const ran = searchOf(st).history.some((h) => Date.parse(h.at) >= last);
@@ -2841,11 +2844,24 @@ const commands = {
       return out({ search: sid, added: r.added.map((b) => ({ name: b.name, board: b.board })), already: r.already, noBoard: r.noBoard, boards: r.boards });
     }
     if (sub === 'sweep') {
-      if (!flags.words || flags.words === true) return out({ error: 'boards sweep --words <file>: {"title": [...], "place": [...], "remote": true, "text": [...]}; add --past-limit to read more boards than the limit, --only <file> to read only the boards of the companies named in the file (a JSON list of names or {"name", "board"})' }, 2);
+      if (!flags.words || flags.words === true) return out({ error: 'boards sweep --words <file>: {"title": [...], "place": [...], "remote": true, "text": [...]}; add --past-limit to read more boards than the limit, --only <file> to read only the boards of the companies named in the file (a JSON list of names or {"name", "board"}), --count to only count the daily file postings that the words select' }, 2);
       const t0 = Date.now();
       let added = 0;
       const wordsObj = readJsonArg(flags.words);
       const prof = readProfile();
+      // The second part of the sweep: the daily file postings of the systems that are not read live (filejobs.mjs). A failure there is a
+      // note, never the end of the sweep.
+      const files = async (opts) => {
+        try {
+          return await runFileSweep({ words: wordsObj, state: loadState(), profile: prof, overlay: loadOverlay(), fetch, onSystems: (n) => process.stderr.write(`boards sweep: the daily files of ${n} hiring systems\n`), ...opts });
+        } catch (e) {
+          return { notes: [`the daily files could not be searched: ${e.message}`] };
+        }
+      };
+      if (flags.count !== undefined) {
+        if (flags.only !== undefined) return out({ error: 'boards sweep --count counts daily file postings, which --only does not read' }, 2);
+        return out({ files: await files({ count: true }) });
+      }
       // `--only <file>`: the boards of the named companies, and no others (the same file shape as `boards add`).
       let only = null;
       let onlyNames = null;
@@ -2870,11 +2886,23 @@ const commands = {
       const p = await runBoxSweep({ state: loadState(), profile: prof, overlay: loadOverlay(), words: wordsObj, fetch, only, pastLimit: flags['past-limit'] === true, skipReadSince: only ? null : periodStart(Date.now(), frequencyOf(prof)), onSelected: (e) => process.stderr.write(`boards sweep: ${e.boards} boards selected, about ${e.minutes[0]} to ${e.minutes[1]} minutes of reads\n`), onBatch: (part) => { const id = idOf(); added += updateState((st) => persistBox(st, { ...part, foundBy: id })).length; } });
       if (p.stopped) return out({ stopped: p.stopped, selected: p.estimate.boards, estimateMinutes: p.estimate.minutes, read: 0, ...(p.line ? { line: p.line } : {}) }, 4);
       if (sid) updateState((st) => finishSearch(st, sid, { found: p.jobs.length, new: added, boardsRead: p.boardsRead, selected: p.estimate.boards, unread: p.unread.length, skipped: p.skipped || 0 }));
+      // live boards first, then the files, so a posting that a board gave is never stored from a file
+      let fileResult = null;
+      if (!only) {
+        let fid = null;
+        const fileId = () => (fid ||= updateState((st) => startSearch(st, { kind: 'files', input: { words: wordsObj } })));
+        fileResult = await files({ store: (jobs) => { const id = fileId(); return updateState((st) => mergeJobs(st, jobs.map((j) => ({ ...j, foundBy: id })), new Date().toISOString())); } });
+        if (fileResult.systems) {
+          const id = fileId(); // before the lock below: with no new job it starts the search here, under a lock of its own
+          updateState((st) => finishSearch(st, id, { found: fileResult.added + fileResult.alreadyStored, new: fileResult.added }));
+        }
+        fileResult = { ...(fid ? { search: fid } : {}), ...fileResult };
+      }
       const SHOW_UNREAD = 5;
       return out({
         ...(sid ? { search: sid } : {}), ...(only ? { onlyBoards: only.length, noBoard } : {}), selected: p.estimate.boards, skipped: p.skipped || 0, estimateMinutes: p.estimate.minutes, read: p.boardsRead, asked: p.boardsAsked, rowsInFile: p.fileRowsMatched, unmappedRows: p.unmappedRows, kept: p.jobs.length, added, seconds: Math.round((Date.now() - t0) / 100) / 10,
         ...(p.line ? { line: p.line } : {}), boards: p.counts, boardsWithNoMatch: p.noMatch,
-        unread: { count: p.unread.length, first: p.unread.slice(0, SHOW_UNREAD) }, dropped: p.droppedTotal,
+        unread: { count: p.unread.length, first: p.unread.slice(0, SHOW_UNREAD) }, dropped: p.droppedTotal, ...(fileResult ? { files: fileResult } : {}),
       });
     }
     return out({ error: 'boards list | add --file <file> | sweep --words <file>' }, 2);
