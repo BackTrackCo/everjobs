@@ -436,3 +436,17 @@ test('J status parses each link once, not once for each pair of jobs and sends',
   try { h.must('status'); } finally { globalThis.URL = Real; }
   assert.ok(parsed < 1500, `${parsed} links were parsed for 121 jobs and 20 sends`);
 });
+
+test('a job that was left, closed or skipped more than 90 days ago is dropped at the next hand-in', () => {
+  const h = home();
+  for (const k of ['a', 'b', 'c', 'd']) h.add(k);
+  const old = new Date(Date.now() - 91 * 86400000).toISOString();
+  h.change((s) => {
+    s.jobs.a.left = { why: 'no', at: old };
+    s.jobs.b.stop = { kind: 'closed', words: '', at: old };
+    Object.assign(s.jobs.c, { left: { why: 'no', at: new Date().toISOString() } });
+    Object.assign(s.jobs.d, { addedAt: old, firstSeen: old, lastSeen: old });
+  });
+  h.add('e');
+  assert.deepEqual(['a', 'b', 'c', 'd', 'e'].filter((k) => h.j('show', k).ok), ['c', 'd', 'e']);
+});
