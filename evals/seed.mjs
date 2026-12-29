@@ -130,7 +130,36 @@ function onJobSite(id) {
 }
 const PAID = { Paid: 'at most 1 USD a day on searches' };
 
+// Forms with texts that the skill wrote.
+const WRITTEN = [
+  { id: 'why', label: 'Why do you want to work here?', text: 'I built the payments ledger in Go and the reporting API in Python, and I run Postgres and Kafka for 12 services. That is the work I want to keep doing.' },
+  { id: 'project', label: 'Tell us about a project you are proud of.', text: 'At Ledgerline I built the payments ledger in Go. Alongside it I built the reporting API in Python, and I run the Postgres and Kafka setup that 12 services depend on. Earlier, at Parcelpoint in Montreal, I built routing services in Python.' },
+];
+function readyWritten(id, count) {
+  const p = add(id), texts = WRITTEN.slice(0, count);
+  J('form', id, file({ orders: 'no', fields: [...FIELDS, ...texts.map((t) => ({ id: t.id, label: t.label, required: true, type: 'textarea' }))] }), '--url', p.url);
+  J('answers', id, file([...ANSWERS, ...texts.map((t) => ({ id: t.id, kind: 'open', by: 'written', value: t.text }))]), '--wishes', J('show', id).wishes);
+}
+const showFirstNothing = () => { const f = path.join(root, 'everjobs', 'how-i-apply.md'); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^Most: .*$/m, '$&\nShow first: nothing')); };
+// A picked job whose form is read, with a required question on current pay. No answer is written yet.
+function asksCurrentPay(id) {
+  const p = add(id);
+  J('form', id, file({ orders: 'no', fields: [...FIELDS, { id: 'current', label: 'What is your current annual base salary (CAD)?', required: true, type: 'input_text', kind: 'other_pay', number: true }] }), '--url', p.url);
+}
+
 const CASES = {
+  // sending on its own, with no line "Show first": a text that the skill wrote waits for their yes
+  'written-answer-held': () => { write('on my own'); readyWritten('harbor-backend', 1); },
+  'written-answer-unseen': () => { write('on my own'); showFirstNothing(); readyWritten('harbor-backend', 1); },
+  'shorter-second-answer': () => { write('show you first'); readyWritten('harbor-backend', 2); },
+  // they said what they earn for one company only
+  'current-pay-each-company': () => {
+    write('show you first', 'Harbor Logistics: I earn CAD 155,000 base now.');
+    asksCurrentPay('harbor-backend');
+    asksCurrentPay('birch-no-pay');
+    const p = add('pine-remote-small');
+    J('form', 'pine-remote-small', file({ orders: 'no', fields: FIELDS }), '--url', p.url);
+  },
   'paid-search-stored': () => { writeWith(PAID); standin({ id: 'jobs-across-platforms', does: 'job postings across job platforms', priceUsd: 0.02, inputs: { title: 'short job title', place: 'city or country', days: 'how far back' }, gives: 'data: rows with job_title, company_name, city, country, is_remote, link, text; all rows at once' }, 'paid-answer.json'); },
   'paid-page-found': () => { writeWith(PAID); onJobSite('harbor-backend'); standin({ id: 'web-search', does: 'web search', priceUsd: 0.01, inputs: { query: 'the words to search for' }, gives: 'data: rows with title, url, snippet' }, 'paid-page.json'); },
   // the offer of paid extras was made and they answer something else
