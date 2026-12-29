@@ -66,6 +66,7 @@ const unreadable = {
   'a body that is JSON null': fakeFetch({ [api()]: 'null' }),
   'a job list that is not a list': fakeFetch({ [api()]: { jobs: {} } }),
   'a job that is null': fakeFetch({ [api()]: { jobs: [null] } }),
+  'entries with no id': fakeFetch({ [api()]: { jobs: [{ title: 'moved' }] } }),
 };
 for (const [name, fetch] of Object.entries(unreadable)) {
   test(`${name} is "could not be read", never "not listed"`, async () => {
