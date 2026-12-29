@@ -6,6 +6,7 @@ import path from 'node:path';
 import { placesTaken } from '../../skills/everjobs-start/scripts/lib/gates.mjs';
 import { SKILL } from './helpers/env.mjs';
 import { AT, job, jobs, old, PROFILE, state, url, YES } from './helpers/older.mjs';
+import { perText } from '../../skills/everjobs-start/scripts/lib/block.mjs';
 
 test('the move writes no document, keeps the widest, brings no verdict, and a second run changes nothing', () => {
   const h = old({ st: state({ jobs: jobs(job(1, { office: 'Toronto', kept: true, askFirst: true, readHolds: ['unnamed company'] }), job(2)) }) });
@@ -90,14 +91,14 @@ test('round sizes and frequencies', () => {
     const h = old({ profile: { ...PROFILE, frequency }, rules: value === undefined ? [] : [{ effect: 'period_max', value, words: 'w' }] });
     h.move();
     const { most: m, send } = h.widest();
-    return [m ? `${m.n} a ${m.per}` : 'no number', send];
+    return [m ? perText(m) : 'no number', send];
   };
-  assert.deepEqual(most({ catchUp: 40, perRound: 10 }, 'twice_daily'), ['20 a day', 'on my own']);
+  assert.deepEqual(most({ catchUp: 40, perRound: 10 }, 'twice_daily'), ['10 every 12 hours', 'on my own']);
   assert.deepEqual(most(3, 'weekly'), ['3 a week', 'on my own']);
-  assert.deepEqual(most(undefined, 'every_2880m'), ['17 a week', 'on my own']);
+  assert.deepEqual(most(undefined, 'every_2880m'), ['5 every 2 days', 'on my own']);
   assert.deepEqual(most('none', 'daily'), ['no number', 'on my own']);
-  assert.deepEqual(most(3, 'every_60m'), ['3 a hour', 'on my own']);
-  assert.deepEqual(most(1, 'every_43200m'), ['1 a week', 'show you first']);
+  assert.deepEqual(most(3, 'every_60m'), ['3 an hour', 'on my own']);
+  assert.deepEqual(most(1, 'every_43200m'), ['1 every 30 days', 'on my own']);
   // an hour starts on the hour
   const sent = ['09:59', '10:01'].map((t) => ({ outcome: 'sent', by: 'skill', at: new Date(`2026-01-01T${t}:00`).toISOString() }));
   assert.equal(placesTaken(sent, 'hour', new Date('2026-01-01T10:59:00').getTime()), 1);

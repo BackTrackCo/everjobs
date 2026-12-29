@@ -7,15 +7,28 @@ import { hashOf, readOr, resumeText, sends, writeRecord } from './store.mjs';
 
 export const STEP_MS = 20 * 60000;
 const AGAIN_MS = 90 * 86400000;
-export const periodStart = (now, per) => {
+// A number "every 2 days" counts in windows of that length: cut from local midnight when they divide a day, else counted in whole days,
+// or in exact steps, from a Monday.
+const UNIT_MS = { minute: 60000, hour: 3600000, day: 86400000 };
+export const periodStart = (now, per, every = 1) => {
   const d = new Date(now);
+  if (every > 1) {
+    const ms = every * UNIT_MS[per], day = UNIT_MS.day;
+    const midnight = d.setHours(0, 0, 0, 0), monday = new Date(1970, 0, 5).getTime();
+    if (ms < day && day % ms === 0) return midnight + Math.floor((now - midnight) / ms) * ms;
+    if (ms % day !== 0) return monday + Math.floor((now - monday) / ms) * ms;
+    const n = ms / day, number = Math.round((midnight - monday) / day);
+    const start = new Date(monday);
+    return start.setDate(start.getDate() + number - (((number % n) + n) % n));
+  }
   if (per === 'hour') return d.setMinutes(0, 0, 0);
+  if (per === 'minute') return d.setSeconds(0, 0);
   d.setHours(0, 0, 0, 0);
   if (per === 'week') d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
   return d.getTime();
 };
 // Sends that take a place: all that this skill made and that may have gone out. One the person made alone takes none.
-export const placesTaken = (log, per, now) => log.filter((s) => s.outcome !== 'not_sent' && !['person', 'before'].includes(s.by) && Date.parse(s.at) >= periodStart(now, per)).length;
+export const placesTaken = (log, per, now, every) => log.filter((s) => s.outcome !== 'not_sent' && !['person', 'before'].includes(s.by) && Date.parse(s.at) >= periodStart(now, per, every)).length;
 const running = (state) => Object.values(state.jobs).filter((j) => j.step);
 // The document, the sends and the quoted words as they are at this moment. Made new for each command, never kept.
 // What a read is judged against. `applying` follows the line `Send`, and a pause or an unreadable block keeps the one from before.
@@ -157,7 +170,7 @@ export function mayGo(state, job, ctx, step = null) {
   const open = yes(job) ? why.filter((w) => !job.ok.told.includes(w)) : [...shown, ...why];
   if (open.length) return no('needs_yes', 'This one waits for the person\'s "send it", or something changed since they said it.', { reasons: open, ...(why.length ? { tell: why } : {}), ref: `${job.key}#${job.answers.hash}` });
   if (block.most) {
-    const taken = placesTaken(log.filter((s) => !(step && s.step === step.id)), block.most.per, now) + (step ? 0 : out.filter((j) => !j.step.checkedAt).length);
+    const taken = placesTaken(log.filter((s) => !(step && s.step === step.id)), block.most.per, now, block.most.every) + (step ? 0 : out.filter((j) => !j.step.checkedAt).length);
     if (taken >= block.most.n) return no('most', `The document says at most ${perText(block.most)}, and ${taken} are taken.`);
   }
   return { ok: true, asked: yes(job) };

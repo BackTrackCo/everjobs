@@ -1,6 +1,6 @@
 CHECKED BEFORE EACH SEND
 Send: show you first   (show you first | on my own[, emails too] | you press submit | paused)
-Most: 5 a day          (<number> an hour, a day or a week | no number)
+Most: 5 a day          (<number> an hour, a day or a week, or <number> every <n> minutes, hours or days | no number)
 Paid: free only        (free only | searches, contacts [, at most <n> USD a day, week or month])
 Never:
 Ask first:

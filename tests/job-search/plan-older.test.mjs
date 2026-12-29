@@ -8,6 +8,9 @@ import { updateState } from '../../skills/everjobs-start/scripts/lib/store.mjs';
 import { ANSWERS, FIELDS, J, seen, SKILL, within } from './helpers/env.mjs';
 import { AT, job, jobs, now, old as setup, PROFILE, state, url, YES } from './helpers/older.mjs';
 import { paceMs, wakeAt } from '../../skills/everjobs-start/scripts/lib/find.mjs';
+import { parseBlock, perText } from '../../skills/everjobs-start/scripts/lib/block.mjs';
+import { periodStart } from '../../skills/everjobs-start/scripts/lib/gates.mjs';
+import { doc } from './helpers/env.mjs';
 
 // Here the move is made by a command, as in a session.
 const old = (o) => { const h = setup(o); return Object.assign(h, { move: () => h.must('status'), state: h.stored }); };
@@ -643,4 +646,24 @@ test('J wake ends when the next search is due, and never at once', () => {
   assert.equal(wakeAt([], 86400000, now), now + 900000);
   const h = old({ st: state({}) });
   assert.equal(h.j('wake', 'often').why, 'usage');
+});
+
+// Their number was for each round of their search. It comes over with the same period, and the windows start where they did.
+test('a number for each period of days or hours comes over as that period', () => {
+  const of = (frequency, value = 5) => { const h = old({ profile: { ...PROFILE, frequency }, rules: [{ effect: 'period_max', value, words: 'w' }] }); h.move(); return h.must('older').widest.most; };
+  assert.deepEqual(['every_2880m', 'every_180m', 'twice_daily', 'daily', 'weekly', 'every_60m', 'every_90m'].map((f) => perText(of(f))), ['5 every 2 days', '5 every 3 hours', '5 every 12 hours', '5 a day', '5 a week', '5 an hour', '5 every 90 minutes']);
+  // The first round's own number is for that round alone.
+  assert.equal(perText(of('daily', { catchUp: 40, perRound: 3, at: AT })), '3 a day');
+  assert.deepEqual(parseBlock(doc({ most: '5 every 2 days' })).most, { n: 5, per: 'day', every: 2 });
+  for (const bad of ['5 every 0 days', '5 every 2 weeks', '5 every day']) assert.equal(parseBlock(doc({ most: bad })).ok, false, bad);
+  // Windows of two whole days, counted from a Monday, as before.
+  const at = (s) => Date.parse(`${s}T10:00:00`);
+  const starts = ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24'].map((d) => periodStart(at(d), 'day', 2));
+  assert.ok([2, 3].includes(new Set(starts).size));
+  assert.ok(starts.every((s) => (s - starts[0]) % (2 * 86400000) === 0 || Math.abs((s - starts[0]) % (2 * 86400000)) === 3600000));
+  assert.equal(new Date(periodStart(at('2026-12-28'), 'hour', 12)).getHours(), 0);
+  const h = old({ profile: { ...PROFILE, frequency: 'every_2880m' }, rules: [{ effect: 'period_max', value: 5, words: 'w' }] });
+  h.move();
+  assert.equal(h.check({ send: 'on my own', most: '5 a day' }).why, 'wider');
+  assert.equal(h.check({ send: 'on my own', most: '5 every 2 days' }).why, undefined);
 });

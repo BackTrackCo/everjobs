@@ -251,7 +251,7 @@ const commands = {
       else if (jobs.length >= max) wait('more');
       else { taken.add(companyKey(j)); jobs.push({ ...line(j), url: (j.form || {}).url || j.url, ...(j.form && j.form.email ? { email: j.form.email } : {}), need, ...(block.ok && block.send === 'you press submit' ? { fillOnly: true } : {}), ...(j.form?.tab ? { tab: j.form.tab } : {}), ...(j.back ? { note: `${j.back.kind}: ${j.back.words}` } : {}) }); }
     }
-    const room = block.ok && block.most ? Math.max(0, block.most.n - placesTaken(log, block.most.per, now) - out.filter((j) => !j.step.checkedAt).length) : null;
+    const room = block.ok && block.most ? Math.max(0, block.most.n - placesTaken(log, block.most.per, now, block.most.every) - out.filter((j) => !j.step.checkedAt).length) : null;
     const left = unread(state, block);
     return { ok: true, ...(oldOpen ? { waits: OLD_BATCH } : {}), ...(left.jobs.length || left.posts.length ? { unread: { jobs: left.jobs.length, posts: left.posts.length } } : {}), send: block.ok ? block.send : block.error ? 'stopped: do J older first' : 'stopped: the block cannot be read', ...(room === null ? {} : { room }), jobs, waiting, stopped: Object.values(state.jobs).filter((j) => j.stop && !j.left && !(j.end && j.end.outcome === 'unknown') && [...ONCE, 'not_sent'].includes(j.stop.kind)).map((j) => ({ ...line(j), kind: j.stop.kind, words: j.stop.words })) };
   }); },

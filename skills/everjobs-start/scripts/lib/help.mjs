@@ -134,7 +134,7 @@ const FIELDS = [
 ];
 const WHY = '`why` of `start` and `check`: `older_setup`, `older_batch`, `block`, `unchecked_send`, `paused`, `left_out`, `stopped`, `sent`, `unknown`, `out`, `never`, `first_pick`, `posting_changed`, `no_form`, `no_answers`, `site_not_allowed`, `question`, `words_changed`, `words_gone`, `resume_changed`, `needs_yes` (with `reasons` and `ref`), `most`, `filled`. Only `check`: `no_such_step`, `checked_before`, `answers_changed`, `other_tab`, `other_page`, `other_file`, `other_email`, `form`, `file`, `more_fields`.';
 const PARTS = {
-  status: ['`Most` counts what the skill sent, not filled pages. An hour starts on the hour, a day at midnight, a week on Monday, in the time of this computer. `notRead`: lines outside the block that look like one of the block and do nothing. `first_pick` in `jobs`: those that wait for the pick from the first list.'],
+  status: ['`Most` counts what the skill sent, not filled pages. An hour starts on the hour, a day at midnight, a week on Monday, in the time of this computer. `every <n>` hours or days counts in windows of that length, from midnight or from a Monday. `notRead`: lines outside the block that look like one of the block and do nothing. `first_pick` in `jobs`: those that wait for the pick from the first list.'],
   form: FIELDS, answers: FIELDS, start: [WHY], check: [WHY, ...FIELDS],
   find: ['The note of a sweep names up to 10 boards that were not read, and counts boards with no open jobs apart. Every `J find` gives `search`, `found`, `new`, `posts`, `notes`, `remaining`.'],
 };

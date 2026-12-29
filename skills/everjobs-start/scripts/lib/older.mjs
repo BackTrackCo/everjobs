@@ -188,16 +188,16 @@ const leadsOf = (state) => list(state.leads).filter((l) => l && typeof l === 'ob
 // ---- the old setup's own rules, copied ----
 const bySite = (v) => (v === 'linkedin' ? 'site' : v); // an older name of the job-site choice
 const INTERVALS = { daily: 1440, twice_daily: 720, weekly: 10080 };
-// The size of a round and how often, as a number an hour, a day or a week. `under`: fewer than one a week, which no line can hold.
+// The number for each round of their search, with the same period. The first round's own number is for that round alone.
 function mostOf(rules, frequency) {
   const rule = rules.filter((r) => r.effect === 'period_max').pop();
   const v = rule ? rule.value : 5; // 5 is the size the old setup recommended and used when none was set
   const each = v && typeof v === 'object' ? v.perRound ?? v.perDay : v;
   if (!(Number(each) >= 0)) return { most: null };
   const minutes = INTERVALS[frequency] || Number((/^every_(\d+)m$/.exec(frequency) || [])[1]) || 1440;
-  const per = minutes <= 60 ? 60 : minutes <= 1440 ? 1440 : 10080;
-  const n = Math.floor((Number(each) * per) / minutes);
-  return { most: { n: Math.max(1, n), per: { 60: 'hour', 1440: 'day', 10080: 'week' }[per] }, under: n < 1 };
+  const named = { 60: 'hour', 1440: 'day', 10080: 'week' }[minutes];
+  const [per, size] = [['day', 1440], ['hour', 60], ['minute', 1]].find(([, m]) => minutes % m === 0);
+  return { most: { n: Number(each), ...(named ? { per: named } : { per, every: minutes / size }) } };
 }
 const FEATURES = { sources: 'searches', contacts: 'contacts' };
 function paidOn(state) {
@@ -252,13 +252,12 @@ const changes = (forms, leads, wake) => ['Your saved jobs came over and are read
 const NOW = { 'on my own': 'I still send on my own', paused: 'Sending is paused', 'you press submit': 'I fill the forms and you press submit', 'show you first': 'I show you each form until you tell me to send on my own' }; // by the line "Send" of the document
 const fillsAll = (rules) => rules.some((r) => r.effect === 'fill_only' && (r.value === true || r.value === 'all'));
 function widest({ bad, state, profile, rules, lessons }) {
-  const { most, under } = mostOf(rules, profile.frequency);
+  const { most } = mostOf(rules, profile.frequency);
   const why = bad.length ? ['a part of your earlier setup could not be read'] : [];
-  if (under) why.push('you asked for less than one a week');
   // "open_only" filled no form at all, so it never becomes "you press submit", which fills without a yes.
   const fills = profile.applyMode === 'fill_only' || (fillsAll(rules) && profile.applyMode !== 'open_only');
   const auto = Boolean(obj(state.consent).unattended) && ['auto_no_new', 'auto_write'].includes(profile.applyMode) && !fills;
-  const off = auto && (under ? 'you had asked for less than one application a week, and I cannot keep to that by myself now' : notAlone(state, profile));
+  const off = auto && notAlone(state, profile);
   const send = state.sendPause ? 'paused' : fills ? 'you press submit' : auto && !off && !bad.length ? 'on my own' : 'show you first';
   const alone = auto ? aloneText(state, profile, off) : null;
   if (list(obj(state.money).features).includes('writing')) why.push('paid writing was on, and it no longer exists: I write the texts myself');
@@ -365,8 +364,8 @@ function settings() {
 }
 
 const RANK = ['paused', 'you press submit', 'show you first', 'on my own'];
-const PER_DAYS = { hour: 1 / 24, day: 1, week: 7 };
-const rate = (most) => most.n / PER_DAYS[most.per];
+const PER_DAYS = { minute: 1 / 1440, hour: 1 / 24, day: 1, week: 7 };
+const rate = (most) => most.n / (PER_DAYS[most.per] * (most.every || 1));
 // The stricter of what the move kept and what the old files say now, line by line. With the old folder gone, the kept one alone.
 function bothWays(was, all) {
   if (!hasOld()) return was;

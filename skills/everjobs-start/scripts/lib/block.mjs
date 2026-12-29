@@ -7,7 +7,7 @@ const isFirst = (l) => l.trim() === FIRST || l.trim() === `${FIRST} AND PAYMENT`
 export const LAST = 'END';
 export const ALLOWED = {
   Send: 'show you first | on my own[, emails too] | you press submit | paused',
-  Most: '<number> an hour, a day or a week | no number',
+  Most: '<number> an hour, a day or a week, or <number> every <n> minutes, hours or days | no number',
   Paid: 'free only | searches, contacts [, at most <n> USD a day, week or month]',
   Never: '<company> (<its site>), <company>, <site>, or nothing. Only commas separate, and a name with "and" takes "&"',
   'Ask first': '<company> (<reason>), <company>, or nothing. Only commas separate, and a name with "and" takes "&"',
@@ -16,7 +16,7 @@ export const ALLOWED = {
 };
 const SHOW_FIRST = ['legal boxes', 'written answers']; // what goes out only after their yes, also with "on my own"
 const sendOf = (v) => (/^(show you first|you press submit|paused|on my own(, emails too)?)$/.test(v) ? { send: v } : null);
-export const perText = ({ n, per }) => `${n} ${per === 'hour' ? 'an' : 'a'} ${per}`;
+export const perText = ({ n, per, every }) => (every > 1 ? `${n} every ${every} ${per}s` : `${n} ${per === 'hour' ? 'an' : 'a'} ${per}`);
 // The jobs that a form is written for.
 export const wantsForm = (job) => Boolean(job.ok || job.kept) || ['send', 'prepare'].includes(job.action);
 export const DEFAULTS = { send: 'show you first', most: { n: 5, per: 'day' }, paid: null, never: [], askFirst: [], pick: true };
@@ -40,7 +40,7 @@ function companies(text) {
 }
 const READ = {
   Send: (v) => sendOf(v.toLowerCase()),
-  Most: (v) => { if (/^no number$/i.test(v)) return { most: null }; const m = /^(\d+) (?:a (day|week)|an (hour))$/i.exec(v); return m && { most: { n: Number(m[1]), per: (m[2] || m[3]).toLowerCase() } }; },
+  Most: (v) => { if (/^no number$/i.test(v)) return { most: null }; const m = /^(\d+) (?:a (day|week)|an (hour)|every ([1-9]\d*) (minute|hour|day)s)$/i.exec(v); return m && { most: { n: Number(m[1]), per: (m[2] || m[3] || m[5]).toLowerCase(), ...(Number(m[4]) > 1 ? { every: Number(m[4]) } : {}) } }; },
   Paid: (v) => ({ paid: /^(free only)?$/i.test(v) ? null : v }), // the person's words on paid work: handed on, never judged here
   Never: (v) => { const never = companies(v); return never && { never }; },
   'Ask first': (v) => { const askFirst = companies(v); return askFirst && { askFirst }; },
