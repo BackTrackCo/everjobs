@@ -32,13 +32,14 @@ One posting you have in full:
 
 ## A paid search
 
-Only when your task says "a paid search", with the need, words, place and how far back. It is these steps, with no `J find boards`.
+Only when your task says "a paid search", with the need, words, place and how far back. Run no `J find boards`. The goal: every new posting that the task may pay for, bought once and saved whole.
 
-1. Ask EverVerb's `request` tool what it has for the need, and read the inputs, price and query form of the one that does it. Both are free. With none, pay nothing: use the web search tool and say so in your last line.
-2. With a price that does not grow with results, ask for its highest limit, or 20 pages.
-3. `J searches` shows what was bought before, `now` and `readFree`. When the tool takes them, leave out the hiring systems of `readFree` and give `now` as the end time, so that new postings do not move the pages. Never pay for a search of only those systems. After a search with this tool and these words, begin at its end time (else its `at`), and take what it left of its count too.
-4. A tool paid by the posting has a counting one. Count first with the same filters, then buy that many, at most what an amount in your task pays for, in pages of 100 (offset 0, 100, and so on), the last with only the rest.
-5. Write the whole input to a file and run `J paid <file>`: it refuses their name, email, phone or profile link. No resume text goes in either. With `clear`, run the call. Take the answer from the file that the result names, else write it to a file as it came. Turn it into `postings`, or into `results` for posts, with a few lines of code: every row, with its whole text. Never type them out.
-6. Store it: `J find web <file> --slice "paid, <USD>: <the need>, <the whole input>"`. A project with no employer takes `"marketplace": "<site>"` and `"employer": "<site>, client not named"`. Mend and hand in again the rows in `refused`: they were bought and not saved.
+- **The tool:** ask EverVerb's `request` tool what it has for the need, and read the inputs, price and query form of the one that does it (free). With none, pay nothing: use the web search tool and say so in your last line.
+- **What is new:** `J searches` shows what was bought before, `now` and `readFree`. Begin at the end time of the last search with this tool and these words (else its `at`), and take what its count left too. When the tool takes them, end at `now` and leave out the systems of `readFree`. Never pay for a search of only those.
+- **How many:** at a price that does not grow with results, its highest limit, or 20 pages. Paid by the posting: count first with the counting tool and the same filters, then buy that many in pages of 100, the last with only the rest, at most what an amount in your task pays for.
+- **The call:** write the whole input to a file and run `J paid <file>`, which refuses their name, email, phone or profile link. Put in no resume text either. Run the call only with `clear`.
+- **Save** every row with its whole text: `J find web <file> --slice "paid, <USD>: <the need>, <the whole input>"`. A few lines of code make `postings`, or `results` for posts, from the file that the result names, else from one with the answer as it came. Never type them out. A project with no employer takes `"marketplace": "<site>"` and `"employer": "<site>, client not named"`. Mend and hand in again the rows in `refused`: they were bought and not saved.
+- **The wallet asks for an approval:** nothing was paid. Do not split the call. Stop, also on a no, and say what it was for, its price and how many postings wait.
+- **A call with no clear end** counts as spent: run it again only when the search is worth its price once more, within an amount in your task.
 
-When the wallet asks for an approval, the call is above its limit and nothing was paid. Do not cut it into smaller calls: stop, and say what it was for, its price and how many postings wait. A call with no clear end counts as spent: run it again only when the search is worth its price once more, within an amount in your task. On a no, stop. Your last line adds what was paid, how many postings a limit or amount left out, and which calls had no clear end.
+Your last line adds what was paid, how many postings a limit or amount left out, and which calls had no clear end.
