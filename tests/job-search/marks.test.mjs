@@ -270,7 +270,8 @@ test('J list says what still waits for a read, with the count that J read and J 
   assert.deepEqual(n.unread, { jobs: read.jobs, posts: read.posts });
   assert.equal(read.jobs, 2); // 'done' too: its score names no words of theirs
   assert.deepEqual(n.jobs.filter(canGo).map(keyOf), ['done']); // no gate
-  assert.deepEqual(n.jobs.map((l) => l.split(' | ').slice(-2).join(': ')).sort(), ['can go: done', 'left_out: left', 'not read yet: a', 'sent: sent', 'stopped: closed']);
+  assert.deepEqual(n.jobs.map((l) => l.split(' | ').slice(-2).join(': ')).sort(), ['can go: done', 'left_out: left', 'not read yet: a', 'sent: sent']);
+  assert.deepEqual(n.closed.map((j) => j.key), ['closed']); // not offered again
   const s = h.must('status');
   assert.deepEqual([s.unread, s.found.unread], [2, 1]);
 });
