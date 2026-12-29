@@ -25,6 +25,7 @@ export const wantsForm = (job) => Boolean(job.ok || job.kept) || ['send', 'prepa
 export const DEFAULTS = { send: 'show you first', most: { n: 5, per: 'day' }, paid: null, never: [], askFirst: [], pick: true };
 
 const isSite = (s) => /^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(s);
+const hostPart = (s) => s.replace(/^https?:\/\//i, '').replace(/[/?#].*$/, ''); // a site may be written as a link
 // "Acme (acme.com), Globex": commas inside brackets do not split. A site in the brackets is the company's, anything else there is a reason.
 function companies(text) {
   if (!text || /^(nobody|none|nothing)$/i.test(text)) return [];
@@ -36,7 +37,7 @@ function companies(text) {
     const [, name, inside = ''] = /^([^()]*)(?:\(([^()]*)\))?\s*$/.exec(x) || [];
     if (name === undefined || !name.trim()) return null;
     const n = name.trim();
-    const sites = inside.split(/[\s,;]+/).concat(isSite(n) ? [n] : []).filter(isSite).map((s) => s.toLowerCase().replace(/^www\./, ''));
+    const sites = inside.split(/[\s,;]+/).concat(n).map(hostPart).filter(isSite).map((s) => s.toLowerCase().replace(/^www\./, ''));
     return !isSite(n) && onlyLegalForm(n) ? null : { name: n, sites, ...(/\breferral\b/i.test(inside) ? { referral: true } : {}), ...(/\b(only fill|fill only)\b/i.test(inside) ? { fill: true } : {}) };
   });
   return out.includes(null) ? null : out;

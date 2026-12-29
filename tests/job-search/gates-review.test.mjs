@@ -367,3 +367,11 @@ test('"it did not go out" is taken with the key of the job', () => {
   assert.equal(h.result(s.step, 'unknown').ok, true);
   h.must('result', 'a', 'not_sent', '--person', 'It did not go out');
 });
+
+test('a site that is written as a link or a path still holds under Never', () => {
+  for (const line of ['Alphabet (https://www.google.com)', 'Alphabet (google.com/careers)', 'Alphabet (https://google.com/)']) {
+    const h = home({ document: doc({ never: line }) });
+    h.ready('a', { company: 'Google', website: 'https://www.google.com' });
+    no(h.start('a'), 'never');
+  }
+});
