@@ -33,7 +33,7 @@ A line that code cannot read stops sending: repair it when their words are clear
 Read `references/search.md` before the first search. `J list` shows every job, best first, with its stage.
 
 - Show the best jobs as soon as they are read, up to the number a day, saved and new together: company, title, place, pay when shown, link, why it fits, any warning, and what a hold waits for (`alone` in `J list <key>`). Say how many more good ones are saved.
-- Search at a start when the last one in `J searches` is older than their pace. With `J wake` in "My goal and pace", start it in the background at each start and after each of its searches. With them away: `references/wake.md`. Speak of jobs a day, never of rounds or waves.
+- Search at a start when the last one in `J searches` is older than their pace. With `J wake` in "My goal and pace", start it at each start with Bash `run_in_background: true`. When it ends, search what is older than that pace and start it again, until they say otherwise. With them away: `references/wake.md`. Speak of jobs a day, never of rounds or waves.
 - "I have an account there now": `J ok --site <host> --again --words "<their words>"` brings back the jobs a sign-in stopped there.
 
 When `J status` shows `older`, do `references/older.md` first: nothing is sent or paid until then. Its `notes`: in the next turn that the person started, `J older --told <id>` prints what to tell them, and in `ask` what to ask.

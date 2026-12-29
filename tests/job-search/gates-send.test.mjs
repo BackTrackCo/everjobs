@@ -300,7 +300,9 @@ test('a silent helper that comes back after a new step says so: the job is not s
   no(h.start('a'), 'stopped');
   assert.equal(h.must('status').stopped[0].kind, 'page_gives_orders');
 });
-test('G28 a helper that went silent after the ok of the check may have sent: the job is unknown and keeps its place', () => {
+test('G28 a helper that went silent after the ok of the check may have sent: the job is unknown and keeps its place', (t) => {
+  // "a day" starts at local midnight, and the send is aged by 21 minutes: the clock is noon, so both fall on one day.
+  t.mock.timers.enable({ apis: ['Date'], now: new Date().setHours(12, 0, 0, 0) });
   const h = home({ document: doc({ most: '1 a day' }) }); h.ready('a'); h.ready('b');
   const s = h.begin('a');
   assert.equal(h.check('a', s).ok, true);
