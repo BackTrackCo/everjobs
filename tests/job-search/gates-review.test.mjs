@@ -421,3 +421,18 @@ test('a wrong "I sent it" can be taken back', () => {
   h.must('result', step, 'not_sent', '--person', 'that was another one');
   assert.equal(h.start('a').ok, true);
 });
+
+test('J status parses each link once, not once for each pair of jobs and sends', () => {
+  const h = home({ document: doc({ most: 'no number', never: 'Umbra (umbra.com), Globex' }) });
+  h.add('a');
+  h.change((state) => {
+    const one = state.jobs.a;
+    for (let i = 0; i < 120; i++) state.jobs[`k${i}`] = { ...one, key: `k${i}`, company: `Company k${i}`, url: `https://jobs.ashbyhq.com/k${i}/11111111-2222-4333-8444-${String(i).padStart(12, '0')}`, desc: undefined };
+  });
+  for (let i = 0; i < 20; i++) h.must('result', `k${i}`, 'sent', '--person', 'I sent it');
+  const Real = globalThis.URL;
+  let parsed = 0;
+  globalThis.URL = class extends Real { constructor(...a) { super(...a); parsed++; } };
+  try { h.must('status'); } finally { globalThis.URL = Real; }
+  assert.ok(parsed < 1500, `${parsed} links were parsed for 121 jobs and 20 sends`);
+});
