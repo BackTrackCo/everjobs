@@ -4,7 +4,7 @@ import zlib from 'node:zlib';
 import { graph } from './graph.mjs';
 import { payOf, splitPlace, strip } from './boards.mjs';
 import { countryNames, pool, titleHas, wordsKey, parseWords, RETRY_AFTER_MS } from './boardsearch.mjs';
-import { FILE_WARNINGS, mergeJobs, normalizeUrl } from './dedupe.mjs';
+import { FILE_WARNINGS, fileImproves, mergeJobs, normalizeUrl } from './dedupe.mjs';
 import { effectiveProfile } from './overlay.mjs';
 import { INDEX_HOSTS, LIGHT_COLUMNS, openJobFile, readManifest } from './jobindex.mjs';
 import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
@@ -205,20 +205,23 @@ function byAge(rows, now) {
 
 // ---- storing ---------------------------------------------------------------------------------------------------------------------
 const placeOf = (location) => { const p = splitPlace(location); return { ...p, place: `${p.city}|${p.region}` }; };
-// What the state already has: its links, its company, title and place, and the company and title of the jobs from the files.
+// What the state already has: its links, and the company, title and place of its jobs that are not closed. A job that a file row can still
+// improve (`fileImproves`) blocks no row of its place, and on its links only a row under another company or title (`open`).
 function storedJobs(state) {
   const links = new Set();
+  const open = new Map();
   const here = new Set();
-  const fromFiles = new Set();
   for (const j of Object.values(state.jobs || {})) {
-    for (const u of [String(j.key).split('#')[0], j.url, j.employerPosting && j.employerPosting.url, ...(j.alsoAt || []), ...(j.applyLinks || [])]) if (u) links.add(normalizeUrl(u));
-    if (j.status !== 'closed') here.add(`${companyTitleKey(j)}|${j.place}`);
-    if (j.via === 'files') fromFiles.add(companyTitleKey(j));
+    const improves = fileImproves(j);
+    for (const u of [String(j.key).split('#')[0], j.url, j.employerPosting && j.employerPosting.url, ...(j.alsoAt || []), ...(j.applyLinks || [])]) {
+      if (u) improves ? open.set(normalizeUrl(u), companyTitleKey(j)) : links.add(normalizeUrl(u));
+    }
+    if (j.status !== 'closed' && !improves) here.add(`${companyTitleKey(j)}|${j.place}`);
   }
-  return { links, here, fromFiles };
+  return { links, open, here };
 }
 
-// The job record of a row. `others` are the rows of the same company and title in other places: their places join the job's.
+// The job record of a row. `others` are the rows of the same company, title and place: their links and place texts join the job's.
 function jobOf(row, others = []) {
   const { city, region, place } = placeOf(row.location);
   const places = [...new Set([row.location, ...others.map((r) => r.location)].filter(Boolean))];
@@ -288,7 +291,7 @@ export async function runFileSweep({ words, state, profile, overlay, fetch, now 
   const decided = (row) => versionOf(row.host).rows.push(row.n);
   const stored = storedJobs(state);
   const eff = effectiveProfile(profile, overlay);
-  const byName = new Map();
+  const byJob = new Map(); // the rows of one company, title and place
   Object.assign(out, { added: 0, alreadyStored: 0, doubles: 0, textNotMatched: 0 });
   await pool([...selected.keys()].sort(), FILES_AT_ONCE, async (host) => {
     const was = new Set(versionOf(host).rows);
@@ -312,10 +315,11 @@ export async function runFileSweep({ words, state, profile, overlay, fetch, now 
         if (typeof url !== 'string' || !/^https?:\/\//.test(url) || isNeverAutomated(url) || isFakeJob(row)) { decided(r); continue; }
         const link = normalizeUrl(url);
         const name = row.company ? companyTitleKey(row) : link;
-        if (stored.links.has(link) || stored.fromFiles.has(name) || stored.here.has(`${name}|${placeOf(row.location).place}`)) { out.alreadyStored++; decided(r); continue; }
+        const at = `${name}|${placeOf(row.location).place}`;
+        if (stored.links.has(link) || (stored.open.has(link) && stored.open.get(link) !== name) || stored.here.has(at)) { out.alreadyStored++; decided(r); continue; }
         // a job that the person's rules drop needs no text, the next sweep judges it again, when the rule may be gone
         if (screenJob(jobOf(row), eff, overlay, now, { source: 'watched' }).drop.length) continue;
-        byName.set(name, [...(byName.get(name) || []), row]);
+        byJob.set(at, [...(byJob.get(at) || []), row]);
       }
     } catch (e) {
       failures.push({ host, reason: e.message, copy: null });
@@ -324,11 +328,11 @@ export async function runFileSweep({ words, state, profile, overlay, fetch, now 
     }
   });
 
-  // one job for each company and title, the best placed, then step 3: its posting text
+  // one job for each company, title and place, the best of its rows, then step 3: its posting text
   const winners = new Map();
   const order = rank(w);
   const taken = new Set(); // link and title: the same posting under two spellings of the employer's name
-  for (const [, rows] of [...byName].sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [, rows] of [...byJob].sort(([a], [b]) => a.localeCompare(b))) {
     const [best, ...others] = rows.sort((a, b) => order(a, b) || a.url.localeCompare(b.url));
     out.doubles += others.length;
     const same = `${normalizeUrl(best.url)}|${best.title.trim().toLowerCase()}`;

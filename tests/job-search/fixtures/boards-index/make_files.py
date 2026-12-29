@@ -20,6 +20,10 @@ ROWS = {
     ('https://page.example.com/openings#a', 'Product Manager', 'Kappa', 'Austin', 'US', False, TEXT, '2026-11-20T00:00:00', False),
     ('https://page.example.com/openings#b', 'Product Manager, Ads', 'Kappa', 'Austin', 'US', False, TEXT, '2026-11-20T00:00:00', False),
   ],
+  # one employer's openings with one title in three cities (two rows in one of them), and one posted again at a new link
+  'cities': [(f'https://acme.example.com/jobs/{n}', 'Product Manager', 'Acme Health', city, 'US', False, TEXT + city, '2026-11-20T00:00:00', False)
+             for n, city in [(1, 'Austin, TX'), (2, 'Boston, MA'), (3, 'Denver, CO'), (5, 'Austin, TX')]],
+  'reposted': [('https://acme.example.com/jobs/4', 'Product Manager', 'Acme Health', 'Austin, TX', 'US', False, TEXT, '2026-11-28T00:00:00', False)],
   # rows that carry another country's code: only the remote one that names the listed country is taken
   'abroad': [
     ('https://abroad.example.com/jobs/1', 'Product Manager', 'Lambda', 'Remote - US or Canada', 'US', True, TEXT, '2026-11-20T00:00:00', False),

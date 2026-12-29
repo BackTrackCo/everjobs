@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { bump, companyTitleKey, normLabel } from './store.mjs';
 import { parseBoardUrl } from './boards.mjs';
+import { isNeverAutomated } from './platforms.mjs';
 
 // gh_jid is kept: on an employer's own page it names the job.
 const TRACKING = /^(utm_.*|gh_src|lever-source|lever-origin|ref|source|src|gclid|fbclid|mc_.*)$/i;
@@ -121,6 +122,28 @@ const sameJobOnBoard = (a, b) => a.board && a.board === b.board && a.sourceId &&
 // What a job from the daily files is marked with, and a board read of it takes back.
 export const FILE_WARNINGS = ['not confirmed open', 'short posting text'];
 
+// A job that a web search stored can hold only a short result, on a site that is never opened. A daily file row of the same job brings the
+// posting text and the employer's own link: the longer text stays, and the employer's link wins. Not for a job of a board or of a file, nor
+// for one that went further than its review.
+export const fileImproves = (x) => !x.board && x.via !== 'files' && !x.marketplace && ['new', 'reviewed', 'shortlisted'].includes(x.status);
+function takeFromFile(x, j) {
+  if (!fileImproves(x)) return;
+  const text = j.desc.length > String(x.desc || '').length;
+  const link = !x.employerPosting && isNeverAutomated(x.url);
+  if (!text && !link) return;
+  if (link) {
+    x.url = j.url;
+    x.applyLinks = [j.url, ...(x.applyLinks || []).filter((l) => l !== j.url && !isNeverAutomated(l))];
+  }
+  x.warnings = [...new Set([...(x.warnings || []).filter((w) => w !== FILE_WARNINGS[1]), ...j.warnings.filter((w) => text || w !== FILE_WARNINGS[1])])];
+  if (!text) return;
+  x.desc = j.desc;
+  x.salary = x.salary || j.salary;
+  x.hash = contentHash(x);
+  if (x.reviewedHash) x.reviewAgain = true;
+  bump(x);
+}
+
 // Merge freshly swept jobs into state. A job dropped earlier never comes back.
 export function mergeJobs(state, swept, nowIso) {
   const added = [];
@@ -142,6 +165,12 @@ export function mergeJobs(state, swept, nowIso) {
     if (existing && !fileToLive && companyTitleKey(existing) !== companyTitleKey(j) && !sameJobOnBoard(existing, j) && !(existing.marketplace && j.marketplace)) {
       key = `${key}#${sha(companyTitleKey(j)).slice(0, 10)}`;
       existing = state.jobs[key];
+    }
+    // A daily file never writes over a job from another source: it can only add to it.
+    if (existing && j.via === 'files' && existing.via !== 'files') {
+      takeFromFile(existing, j);
+      existing.lastSeen = nowIso;
+      continue;
     }
     if (existing) {
       // A read with no place text keeps the stored one. Pay is best effort: a read with pay sets it, a read with none keeps the saved
@@ -181,6 +210,7 @@ export function mergeJobs(state, swept, nowIso) {
       twin.alsoAt = [...new Set([...(twin.alsoAt || []), key])];
       if (j.foundBy && twin.foundBy && j.foundBy !== twin.foundBy) twin.alsoFoundBy = [...new Set([...(twin.alsoFoundBy || []), j.foundBy])];
       twin.lastSeen = nowIso;
+      if (j.via === 'files') takeFromFile(twin, j);
       continue;
     }
     state.jobs[key] = { ...j, v: 1, key, hash: contentHash(j), employerPosting: j.employerPosting !== undefined ? j.employerPosting : derivePosting(j, nowIso), openConfirmed: j.openConfirmed !== undefined ? j.openConfirmed : Boolean(j.sourceId && j.board && ['greenhouse', 'lever', 'ashby'].includes(j.ats)), status: 'new', firstSeen: nowIso, lastSeen: nowIso, warnings: j.warnings || [], parked: null };

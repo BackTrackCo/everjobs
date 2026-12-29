@@ -105,11 +105,10 @@ test('the sweep stores the selected postings, marked as not confirmed open', asy
   const jobs = byCompany(state);
   assert.deepEqual(Object.keys(jobs).sort(), ['Alpha', 'Beta', 'Delta', 'Eta', 'Zeta']);
   assert.equal(jobs.Zeta.via, undefined, 'the board job stays: its company and title in the same place are not stored twice');
-  assert.deepEqual({ rows: r.rows, added: r.added, alreadyStored: r.alreadyStored, doubles: r.doubles, remoteNoCountry: r.remoteNoCountry }, { rows: 7, added: 4, alreadyStored: 1, doubles: 1, remoteNoCountry: 1 });
-  const a = jobs.Alpha;
-  assert.equal(a.url, 'https://alpha.wd1.myworkdayjobs.com/careers/job/1', 'the best placed row of the company and title');
-  assert.equal(a.rawLocation, 'Austin, TX | Remote - US');
-  assert.deepEqual(a.alsoAt, ['https://alpha.jobs.personio.com/job/7']);
+  assert.deepEqual({ rows: r.rows, added: r.added, alreadyStored: r.alreadyStored, doubles: r.doubles, remoteNoCountry: r.remoteNoCountry }, { rows: 7, added: 5, alreadyStored: 1, doubles: 0, remoteNoCountry: 1 });
+  // Alpha's two rows are in two places, so they are two jobs
+  const a = state.jobs['https://alpha.wd1.myworkdayjobs.com/careers/job/1'];
+  assert.deepEqual([a.rawLocation, a.alsoAt, state.jobs['https://alpha.jobs.personio.com/job/7'].rawLocation], ['Austin, TX', [], 'Remote - US']);
   assert.deepEqual([a.via, a.openConfirmed, a.sourceId, a.employerPosting, a.warnings, a.salary], ['files', false, undefined, null, ['not confirmed open'], '$150,000 - $180,000']);
   assert.match(a.desc, /Alpha in Austin\./);
   assert.ok(jobs.Delta.warnings.includes('short posting text') && jobs.Delta.warnings.includes('listed over 60 days'));
@@ -265,11 +264,11 @@ test('J boards sweep: the files after the boards, their own search line, and --c
   assert.equal(Object.keys(store.loadState().jobs).length, 0);
   const r = await sweepCli({});
   assert.equal(count.files.rows, 7);
-  assert.equal(r.files.added, 5);
+  assert.equal(r.files.added, 6);
   const state = store.loadState();
   assert.ok(Object.values(state.jobs).every((j) => j.foundBy === r.files.search));
   const line = searchFacts(state, {}, empty, Date.now()).history.find((h) => h.kind === 'files');
-  assert.deepEqual([line.source, line.new], ['company career sites, from a public daily list', 5]);
+  assert.deepEqual([line.source, line.new], ['company career sites, from a public daily list', 6]);
 });
 
 // The command as a session runs it: its own process, its exit code, and the state lock as it is.
@@ -288,9 +287,88 @@ test('J boards sweep twice: a sweep that stores no new file job ends and writes 
   assert.deepEqual([none.files.rows, none.files.added, lines()], [0, 0, [[none.files.search, 0, 0]]]);
   assert.equal(run(box('w.json', BOX), '--count').files.rows, 7);
   const first = run(box('w.json', BOX));
-  assert.equal(first.files.added, 5);
+  assert.equal(first.files.added, 6);
   const second = run(box('w.json', BOX));
   assert.deepEqual([second.files.rows, second.files.added, second.files.megabytes], [7, 0, 0]);
   assert.deepEqual(lines().at(-1), [second.files.search, 0, 0]);
   assert.equal(lines().length, 3);
+});
+
+// One employer and one title in three cities.
+const CITIES = { title: ['product manager'], place: ['austin', 'boston', 'denver'], country: ['US'] };
+const cities = () => world({ versions: { cities: 'c1' } });
+const JOB = (n) => `https://acme.example.com/jobs/${n}`;
+const stored = (state) => Object.values(state.jobs).map((j) => [j.url, j.city, j.status]).sort();
+
+test('the same title in three cities is three jobs, and turning one down hides only that one', () => {
+  const own = tmpHome();
+  const env = { ...process.env, HOME: own, TENJIN_SKILLS_DIR: path.join(own, '.tenjin-skills'), DAILY_FILES: '{"cities":"c1"}', NODE_OPTIONS: `--import=${new URL('./helpers/daily-files-preload.mjs', import.meta.url).href}` };
+  const words = path.join(own, 'w.json');
+  const run = (...args) => {
+    const r = spawnSync(process.execPath, [JOBS, ...args], { encoding: 'utf8', env, timeout: 90000 });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  const jobs = () => stored(JSON.parse(fs.readFileSync(path.join(own, '.tenjin-skills', 'job-search', 'state.json'), 'utf8')));
+  fs.writeFileSync(words, JSON.stringify(CITIES));
+  const first = run('boards', 'sweep', '--words', words).files;
+  assert.deepEqual([first.rows, first.added, first.doubles], [4, 3, 1], 'two rows of one city are one job');
+  run('ops', JSON.stringify([{ op: 'transition', key: JOB(1), to: 'skipped', reason: 'not Austin' }]));
+  fs.writeFileSync(words, JSON.stringify({ ...CITIES, title: ['manager'] })); // other words, so the rows are judged again
+  assert.equal(run('boards', 'sweep', '--words', words).files.added, 0);
+  assert.deepEqual(jobs(), [[JOB(1), 'Austin', 'skipped'], [JOB(2), 'Boston', 'new'], [JOB(3), 'Denver', 'new']]);
+});
+
+test('a job turned down in one city does not hide an opening that a later sweep finds in another', async () => {
+  reset();
+  const state = { jobs: {} };
+  await sweep(cities(), state, { words: { ...CITIES, place: ['austin'] } });
+  state.jobs[JOB(1)].status = 'skipped';
+  const r = await sweep(cities(), state, { words: CITIES, now: NOW + HOUR });
+  assert.equal(r.added, 2);
+  assert.deepEqual(stored(state), [[JOB(1), 'Austin', 'skipped'], [JOB(2), 'Boston', 'new'], [JOB(3), 'Denver', 'new']]);
+});
+
+test('a closed job that the daily file lists again at a new link is stored as new', async () => {
+  reset();
+  const state = { jobs: {} };
+  const box = { ...CITIES, place: ['austin'] };
+  await sweep(cities(), state, { words: box });
+  const again = () => world({ versions: { reposted: 'r1' } });
+  // a day later, when the list of systems is asked for again
+  const open = await sweep(again(), state, { words: box, now: NOW + 25 * HOUR });
+  assert.deepEqual([open.rows, open.added, open.alreadyStored], [1, 0, 1], 'the job is open: the new link is the same job');
+  state.jobs[JOB(1)].status = 'closed';
+  const r = await sweep(again(), state, { words: { ...box, title: ['manager'] }, now: NOW + 26 * HOUR });
+  assert.equal(r.added, 1);
+  assert.deepEqual(stored(state), [[JOB(1), 'Austin', 'closed'], [JOB(4), 'Austin', 'new']]);
+});
+
+test("the daily file's whole text and the employer's link win over a short web result", async () => {
+  const web = (url, desc, more = {}) => ({ url, title: 'Product Manager', company: 'Acme Health', city: 'Austin', region: 'TX', place: 'Austin|TX', remote: false, desc, applyLinks: [], ats: null, board: null, employerPosting: null, openConfirmed: false, warnings: [], ...more });
+  const after = async (job, status = 'new') => {
+    reset();
+    const state = { jobs: {} };
+    mergeJobs(state, [job], new Date(NOW - HOUR).toISOString());
+    const [was] = Object.values(state.jobs);
+    was.status = status;
+    was.reviewedHash = was.hash;
+    await sweep(cities(), state, { words: { ...CITIES, place: ['austin'] } });
+    assert.equal(Object.keys(state.jobs).length, 1);
+    return Object.values(state.jobs)[0];
+  };
+  const linkedin = 'https://www.linkedin.com/jobs/view/1';
+  const short = 'Join us. A short snippet.';
+  const long = 'A whole posting. '.repeat(100);
+  const a = await after(web(linkedin, short));
+  assert.ok(a.desc.startsWith('You own the roadmap') && a.desc.endsWith('Austin, TX'), a.desc);
+  assert.deepEqual([a.url, a.applyLinks, a.key, a.alsoAt, a.warnings, a.hash !== a.reviewedHash], [JOB(1), [JOB(1)], linkedin, [JOB(1)], ['not confirmed open'], true]);
+  const b = await after(web(linkedin, long));
+  assert.deepEqual([b.desc, b.url], [long, JOB(1)], 'a longer stored text stays; the link is still the employer\'s');
+  const c = await after(web(JOB(1), short)); // the same link, stored from a web search of the employer's page
+  assert.ok(c.desc.endsWith('Austin, TX'), c.desc);
+  const d = await after(web(JOB(1), long));
+  assert.equal(d.desc, long);
+  const e = await after(web(linkedin, short), 'skipped');
+  assert.deepEqual([e.desc, e.url, e.status], [short, linkedin, 'skipped'], 'a job that is turned down is left alone');
 });
