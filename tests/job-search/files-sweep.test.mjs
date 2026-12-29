@@ -121,6 +121,25 @@ test('one posting under two employer spellings is stored once; two titles on one
   assert.deepEqual(Object.values(state.jobs).map((j) => `${j.company}: ${j.title}`).sort(), ['Iota UK: Product Manager', 'Kappa: Product Manager', 'Kappa: Product Manager, Ads']);
 });
 
+test('a posting stored under another spelling of the employer is not stored again, and another employer or place is', async () => {
+  const sample = { jobs: {} };
+  reset();
+  await sweep(world(), sample);
+  const alpha = sample.jobs['https://alpha.wd1.myworkdayjobs.com/careers/job/1'];
+  const after = async (more) => {
+    reset();
+    const state = { jobs: {} };
+    mergeJobs(state, [{ ...alpha, url: 'https://alpha.eightfold.example/job/9', applyLinks: [], company: 'Alpha Corporation', ...more }], new Date(NOW - HOUR).toISOString());
+    await sweep(world(), state);
+    return Object.values(state.jobs).filter((j) => /^Alpha/.test(j.company) && !j.url.includes('personio')).map((j) => j.company).sort();
+  };
+  assert.deepEqual(await after({}), ['Alpha Corporation']);
+  assert.deepEqual(await after({ rawLocation: 'TX, Austin' }), ['Alpha Corporation'], 'the same words for the place');
+  assert.deepEqual(await after({ company: 'Omega Alpha' }), ['Alpha'], 'another first word');
+  assert.deepEqual(await after({ rawLocation: 'Boston, MA', place: 'Boston|MA' }), ['Alpha', 'Alpha Corporation'], 'another place');
+  assert.deepEqual(await after({ desc: `Another team. ${alpha.desc}` }), ['Alpha', 'Alpha Corporation'], 'another start of the text');
+});
+
 test('text words read the whole text, and no text is read for a posting that the state has', async () => {
   reset();
   const state = { jobs: {} };
