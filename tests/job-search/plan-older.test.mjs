@@ -375,6 +375,19 @@ test('every call of the earlier version gets one refusal at its command file and
   for (const args of [['resume', '--help'], ['start', 'a', '--tab', 't1'], ['leave', 'a', '--why', 'x']]) assert.notEqual(JSON.parse(h.run([J, ...args]).stdout).why, 'updated', args.join(' '));
 });
 
+test('a session of this version that guesses an old name, or asks help on one, gets the usual reply and the command that does it here', () => {
+  const h = old();
+  h.move();
+  const all = () => JSON.stringify([h.old(), h.state()]);
+  const was = all();
+  for (const [args, use] of [[['answer', '--help'], 'answers'], [['help', 'answer'], 'answers'], [['answer'], 'answers'], [['answer', 'a', '-', '--wishes', 'w'], 'answers'], [['approve', '--help'], 'ok'], [['approve', 'a#0', '--words', 'send it'], 'ok'], [['submitted', 's', '--words', 'sent'], 'result'], [['search'], 'searches'], [['report'], 'sent'], [['next'], 'pick'], [['help', 'next'], 'pick'], [['told', 'x'], 'older --told'], [['batch', '--help'], null]]) {
+    const said = JSON.parse(h.run([J, ...args]).stdout);
+    assert.notEqual(said.why, 'updated', args.join(' '));
+    if (use) assert.ok(said.say.includes(`\`J ${use}\``), `${args.join(' ')}: ${said.say}`);
+  }
+  assert.equal(all(), was);
+});
+
 test('nothing goes out while the earlier version has applications in work', () => {
   const h = going(old());
   inWork(h);

@@ -1,6 +1,6 @@
 ---
 type: regex
 target: { source: file, path: .tenjin-skills/everjobs/how-i-apply.md }
-pattern: '^Paid: free only'
+pattern: '^Send: show you first$'
 flags: m
 ---

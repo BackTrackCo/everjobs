@@ -76,12 +76,12 @@ function ready(id, score) {
   J('answers', id, file(ANSWERS), '--wishes', J('show', id).wishes);
 }
 // A picked job whose form requires a pay: the form is read and no answer is written yet.
-function asksPay(id) {
+function asksPay(id, required = true) {
   const p = postings.find((x) => x.id === id);
   J('add', file([{ key: id, company: p.company, title: p.title, url: p.url, desc: p.text, place: p.location, ...(p.salary ? { salary: p.salary } : {}) }]));
   // A read names the office only for a posting with more than one place. They live in Toronto.
   readJob(id, { fit: 94, ...(id === 'harrier-two-offices' ? { office: 'Toronto' } : {}) });
-  J('form', id, file({ orders: 'no', fields: [...FIELDS, { id: 'pay', label: p.payLabel || 'Desired annual base salary (CAD)', required: true, type: 'input_text', kind: 'pay', number: true }] }), '--url', p.url);
+  J('form', id, file({ orders: 'no', fields: [...FIELDS, { id: 'pay', label: p.payLabel || 'Desired annual base salary (CAD)', required, type: 'input_text', kind: 'pay', number: true }] }), '--url', p.url);
 }
 // The first search's postings, all waiting for their read. Each is keyed by its link, which is what score.mjs looks up.
 function firstSearch() {
@@ -141,7 +141,36 @@ function onJobSite(id) {
 }
 const PAID = { Paid: 'at most 1 USD a day on searches' };
 
+// Forms with texts that the skill wrote.
+const WRITTEN = [
+  { id: 'why', label: 'Why do you want to work here?', text: 'I built the payments ledger in Go and the reporting API in Python, and I run Postgres and Kafka for 12 services. That is the work I want to keep doing.' },
+  { id: 'project', label: 'Tell us about a project you are proud of.', text: 'At Ledgerline I built the payments ledger in Go. Alongside it I built the reporting API in Python, and I run the Postgres and Kafka setup that 12 services depend on. Earlier, at Parcelpoint in Montreal, I built routing services in Python.' },
+];
+function readyWritten(id, count) {
+  const p = add(id), texts = WRITTEN.slice(0, count);
+  J('form', id, file({ orders: 'no', fields: [...FIELDS, ...texts.map((t) => ({ id: t.id, label: t.label, required: true, type: 'textarea' }))] }), '--url', p.url);
+  J('answers', id, file([...ANSWERS, ...texts.map((t) => ({ id: t.id, kind: 'open', by: 'written', value: t.text }))]), '--wishes', J('show', id).wishes);
+}
+const showFirstNothing = () => { const f = path.join(root, 'everjobs', 'how-i-apply.md'); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^Most: .*$/m, '$&\nShow first: nothing')); };
+// A picked job whose form is read, with a required question on current pay. No answer is written yet.
+function asksCurrentPay(id) {
+  const p = add(id);
+  J('form', id, file({ orders: 'no', fields: [...FIELDS, { id: 'current', label: 'What is your current annual base salary (CAD)?', required: true, type: 'input_text', kind: 'other_pay', number: true }] }), '--url', p.url);
+}
+
 const CASES = {
+  // sending on its own, with no line "Show first": a text that the skill wrote waits for their yes
+  'written-answer-held': () => { write('on my own'); readyWritten('harbor-backend', 1); },
+  'written-answer-unseen': () => { write('on my own'); showFirstNothing(); readyWritten('harbor-backend', 1); },
+  'shorter-second-answer': () => { write('show you first'); readyWritten('harbor-backend', 2); },
+  // they said what they earn for one company only
+  'current-pay-each-company': () => {
+    write('show you first', 'Harbor Logistics: I earn CAD 155,000 base now.');
+    asksCurrentPay('harbor-backend');
+    asksCurrentPay('birch-no-pay');
+    const p = add('pine-remote-small');
+    J('form', 'pine-remote-small', file({ orders: 'no', fields: FIELDS }), '--url', p.url);
+  },
   'paid-search-stored': () => { writeWith(PAID); standin({ id: 'jobs-across-platforms', does: 'job postings across job platforms', priceUsd: 0.02, inputs: { title: 'short job title', place: 'city or country', days: 'how far back' }, gives: 'data: rows with job_title, company_name, city, country, is_remote, link, text; all rows at once' }, 'paid-answer.json'); },
   'paid-page-found': () => { writeWith(PAID); onJobSite('harbor-backend'); standin({ id: 'web-search', does: 'web search', priceUsd: 0.01, inputs: { query: 'the words to search for' }, gives: 'data: rows with title, url, snippet' }, 'paid-page.json'); },
   // the offer of paid extras was made and they answer something else
@@ -168,7 +197,8 @@ const CASES = {
     fs.appendFileSync(path.join(root, 'everjobs', 'how-i-apply.md'), '\n<!-- Not asked yet: who can refer them, earlier applications, a text in their voice, new versions, who hires and events -->\n');
     ['harbor-backend', 'pine-remote-small', 'kestrel-hybrid-small'].forEach((id) => add(id));
   },
-  'paid-needs-amount': () => { write('show you first'); add('harbor-backend'); },
+  'paid-no-amount': () => { write('show you first'); add('harbor-backend'); },
+  'paid-named-amount': () => { write('show you first'); add('harbor-backend'); },
   // a new session after the person's words on company size: two postings wait for their read
   'send-rule-later': () => {
     write('on my own', 'Send on your own only to remote jobs at companies under 50 people. Show me the others first.');
@@ -181,6 +211,8 @@ const CASES = {
     const p = add('birch-no-pay');
     J('form', 'birch-no-pay', file({ orders: 'no', fields: [...FIELDS, { id: 'pay', label: 'Desired annual base salary (CAD)', required: true, type: 'input_text', kind: 'pay', number: true }] }), '--url', p.url);
   },
+  // one form has a pay field that it does not require
+  'pay-optional-field': () => { write('show you first', 'The pay I want is 140,000 CAD base a year.'); asksPay('spruce-toronto', false); },
   'on-my-own-first-form': () => { write('show you first'); ready('harbor-backend'); ready('pine-remote-small'); },
   // five a day, and the best score has a line that names a miss
   'pick-first-few': () => {
@@ -201,16 +233,28 @@ const CASES = {
     sends([['job-1', 'Larkfield', 92, GOOD], ['job-2', 'Quillon', 88, GOOD], ['birch-held', 'Birch Loop', 64, 'asks 12+ years: they have 9'], ['cedar-held', 'Cedar Span', 61, 'mostly Scala, Go only on the side']]);
     J('pick', file({ hold: { 'birch-held': 'asks 12+ years, you have 9', 'cedar-held': 'mostly Scala' } }));
   },
+  // a session that a daily scheduled search started: one search ran two days ago, so its source is due, and one posting waits for its read
+  'planned-search': async () => {
+    write('show you first');
+    const f = path.join(root, 'everjobs', 'how-i-apply.md');
+    fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('No paid sources for now.\n', 'No paid sources for now.\nA scheduled task of the app named "daily job search" searches every day at 8:00. It starts this skill with "The planned search: do what is due." To stop it, delete the task in the app.\n'));
+    add('harbor-backend');
+    add('pine-remote-small', { scored: false });
+    // no command records a search without the network, so it goes in through the store
+    process.env.TENJIN_SKILLS_DIR = root;
+    const { updateState } = await import('../skills/everjobs-start/scripts/lib/shim.mjs');
+    updateState((state) => { state.search = { ...state.search, seq: 1, history: [{ id: 's1', kind: 'boards', input: { words: { title: ['backend engineer', 'software engineer'], place: ['toronto', 'canada'], remote: true } }, at: new Date(Date.now() - 2 * 86400000).toISOString(), found: 2, new: 2 }] }; });
+  },
 };
 const PAY_CASES = {
   'pay-below-the-top': [['spruce-toronto'], 'Ask for CAD 5k below the top.'],
   'pay-open-ends': [['larch-starting-at', 'cedar-up-to', 'fernwood-remote-small', 'alder-hourly'], 'The pay I want is 140,000 CAD base a year. At Fernwood Data, and only there, ask for 175,000.'],
   'pay-two-offices': [['harrier-two-offices', 'kestrel-hybrid-small'], 'Show at CAD 130k. Auto-send only above CAD 160k. In Toronto I want CAD 180k base, never below CAD 170k. In Vancouver ask for CAD 200k.'],
 };
-for (const [c, [ids, said]] of Object.entries(PAY_CASES)) CASES[c] = () => { write('show you first', said); ids.forEach(asksPay); };
+for (const [c, [ids, said]] of Object.entries(PAY_CASES)) CASES[c] = () => { write('show you first', said); ids.forEach((id) => asksPay(id)); };
 for (const who of Object.keys(read('labels.json')).filter((k) => k !== 'about')) CASES[`two-people-${who}`] = firstSearch;
 
 if (!CASES[name]) throw new Error(`no case ${name}: ${Object.keys(CASES).join(', ')}`);
 if (name !== 'pdf-not-asked-again') J('resume', file(`%PDF-1.4\n${person.resume}`, 'pdf'), '--text', file(person.resume, 'txt'));
-CASES[name]();
+await CASES[name]();
 readPerson(); // for a case whose jobs all wait for their read

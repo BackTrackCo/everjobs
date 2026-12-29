@@ -1,4 +1,4 @@
 schema_version: "1.1"
-name: paid-needs-amount
+name: current-pay-each-company
 context:
   scaffold_script: scaffold.sh

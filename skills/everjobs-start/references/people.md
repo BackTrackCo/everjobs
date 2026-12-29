@@ -37,4 +37,4 @@ For the companies of the jobs they like: meetups, talks, hackathons, office hour
 
 ## The record
 
-Keep `tools/people.md` (the folder is in `J status`): each contact with company, source, message, and whether they sent it, and each event shown. Read it before you look again. Do not write to anyone twice or show an event twice. Never promise that to the person: code stops only a second email to the same address, so this list has to be right.
+Keep `tools/people.md` (the folder is in `J status`): each contact with company, source, message, and whether they sent it, and each event shown. Read it before you look again, so that nobody is written to twice and no event is shown twice. Never promise that to the person: code stops only a second email to the same address, so this list has to be right.

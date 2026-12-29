@@ -137,8 +137,11 @@ const PARTS = {
   form: FIELDS, answers: FIELDS, start: [WHY], check: [WHY, ...FIELDS],
   find: ['The note of a sweep names up to 10 boards that were not read, and counts boards with no open jobs apart. Every `J find` gives `search`, `found`, `new`, `posts`, `notes`, `remaining`.'],
 };
+// Names that a session may guess, and the command that does it here.
+const NEAR = { answer: 'answers', approve: 'ok', submitted: 'result', apply: 'pick', next: 'pick', told: 'older --told', search: 'searches', report: 'sent', sheet: 'show' };
+export const noCommand = (name) => `There is no command ${name}.${Object.hasOwn(NEAR, name) ? ` Use \`J ${NEAR[name]}\`.` : ''}`;
 export function help(commands, name, sub) {
-  if (!Object.hasOwn(commands, name || '')) return { commands: Object.keys(commands), say: 'Your guide has the commands you need. `J <command> --help` explains one.' };
+  if (!Object.hasOwn(commands, name || '')) return { commands: Object.keys(commands), say: `${name ? `${noCommand(name)} ` : ''}Your guide has the commands you need. \`J <command> --help\` explains one.` };
   const own = USAGE[name].filter(([call]) => [' ', '`'].some((end) => call.includes(`\`J ${name} ${sub}${end}`)));
   return { help: [...(own.length ? own : USAGE[name]).map((row) => `| ${row.join(' | ')} |`), ...(PARTS[name] || [])] };
 }

@@ -16,6 +16,7 @@ const WAITING = {
   'moved-note-asked': 1, // the job that came over: the move says that it is read again
   'moved-note-not-again': 1,
   'never-crypto': 2,
+  'planned-search': 1, // found by the search before, not read yet
   'send-rule-later': 2,
   'two-people-erin': 24,
   'two-people-lucas': 24,

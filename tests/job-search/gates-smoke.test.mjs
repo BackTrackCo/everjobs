@@ -96,6 +96,15 @@ test('G104 a posting quote that is not there, or holds no figure, or is for anot
   assert.equal(payHome({}, RULE, 'We pay 90k–110k.').say({ value: 'USD 100,000 a year', posting: '90k-110k' }).ok, true);
   no(payHome({ kind: undefined, number: true }).say({ value: '179000', posting: '$158,000 to $200,000 USD' }), 'refused');
 });
+test('an optional pay field stays empty, also with a rule, unless their words are for this company', () => {
+  const posting = '$158,000 to $200,000 USD';
+  no(payHome({ required: false }).say({ value: '179000', posting }), 'refused');
+  no(payHome({ required: false, kind: undefined }).say({ kind: 'pay', value: '179000', posting }), 'refused');
+  assert.equal(payHome({ required: false }).say({ by: 'none' }).next, 'fill');
+  const words = 'Company a: fill the optional pay too, with 179000.';
+  assert.equal(payHome({ required: false }, words).say({ words, value: '179000' }).ok, true);
+});
+
 test('G105 a count that the person wrote as a word can go in as a number', () => {
   const h = payHome({ kind: undefined, number: true });
   no(h.say({ words: 'I have five years with Go', value: '15' }), 'refused');

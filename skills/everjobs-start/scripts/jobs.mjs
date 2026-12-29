@@ -12,7 +12,7 @@ import { listOptions } from './lib/boards.mjs';
 import { CLOSED_STOPS, dropEnded, setFound } from './lib/results.mjs';
 import { applyingOf, referralOf, blockError, end, holdsOf, look, mayGo, needsYes, OLD_BATCH, oldScore, outdated, periodStart, placesTaken, fillsOnly, settle, takenIn, stageOf, STEP_MS, wantsNow, writeSend, yesNow } from './lib/gates.mjs';
 import { findCommands } from './lib/find.mjs';
-import { help, OPTIONS } from './lib/help.mjs';
+import { help, noCommand, OPTIONS } from './lib/help.mjs';
 import { moveOlder, oldBatch, oldCopy, olderCommand } from './lib/older.mjs';
 import { foundCounts, full, personKey, readCommands, short, waiting as unread } from './lib/read.mjs';
 import { samePosting } from './lib/boards.mjs';
@@ -644,11 +644,11 @@ commands.older = (o) => (o.told === undefined ? olderCommand(o) : write((state) 
 export function run(argv) {
   if (argv[0] === 'help') return run([...argv.slice(1), '--help']);
   const [name, ...rest] = argv;
-  if (!name || argv.includes('--help') || argv.slice(0, 2).includes('-h')) return { ok: true, ran: false, ...help(commands, name, rest[0]) }; // before anything is read or written
+  if (!name || asksHelp(argv)) return { ok: true, ran: false, ...help(commands, name, rest[0]) }; // before anything is read or written
   oldOpen = oldBatch();
   const failed = (e) => { process.exitCode = 2; return e instanceof Refused ? { ...(e.out.why === 'usage' ? help(commands, name, rest[0]) : {}), ...e.out } : { ok: false, why: 'error', say: e.message }; };
   try {
-    if (!Object.hasOwn(commands, name)) throw usage(`There is no command ${name}.`);
+    if (!Object.hasOwn(commands, name)) throw usage(noCommand(name));
     const command = name === 'find' && /^[a-z]/.test(rest[0] || '') ? `${name} ${rest[0]}` : name;
     const out = commands[name](parse(rest, command));
     return out instanceof Promise ? out.catch(failed) : out;
@@ -661,7 +661,22 @@ const OLD_ONLY = new Set(('tenjin money sources profile batch ops rules review p
   + 'report ingest routed leads yc hn site may-submit sending uploads rc chrome open eeo fillonly agree fill submitted search ask frequency freelance events referral facts fact watch '
   + 'boards intros route retry email import old-copy auto-update notes keep shown notify').split(' '));
 const OLD_SHAPE = { start: (a) => ['status', 'record', 'later'].includes(a[0]), leave: (a) => a.includes('--reason'), resume: (a) => !a[0] || a[0] === 'job' };
-const oldCall = ([name, ...rest]) => Boolean(process.env.JOB_SEARCH_HANDED_OVER || OLD_ONLY.has(name) || (Object.hasOwn(OLD_SHAPE, name) && !rest.includes('--help') && OLD_SHAPE[name](rest)));
+// A session of this version that guesses such a name, or asks help on one, gets the usual reply. Only a call in the old shape, which did work
+// there, is refused: a name alone was that for BARE only, and SHAPED tells the old words after a name from a guess at a command of this version.
+const BARE = new Set(['tenjin', 'arm', 'work', 'watch', 'yc', 'hn', 'contacts']);
+const SHAPED = {
+  answer: (a) => a[0] === 'add', apply: (a) => a[0] === 'next', sheet: (a) => ['build', 'check'].includes(a[0]), search: (a) => ['facts', 'input', 'paid', 'plan', 'round'].includes(a[0]),
+  approve: (a) => !a.includes('--words'), submitted: (a) => !a.includes('--words'), report: () => false,
+};
+const asksHelp = (argv) => argv[0] === 'help' || argv.includes('--help') || argv.slice(0, 2).includes('-h');
+function oldCall(argv) {
+  if (process.env.JOB_SEARCH_HANDED_OVER) return true;
+  if (asksHelp(argv)) return false;
+  const [name, ...rest] = argv;
+  if (Object.hasOwn(OLD_SHAPE, name)) return OLD_SHAPE[name](rest);
+  if (!OLD_ONLY.has(name)) return false;
+  return rest.length ? !Object.hasOwn(SHAPED, name) || SHAPED[name](rest) : BARE.has(name);
+}
 function refuseOld(name) {
   const folder = path.basename(SKILL);
   const say = `EverVerb was updated while this session was open, and this session still follows the old instructions. Stop the job search here: send nothing, submit no form that is open, start no watcher and do not run this command again. Tell the person: "The job search was updated. Please start a new session and run /${folder}. Your jobs, what was sent and your settings are kept." If a form was submitted here and its result was not recorded, tell them which one, so that they can say so in the new session.`;

@@ -97,6 +97,9 @@ function answerOne(f, a, text) {
   const by = a.by;
   if (!KINDS[kind].includes(by)) return { bad: `a field of the kind ${kind} takes only ${KINDS[kind].join(', ')}` };
   const base = { id: f.id, kind, by };
+  const forThisOne = () => by === 'words' && ` ${companyKey({ company: a.words })} `.includes(` ${text.employer} `);
+  // A pay that the form does not ask for stays blank, whatever rule they gave for pay. Only words of theirs for this company fill it.
+  if (kind === 'pay' && f.required !== true && by !== 'none' && !forThisOne()) return { bad: 'an optional pay field stays empty (none). Only their words for this company fill it' };
   if (by === 'none') return f.required && !(kind === 'private' && f.required !== true) ? { wait: { id: f.id, label: f.label, kind, ...(f.parent ? { parent: f.parent } : {}), ...(f.options.length ? { options: f.options } : {}), ...(f.text ? { text: f.text } : {}), ask: String(a.ask || f.label) } } : { item: base };
   if (by === 'letter') { // a written text that goes up as a file
     const letter = String(a.value ?? '').trim(), name = flat(a.name);
@@ -131,7 +134,7 @@ function answerOne(f, a, text) {
   const worked = kind === 'pay' && by === 'words' && a.posting !== undefined;
   if (worked && !(MONEY.test(a.posting) && hasWords(flat(text.posting), a.posting))) return { bad: 'posting quotes the words of the posting that hold its pay figures' };
   // Current or past pay, or whether a range suits them: asked for each job, so the words that answer it name the company of this one.
-  if (kind === 'other_pay' && by === 'words' && !` ${companyKey({ company: a.words })} `.includes(` ${text.employer} `)) return { bad: 'this pay question is answered for this job alone: quote words that they gave for it, which name the company, else use none and ask' };
+  if (kind === 'other_pay' && by === 'words' && !forThisOne()) return { bad: 'this pay question is answered for this job alone: quote words that they gave for it, which name the company, else use none and ask' };
   if (quoted) {
     const places = by === 'found' ? ['found'] : OWN_WORDS.includes(kind) ? ['document'] : ['document', 'resume'];
     if (!places.some((p) => hasWords(text[p], a.words))) return { bad: `these words are not in the ${by === 'found' ? 'record of where this job was found' : places.join(' or the ')}: ${JSON.stringify(a.words ?? null)}` };
