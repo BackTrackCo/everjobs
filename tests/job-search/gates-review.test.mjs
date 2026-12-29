@@ -230,3 +230,13 @@ test('the prompt of a list is not a value', () => {
   const s = h.begin('a');
   no(h.check('a', s, { over: { g: 'Woman' }, fields: [...FIELDS, list] }), 'form');
 });
+
+test('a follow-up field with a new id on each load is found by its label', () => {
+  const h = home();
+  const more = field('which-1', 'Which team?', { parent: 'Why do you want to work here?' });
+  h.ready('a', { fields: [...FIELDS, more], answers: [...ANSWERS, { id: 'which-1', kind: 'fact', by: 'words', value: 'developer tools', words: 'I want to work on developer tools.' }] });
+  const s = h.begin('a');
+  const page = h.filled(s, [...FIELDS, more]).map((f) => (f.id === 'which-1' ? { ...f, id: 'which-2', parent: undefined } : f));
+  const r = h.check('a', s, { page });
+  assert.equal(r.ok, true, JSON.stringify(r));
+});

@@ -186,9 +186,11 @@ export function readBack(job, items, list, file, letter) {
   // The first line of a list that asks to choose is no value: there is nothing to clear, and nothing was chosen.
   const live = whole(list).map((x) => (PROMPT.test(x.value) && x.options[0] === x.value ? { ...x, value: '' } : x));
   const used = new Set();
+  // A follow-up with a new id on each load comes with no parent: its label finds it, when exactly one field has it on both sides.
+  const only = (free, f) => { const same = (y) => labelKey(y.label) === labelKey(f.label); return job.form.fields.filter(same).length === 1 && free.filter(same).length === 1 ? free.find(same) : null; };
   const pairs = job.form.fields.map((f) => {
     const free = live.filter((x) => !used.has(x));
-    const hit = free.find((x) => x.id === f.id && asked(x) === asked(f)) || free.find((x) => asked(x) === asked(f) && x.nth === f.nth) || free.find((x) => x.id === f.id);
+    const hit = free.find((x) => x.id === f.id && asked(x) === asked(f)) || free.find((x) => asked(x) === asked(f) && x.nth === f.nth) || free.find((x) => x.id === f.id) || only(free, f);
     if (hit) used.add(hit);
     return { f, item: items.find((x) => x.id === f.id) || null, x: hit || null };
   });
