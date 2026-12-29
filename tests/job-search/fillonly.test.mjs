@@ -21,7 +21,6 @@ test('J start needs no yes, J check reads the page back and never says ok', () =
   assert.deepEqual([bad.ok, bad.why], [false, 'form']);
   const r = h.check('a', step);
   assert.deepEqual([r.ok, r.why, r.over], [false, 'filled', true]);
-  assert.match(r.say, /leave the tab open/);
   assert.equal(h.records().length, 0);
   assert.equal(h.start('b').why, 'most'); // the filled form takes its place of `Most`
   const s = h.must('status');

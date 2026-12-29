@@ -74,7 +74,10 @@ test('G117 every helper is told: one plain call, no script, no second way after 
   assert.match(out[0], /refused: Undermining Oversight/);
   assert.equal(prompts.Fill, undefined);
   await run([job(2, 'fill')], async (p, o) => { prompts[o.phase] = p; return { outcome: 'sent' }; });
-  for (const phase of ['Read', 'Write', 'Fill']) assert.match(prompts[phase], /Write no script.*do not reach it in another form/s);
+  // the block of rules is one text in the workflow: each helper gets all of it, and it names the word for a refusal that the report takes
+  const rules = /const rules = `([^`]*)`/.exec(fs.readFileSync(file, 'utf8'))[1].replaceAll('\\n', '\n');
+  assert.ok(rules.includes('"refused"'));
+  for (const phase of ['Read', 'Write', 'Fill']) assert.ok(prompts[phase].includes(rules), phase);
 });
 test('a slice helper gets the command with its own file', async () => {
   const find = new URL('../../skills/everjobs-start/workflows/find.js', import.meta.url);
