@@ -491,7 +491,7 @@ const commands = {
       j.filled = { step: step.id, at: iso(now), record: { place: j.answers.place, fields, ...(step.file ? { file: path.basename(step.file), fileSha: j.answers.resume } : {}) }, tab: step.tab, page: o.url || null, upload: step.file || step.letter, tell: [...shown, ...why], ...leftEmpty(fields), ...(add ? { add, noFile: o['no-file'] } : {}) };
       j.step = null;
       delete j.stop;
-      return filledAs(j.filled);
+      return j.form.email ? { ...FILLED, say: 'All is right. Do not send it: the person sends this email themselves.' } : filledAs(j.filled);
     }
     step.checkedAt = iso(now);
     writeSend(j, step, { outcome: 'pending', by: 'skill', place: j.answers.place, fields, ...(step.file ? { file: path.basename(step.file), fileSha: j.answers.resume } : {}), sendIt: go.asked ? j.ok.words : null });

@@ -65,3 +65,13 @@ test('two boxes with one label that stay empty can be told apart', () => {
   h.ready('a', { fields: [...FIELDS, ...more] });
   assert.deepEqual(h.begin('a').leaveEmpty.map((x) => [x.id, x.parent]), [['x1', 'Relatives here?'], ['x2', 'Worked here?']]);
 });
+
+test('an email that they send themselves says nothing about a tab', () => {
+  const h = home({ document: doc({ send: 'you press submit' }) });
+  const { answered } = h.mail('a', 'jobs@northwind.example');
+  assert.equal(answered.ok, true);
+  const step = h.must('start', 'a');
+  const r = h.j('check', step.step, h.file({ to: step.to, subject: step.subject, text: step.text }));
+  assert.equal(r.why, 'filled');
+  assert.doesNotMatch(r.say, /tab|click/);
+});
