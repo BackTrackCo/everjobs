@@ -127,7 +127,14 @@ const sticky = (j) => { if (j.stop && STICKY.includes(j.stop.kind)) throw new Re
 const sameWishes = (o, text) => { if (o.wishes !== text.wishes) throw new Refused('words_changed', 'Read the document now, then give the `wishes` that J show --to-write prints: the person\'s words changed, or you did not say which you read.', { wishes: text.wishes }); };
 
 const commands = {
-  status: () => { moveOlder(); const copy = oldCopy(); return write((state, now, ctx) => {
+  status: () => {
+    // A session reads only the start of a long print: each long list gives up its end and keeps its count. J show <key> has the detail.
+    const short = (out) => {
+      for (const name of ['ready', 'questions', 'stopped', 'unknown', 'filled']) {
+        while (out[name].length > 5 && Buffer.byteLength(JSON.stringify(out, null, 1)) > WHOLE) { out[name].pop(); out[`${name}More`] = (out[`${name}More`] || 0) + 1; }
+      }
+      return out;
+    }; moveOlder(); const copy = oldCopy(); return write((state, now, ctx) => {
     const jobs = Object.values(state.jobs);
     const stages = {};
     const questions = new Map();
@@ -146,7 +153,7 @@ const commands = {
         questions.set(k, q);
       }
     }
-    return {
+    return short({
       ok: true, now: new Date(now).toString(), document: documentFile(), ...(readOr(documentFile()) === null ? { template: path.join(SKILL, 'assets', 'how-i-apply.md') } : {}),
       ...(state.doc.before ? { documentBefore: state.doc.before } : {}),
       block: lines(ctx.block), ...(strayLines().length ? { notRead: strayLines() } : {}),
@@ -156,15 +163,15 @@ const commands = {
       ...(state.older ? { older: 'write' } : {}), ...(oldOpen ? { waits: OLD_BATCH } : {}),
       ...(state.notes?.length ? { notes: state.notes } : {}), ...(copy ? { oldCopy: copy } : {}),
       jobs: stages, found: foundCounts(state, ctx.block), unread: unread(state, ctx.block).jobs.length, postingChanged: jobs.filter((j) => j.reread).length,
-      questions: [...questions.values()].sort((a, b) => b.jobs.length - a.jobs.length),
-      ready: ready.slice(0, 40), ...(ready.length > 40 ? { readyMore: ready.length - 40 } : {}),
       filled: jobs.filter((j) => j.filled).map((j) => ({ ...line(j), page: j.filled.page, tab: j.filled.tab, at: j.filled.at, ...(j.filled.tell.length ? { tell: j.filled.tell } : {}), ...(j.filled.leftEmpty ? { leftEmpty: j.filled.leftEmpty } : {}), ...(j.filled.add ? { add: j.filled.add, noFile: j.filled.noFile } : {}) })),
       out: jobs.filter((j) => j.step).map((j) => ({ ...line(j), step: j.step.id, since: j.step.at, checked: Boolean(j.step.checkedAt) })),
       unknown: jobs.filter((j) => j.end && j.end.outcome === 'unknown').map((j) => ({ ...line(j), step: j.end.step, at: j.end.at, checked: Boolean(j.end.checkedAt) })),
       stopped: jobs.filter((j) => j.stop && (!j.left || j.stop.kind === ORDERS.why)).map((j) => ({ ...line(j), url: j.form?.url || j.url, ...j.stop })),
+      questions: [...questions.values()].sort((a, b) => b.jobs.length - a.jobs.length),
+      ready: ready.slice(0, 40), ...(ready.length > 40 ? { readyMore: ready.length - 40 } : {}),
       resume: state.resume ? { name: state.resume.name, text: resumeText() } : null, ...(state.resumes ? { resumes: others(state) } : {}),
       tools: toolsDir(),
-    };
+    });
   }); },
 
   told: (o) => write((state) => {

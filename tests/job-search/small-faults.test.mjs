@@ -12,3 +12,17 @@ test('a try again is not promised for a job whose send nobody can tell about', (
   const [r] = h.must('ok', 'a', '--again', '--words', 'try it again').jobs;
   assert.deepEqual([r.again, r.why], [undefined, 'unknown']);
 });
+
+test('J status puts what needs the person first and stays short with many forms that wait', () => {
+  const h = home({ document: doc({ send: 'show you first' }) });
+  const terms = field('terms', 'I agree to the terms', { type: 'checkbox', kind: 'legal', text: 'Terms. '.repeat(100) });
+  h.add('seen');
+  for (let i = 0; i < 45; i++) h.ready(`j${i}`, { fields: [...FIELDS, terms], answers: [...ANSWERS, { id: 'terms', kind: 'legal', by: 'agree', words: 'I like small teams.' }] });
+  h.change((s) => { s.jobs.seen.stop = { kind: 'bot_check', words: 'Are you human?', at: new Date().toISOString() }; });
+  const s = h.must('status');
+  const text = JSON.stringify(s, null, 1);
+  assert.ok(text.length < 28000, `${text.length} characters`);
+  assert.ok(Object.keys(s).indexOf('stopped') < Object.keys(s).indexOf('ready'));
+  assert.equal(s.ready.length + s.readyMore, 45);
+  assert.equal(s.stopped.length, 1);
+});
