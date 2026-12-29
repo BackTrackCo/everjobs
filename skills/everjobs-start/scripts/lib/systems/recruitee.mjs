@@ -27,8 +27,11 @@ export default {
   normalize(json, entry, h) {
     if (!json || !Array.isArray(json.offers)) return null;
     const out = [];
+    let partial = false;
     for (const j of json.offers) {
-      if (!j || typeof j.title !== 'string' || !SLUG.test(String(j.slug || '')) || (j.status && j.status !== 'published')) continue;
+      // an offer that is not published is off the board; one with no title or slug says nothing
+      if (j?.status && j.status !== 'published') continue;
+      if (!j || typeof j.title !== 'string' || !SLUG.test(String(j.slug || ''))) { partial = true; continue; }
       const list = Array.isArray(j.locations) && j.locations.length ? j.locations : [j];
       const all = list.map((l) => [l.city, l.state || l.state_name, l.country].filter(Boolean).join(', '));
       const first = list[0] || {};
@@ -44,6 +47,6 @@ export default {
         ...h.withLoc(j.location, all, remote ? 'Remote' : ''), place: `${first.city || ''}|${first.state || first.state_name || ''}`, sourceId: String(j.slug),
       });
     }
-    return json.offers.length && !out.length ? null : out;
+    return json.offers.length && !out.length ? null : Object.assign(out, { partial });
   },
 };

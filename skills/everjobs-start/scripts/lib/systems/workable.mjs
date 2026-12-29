@@ -24,8 +24,9 @@ export default {
     if (!json || !Array.isArray(json.jobs)) return null;
     // A job that is open in several places comes as one entry for each place, under one shortcode: they are one job with all its places.
     const byCode = new Map();
+    let partial = false;
     for (const j of json.jobs) {
-      if (!j || typeof j.title !== 'string' || !CODE.test(String(j.shortcode || ''))) continue;
+      if (!j || typeof j.title !== 'string' || !CODE.test(String(j.shortcode || ''))) { partial = true; continue; }
       byCode.set(j.shortcode, [...(byCode.get(j.shortcode) || []), j]);
     }
     const text = (l) => [l.city, l.region || l.state, l.country].filter(Boolean).join(', ');
@@ -48,6 +49,6 @@ export default {
         ...(list.length > 1 ? { openInEachPlace: true } : {}),
       });
     }
-    return json.jobs.length && !out.length ? null : out;
+    return json.jobs.length && !out.length ? null : Object.assign(out, { partial });
   },
 };

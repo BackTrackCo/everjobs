@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, fixture } from './helpers/env.mjs';
 import { boardTarget, fetchBoard, parseBoardUrl, samePosting } from '../../skills/everjobs-start/scripts/lib/boards.mjs';
-import { jobMatches, parseWords } from '../../skills/everjobs-start/scripts/lib/boardsearch.mjs';
+import { jobMatches, parseWords, readBoardFacts } from '../../skills/everjobs-start/scripts/lib/boardsearch.mjs';
+import { takeOutUnlisted } from '../../skills/everjobs-start/scripts/lib/work.mjs';
 import { mergeJobs } from '../../skills/everjobs-start/scripts/lib/dedupe.mjs';
 import { guardedFetch } from '../../skills/everjobs-start/scripts/lib/net.mjs';
 import { SYSTEMS, inTurn, resetSystems } from '../../skills/everjobs-start/scripts/lib/systems/index.mjs';
@@ -68,6 +69,28 @@ test('a failed read, another shape or a redirect is never a board with no jobs',
     assert.equal(await why(ats, '', 404), 'http 404', ats);
   }
   assert.match(await why('teamtailor', '', 301), /redirects, which is not followed/);
+});
+
+// The check that closes a saved job (boardsearch.mjs readBoardFacts, work.mjs takeOutUnlisted), for a job of each system.
+test('a saved job closes only when a whole read of its board no longer lists it', async () => {
+  const BROKEN = { teamtailor: (b) => b.replace('</channel>', '<item><title>no link</title></item></channel>'), workable: (b) => ({ ...b, jobs: [...b.jobs, { title: 'no code' }] }), recruitee: (b) => ({ offers: [...b.offers, { title: 'no slug' }] }), pinpoint: (b) => ({ data: [...b.data, { title: 'no path' }] }) };
+  const OTHER = { teamtailor: (b) => b.replace(/\/jobs\/\d+/g, '/jobs/1'), workable: (b) => ({ ...b, jobs: b.jobs.map((j) => ({ ...j, shortcode: 'AAAAAAAAAA' })) }), recruitee: (b) => ({ offers: b.offers.map((j) => ({ ...j, slug: 'another-role' })) }), pinpoint: (b) => ({ data: b.data.map((j) => ({ ...j, path: '/en/postings/00000000-0000-0000-0000-000000000000' })) }) };
+  for (const [ats, token, body] of RECORDED) {
+    const after = async (next, status) => {
+      const state = { jobs: {}, approvals: {}, applications: [] };
+      mergeJobs(state, (await read(ats, token, async () => answer(body))).jobs, new Date(Date.now() - 3 * 86400000).toISOString());
+      Object.values(state.jobs)[0].status = 'reviewed';
+      resetSystems();
+      await readBoardFacts({ keys: Object.keys(state.jobs), fetch: async () => answer(next, status), since: Date.now(), load: () => state, update: (f) => f(state) });
+      takeOutUnlisted(state);
+      const [j] = Object.values(state.jobs);
+      return [j.status, j.boardSays.says];
+    };
+    assert.deepEqual(await after(body), ['reviewed', 'listed'], ats);
+    assert.deepEqual(await after(OTHER[ats](body)), ['closed', 'not_listed'], ats);
+    assert.deepEqual(await after(BROKEN[ats](OTHER[ats](body))), ['reviewed', 'unread'], `${ats}: an entry that says nothing`);
+    assert.deepEqual(await after('', 404), ['reviewed', 'unread'], `${ats}: not read`);
+  }
 });
 
 test('each system allows its own read address and no other, as a logged out GET that follows no redirect', async () => {

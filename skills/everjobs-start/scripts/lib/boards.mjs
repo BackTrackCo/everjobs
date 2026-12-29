@@ -325,14 +325,15 @@ export async function fetchBoard(entry, fetchImpl, { lookup } = {}) {
   } catch {
     return { ok: false, reason: 'not json' };
   }
-  // An answer that is no list of jobs with ids is no read of the board: nothing may count as "not listed" from it.
+  // An answer that is no list of jobs with ids is no read of the board: nothing may count as "not listed" from it. A system of
+  // lib/systems/ has its own shape, and says `partial` when it left an entry out.
   const list = entry.ats === 'lever' ? json : json?.jobs;
-  if (!Array.isArray(list) || list.some((j) => !j?.id)) return { ok: false, reason: 'unexpected shape' };
+  if (!system && (!Array.isArray(list) || list.some((j) => !j?.id))) return { ok: false, reason: 'unexpected shape' };
   const jobs = normalizeBoard(entry.ats, json, entry);
   // An answer of another shape is not a board with no jobs.
   if (!jobs) return { ok: false, reason: 'unexpected answer shape' };
   if (!jobs.length) return { ok: false, reason: 'no postings returned' };
-  return { ok: true, jobs };
+  return { ok: true, jobs, partial: jobs.partial };
 }
 
 export { normalizeUrl };

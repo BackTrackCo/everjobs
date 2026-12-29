@@ -19,9 +19,10 @@ export default {
   normalize(json, entry, h) {
     if (!json || !Array.isArray(json.data)) return null;
     const out = [];
+    let partial = false;
     for (const j of json.data) {
       const m = j && typeof j.title === 'string' ? JOB_PATH.exec(String(j.path || j.url || '')) : null;
-      if (!m) continue;
+      if (!m) { partial = true; continue; }
       const loc = j.location || {};
       const url = hostedUrl(entry.token, m[1]);
       const desc = h.strip([j.description, j.key_responsibilities, j.skills_knowledge_expertise, j.benefits].filter(Boolean).join(' '));
@@ -33,6 +34,6 @@ export default {
         ...h.withLoc([loc.city, loc.province].filter(Boolean).join(', '), loc.name, remote ? 'Remote' : ''), place: `${loc.city || ''}|${loc.province || ''}`, sourceId: m[1],
       });
     }
-    return json.data.length && !out.length ? null : out;
+    return json.data.length && !out.length ? null : Object.assign(out, { partial });
   },
 };

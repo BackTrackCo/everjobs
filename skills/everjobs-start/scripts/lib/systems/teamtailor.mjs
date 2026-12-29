@@ -107,6 +107,7 @@ export default {
     const request = (url) => get(url, 'application/rss+xml', own ? { ownHost: own } : {});
     const seen = new Set();
     const jobs = [];
+    let partial = false;
     for (let n = 0; n < MAX_PAGES; n++) {
       let res = await request(n ? `${base}?offset=${n * PAGE}` : base);
       // A subdomain may answer with a redirect to the company's own domain: one hop, to the same feed path, and never a second one.
@@ -125,9 +126,11 @@ export default {
       if (xml === null) return { ok: false, reason: 'the feed is too large' };
       const page = pageOf(xml, entry, h, own);
       if (!page) return { ok: false, reason: 'unexpected answer shape' };
+      // An item that is no job, or more than one page (a job can move between two reads of the feed), can hide a posting.
+      partial ||= n > 0 || page.jobs.length < page.items;
       const fresh = page.jobs.filter((j) => !seen.has(j.sourceId));
       for (const j of fresh) { seen.add(j.sourceId); jobs.push(j); }
-      if (page.items < PAGE) return jobs.length ? { ok: true, jobs } : { ok: false, reason: 'no postings returned' };
+      if (page.items < PAGE) return jobs.length ? { ok: true, jobs, partial } : { ok: false, reason: 'no postings returned' };
       if (!fresh.length) return { ok: false, reason: 'the pages of the feed repeat' };
     }
     return { ok: false, reason: `more than ${MAX_PAGES} pages` };

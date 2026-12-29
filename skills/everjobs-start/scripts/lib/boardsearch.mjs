@@ -353,7 +353,7 @@ export async function runBoxSweep({ state, profile, overlay, words, fetch, now =
 // `not_listed` (fetchBoard gives both as not ok). work.mjs takeOutUnlisted applies it, and a job closed that way is read again here.
 // Every board link of one posting: the employer's posting, the job's own board, and the other links it was saved under.
 export function boardRefsOf(job) {
-  const ref = (ats, token, jobId, url) => (graph().hosts.includes(ats) && token && jobId && SLUG.test(token) ? { ats, token, jobId: String(jobId), region: apiRegion(ats, (parseBoardUrl(url || '') || {}).region) } : null);
+  const ref = (ats, token, jobId, url) => (hostNames().includes(ats) && token && jobId && SLUG.test(token) ? { ats, token, jobId: String(jobId), region: apiRegion(ats, (parseBoardUrl(url || '') || {}).region) } : null);
   const link = (url) => { const p = parseBoardUrl(String(url || '')); return p && ref(p.ats, p.token, p.jobId, url); };
   const ep = job.employerPosting || {};
   const [ats, token] = String(job.board || '').split(':');
@@ -372,10 +372,10 @@ export function savedOnBoards(state) {
 }
 // One read of one board as facts for the saved jobs on it. Only the jobs known before the read get a fact, so a job stored while the
 // board was read is never called "not listed". One link still listed keeps the job, so a job with links on two boards is never called
-// "not listed" by one of them.
+// "not listed" by one of them, and a `partial` read (an entry or a page may be missing) never says it.
 function factsOf(b, res, saved) {
   const listed = new Set((res.ok ? res.jobs : []).map((j) => String(j.sourceId).toLowerCase()));
-  return (saved.get(boardKey(b)) || []).map(({ key, ids, oneBoard }) => ({ key, says: res.ok && ids.some((id) => listed.has(id)) ? 'listed' : res.ok && oneBoard ? 'not_listed' : 'unread' }));
+  return (saved.get(boardKey(b)) || []).map(({ key, ids, oneBoard }) => ({ key, says: res.ok && ids.some((id) => listed.has(id)) ? 'listed' : res.ok && !res.partial && oneBoard ? 'not_listed' : 'unread' }));
 }
 // `listed` is what the last good read said. A closed job that was off its board and is on it again comes back.
 export function recordBoardFacts(state, facts, at) {
