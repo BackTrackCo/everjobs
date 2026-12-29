@@ -438,7 +438,7 @@ const commands = {
     return { ...base, url: j.form.url, tab: step.tab, ...(step.file && items.some(({ f, x }) => x.value === '<resume>' && !(f.id in seen)) ? { file: step.file } : {}),
       ...(step.seen ? { onPage: items.filter(({ f }) => f.id in seen).map(({ f }) => ({ id: f.id, label: f.label, value: seen[f.id] })) } : {}),
       fill: items.filter(({ f, x }) => x.by !== 'none' && !(f.id in seen)).map(({ f, x }) => ({ id: f.id, label: f.label, ...(f.parent ? { parent: f.parent } : {}), ...(f.required === false ? { optional: true } : {}), value: x.by === 'today' ? today(now) : x.value, ...(x.value === '<letter>' ? { file: step.letter } : {}) })),
-      leaveEmpty: items.filter(({ x }) => x.by === 'none').map(({ f }) => f.label) };
+      leaveEmpty: items.filter(({ x }) => x.by === 'none').map(({ f }) => ({ id: f.id, label: f.label, ...(f.parent ? { parent: f.parent } : {}) })) };
   }); },
 
   check: (o) => { const read = input(o._[1]); moveOlder(); return write((state, now, ctx) => {

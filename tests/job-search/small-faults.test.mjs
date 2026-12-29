@@ -58,3 +58,10 @@ test('J show --to-write stays within what one call prints', () => {
   assert.ok(JSON.stringify(r, null, 1).length <= 28100);
   assert.equal(r.jobs[0].descCut, true);
 });
+
+test('two boxes with one label that stay empty can be told apart', () => {
+  const h = home();
+  const more = [field('x1', 'If yes, please explain', { required: false, parent: 'Relatives here?' }), field('x2', 'If yes, please explain', { required: false, parent: 'Worked here?' })];
+  h.ready('a', { fields: [...FIELDS, ...more] });
+  assert.deepEqual(h.begin('a').leaveEmpty.map((x) => [x.id, x.parent]), [['x1', 'Relatives here?'], ['x2', 'Worked here?']]);
+});
