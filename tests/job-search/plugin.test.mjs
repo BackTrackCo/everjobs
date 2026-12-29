@@ -44,3 +44,16 @@ test('a release holds only what the plugin needs, and the skill runs from it', (
   assert.equal(JSON.parse(out).ok, true);
   for (const d of [dir, home]) fs.rmSync(d, { recursive: true });
 });
+
+const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+// Written in parts, so that this file does not match itself.
+const PRIVATE = new RegExp([['tenjin', 'notes'].join('-'), ['tenjin', 'workspace'].join('-'), ['BackTrackCo', 'tenjin(?![-\\w])'].join('/'), 'tenjin#\\d', ['tenjin', 'agent#\\d'].join('-')].join('|'));
+
+test('the skill ships no private repo or issue link, no home path and no em dash', () => {
+  for (const f of walk(path.join(ROOT, 'skills', 'everjobs-start')).filter((x) => /\.(md|json|m?js)$/.test(x))) {
+    const t = fs.readFileSync(f, 'utf8');
+    assert.doesNotMatch(t, PRIVATE, f);
+    assert.doesNotMatch(t, /\/Users\/|\/home\/[a-z]/, f);
+    assert.doesNotMatch(t, /\u2014/, f);
+  }
+});
