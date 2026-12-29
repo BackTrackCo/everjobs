@@ -276,19 +276,22 @@ const commands = {
     const state = loadState();
     const row = (j) => ({ ...j, shown: undefined, desc: j.desc, ref: refOf(j), ...upload(state, j), ok: undefined, sendIt: j.ok && j.answers && j.ok.hash === j.answers.hash ? j.ok.words : null });
     const out = { ok: true, document: documentFile(), wishes: look(state).text.wishes, resume: resumeText(), resumeFile: state.resume?.name || null, ...(state.resumes ? { resumes: others(state) } : {}), jobs: o._.map((k) => row(jobOf(state, k))) };
-    if (o['to-write']) return out;
     const fits = () => Buffer.byteLength(JSON.stringify(out, null, 1)) <= WHOLE;
-    while (out.jobs.length > 1 && !fits()) Object.assign(out, { next: 'One call prints no more than this. Run J show again for the jobs in notPrinted.', notPrinted: [out.jobs.pop().key, ...(out.notPrinted || [])] });
-    const [one] = out.jobs;
-    // One job that is too long: the lists of options give way first, as the answers have what was picked, then the end of the posting.
-    if (!fits() && one.form) one.form = { ...one.form, fields: one.form.fields.map(({ options, ...f }) => ({ ...f, ...(options?.length ? { optionsCut: options.length } : {}) })) };
-    if (!fits() && one.desc) {
+    // The end of a posting gives way: what is left out is marked.
+    const cutDesc = (one) => {
+      if (fits() || !one.desc) return;
       const text = one.desc;
       let [most, over] = [0, text.length];
       one.descCut = true;
       while (over - most > 1) { const n = (most + over) >> 1; one.desc = text.slice(0, n); if (fits()) most = n; else over = n; }
       one.desc = text.slice(0, most);
-    }
+    };
+    if (o['to-write']) { for (const one of out.jobs) cutDesc(one); return out; }
+    while (out.jobs.length > 1 && !fits()) Object.assign(out, { next: 'One call prints no more than this. Run J show again for the jobs in notPrinted.', notPrinted: [out.jobs.pop().key, ...(out.notPrinted || [])] });
+    const [one] = out.jobs;
+    // One job that is too long: the lists of options give way first, as the answers have what was picked, then the end of the posting.
+    if (!fits() && one.form) one.form = { ...one.form, fields: one.form.fields.map(({ options, ...f }) => ({ ...f, ...(options?.length ? { optionsCut: options.length } : {}) })) };
+    cutDesc(one);
     // A session gets only the start of a print that is still too long, so it counts for no yes.
     const fresh = (s) => (fits() ? out.jobs : []).map((j) => jobOf(s, j.key)).filter((j) => j.answers && j.shown?.hash !== j.answers.hash);
     if (fresh(state).length) updateState((s) => { for (const j of fresh(s)) j.shown = { hash: j.answers.hash, at: iso(Date.now()) }; });

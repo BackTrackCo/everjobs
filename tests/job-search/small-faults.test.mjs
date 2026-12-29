@@ -50,3 +50,11 @@ test('J sent refuses a --days that is no number', () => {
   for (const bad of ['abc', '0', '1.5']) assert.match(h.j('sent', '--days', bad).say, /whole number/);
   assert.equal(h.must('sent', '--days', '2').sends.length, 0);
 });
+
+test('J show --to-write stays within what one call prints', () => {
+  const h = home();
+  h.add('a', { desc: 'Go services. '.repeat(3000) });
+  const r = h.must('show', 'a', '--to-write');
+  assert.ok(JSON.stringify(r, null, 1).length <= 28100);
+  assert.equal(r.jobs[0].descCut, true);
+});
