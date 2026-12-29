@@ -988,8 +988,13 @@ const commands = {
             else job.employerPosting = { url, system: 'employer_site', token: null, jobId: null, source: 'browser', checkedAt: new Date().toISOString() };
           }
         }
-        // A field read before keeps its id, so its answers stay with it.
-        const questions = withIds(read, fieldsOf(job));
+        // A field read before keeps its id, so its answers stay with it. A list the page draws itself, or one too long to hand on, comes
+        // without its options on a later read: the ones read before stay.
+        const before = fieldsOf(job);
+        const questions = withIds(read, before).map((q) => {
+          const had = (q.drawn || q.many) && !(q.options || []).length && before.find((f) => f.id === q.id);
+          return had && (had.options || []).length ? { ...q, options: had.options } : q;
+        });
         const sheet = buildSheet({ job, questions, profile, answers: loadAnswers().entries });
         job.questions = questions;
         job.sheet = { ...sheet, passed: false };

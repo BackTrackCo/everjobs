@@ -125,3 +125,17 @@ test('a help call on any command prints usage and changes nothing', () => {
     assert.deepEqual(tree(), before, `${args.join(' ')} changes nothing`);
   }
 });
+
+test('a form read again keeps the options of a list that was not opened again, so an agreement stays given', () => {
+  const j = mkJob({ status: 'prepared', company: 'Initrode' });
+  store.updateState((s) => { s.jobs = { [j.key]: j }; });
+  const build = (extra) => runJobs(home, ['sheet', 'build', j.key, '--questions', '-'], { input: JSON.stringify([{ id: 'privacy', label: 'I agree to the Privacy Policy', required: true, type: 'multi_value_single_select', ...extra }]) });
+  assert.equal(build({ options: ['I agree'] }).code, 0);
+  assert.equal(runJobs(home, ['agree', j.key, 'privacy']).code, 0);
+  for (const mark of [{ drawn: true, shows: 'Select...' }, { many: 120 }]) {
+    assert.equal(build(mark).code, 0);
+    const job = store.loadState().jobs[j.key];
+    assert.deepEqual(job.questions[0].options, ['I agree']);
+    assert.equal(job.sheet.fields.find((f) => f.id === 'privacy')?.value, 'I agree');
+  }
+});
