@@ -280,11 +280,8 @@ export async function routeEvents({ profile, overlay, client = new RouterClient(
   }
   const added = updateState((s) => {
     const n = saveEvents(s, dedupeEvents(items.map((i) => i.event)).map((e) => items.find((i) => i.event.id === e.id)), now);
-    // A round that paid nothing and met a busy CLI is not done: it stays due.
-    if (results.some(paidOf) || !results.some((r) => r.busy)) {
-      s.events.lastRouteAt = new Date(now).toISOString();
-      delete s.events.routeWindowAt;
-    }
+    s.events.lastRouteAt = new Date(now).toISOString();
+    delete s.events.routeWindowAt;
     s.events.pages = [...(s.events.pages || []), ...pages].filter((p, i, a) => a.findIndex((x) => x.url === p.url) === i);
     return n;
   });

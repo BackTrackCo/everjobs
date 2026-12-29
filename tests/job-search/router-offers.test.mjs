@@ -246,7 +246,7 @@ test('a usable X event-post search is counted at what its receipt says was paid'
   assert.deepEqual(recorded(), [['event_posts_x', 1.05, 1]]);
 });
 
-// Busy answers to the run, then normal ones. `times` is how many runs get one.
+// One busy answer to the run, then normal ones. `times` is how many runs get one.
 const busyRuns = (times) => {
   const client = byArgs();
   const request = client.request.bind(client);
@@ -257,13 +257,10 @@ const busyRuns = (times) => {
   } };
 };
 
-test('an event search that paid nothing because the CLI stayed busy is not marked done', async () => {
+test('one busy answer to the run does not lose the X event posts', async () => {
   reset();
-  const events = (client) => routeEvents({ profile: { events: true }, overlay: { rules: [], lessons: [] }, client, fetch: noPage, sleep: async () => {} });
-  await events(busyRuns(3));
-  assert.equal(store.loadState().events?.lastRouteAt, undefined);
-  await events(byArgs());
-  assert.ok(store.loadState().events.lastRouteAt);
+  await routeEvents({ profile: { events: true }, overlay: { rules: [], lessons: [] }, client: busyRuns(1), fetch: noPage, sleep: async () => {} });
+  assert.deepEqual(recorded(), [['event_posts_x', 1.05, 1]]);
 });
 
 // A routing top-up that has not landed: the CLI marks its answer `topUpPending`, and the top-up may itself have been sent.
@@ -283,18 +280,5 @@ test('a search held for a pending top-up leaves the job for the next round, with
     };
     assert.deepEqual(await round(first), { calls: asked, contacts: [] });
     assert.deepEqual(await round([PEOPLE_OFFER, ran('icypeas-find-people', LEADS)]), { calls: 2, contacts: ['Ana Example'] });
-  }
-});
-
-test('an event search held for a pending top-up is not marked done', async () => {
-  const events = (client) => routeEvents({ profile: { events: true }, overlay: { rules: [], lessons: [] }, client, fetch: noPage, sleep: async () => {} });
-  for (const answer of [PENDING, PENDING_SENT]) {
-    reset();
-    const client = byArgs();
-    const request = client.request.bind(client);
-    await events({ ...client, async request(args) { const a = await request(args); return args.input ? answer : a; } });
-    assert.equal(store.loadState().events?.lastRouteAt, undefined);
-    await events(byArgs());
-    assert.ok(store.loadState().events.lastRouteAt);
   }
 });
