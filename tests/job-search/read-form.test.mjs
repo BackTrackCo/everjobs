@@ -178,3 +178,19 @@ test('a list that the page draws itself is named as one, and what stands in it i
     ['city', 'multi_value_single_select', true, 'Toronto, Canada', false],
   ]);
 });
+
+test('a long form with a long school list is read whole, with the questions after the list', { skip }, () => {
+  // The size of a long public form on which the school list cut the result: 30 fields, 3,302 schools, a few short lists, long questions after them.
+  const long = (i) => `Question ${i}: describe your work on the thing this team builds, in your own words, with one example ${'and its result '.repeat(8)}`;
+  const select = (id, label, names) => `<label for="${id}">${label}</label><select id="${id}" required><option value="">Select...</option>${names.map((x) => `<option>${x}</option>`).join('')}</select>`;
+  const many = (n, word) => Array.from({ length: n }, (_, i) => `${word} ${i}`);
+  const rows = [...many(12, 'Name').map((x, i) => `<label for="t${i}">${x}</label><input id="t${i}" required>`),
+    select('school', 'Your school', many(3302, 'University of Example')), select('heard', 'How did you hear?', many(20, 'A source with a longer name')), select('where', 'Country', many(197, 'Country')),
+    ...many(15, 'q').map((x, i) => `<label for="q${i}">${long(i)}</label><textarea id="q${i}" required></textarea>`)];
+  const { fields } = read(`<form>${rows.join('')}</form>`).result;
+  assert.deepEqual(fields.map((f) => f.n), Array.from({ length: 30 }, (_, i) => `${i + 1}/30`));
+  assert.deepEqual([fields[12].many, fields[13].options.length, fields[14].options.flat().length], [3302, 20, 197]); // a list over 100 comes in groups
+  // The browser tool prints the result indented and passes on 50 KB.
+  const printed = JSON.stringify({ fields, frames: [] }, null, 2).length;
+  assert.ok(printed < 50000, `${printed} characters`);
+});
