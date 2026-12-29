@@ -190,3 +190,11 @@ test('one bad answer of a board does not end the lookup of a company', async () 
     assert.equal((await J('find', 'pages')).found, 1, String(status));
   }
 });
+
+test('the first link that may be opened is the page, not a job site that stands before it', async () => {
+  home();
+  network([]);
+  const [site, own] = ['https://www.linkedin.com/jobs/view/1', 'https://careers.example.com/jobs/77'];
+  await J('find', 'web', file({ postings: [webRow(site, { applyLinks: [{ url: site, publisher: 'LinkedIn' }, { url: own, publisher: 'Acme careers' }] })] }), '--slice', 'x');
+  assert.deepEqual(jobs().map((j) => [j.url, j.siteLinks.map((l) => l.url)]), [[own, [site]]]);
+});

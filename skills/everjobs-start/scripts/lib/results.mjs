@@ -268,7 +268,7 @@ async function jobOfPosting(p, { getBoard, post, now }) {
   const said = post ? String(post.body || post.text || '').replace(/\s+/g, ' ').trim() : '';
   const desc = said && (!p.applyLinks.length || said.length > p.description.length) ? said : p.description;
   const snippet = p.snippet || ['web', 'linkedin'].includes(post?.source);
-  return { open: true, job: { ...asJob, desc, ...(snippet ? { snippet: true } : {}), url: p.applyLinks.length ? p.applyLinks[0].url : p.sourceUrl, ats: null, board: null, ...links, warnings: [...screen.warnings, old ? `${old}, not confirmed open` : 'not confirmed open'], openConfirmed: false } };
+  return { open: true, job: { ...asJob, desc, ...(snippet ? { snippet: true } : {}), url: (p.applyLinks.find((l) => !isNever(l.url)) || p.applyLinks[0] || { url: p.sourceUrl }).url, ats: null, board: null, ...links, warnings: [...screen.warnings, old ? `${old}, not confirmed open` : 'not confirmed open'], openConfirmed: false } };
 }
 
 // A hand-in: {raw: [{query, results}]} or {results} from a web finder, {postings} from a reader, or {batch, outcomes, postings} from the
