@@ -52,6 +52,8 @@ function input(where) {
 const iso = (now) => new Date(now).toISOString();
 const today = (now) => { const d = new Date(now); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-'); }; // where the person is
 const jobOf = (state, key) => { if (!Object.hasOwn(state.jobs, key || '')) throw new Refused('no_such_job', `There is no job ${key}.`); return state.jobs[key]; };
+// What can no longer be taken back.
+const gone = (j) => (j.end && ['sent', 'unknown'].includes(j.end.outcome) ? j.end.outcome : j.step?.checkedAt ? 'past the last check' : null);
 const refOf = (j) => (j.answers ? `${j.key}#${j.answers.hash}` : null);
 const line = (j) => ({ key: j.key, company: short(j.company), title: short(j.title), ...(j.place ? { place: j.place } : {}), ...(j.fit === undefined ? {} : { fit: j.fit }), ...(j.line ? { why: j.line } : {}) });
 const byFit = (a, b) => (b.fit ?? -1) - (a.fit ?? -1);
@@ -289,7 +291,8 @@ const commands = {
     if (!o._.length || Boolean(o.back) === Boolean(o.why)) throw usage('J leave <key> ... --why "<reason>", or --back');
     notKey(state, o.why);
     for (const j of o._.map((k) => jobOf(state, k))) { if (o.back) delete j.left; else { if (j.filled) { unstage(j.filled.upload); delete j.filled; } j.left = { why: o.why, at: iso(now) }; delete j.ok; delete j.kept; delete j.before?.yes; } } // leaving ends the yes and the pick
-    return { ok: true, [o.back ? 'back' : 'left']: o._ };
+    const already = o.back ? [] : o._.map((k) => ({ key: k, outcome: gone(jobOf(state, k)) })).filter((x) => x.outcome);
+    return { ok: true, [o.back ? 'back' : 'left']: o._, ...(already.length ? { already } : {}) };
   }),
 
   form: (o) => { const list = o.stop || o.email ? null : input(o._[1]); const save = (looked) => write((state, now, ctx) => {
@@ -380,7 +383,7 @@ const commands = {
     if (!o._.length) throw usage('J ok <key>#<hash> ... --words "<their words>": one ref for each job that the person saw.');
     return { ok: true, jobs: o._.map((ref) => {
       const j = jobOf(state, Object.hasOwn(state.jobs, ref) ? ref : ref.replace(/#[^#]*$/, ''));
-      if (o.withdraw) { delete j.ok; delete j.before?.yes; j.askFirst = true; return { key: j.key, withdrawn: true }; } // it does not go alone after they took the yes back
+      if (o.withdraw) { delete j.ok; delete j.before?.yes; j.askFirst = true; return { key: j.key, ...(gone(j) ? { withdrawn: false, outcome: gone(j) } : { withdrawn: true }) }; } // it does not go alone after they took the yes back
       if (o.again) {
         if (j.filled) { unstage(j.filled.upload); delete j.filled; return { key: j.key, again: true }; } // the tab is gone
         if (!j.stop) return { key: j.key, ok: false, why: 'no_stop' };

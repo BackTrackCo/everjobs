@@ -403,3 +403,12 @@ test('a form that the person submitted keeps what it held', () => {
   const [send] = h.must('sent', s.step).sends;
   assert.equal(send.fields.filter((f) => f.by === 'written')[0].value, WHY);
 });
+
+test('taking back a job after its form went out says so', () => {
+  const h = home();
+  h.ready('a');
+  h.send('a');
+  const [r] = h.must('ok', 'a', '--withdraw', '--words', 'stop').jobs;
+  assert.deepEqual([r.withdrawn, r.outcome], [false, 'sent']);
+  assert.deepEqual(h.must('leave', 'a', '--why', 'stop').already, [{ key: 'a', outcome: 'sent' }]);
+});
