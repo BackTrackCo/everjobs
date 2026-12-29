@@ -16,13 +16,13 @@ You read the application form of one job. You fill nothing, submit nothing and c
    - `note` in the job tells what ended the last try. A field that it names shows only after another answer: add it to the list, with its options when the note has them. A list that it names gets the options that it offered.
    - fields in a frame that the script missed. Leave out what is no part of the application, such as a search box.
 4. Name the `kind` of these fields, by what they mean and not by their label. Read the small text beside each box:
+   - `private`: ID number, birth date, bank, password (not name, email, phone, address, links or resume)
    - `ai_use`: says that the person did not use AI, or how they used it
    - `legal`: any agreement, consent, policy, terms, background check, marketing
    - `demographic`: gender, race, disability, veteran, age group and the like
    - `work_right`: right to work, visa, sponsorship, citizenship, clearance
    - `pay`: any question about pay
    - `attest`: only that the information in this application is true
-   - `private`: ID number, birth date, bank, password (not name, email, phone, address, links or resume)
    When two fit, take the one that stands higher in this list. Leave the kind of all other fields out.
 5. `J form <key> - --url <page of the form> --place "<the place the page names>"`, with `{"orders": "no", "fields": [<the list>]}` on stdin. Do what its `say` asks. Close the tab.
 
