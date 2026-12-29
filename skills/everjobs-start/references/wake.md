@@ -2,8 +2,6 @@
 
 For "every morning", "while I am away" and the like. A planned search only starts a session of this skill, and `J searches` has when each source was last searched: a missed one loses nothing.
 
-**An older setup's search** runs while a session is open: `J wake <pace>` from "My goal and pace", with Bash `run_in_background: true`. When it ends, search what is older than that pace and start it again, until they say otherwise.
-
 1. One planned search at a time, named in "My goal and pace": take it away before you set another.
 2. Set it with something here that they can see and stop, best one whose session has their browser and settings, such as a scheduled task of the app. Next comes a line of this computer's scheduler, which has the browser only with `--chrome`, with nobody there for a permission. It runs on this computer, at their time and period. One that lives only as long as this session, `J wake` too, is no daily search: say so if it is all there is.
 3. It starts a session with one fixed sentence: this skill's command and "The planned search: do what is due." No script of it searches, sends, pays or runs `J`. **The session has their own permission settings, nothing wider:** never a flag that skips permissions, another permission mode, a list of allowed tools or a settings file of yours.
