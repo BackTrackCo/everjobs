@@ -81,6 +81,9 @@ const USAGE = {
   page: [
     ['`J page <key> <https url>` or `none --why "<w>"`', 'The page to apply on, or that there is none. A job with `none` is not handed out again', '`key`, `page`'],
   ],
+  wake: [
+    ['`J wake <pace>`', 'Ends when the next search is due at this pace, at the earliest after 15 minutes. Run it with `run_in_background: true`. `<pace>`: `daily`, `twice_daily`, `weekly`, `every_<n>m`, `<n>h` or `<n>d`', '`due`, `say`'],
+  ],
   searches: [
     ['`J searches`', 'Facts for planning the next search', '`tell` (before the first search: the reply that ends the turn in which it starts, with the brackets filled in), `person`, `note`, `history` (30 days, each with `kind`, `at`, `fit`, `possible`, `waiting`, and `open` when it began and never ran to its end), `boards`, `waiting`, `now`, `paid` (the words of the line, or `null`), `readFree`: the hiring systems that are read for nothing'],
   ],

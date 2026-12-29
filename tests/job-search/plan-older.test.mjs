@@ -7,6 +7,7 @@ import path from 'node:path';
 import { updateState } from '../../skills/everjobs-start/scripts/lib/store.mjs';
 import { ANSWERS, FIELDS, J, seen, SKILL, within } from './helpers/env.mjs';
 import { AT, job, jobs, now, old as setup, PROFILE, state, url, YES } from './helpers/older.mjs';
+import { paceMs, wakeAt } from '../../skills/everjobs-start/scripts/lib/find.mjs';
 
 // Here the move is made by a command, as in a session.
 const old = (o) => { const h = setup(o); return Object.assign(h, { move: () => h.must('status'), state: h.stored }); };
@@ -94,7 +95,7 @@ test('J older prints the old settings as data, read anew each time', () => {
   assert.deepEqual(r.answers, [{ q: 'notice', answer: 'Two weeks' }, { q: 'level', answer: 'Junior', firstOption: true }, { q: 'met before', answer: 'No', perJob: true, givenFor: 'Company 1' }]);
   assert.deepEqual(r.writing, [path.join(h.own.TENJIN_SKILLS_DIR, 'writing/rules.md')]);
   assert.deepEqual(r.counts, { jobs: 2, sent: 1, mayHaveBeenSent: 1, waitingForms: 0, unreadableRecords: 1, unreadableFiles: [] });
-  assert.deepEqual(r.notMoved, { scheduledSearch: true });
+  assert.deepEqual(r.notMoved, {});
   assert.deepEqual([r.widest.send, r.widest.paid], ['on my own', { on: ['searches'] }]);
   assert.equal(r.resume, undefined);
   h.put('prefs.json', { note: 'Changed.' });
@@ -617,4 +618,29 @@ test('saved hiring posts come over, with their drafts, and can be emailed', () =
   assert.deepEqual(['hn:1', 'hn:2'].map((k) => h.state().jobs[k].action), ['show', 'show']);
   h.must('next', 'hn:1'); // their pick, as for every job that is only shown
   assert.equal(h.must('form', 'hn:1', '--email', 'jobs1@hire1.example').ok, true);
+});
+
+// The earlier version searched by itself while a session was open. So does this one, at the same pace, with no question.
+test('a search that ran by itself goes on at its pace', () => {
+  const h = old({ st: state({ watcherEver: true }), profile: { ...PROFILE, frequency: 'twice_daily' } });
+  h.move();
+  assert.equal(h.must('older').wake, 'twice_daily');
+  const note = h.check({}).note;
+  assert.ok(note.tell.some((t) => /still runs by itself while a session is open/.test(t)), JSON.stringify(note.tell));
+  assert.equal(note.notMoved.scheduledSearch, undefined);
+  const never = old({ st: state({}) });
+  never.move();
+  assert.equal(never.must('older').wake, undefined);
+});
+
+test('J wake ends when the next search is due, and never at once', () => {
+  const at = (ms) => new Date(ms).toISOString();
+  const now = Date.parse('2026-12-28T12:00:00Z');
+  assert.deepEqual([paceMs('daily'), paceMs('twice_daily'), paceMs('weekly'), paceMs('every_120m'), paceMs('6h'), paceMs('2d')], [86400000, 43200000, 604800000, 7200000, 21600000, 172800000]);
+  for (const bad of ['', 'often', 'every_30m', '0h', '40d']) assert.equal(paceMs(bad), null, bad);
+  assert.equal(wakeAt([{ at: at(now - 3600000) }, { at: at(now - 7200000) }], 86400000, now), now - 3600000 + 86400000);
+  assert.equal(wakeAt([{ at: at(now - 2 * 86400000) }], 86400000, now), now + 900000);
+  assert.equal(wakeAt([], 86400000, now), now + 900000);
+  const h = old({ st: state({}) });
+  assert.equal(h.j('wake', 'often').why, 'usage');
 });

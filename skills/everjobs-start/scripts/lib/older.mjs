@@ -248,7 +248,7 @@ function aloneText(state, profile, off) {
     obj(state.consent).email && `Emails could go out while you were away${typeof floor === 'number' ? ` from a score of ${floor}` : ''}. Now I show you each one until you say that emails go out too.`].filter(Boolean).join(' ');
 }
 // What the person has to hear after the move, for their note.
-const changes = (forms, leads) => ['Your saved jobs came over and are read and scored again.', ...(leads ? [`Your saved hiring posts came over as jobs: ${leads}.`] : []), ...(forms ? [`Forms that waited for you: ${forms}. Their answers came over, and the forms are read again from their pages. A yes that you gave holds when a form still takes the same answers.`] : []), 'Two things are gone: the follow-up on referrals and the paid writer.'];
+const changes = (forms, leads, wake) => ['Your saved jobs came over and are read and scored again.', ...(wake ? ['Your search still runs by itself while a session is open.'] : []), ...(leads ? [`Your saved hiring posts came over as jobs: ${leads}.`] : []), ...(forms ? [`Forms that waited for you: ${forms}. Their answers came over, and the forms are read again from their pages. A yes that you gave holds when a form still takes the same answers.`] : []), 'Two things are gone: the follow-up on referrals and the paid writer.'];
 const NOW = { 'on my own': 'I still send on my own', paused: 'Sending is paused', 'you press submit': 'I fill the forms and you press submit', 'show you first': 'I show you each form until you tell me to send on my own' }; // by the line "Send" of the document
 const fillsAll = (rules) => rules.some((r) => r.effect === 'fill_only' && (r.value === true || r.value === 'all'));
 function widest({ bad, state, profile, rules, lessons }) {
@@ -295,7 +295,7 @@ function readAll() {
   const answers = list(readOld('answers.json', bad).entries).filter(Boolean);
   return { bad, state, profile, prefs, rules: list(overlay.rules).filter(Boolean), lessons: list(overlay.lessons).filter((l) => l && Date.parse(l.expires) > Date.now()), answers };
 }
-function summary({ bad, state }) {
+function summary({ bad, state, profile }) {
   const coming = oldSends(state);
   const gone = new Set(coming.map((s) => s.key));
   const waiting = Object.entries(obj(state.jobs)).filter(([key, j]) => j && !gone.has(key) && waited(j, obj(state.approvals)[key])).length;
@@ -304,7 +304,8 @@ function summary({ bad, state }) {
     counts: { jobs: Object.values(obj(state.jobs)).filter((j) => j && typeof j === 'object').length, sent: count('sent'), mayHaveBeenSent: count('unknown'), waitingForms: waiting, unreadableRecords: oldRecords().corrupt, unreadableFiles: bad },
     toWrite: { contacts: Object.values(obj(state.contacts)).flat().length, events: Object.keys(obj(obj(state.events).items)).length }, // the model writes them into tools/people.md
     hiringPosts: leadsOf(state).length,
-    notMoved: { scheduledSearch: Boolean(state.watcherEver) },
+    ...(state.watcherEver ? { wake: str(profile.frequency) || 'daily' } : {}), // their search ran by itself
+    notMoved: {},
   };
 }
 
@@ -415,10 +416,10 @@ function done() {
     if (!block.ok) return { ok: false, why: 'block', say: `The block cannot be read: ${block.problem}.`, line: block.line, allowed: block.allowed };
     const lines = wider(block, was);
     if (lines.length) return { ok: false, why: 'wider', say: lines.join(' ') };
-    const { counts, toWrite, notMoved, hiringPosts } = hasOld() ? summary(all) : {}; // with the folder gone there is nothing to count
+    const { counts, toWrite, notMoved, hiringPosts, wake } = hasOld() ? summary(all) : {}; // with the folder gone there is nothing to count
     // Asked here once, unless the document or their earlier answer has it already. A job there waits for them before it is sent.
     const ask = !block.askFirst.length && !obj(obj(all.profile).referralList).answeredAt;
-    const note = { id: newId(), at: new Date().toISOString(), counts, tell: changes(counts?.waitingForms, hiringPosts), ...(ask ? { ask: 'Which companies do you know someone at who can refer you, or none? I ask you before I send there.' } : {}), why: [...was.why, ...(was.alone ? [`${was.alone} ${NOW[block.send]}.`] : [])], toWrite, notMoved: { ...notMoved, ...(was.noResume && !state.resume ? { resume: 'missing' } : {}) } };
+    const note = { id: newId(), at: new Date().toISOString(), counts, tell: changes(counts?.waitingForms, hiringPosts, wake), ...(ask ? { ask: 'Which companies do you know someone at who can refer you, or none? I ask you before I send there.' } : {}), why: [...was.why, ...(was.alone ? [`${was.alone} ${NOW[block.send]}.`] : [])], toWrite, notMoved: { ...notMoved, ...(was.noResume && !state.resume ? { resume: 'missing' } : {}) } };
     (state.notes ||= []).push(note);
     delete state.older;
     return { ok: true, note };

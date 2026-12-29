@@ -32,7 +32,7 @@ When code cannot read a line, sending stops: repair it when their words are clea
 Read `references/search.md` before the first search. `J list` has what was found, best first.
 
 - Show the best jobs as soon as they are read, up to the number a day, saved and new together: company, title, place, pay when shown, link, why it fits, any warning, and what a hold waits for (`alone` in `J list`). Say how many more good ones are saved.
-- Search at a start when the last one in `J searches` is older than their pace. With them away: `references/wake.md`. Speak of jobs a day, never of rounds or waves.
+- Search at a start when the last one in `J searches` is older than their pace. When "My goal and pace" names `J wake`, start it in the background at each start and after each of its searches. With them away: `references/wake.md`. Speak of jobs a day, never of rounds or waves.
 - "I have an account there now": `J ok --site <host> --again --words "<their words>"` brings back all jobs that a sign-in stopped on that site.
 
 When `J status` shows `older`, do `references/older.md` first: nothing is sent until then. Pay for nothing before it. Its `notes`: in the next turn that the person started, `J told <id>` prints what to tell them, and in `ask` what to ask.

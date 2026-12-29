@@ -16,6 +16,16 @@ import { DEFAULT_YC_BUDGET_MS, runYc } from './yc.mjs';
 
 const DAY = 86400000;
 const PAGE_REQUESTS = 9;
+// A search that runs by itself lives as long as the session: J wake ends when the next one is due.
+const PACES = { daily: 1440, twice_daily: 720, weekly: 10080 };
+export function paceMs(pace) {
+  const [, n, unit] = /^(?:every_)?(\d+)([mhd])$/.exec(pace || '') || [];
+  const minutes = PACES[pace] || Number(n) * { m: 1, h: 60, d: 1440 }[unit];
+  return minutes >= 60 && minutes <= 43200 ? minutes * 60000 : null;
+}
+// Never at once: a search that could not run must not wake the session again and again.
+export const wakeAt = (history, ms, now) => Math.max(now + 900000, ...history.map((h) => Date.parse(h.at) + ms));
+
 // What the person hears before their first search. `J searches` gives it until a search ran.
 const FIRST_SEARCH = `Got it. I'll look for (the roles) jobs in (the places), (in person, hybrid or remote): up to (5) new jobs a day. (How I apply, in the way they chose.)
 
@@ -247,6 +257,21 @@ export const findCommands = (kit) => ({
     setPage(j, url);
     return { ok: true, key, page: url };
   }),
+
+  wake: (o) => {
+    const ms = paceMs(o._[0]);
+    if (!ms) throw kit.usage('J wake <pace>: daily, twice_daily, weekly, every_<n>m, <n>h or <n>d, from one hour to 30 days');
+    const floor = Date.now() + 900000;
+    const due = () => Math.max(floor, wakeAt(loadState().search.history, ms, 0));
+    return new Promise((done) => {
+      const look = () => {
+        const left = due() - Date.now(); // read again each time: a search that ran meanwhile moves it, and a computer that slept is not late
+        if (left <= 0) return done({ ok: true, due: true, say: `The search is due: search what is older than their pace, then start J wake ${o._[0]} again.` });
+        setTimeout(look, Math.min(left, 60000));
+      };
+      look();
+    });
+  },
 
   searches: () => {
     const state = loadState();
