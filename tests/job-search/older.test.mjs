@@ -304,3 +304,9 @@ test('why sending was paused comes over', () => {
   assert.match(why({ at: AT, why: 'person', words: 'hold everything until the 10th' }), /paused, as you asked\. You said: "hold everything until the 10th"/);
   assert.match(why({ at: AT, why: 'unchecked_send', company: 'Northwind' }), /application to Northwind went out, and I have no record that its form passed the last check/);
 });
+
+test('a resume file that they chose for one job is named on the job', () => {
+  const h = old({ st: state({ jobs: jobs(job(1, { resumeFile: '/old/uploads/Vale-Resume-Northwind.pdf' })) }) });
+  h.move();
+  assert.deepEqual(h.job(1).holdWarnings, ['you had chosen another resume file for this job: Vale-Resume-Northwind.pdf']);
+});

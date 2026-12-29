@@ -143,6 +143,8 @@ function moveJob(o, key, state, resume) {
 
   const declined = Object.keys(obj(o.declined)).length;
   const hold = [...list(o.holdWarnings), ...(o.fillOnly ? ['you said to fill this one and not to send it'] : []), ...(list(o.warnings).includes('injection_suspected') ? ['the posting has text aimed at AI tools'] : []), ...(declined ? ['you declined a legal box on this form'] : [])];
+  const own = str(o.resumeFile) ? path.basename(o.resumeFile) : '';
+  if (own && own !== resume?.name) hold.push(`you had chosen another resume file for this job: ${own}`);
   if (hold.length) j.holdWarnings = hold;
   if (outcomeOf({ ...o, key }, list(state.applications))) return j;
   const approval = obj(state.approvals)[key];
