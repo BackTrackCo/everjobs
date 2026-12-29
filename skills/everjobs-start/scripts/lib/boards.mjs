@@ -298,6 +298,9 @@ export async function fetchBoard(entry, fetchImpl) {
   } catch {
     return { ok: false, reason: 'not json' };
   }
+  // An answer that is no list of jobs with ids is no read of the board: nothing may count as "not listed" from it.
+  const list = entry.ats === 'lever' ? json : json?.jobs;
+  if (!Array.isArray(list) || list.some((j) => !j?.id)) return { ok: false, reason: 'unexpected shape' };
   const jobs = normalizeBoard(entry.ats, json, entry);
   if (!jobs.length) return { ok: false, reason: 'no postings returned' };
   return { ok: true, jobs };
