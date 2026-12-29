@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
+import { draftProblems } from '../../skills/everjobs-start/scripts/lib/draft.mjs';
 import { ANSWERS, doc, field, FIELDS, FREE, home, WHY, seen } from './helpers/env.mjs';
 
 const no = (r, why) => { assert.equal(r.ok, false, JSON.stringify(r)); assert.equal(r.why, why, JSON.stringify(r)); };
@@ -261,4 +262,13 @@ test('a changed answer does not leave its follow-up behind', () => {
   h.form('a', F);
   const done = h.answers('a', [name, { ...yes, value: 'No', words: NONE }]);
   assert.deepEqual([done.ok, done.waits], [true, []]);
+});
+
+test('a figure in another notation is the same figure, and another figure is not', () => {
+  for (const [known, value] of [['55.000 EUR', '55000'], ['55 000 EUR', '55000'], ["CHF 95'000", '95000'], ['INR 12,00,000', '1200000'], ['55,000 EUR', '55000'], ['55000 EUR', '55.000'], ['1.250.000', '1250000']]) {
+    assert.deepEqual(draftProblems(`I want ${value}.`, `I want at least ${known} a year.`), [], `${known} -> ${value}`);
+  }
+  for (const [known, value] of [['55.000 EUR', '56000'], ['55.000 EUR', '55'], ['55.000 EUR', '550000'], ['55 000 EUR', '5500'], ['INR 12,00,000', '120000'], ['4.5 years', '45'], ['I led 3 teams in 2020', '32020']]) {
+    assert.equal(draftProblems(`I want ${value}.`, `I want at least ${known} a year.`).length, 1, `${known} -> ${value}`);
+  }
 });
