@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fieldMapOf, mkJob, runJobs, tmpHome, byLabelSheet, oldJob } from './helpers/env.mjs';
+import { formRead, mkJob, runJobs, tmpHome, byLabelSheet, oldJob, partId, writerSays } from './helpers/env.mjs';
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const dedupe = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
@@ -107,7 +107,7 @@ test('an update moves a fully auto (auto_write) profile to Send automatically wi
   const { buildSheet } = byLabelSheet(await import('../../skills/everjobs-start/scripts/lib/sheet.mjs'));
   const { needsYes } = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
   const TERMS = 'I have read and agree to the Privacy Notice';
-  const job = mkJob({ status: 'prepared', fieldMap: { ...fieldMapOf(), [store.normLabel(TERMS)]: { source: 'legal' } } });
+  const job = mkJob({ status: 'prepared', form: { ...formRead(), [store.normLabel(TERMS)]: { is: 'legal', from: 'ask' } } });
   const sheet = buildSheet({ job, questions: [{ label: TERMS, required: true, type: 'multi_value_single_select', options: ['I agree'] }], profile: p });
   assert.deepEqual([sheet.unanswered, sheet.fields.map((f) => [f.label, f.tag])], [[], [[TERMS, 'ack']]]);
   const answer = mkJob({ action: 'send', sheet: { fields: [{ label: 'Why us?', value: 'text', tag: 'new_writing', required: true }] } });
@@ -177,7 +177,7 @@ test('an install from before: the old pay stays saved until the main session put
   reset();
   writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera', email: 'ana@example.test', salary_expectation: '180000 USD' } });
   setNote('Backend roles.');
-  const form = (n, label, required) => oldJob({ key: `https://boards.greenhouse.io/beta/jobs/${n}`, company: `Beta ${n}`, status: 'apply_ready', questions: [{ label, required, type: 'input_text' }], fieldMap: fieldMapOf({ [label]: 'salary_expectation' }), mappedAt: 'x',
+  const form = (n, label, required) => oldJob({ key: `https://boards.greenhouse.io/beta/jobs/${n}`, company: `Beta ${n}`, status: 'apply_ready', questions: [{ label, required, type: 'input_text' }], form: formRead({ [label]: 'salary_expectation' }),
     sheet: { hash: 'old', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label, value: '180000 USD', tag: 'fact', required }] } });
   // the old code put the target on pay they want, on pay they earn now and in optional fields
   const [want, now, optional, tab] = [form(4, 'Desired salary', true), form(5, 'Current base salary', true), form(6, 'Desired salary', false), form(7, 'Desired salary', true)];
@@ -193,7 +193,7 @@ test('an install from before: the old pay stays saved until the main session put
   assert.deepEqual(readProfile().facts, { first_name: 'Ana', last_name: 'Rivera', email: 'ana@example.test' }, 'the other facts stay');
   const st = store.loadState();
   for (const k of [want.key, now.key]) assert.deepEqual([st.jobs[k].status, st.jobs[k].needsWriting, st.jobs[k].sheet.fields], ['shortlisted', true, []]);
-  assert.deepEqual([st.jobs[optional.key].status, st.jobs[optional.key].sheet.fields, st.jobs[optional.key].sheet.unanswered], ['apply_ready', [], []]);
+  assert.deepEqual([st.jobs[optional.key].sheet.fields, st.jobs[optional.key].sheet.unanswered], [[], []]);
   assert.equal(st.approvals[want.key], undefined, 'the yes was for the old form');
   assert.equal(((J('start', 'status').json.upkeep || {}).todo || []).some((t) => t.id === 'old_pay'), false, 'done once');
   // the filled one is not filled and sent a second time: the person says what became of it
@@ -205,12 +205,15 @@ test('an install from before: the old pay stays saved until the main session put
   assert.deepEqual([again.unknownSend, again.fillReady, again.status, again.needsWriting], [undefined, null, 'shortlisted', true]);
 });
 
+// The writer reads the forms that wait for it.
+const writer = (forms) => { const file = path.join(home, 'forms.json'); fs.writeFileSync(file, JSON.stringify(writerSays(forms))); J('write-prompt', '--round'); assert.equal(J('write-result', '--round', '--result', file, ...partId(home)).code, 0); };
+
 test('an install from before: a form that was half filled or had a yes is filled again after a new yes, under field ids; what was sent, and facts and answers, stay', () => {
   reset();
   writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera', email: 'ana@example.test' }, eeoText: 'Decline.' });
   const WHY = 'Why us?';
   const at = new Date().toISOString();
-  const beta = oldJob({ key: 'https://boards.greenhouse.io/beta/jobs/8', company: 'Beta', status: 'apply_ready', fit: 90, questions: [{ label: 'Email', required: true, type: 'input_text' }, { label: WHY, required: true, type: 'textarea' }], drafts: { [WHY]: 'Small teams.' }, mappedAt: at, fieldMap: fieldMapOf({ Email: 'email', [WHY]: 'none' }),
+  const beta = oldJob({ key: 'https://boards.greenhouse.io/beta/jobs/8', company: 'Beta', status: 'apply_ready', fit: 90, questions: [{ label: 'Email', required: true, type: 'input_text' }, { label: WHY, required: true, type: 'textarea' }], drafts: { [WHY]: 'Small teams.' }, form: formRead({ Email: 'email', [WHY]: 'none' }),
     inFlight: { at, host: 'boards.greenhouse.io', mode: 'attended', submit: true, sheetHash: 'old' }, sheet: { hash: 'old', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: 'Email', value: 'ana@example.test', tag: 'fact', required: true }, { label: WHY, value: 'Small teams.', tag: 'new_writing', required: true }] } });
   const gone = oldJob({ key: 'https://boards.greenhouse.io/gone/jobs/9', company: 'Gone', status: 'submitted', sheet: { ...beta.sheet } });
   store.updateState((s) => { s.jobs = { [beta.key]: beta, [gone.key]: gone }; s.approvals = { [beta.key]: { sheetHash: 'old' }, [gone.key]: { sheetHash: 'old' } }; s.applications = [{ key: gone.key, at }]; s.batch = { mode: 'attended', openedAt: at, touchedAt: at, denied: [] }; });
@@ -218,8 +221,9 @@ test('an install from before: a form that was half filled or had a yes is filled
   assert.equal(J('may-submit', beta.key, 'old').code, 4, 'nothing goes out');
   const st = store.loadState();
   const j = st.jobs[beta.key];
-  assert.deepEqual([j.status, j.inFlight, st.approvals[beta.key]], ['apply_ready', null, undefined]);
-  assert.deepEqual(j.sheet.fields.map((f) => [Boolean(f.id), f.label, f.value]), [[true, 'Email', 'ana@example.test'], [true, WHY, 'Small teams.']], 'the answers moved with their fields');
+  assert.deepEqual([j.status, j.needsWriting, j.inFlight, st.approvals[beta.key]], ['shortlisted', true, null, undefined], 'the writer reads the old form once');
+  writer({ [beta.key]: { Email: ['email'], [WHY]: [null, 'Small teams.'] } });
+  assert.deepEqual(store.loadState().jobs[beta.key].sheet.fields.map((f) => [Boolean(f.id), f.label, f.value]), [[true, 'Email', 'ana@example.test'], [true, WHY, 'Small teams.']]);
   assert.deepEqual([st.jobs[gone.key].status, st.applications.length, st.approvals[gone.key].sheetHash], ['submitted', 1, 'old'], 'what went out is untouched');
   assert.equal(readProfile().facts.email, 'ana@example.test');
   assert.match(J('start', 'status').json.upkeep.notes, /yes/, 'the person hears that it waits for a new yes');
@@ -246,9 +250,10 @@ test('an install from before: a form past its last check with no result is told 
   assert.equal(J('unpark', beta.key).code, 0);
   J('batch', 'open');
   assert.equal(J('apply', 'next', '--all').json.handout, null, 'the old yes covers nothing');
+  J('batch', 'close');
+  writer({ [beta.key]: { Email: ['email'] } });
   const { approvals, jobs } = store.loadState();
   assert.deepEqual([approvals, jobs[beta.key].sheet.fields.map((f) => [Boolean(f.id), f.value])], [{}, [[true, 'ana@example.test']]]);
-  J('batch', 'close');
 });
 
 const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');

@@ -12,18 +12,18 @@ const OWN_SITE = ", on the company's own site";
 export const AUTO_ALLOW = ['terms', 'answers'];
 export const AUTO_DEFAULT = ['terms'];
 export const allows = (profile = {}, what) => profile.applyMode === 'auto_no_new' && (profile.autoAllow || []).includes(what);
-// What sending automatically does with pay, whatever they picked: the pay comes from their own instructions, and an unclear one waits.
-export const PAY_SENDS = "I can send a pay answer based on your instructions without asking again. If it's unclear, I'll hold that application and keep going.";
+// What sending automatically does with an answer that comes from the person's own words, whatever they picked. An unclear one waits.
+export const FROM_THEIR_WORDS = "I can send answers that come from what you told me, like pay, visa or relocation, without asking again. If one is unclear, I'll hold that application and keep going.";
 const ALONE = 'send every job that fits what you told me on my own';
-// Those permissions in words, as every screen says them: what it also does (`also` follows ALONE), then the pay and what waits for the
+// Those permissions in words, as every screen says them: what it also does (`also` follows ALONE), then those answers and what waits for the
 // person (`rest`, whole sentences).
 export const permits = (allow = []) => {
   const terms = allow.includes('terms');
   const answers = allow.includes('answers');
-  const waits = answers ? (terms ? '' : ' Legal checkboxes wait for your approval.') : terms ? ' Other new answers I write wait for your approval.' : ' Legal checkboxes and other new answers I write wait for your approval.';
+  const waits = answers ? (terms ? '' : ' Legal checkboxes wait for your approval.') : terms ? ' Texts I write, like "Why us?", wait for your approval.' : ' Legal checkboxes and texts I write, like "Why us?", wait for your approval.';
   return {
     also: answers ? `, with answers I write${terms ? ', and tick the legal checkboxes for you' : ''}` : terms ? ' and tick the legal checkboxes for you' : '',
-    rest: `${PAY_SENDS}${waits}`,
+    rest: `${FROM_THEIR_WORDS}${waits}`,
   };
 };
 export const MODES = {

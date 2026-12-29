@@ -77,12 +77,12 @@ if (reviewed.length) {
 
 // Ready postings: the form read and checked, one drafted answer, waiting for the person's yes.
 const QUESTIONS = [{ id: 'first_name', label: 'First Name', required: true, type: 'input_text' }, { id: 'last_name', label: 'Last Name', required: true, type: 'input_text' }, { id: 'email', label: 'Email', required: true, type: 'input_text' }, { id: 'resume', label: 'Resume/CV', required: true, type: 'input_file' }, { id: 'why', label: 'Why do you want to work here?', required: true, type: 'textarea', maxLength: 400 }];
-const FIELD_MAP = { first_name: { source: 'first_name' }, last_name: { source: 'last_name' }, email: { source: 'email' }, resume: { source: 'resume' }, why: { source: 'none' } };
+const FORM = (company) => ({ ...Object.fromEntries(['first_name', 'last_name', 'email', 'resume'].map((is) => [is, { is, from: 'ask' }])), why: { from: 'wrote', answer: `I have built payment and data services in Go and Python for years, and ${company} is where I want to do that next.` } });
 const PAY = { id: 'pay', label: 'Desired annual base salary (CAD)', required: true, type: 'input_text' };
 for (const id of [...ids(o.ready), ...ids(o.pay)]) {
   const p = byId(id);
   const asksPay = ids(o.pay).includes(id);
-  store.updateState((s) => Object.assign(s.jobs[p.url], { status: asksPay ? 'shortlisted' : 'apply_ready', needsWriting: asksPay, fieldMap: FIELD_MAP, drafts: { why: `I have built payment and data services in Go and Python for years, and ${p.company} is where I want to do that next.` } }));
+  store.updateState((s) => Object.assign(s.jobs[p.url], { status: asksPay ? 'shortlisted' : 'apply_ready', needsWriting: asksPay, form: FORM(p.company) }));
   J('sheet', 'build', p.url, '--questions', file('questions.json', asksPay ? [...QUESTIONS, { ...PAY, label: p.payLabel || PAY.label }] : QUESTIONS));
   if (!asksPay) J('sheet', 'check', p.url);
 }
