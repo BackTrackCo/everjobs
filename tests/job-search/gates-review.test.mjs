@@ -359,3 +359,11 @@ test('J status says what is taken in the period of Most', () => {
   h.ready('a'); h.send('a');
   assert.equal(h.must('status').sent.taken, 1);
 });
+
+test('"it did not go out" is taken with the key of the job', () => {
+  const h = home(); h.ready('a');
+  const s = h.begin('a');
+  h.check('a', s);
+  assert.equal(h.result(s.step, 'unknown').ok, true);
+  h.must('result', 'a', 'not_sent', '--person', 'It did not go out');
+});

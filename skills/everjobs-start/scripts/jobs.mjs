@@ -518,7 +518,7 @@ const commands = {
     if (old && late && late.end?.step !== id && late.end?.outcome !== 'sent') late.end = { step: id, at: old.at, checkedAt: old.checked ? old.at : null, outcome: old.outcome };
     // A helper that clicked submit on a filled page all the same: it went out without an ok.
     for (const x of jobs) if (x.filled?.step === id && !person && ['sent', 'unknown'].includes(said)) { x.end = { step: id, at: x.filled.at, checkedAt: null }; end(state, x, { outcome: said, words, now }); return done(x); }
-    j = jobs.find((x) => x.end && x.end.step === id && !x.step);
+    j = jobs.find((x) => !x.step && x.end && (x.end.step === id || (person && said !== 'sent' && x.key === id)));
     if (j) {
       const was = j.end.outcome;
       if (was === said) return done(j, { already: true });
