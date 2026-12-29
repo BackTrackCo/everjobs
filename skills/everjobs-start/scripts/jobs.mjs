@@ -386,6 +386,7 @@ const commands = {
       const j = jobOf(state, Object.hasOwn(state.jobs, ref) ? ref : ref.replace(/#[^#]*$/, ''));
       if (o.withdraw) { delete j.ok; delete j.before?.yes; j.askFirst = true; return { key: j.key, ...(gone(j) ? { withdrawn: false, outcome: gone(j) } : { withdrawn: true }) }; } // it does not go alone after they took the yes back
       if (o.again) {
+        if (j.end?.outcome === 'unknown') return { key: j.key, ok: false, why: 'unknown', say: `Nobody can tell if this application went out, so it is not tried again. When they looked and it did not: J result ${j.end.step} not_sent --person "<their words>".` };
         if (j.filled) { unstage(j.filled.upload); delete j.filled; return { key: j.key, again: true }; } // the tab is gone
         if (!j.stop) return { key: j.key, ok: false, why: 'no_stop' };
         if (j.stop.kind === ORDERS.why) (j.heard ||= []).push({ quote: flat(j.stop.words) || NO_QUOTE, words: o.words }); // the same words on the page do not stop it again
