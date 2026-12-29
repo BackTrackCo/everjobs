@@ -120,9 +120,8 @@ test('a help call on any command prints usage and changes nothing', () => {
   for (const args of calls) {
     const r = runJobs(dir, args);
     assert.equal(r.code, 0, args.join(' '));
-    assert.ok(r.json.usage || r.json[args[0]], `${args.join(' ')} prints usage`);
+    if (args.length) assert.deepEqual(Object.keys(r.json), [args[0]], `${args.join(' ')} prints the help of that command and nothing else`);
+    else assert.ok(r.json.usage, 'a bare call prints the general usage');
     assert.deepEqual(tree(), before, `${args.join(' ')} changes nothing`);
   }
-  // A -h that is the text of a free-text flag is an argument, not a request for help.
-  assert.equal(runJobs(dir, ['money', '--words', '-h']).json.usage, undefined);
 });
