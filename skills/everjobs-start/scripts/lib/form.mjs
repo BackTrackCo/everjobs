@@ -4,7 +4,7 @@ import path from 'node:path';
 import { hashOf, home, readOr, Refused, resumeText, sha } from './store.mjs';
 import { flat, hasWords } from './block.mjs';
 import { draftProblems } from './draft.mjs';
-import { isNever, isPage, hostsOf, postingOf } from './sites.mjs';
+import { isNever, isPage, hostsOf, postingOf, companyKey } from './sites.mjs';
 
 // What a field is, the strictest first. The reader and the writer both name it, and the stricter name counts. `by` lists what may answer it.
 const KINDS = {
@@ -13,6 +13,7 @@ const KINDS = {
   legal: ['agree', 'decline', 'words', 'today', 'none'],
   demographic: ['words', 'today', 'none'],
   work_right: ['words', 'none'],
+  other_pay: ['words', 'none'],
   pay: ['words', 'none'],
   attest: ['agree', 'words', 'today', 'none'],
   file: ['resume', 'letter', 'none'],
@@ -20,9 +21,10 @@ const KINDS = {
   open: ['words', 'found', 'written', 'none'],
 };
 const ORDER = Object.keys(KINDS);
-const GUARDED = ['private', 'ai_use', 'legal', 'demographic', 'work_right', 'pay'];
+const GUARDED = ['private', 'ai_use', 'legal', 'demographic', 'work_right', 'other_pay', 'pay'];
 // These hold only on the person's own document: no resume says them.
-const OWN_WORDS = ['ai_use', 'legal', 'demographic', 'pay'];
+const OWN_WORDS = ['ai_use', 'legal', 'demographic', 'other_pay', 'pay'];
+const isPay = (kind) => kind === 'pay' || kind === 'other_pay';
 // This word pattern only ever stops: ID numbers, birth dates, bank details and passwords.
 const PRIVATE = /\b(ssn|social security|social insurance|national insurance|sort code|national id|government id|passport|driver'?s? licen[cs]e|date of birth|birth ?date|birthday|\bdob\b|bank (account|name|details?|information)|routing number|account number|iban|password|tax id)\b|\bid number\b|\bid card\b|(?<![\p{L}\p{N}])(cpf|rg)(?![\p{L}\p{N}])/iu;
 
@@ -59,7 +61,7 @@ export function makeForm(job, url, list) {
     const kind = PRIVATE.test(asked(f)) || PRIVATE.test(f.label) ? 'private' : kindIn([f.kind, file && 'file', (job.named || {})[asked(f)]]);
     // What a box stands for is kept in full: the person must be able to see later what was agreed to in their name.
     if ((isBox(f) || ['legal', 'attest'].includes(kind)) && !f.text) throw new Refused('text_not_given', 'Give `text`: all the words on the page that this box or agreement stands for, not only its label.', { label: f.label });
-    if (![true, false, kind === 'pay' && !f.options.length && !isBox(f) ? null : undefined].includes(f.number)) throw new Refused('number_not_said', 'Set `number`: true when this field takes an amount or a count, false when it takes words.', { label: f.label });
+    if (![true, false, isPay(kind) && !f.options.length && !isBox(f) ? null : undefined].includes(f.number)) throw new Refused('number_not_said', 'Set `number`: true when this field takes an amount or a count, false when it takes words.', { label: f.label });
     return { id, label: f.label, ...(f.text ? { text: f.text } : {}), ...(f.number === undefined ? {} : { number: f.number }), ...(f.parent ? { parent: String(f.parent) } : {}), nth: f.nth, required: f.required, type: f.type || 'input_text', options: f.options, ...(f.maxLength ? { maxLength: f.maxLength } : {}), ...(kind ? { kind } : {}) };
   });
   return { url, hosts: hostsOf(url), fields, hash: hashOf([url, fields]) }; // the yes of the person covers the page too
@@ -114,7 +116,7 @@ function answerOne(f, a, text) {
   if (![].concat(value).every((v) => ['string', 'number', 'boolean'].includes(typeof v))) return { bad: 'a value is a text, true, or a list of options' };
   if (['legal', 'attest'].includes(kind) && !f.text) return { again: { [asked(f)]: kind }, bad: 'nobody gave the full text that this stands for. The form has to be read again (J form) with its `text`' };
   // A rule of the person ("the middle of the range") is worked out before it goes into a field that takes a number.
-  const number = !f.options.length && !isBox(f) && (f.number ?? kind === 'pay');
+  const number = !f.options.length && !isBox(f) && (f.number ?? isPay(kind));
   if (number && !/\d/.test([].concat(value).join(' '))) return { bad: 'this field takes a number: work it out from the person\'s words, or use none and ask' };
   if (by === 'written' && f.options.length) return { bad: 'a choice is not an open question: quote the words that decide it, or use none' };
   if (by === 'decline' && f.required === false) return { bad: 'an optional box stays empty (none)' };
@@ -126,6 +128,8 @@ function answerOne(f, a, text) {
   // Pay by a rule: `posting` quotes the figures of the posting that the number was worked out from.
   const worked = kind === 'pay' && by === 'words' && a.posting !== undefined;
   if (worked && !(MONEY.test(a.posting) && hasWords(flat(text.posting), a.posting))) return { bad: 'posting quotes the words of the posting that hold its pay figures' };
+  // Current or past pay, their lowest, a range: asked for each job, so the words that answer it name the company of this one.
+  if (kind === 'other_pay' && by === 'words' && !` ${companyKey({ company: a.words })} `.includes(` ${text.employer} `)) return { bad: 'this pay question is answered for this job alone: quote words that they gave for it, which name the company, else use none and ask' };
   if (quoted) {
     const places = by === 'found' ? ['found'] : OWN_WORDS.includes(kind) ? ['document'] : ['document', 'resume'];
     if (!places.some((p) => hasWords(text[p], a.words))) return { bad: `these words are not in the ${by === 'found' ? 'record of where this job was found' : places.join(' or the ')}: ${JSON.stringify(a.words ?? null)}` };
@@ -151,7 +155,7 @@ export function makeAnswers(job, given, text, resume, { place = null, showFirst 
   const { fields } = job.form;
   const stray = given.find((a) => !a || !fields.some((f) => f.id === a.id));
   if (stray !== undefined) throw new Refused('unknown_field', 'This form has no such field.', { id: stray && stray.id });
-  const got = fields.map((f) => ({ f, ...answerOne(f, given.findLast((a) => a.id === f.id) || { by: 'none' }, { ...text, found: flat(job.found), whole: readOr(textFile(resume)) || '', posting: [job.desc, job.salary, ...fields.flatMap((x) => [x.label, x.text])].filter(Boolean).join('\n') }) }));
+  const got = fields.map((f) => ({ f, ...answerOne(f, given.findLast((a) => a.id === f.id) || { by: 'none' }, { ...text, employer: companyKey(job), found: flat(job.found), whole: readOr(textFile(resume)) || '', posting: [job.desc, job.salary, ...fields.flatMap((x) => [x.label, x.text])].filter(Boolean).join('\n') }) }));
   const bad = got.filter((g) => g.bad).map((g) => ({ id: g.f.id, label: g.f.label, problem: g.bad }));
   const items = got.flatMap((g) => (g.item ? [g.item] : []));
   if (!resume && items.some((x) => x.by === 'resume')) throw new Refused('no_resume', 'There is no resume on file yet (J resume).');

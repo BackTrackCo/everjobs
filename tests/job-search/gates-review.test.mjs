@@ -465,3 +465,13 @@ test('after a new wish the writer sees the answers that stand, so only what was 
   assert.equal(j.answers.items.find((x) => x.by === 'written').value, WHY);
   assert.equal(j.answers.items.length, j.form.fields.length);
 });
+
+test('current pay is asked for each company, and an answer for one is not used for the next', () => {
+  const h = home({ document: doc({ text: `${FREE}\nMy current salary is 90,000 CAD.\nAt Company a my current salary is 90,000 CAD.` }) });
+  const fields = [...FIELDS, field('now', 'Current base salary', { kind: 'pay', number: true })];
+  const answer = (key, words) => { h.add(key); h.form(key, fields); return h.answers(key, [...ANSWERS, words ? { id: 'now', kind: 'other_pay', by: 'words', value: '90000', words } : { id: 'now', kind: 'other_pay', by: 'none' }]); };
+  assert.match(answer('a', 'My current salary is 90,000 CAD.').bad[0].problem, /for this job alone/);
+  assert.equal(answer('b', 'At Company a my current salary is 90,000 CAD.').ok, false);
+  assert.equal(answer('c', null).waits.length, 1);
+  assert.equal(h.answers('a', [...ANSWERS, { id: 'now', kind: 'other_pay', by: 'words', value: '90000', words: 'At Company a my current salary is 90,000 CAD.' }]).ok, true);
+});
