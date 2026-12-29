@@ -61,17 +61,16 @@ export const itemWords = (reason, n) => { const w = REASON_WORDS[reason] || reas
 
 // ---- the first-run pick and the messages after it ----------------------------------------------------------------------------------
 // The pick message, and nothing else: the numbered jobs (no scores), how many more are saved, and the question. `list` is the frozen list
-// (`pick.shown`), so a job that closed since keeps its number and says so; `jobs` is every job the pick counts (work.mjs pickJobs), so
-// "all" names as many jobs as the keys `J report` gives.
-export function pickMessage(state, list, jobs) {
-  const rest = jobs.slice(list.length);
+// (`pick.shown`), so a job that closed since keeps its number and says so; `rest` is the saved jobs. "All" is the list, never a job the
+// person has not seen.
+export function pickMessage(list, rest) {
   const fits = rest.filter((j) => j.mark === 'fit').length;
   const maybe = rest.filter((j) => j.mark === 'possible').length;
   const L = [list.length === 1 ? 'Done. Here is the job I like most for you:' : `Done. Here are the ${list.length} jobs I like most for you:`];
   list.forEach((j, i) => L.push(`${i + 1}. ${jobLine(j)}`));
   const saved = [fits ? `${fits} more strong fit${fits === 1 ? '' : 's'}` : '', maybe ? `${maybe} possible one${maybe === 1 ? '' : 's'}` : ''].filter(Boolean);
   if (saved.length) L.push('', `${saved.join(' and ')} ${fits + maybe === 1 ? 'is' : 'are'} saved. Ask to see them anytime.`);
-  L.push('', jobs.length === 1 ? 'Should I go after it? Say "yes", or "no".' : `Which ones should I go after? Say "all" for all ${jobs.length}, or name them.`);
+  L.push('', list.length === 1 ? 'Should I go after it? Say "yes", or "no".' : `Which ones should I go after? Say "all" for all ${list.length}, or name them.`);
   return L.join('\n');
 }
 // Nothing passed the check: say so and suggest one change. What most of the skipped jobs were, and the change, are the agent's to fill

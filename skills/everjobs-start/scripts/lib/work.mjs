@@ -264,8 +264,8 @@ export const pickShown = (state) => {
   const shown = ((state.start || {}).pick || {}).shown;
   return shown ? shown.map((k) => state.jobs[k]).filter(Boolean) : pickList(state);
 };
-// Every job the pick counts: the list shown, then the saved ones, one per company and title. `J report` gives their keys.
-export const pickJobs = (state) => { const shown = pickShown(state); const seen = new Set(shown.map(companyTitleKey)); return [...shown, ...pickList(state, Infinity).filter((j) => !seen.has(companyTitleKey(j)))]; };
+// The saved jobs that the list does not show, one per company and title.
+export const pickRest = (state) => { const seen = new Set(pickShown(state).map(companyTitleKey)); return pickList(state, Infinity).filter((j) => !seen.has(companyTitleKey(j))); };
 // The push once the pick is shown, for a person who stepped away (the push itself is not sent to a person at the terminal).
 export const pickPush = (n) => `${n} job${n === 1 ? '' : 's'} found. Pick the ${n === 1 ? 'one' : 'ones'} you want.`;
 // The pick's end: `how` is picked, none (the person's answer) or no_answer (it lapsed: shown, then a new period began).

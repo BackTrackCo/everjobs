@@ -10,7 +10,7 @@
 - Two changes to your profile at the same moment are both kept: a fact you give while your resume link loads is no longer lost.
 - Ask for "6 jobs for now" and only this round changes: later rounds keep your number, or the usual 5.
 - With no saved number, the first round takes up to 20 jobs and each round after it up to 5 (not 24 and 8), and hiring managers start at the 5 best jobs each week (not 8). The setup choices are 20 and 5, 40 and 10, and 80 and 20. A saved number stays. Applications still go in sets of 8.
-- Setup starts with your resume, with no checks before it, and asks nothing you already answered. The jobs come in one list when the search is done, each with its link and a short reason.
+- Setup starts with your resume, with no checks before it, and asks nothing you already answered. The jobs come in one list when the search is done, each with its link and a short reason, and "all" means the jobs you see there.
 - Setup offers freelance and contract work, off unless you ask for it, and no question about it comes later. Ask for it at any time.
 - A form that is filled, or that stopped for you (a login, a missing fact), no longer uses up a place in the next rounds, so new forms keep being prepared, and sending automatically keeps going until your number is sent.
 - The watcher no longer wakes your session every 20 minutes for the same unchanged work.

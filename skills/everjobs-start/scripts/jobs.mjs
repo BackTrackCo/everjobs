@@ -13,7 +13,7 @@ import { READ_POST_MAX, chunkCalls, evenGroups, packGroups } from './lib/postinf
 import { reviewPerson, roleOf, verdictStale, wantsForm, wantsVersion } from './lib/wants.mjs';
 import { guardHits, guardNear, guardOf, nearHold } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
-import { markShown, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
+import { markShown, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickRest, pickShown, gettingReady } from './lib/work.mjs';
 import { applyForms, checkJobSheet, prepareInCode, rereadForms, syncReferralState } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
@@ -453,6 +453,12 @@ function dropFeature(s, feature) {
   const next = runningFeatures(s).filter((f) => f !== feature);
   s.money = { ...m, features: next, featuresAt: { ...(m.featuresAt || {}), [feature]: new Date().toISOString() }, ...(feature === 'sources' ? { sourcesOff: true } : {}) };
 }
+// The message that ends setup: what everjobs understood, and that it is looking now.
+function setupSay() {
+  const st = loadState();
+  const profile = readProfile();
+  return qs.planSay({ profile, overlay: loadOverlay(), first: true, pick: Boolean((st.start || {}).pick), testForm: profile.applyMode === 'auto_no_new' && !dryRunDone(st), reminder: qs.rcReminder({ rc: st.rc || 'unknown', pushSent: st.pushSent === true, settings: pushSettings() }) });
+}
 // The payment for the paid extras a pick just turned on: the install or the fund step is printed for the parent. The amount is for `features`; the limits a fresh install sets are Job Search's own,
 // sized for every feature that runs. When it needs a payment, the search goes on with the free sources and the paid ones join once J tenjin
 // says ready; `state.tenjinSetup` lets J tenjin say once if the payment did not finish.
@@ -607,14 +613,15 @@ const commands = {
       const { features, unrecognized } = parseFeatures(words);
       if (unrecognized.length) return out({ error: `not a feature ID: ${unrecognized.join(', ')}; nothing was recorded`, why: 'not_ids', next: 'pass the IDs of the picked options: "More job sources" is sources, "Hiring managers" is contacts, "Better writing" is writing. For typed text, pass only the features the person picked, never one they declined; if the answer is unclear, ask them once' }, 2);
       const now = Date.now();
-      if (!features.length) {
-        updateState((s) => { s.money = { ...moneyOf(s), answer: 'free', answeredAt: new Date(now).toISOString(), noDay: dayOf(now), features: [], sourcesOff: false, amount: null }; s.tenjinSetup = null; clearQueuedLookups(s); });
-        return out({ recorded: 'none', features: [], next: 'the free search runs' });
-      }
       // The setup pick comes before the first search, so the free search starts right after it; a later pick ("add paid extras") says only that the extras join.
       const searchNow = !hasChoice(loadState());
+      if (!features.length) {
+        updateState((s) => { s.money = { ...moneyOf(s), answer: 'free', answeredAt: new Date(now).toISOString(), noDay: dayOf(now), features: [], sourcesOff: false, amount: null }; s.tenjinSetup = null; clearQueuedLookups(s); });
+        return out({ recorded: 'none', features: [], ...(searchNow ? { say: setupSay(), next: 'say the `say` as printed, then run the free search' } : { next: 'the free search runs' }) });
+      }
       featureOn(features, { replace: true });
-      return out(payFor(features, { searchNow }));
+      const paid = payFor(features, { searchNow });
+      return out(searchNow ? { say: setupSay(), ...paid, next: `say the \`say\` as printed, then ${paid.next}` } : paid);
     }
     if (sub === 'budget') {
       // After the person turns on a feature that spends more: print the raise (if any) for the parent to run in this attended turn.
@@ -1209,7 +1216,7 @@ const commands = {
     if (flags['submit-now'] === true) {
       updateState((s) => { for (const k of list) { s.jobs[k].submitNow = { sheetHash: s.jobs[k].sheet.hash, fillRules: fillRulesKey(loadOverlay()), at: new Date().toISOString() }; s.jobs[k].fillOnly = false; bump(s.jobs[k]); } });
       const fin = loadState();
-      return out({ submitNow: list.length, state: `Submitted: none yet. Submitting after one last check: ${[...new Set(list.map((k) => fin.jobs[k].company))].join(', ')}.${fin.chrome === 'off' ? ` Waiting: Claude in Chrome is off in this session. ${CHROME_STEPS}` : ''}`, next: 'start the browser subagent with J apply next --all (fromFilled): it checks the live form again in the filled tab, reads it back, runs J may-submit, then presses submit, or fills again and submits when the tab is gone' });
+      return out({ submitNow: list.length, state: `Submitting after one last check: ${[...new Set(list.map((k) => fin.jobs[k].company))].join(', ')}.${fin.chrome === 'off' ? ` Waiting: Claude in Chrome is off in this session. ${CHROME_STEPS}` : ''}`, next: 'start the browser subagent with J apply next --all (fromFilled): it checks the live form again in the filled tab, reads it back, runs J may-submit, then presses submit, or fills again and submits when the tab is gone' });
     }
     // "Fill it, I submit": the yes for that sheet hash, with fill-only on for these jobs only (the existing fill-only path).
     if (flags['fill-only'] === true) updateState((s) => { for (const k of list) { s.jobs[k].fillOnly = true; bump(s.jobs[k]); } });
@@ -1670,7 +1677,7 @@ const commands = {
     const s = loadState();
     const all = flags.all === true;
     // While the first-run pick waits for the person, the report is the pick and nothing else rides on it: the jobs, how many more are
-    // saved, and the question, with the key of every job it counts for `J keep`. The list is saved the first time it is shown, so its
+    // saved, and the question, with the keys for `J keep`: the jobs shown, and apart from them the saved ones. The list is saved the first time it is shown, so its
     // numbers stay fixed. Nothing that passed the check: say so and suggest one change. `J report --all` still gives the full report.
     if (!all && pickPending(s)) {
       const list = pickShown(s);
@@ -1679,8 +1686,8 @@ const commands = {
         const pick = st.start.pick;
         if (!pick.shown) Object.assign(pick, { shown: list.map((j) => j.key), shownAt: new Date().toISOString() });
       });
-      const jobs = pickJobs(s);
-      return out({ say: pickMessage(s, list, jobs), keys: jobs.map((j) => j.key) });
+      const rest = pickRest(s);
+      return out({ say: pickMessage(list, rest), keys: list.map((j) => j.key), saved: rest.map((j) => j.key) });
     }
     const money = moneyLines(s, readProfile(), loadOverlay(), Date.now());
     const writerLines = writingLines(s);
@@ -2173,7 +2180,7 @@ const commands = {
   },
 
   // The start: the resume (a file, a link or the text), then two plain messages (`J ask plan`: the quick questions, then what the skill
-  // can do and how many jobs), then `J start record`. Its `say` is the message after setup, with the `/rc` tip. Remote Control is not a question.
+  // can do and how many jobs), then `J start record`. The message after setup, with the `/rc` tip, comes with the money choice (setupSay). Remote Control is not a question.
   start([sub, ...rest], flags) {
     const profile = readProfile();
     const st = loadState();
@@ -2191,8 +2198,9 @@ const commands = {
             ? 'before any search, make the money choice once (J ask money, then J money pick <features>), then run the search (J search facts if paid sources are on, else J search plan) and the report, and tell the person whether the loop is running'
             : 'run J tenjin, make the money choice once if unanswered, then plan the search round (J search facts) if ready with paid sources on (else run free search via J search plan) and the report, and tell the person whether the loop is running';
       // A saved plan is shown once at the start of a session, as information: no question, no wait. The lines come from what setup recorded.
+      // Not in the first run: until the first list was shown, the person has just said it, and `J money pick` says it back.
       const unattendedNow = flags.unattended === true || (batch.isActive() && batch.batchMode() === 'unattended');
-      const showPlan = !missing.length;
+      const showPlan = !missing.length && Boolean(st.lastReportAt || ((st.start || {}).pick || {}).shownAt);
       const planLines = showPlan ? qs.savedPlanFacts(profile, loadOverlay()) : null;
       const planNext = showPlan
         ? (unattendedNow
@@ -2289,16 +2297,16 @@ const commands = {
     const loop = loopStatus(stAfter, []);
     const auto = mode === 'auto_no_new';
     const consentNow = auto ? consentStatus(stAfter) : null;
-    // What the person reads after setup (after the money choice), or after a later change: what everjobs understood, in their words. The
-    // yes to the offer to send on their own gets the way's own line.
+    // What the person reads after setup, or after a later change: what everjobs understood, in their words. Setup's own comes with the last
+    // answer, the money choice (`J money pick`), where it is said. The yes to the offer to send on their own gets the way's own line.
     const testForm = auto && !dryRunDone(stAfter);
-    const say = fromOffer ? MODES.auto.back({ pick: null, testForm, allow: nextProfile.autoAllow }) : qs.planSay({ profile: nextProfile, overlay, first, pick: first ? !noPick : null, testForm, reminder: first ? qs.rcReminder({ rc: st.rc || 'unknown', pushSent: st.pushSent === true, settings: pushSettings() }) : null });
+    const say = first ? (hasChoice(stAfter) ? setupSay() : null) : fromOffer ? MODES.auto.back({ pick: null, testForm, allow: nextProfile.autoAllow }) : qs.planSay({ profile: nextProfile, overlay, testForm });
     // An auto mode whose consent is off (taken back) sends nothing on its own until the rules are shown back.
     const rulesBack = auto && !consentNow.ok ? ', then show back what sending automatically does for a clear yes, then J consent record unattended (references/apply.md, "Sending automatically"): nothing goes out on its own until then' : '';
     const next = (first
-      ? `Do not stop after recording start choices: make the money choice if it is unanswered (J ask money), then say the \`say\` text as printed${rulesBack}, run the first search and J report, and start J watch last (or state manual / schedule loop status in Codex).`
+      ? `Do not stop after recording start choices: ${say ? 'say the `say` text as printed' : 'make the money choice (J ask money), then say the `say` of J money pick as printed'}${rulesBack}, run the first search and J report, and start J watch last (or state manual / schedule loop status in Codex).`
       : `The change is saved. Say the \`say\` line${rulesBack}.`) + (first && noPick ? " There is no pick: mark the task 'You pick the jobs' done." : '');
-    return out({ ...budgetNote(), recorded: { mode, frequency, positions, where, ...(nextProfile.freelance !== undefined ? { freelance: nextProfile.freelance } : {}), ...(auto ? { also: nextProfile.autoAllow || [] } : {}) }, ...(consent ? { consent } : {}), say, loop, next, note: !auto ? 'no consent is needed for this mode' : consentNow.ok ? 'sending automatically is on: the first form it fills on its own waits for the person\'s yes unless 3 applications they okayed already went out (J ask dryrun)' : `sending automatically is off until the rules are shown back and J consent record unattended (${consentNow.reason})` });
+    return out({ ...budgetNote(), recorded: { mode, frequency, positions, where, ...(nextProfile.freelance !== undefined ? { freelance: nextProfile.freelance } : {}), ...(auto ? { also: nextProfile.autoAllow || [] } : {}) }, ...(consent ? { consent } : {}), ...(say ? { say } : {}), loop, next, note: !auto ? 'no consent is needed for this mode' : consentNow.ok ? 'sending automatically is on: the first form it fills on its own waits for the person\'s yes unless 3 applications they okayed already went out (J ask dryrun)' : `sending automatically is off until the rules are shown back and J consent record unattended (${consentNow.reason})` });
   },
   // The payload for Claude Code's question tool, so the questions are asked as choices, never as a list in prose.
   ask([kind], flags) {

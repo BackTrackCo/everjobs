@@ -88,6 +88,8 @@ const fresh = (p = profile) => {
   for (const x of ov.loadOverlay().rules) J('rules', 'remove', x.id);
   J('profile', 'set', JSON.stringify(p));
 };
+// Setup's last answer, the money choice, gives the message that says it all back.
+const sayBack = () => J('money', 'pick', 'none').json.say;
 const record = (...extra) => J('start', 'record', '--frequency', 'daily', '--catch-up', '20', '--per-round', '5', '--where', 'employer', ...extra);
 
 test('the cities a new setup saves in places reach the free search: the web queries, the daily search item and the YC place', async () => {
@@ -116,12 +118,22 @@ test('a role saved while setup still asks its questions makes no search due: the
   }
 });
 
+test('the message that ends setup comes once, with the money choice that comes right before the search', () => {
+  for (const pick of ['none', 'sources']) {
+    fresh({ ...profile, resumeText: 'x' });
+    assert.equal(record('--mode', 'attended').json.say, undefined, 'the card is still open: nothing is looking yet');
+    assert.match(J('money', 'pick', pick).json.say, /Berlin[^]*Looking now/, pick);
+    assert.equal(J('money', 'pick', pick).json.say, undefined, 'a later pick is not setup');
+    assert.doesNotMatch(record('--mode', 'fill_only').json.say, /Looking now/, 'nor is a later change');
+  }
+});
+
 test('freelance work is off unless they ask for it in setup; then it is searched and said back', () => {
   for (const [said, on] of [[null, false], ['also', true], ['only', true]]) {
     fresh({ ...profile, resumeText: 'x' });
     if (said) J('freelance', 'set', said);
-    assert.equal(/freelance/.test(record('--mode', 'attended').json.say), on, String(said));
-    J('money', 'pick', 'none');
+    record('--mode', 'attended');
+    assert.equal(/freelance/.test(sayBack()), on, String(said));
     assert.equal(/freelance/.test(JSON.stringify(J('search', 'plan').json.queries)), on, String(said));
   }
 });
@@ -140,13 +152,15 @@ test('Send automatically: J ask auto is one short card whose answer is the saved
   fresh({ ...profile, resumeText: 'x' });
   const none = record('--mode', 'auto_no_new');
   assert.deepEqual([J('profile', 'get').json.autoAllow, none.json.recorded.also], [undefined, []], 'no answer saved: neither, as sending automatically was on main');
-  says([], none.json.say, 'no autoAllow');
-  for (const [picks, on] of [['Keep that', ['terms']], ['Also send my answers', ['terms', 'answers']], ['Ask me about terms too', []], ['Also send my answers + Ask me about terms too', ['answers']]]) {
+  says([], sayBack(), 'no autoAllow');
+  assert.equal(J('start', 'status').json.plan, undefined, 'in the first run the say-back alone says it: no saved plan before the first list');
+  store.updateState((st) => { st.lastReportAt = new Date().toISOString(); });
+  for (const [picks, on] of [['nothing ticked', ['terms']], ['Also send my answers', ['terms', 'answers']], ['Ask me about terms too', []], ['Also send my answers + Ask me about terms too', ['answers']]]) {
     fresh({ ...profile, resumeText: 'x' });
     const r = record('--mode', 'auto_no_new', '--also', card.json.also[picks]);
     assert.equal(r.code, 0, r.stdout);
     assert.deepEqual(J('profile', 'get').json.autoAllow, on, picks);
-    for (const text of [r.json.say, J('start', 'status').json.plan.find((l) => l.startsWith('Applying:'))]) says(on, text, picks);
+    for (const text of [sayBack(), J('start', 'status').json.plan.find((l) => l.startsWith('Applying:'))]) says(on, text, picks);
   }
   assert.deepEqual(record('--mode', 'auto_no_new').json.recorded.also, ['answers'], 'a record that does not name them keeps them');
   for (const bad of [['--mode', 'attended', '--also', 'terms'], ['--mode', 'auto_no_new', '--also', 'everything']]) assert.equal(record(...bad).code, 2, bad.join(' '));

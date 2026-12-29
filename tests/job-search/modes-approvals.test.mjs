@@ -41,7 +41,7 @@ test('the approval page sends, changes or skips that one job; J approve --fill-o
   assert.equal(s.jobs[a.key].fillOnly, true);
   assert.equal(s.jobs[b.key].fillOnly, undefined, 'other jobs are unchanged');
   J('ask', 'approval', '--key', b.key);
-  assert.match(J('approve', b.key).json.state, /^Submitted: none\. Applying next: Co2\.$/);
+  assert.match(J('approve', b.key).json.state, /^Applying next: Co2\.$/);
   const c = ready(3); const d = ready(4);
   store.updateState((st) => { st.jobs[c.key] = c; st.jobs[d.key] = d; });
   J('ask', 'approve');

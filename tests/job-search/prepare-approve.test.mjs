@@ -51,7 +51,7 @@ test('attended: a missing fact is asked inside the approval, with its fixed answ
   assert.equal(ask2.record[qs.SEND_IT], `J approve ${j.key}`);
   const ok = J('approve', j.key);
   assert.equal(ok.code, 0, ok.stdout);
-  assert.match(ok.json.state, /^Submitted: none\. Applying next: /);
+  assert.match(ok.json.state, /^Applying next: /);
   const s = store.loadState();
   assert.equal(s.jobs[j.key].status, 'apply_ready');
   assert.notEqual(s.jobs[j.key].sheet.hash, before);

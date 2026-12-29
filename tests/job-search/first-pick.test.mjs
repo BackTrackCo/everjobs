@@ -46,12 +46,12 @@ test('while the pick waits nothing is prepared, and the report is the pick alone
   assert.equal(J('work', '--commit').code, 0);
   assert.deepEqual(worked(), [], 'neither the watcher\'s prepare pass nor J work prepares a job');
   assert.throws(() => store.applyOps([{ op: 'transition', key: key(1), to: 'shortlisted' }]), /keep/);
-  const { say: out, keys } = J('report').json;
+  const { say: out, keys, saved } = J('report').json;
   assert.deepEqual(listed(out).map((l) => l.split(',')[0]), ['1. [Co1', '2. [Co2', '3. [Co3', '4. [Co4', '5. [Co5', '6. [Co6'], 'best first, six');
   assert.ok(out.includes(`1. [Co1, Engineer 1](${key(1)}) · Berlin · $150K–$180K\n   - Go, 5 years\n2. `), `the link, the place, the pay and the reason: ${out}`);
   assert.match(out, /^1 more strong fit and 1 possible one are saved\./m, 'the rest are counted, not listed');
-  assert.match(out, /Say "all" for all 8,/);
-  assert.deepEqual(keys, jobs.map((j) => j.key), '"all" names as many jobs as the keys the model can pass: the six shown, then the saved ones');
+  assert.match(out, /Say "all" for all 6,/);
+  assert.deepEqual([keys, saved], [jobs.slice(0, 6).map((j) => j.key), jobs.slice(6).map((j) => j.key)], '"all" is the six shown; the saved ones have their keys apart');
   assert.doesNotMatch(out, /Contacts:|referral|Tenjin|Loop:|Job Search report/, 'nothing else rides on the pick');
 });
 

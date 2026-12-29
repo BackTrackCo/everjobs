@@ -99,10 +99,12 @@ A few quick ones before I start:
 2. Where would you need a visa or sponsorship?
 3. Anything else? Pay, company size, things to skip?
 
-I can also look for freelance or contract work. Let me know if you want that.`;
+I can also look for freelance or contract work, optionally. Let me know if you want that.
+
+You can bring your own job skills or notes at any time.`;
 // What each `--mode` means, numbered as the message lists it, so a number names one. The agent reads the answer in the person's own words.
 const PLAN_MODES = Object.fromEntries(MODE_ORDER.map((k, i) => [RECORD_MODE[k], `${i + 1}. ${MODES[k].say()}`]));
-const PLAN_NEXT = 'references/setup.md steps 4 and 5: `first`, then `second`, then `record`.';
+const PLAN_NEXT = 'references/setup.md steps 4 and 5';
 // What a stored positions rule says in words, for the saved plan (an imported or earlier rule is shown, never replaced by the default).
 const positionsWords = (rule) => {
   const v = rule && rule.value;
@@ -191,16 +193,15 @@ export function planSay({ profile = {}, overlay = { rules: [] }, pick = null, te
   return first ? `${line}\n\n${SEARCHING_LINE}${reminder ? ` ${reminder}` : ''}` : line;
 }
 // After the person picks Send automatically (in setup or as a later change): one short card. Its default answer ticks the legal checkboxes and
-// holds texts the writer wrote; the other two picks change one each and go together. `also` is the `J start record --also` value for each answer.
+// holds texts the writer wrote; its two picks change one each and go together. `also` is the `J start record --also` value for each answer.
 export function autoQuestion() {
   return {
     questions: [q('On my own', `By default, I tick the legal checkboxes on forms for you. ${permits(AUTO_DEFAULT).rest} Want to change that?`, [
-      { label: 'Keep that (Recommended)', description: 'I tick the legal checkboxes. Texts I write wait.' },
       { label: 'Also send my answers', description: 'No yes for texts I write.' },
       { label: 'Ask me about terms too', description: 'Legal checkboxes wait for your approval.' },
     ], true)],
-    also: { 'Keep that': 'terms', 'Also send my answers': 'terms,answers', 'Ask me about terms too': 'none', 'Also send my answers + Ask me about terms too': 'answers' },
-    next: 'record with J start record --also <the value in `also` for their picks>; no tick is "Keep that"; ask once if "Keep that" comes with another pick',
+    also: { 'nothing ticked': 'terms', 'Also send my answers': 'terms,answers', 'Ask me about terms too': 'none', 'Also send my answers + Ask me about terms too': 'answers' },
+    next: 'record with J start record --also <the value in `also` for their picks>',
   };
 }
 export function planPartQuestion(part, opts = {}) {
