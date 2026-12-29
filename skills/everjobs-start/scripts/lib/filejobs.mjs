@@ -6,7 +6,7 @@ import { payOf, splitPlace, strip } from './boards.mjs';
 import { countryNames, pool, titleHas, wordsKey, parseWords, RETRY_AFTER_MS } from './boardsearch.mjs';
 import { FILE_WARNINGS, fileImproves, mergeJobs, normalizeUrl } from './dedupe.mjs';
 import { effectiveProfile } from './overlay.mjs';
-import { INDEX_HOSTS, LIGHT_COLUMNS, openJobFile, readManifest } from './jobindex.mjs';
+import { INDEX_HOSTS, LIGHT_COLUMNS, NO_ZSTD, hasZstd, openJobFile, readManifest } from './jobindex.mjs';
 import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { isNeverAutomated } from './platforms.mjs';
 import { companyTitleKey } from './store.mjs';
@@ -248,12 +248,13 @@ const loadDone = (key, now) => {
 };
 
 // `store(jobs)` writes the jobs of one system and returns the links that are new. `count` reads no link and no text and stores nothing.
-export async function runFileSweep({ words, state, profile, overlay, fetch, now = Date.now(), count = false, store = (jobs) => mergeJobs(state, jobs, new Date(now).toISOString()), onSystems = null }) {
+export async function runFileSweep({ words, state, profile, overlay, fetch, now = Date.now(), count = false, zstd = hasZstd(), store = (jobs) => mergeJobs(state, jobs, new Date(now).toISOString()), onSystems = null }) {
   const w = parseWords(words);
   const notes = [];
   const stats = { bytes: 0 };
   const out = { source: FILE_SOURCE, systems: 0, rows: 0, remoteNoCountry: 0 };
   const done = () => ({ ...out, megabytes: Math.round(stats.bytes / 1e5) / 10, ...(notes.length ? { notes } : {}) });
+  if (!zstd) { notes.push(NO_ZSTD); return done(); }
   const manifest = await loadManifest({ fetch, now, notes });
   if (!manifest.systems) return done();
   const systems = fileSystems(Object.keys(manifest.systems));

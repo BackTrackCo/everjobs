@@ -12,7 +12,7 @@ const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const jobsCli = await import('../../skills/everjobs-start/scripts/jobs.mjs');
 const { runFileSweep, rowRule, fileSystems } = await import('../../skills/everjobs-start/scripts/lib/filejobs.mjs');
 const { jobMatches, parseWords, wordsKey } = await import('../../skills/everjobs-start/scripts/lib/boardsearch.mjs');
-const { compressors, openJobFile, zstdIn, zstdPieces } = await import('../../skills/everjobs-start/scripts/lib/jobindex.mjs');
+const { NO_ZSTD, compressors, hasZstd, openJobFile } = await import('../../skills/everjobs-start/scripts/lib/jobindex.mjs');
 const { mergeJobs } = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
 const { heardPhrase } = await import('../../skills/everjobs-start/scripts/lib/sheet.mjs');
 const { searchFacts } = await import('../../skills/everjobs-start/scripts/lib/searchstate.mjs');
@@ -26,7 +26,10 @@ const reset = () => { fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-se
 const BOX = { title: ['product manager'], place: ['austin'], remote: true, country: ['US'] };
 
 // One sweep into a state object, as the CLI does it.
-const sweep = (fetch, state, { words = BOX, now = NOW, ...o } = {}) => runFileSweep({ words, state, profile: {}, overlay: empty, fetch, now, ...o });
+// `zstd: true`: the fixtures have no compression, so the sweep's own logic is tested on every Node.
+const sweep = (fetch, state, { words = BOX, now = NOW, ...o } = {}) => runFileSweep({ words, state, profile: {}, overlay: empty, fetch, now, zstd: true, ...o });
+// The command as a session runs it reads ZSTD files, which Node 20 cannot.
+const needsZstd = { skip: !hasZstd() };
 const byCompany = (state) => Object.fromEntries(Object.values(state.jobs).map((j) => [j.company, j]));
 
 test('the systems of the list are read, but not those with a live reader or a job board', async () => {
@@ -201,50 +204,28 @@ test('a board read of the same link takes the file job over and keeps its status
 });
 
 test('the page reader gives what hyparquet gives, from dictionary and plain pages', async () => {
-  // ZSTD pages are read the two ways: with node:zlib, where this Node has it, and with the copy of fzstd
-  const was = zstdIn.zlib;
-  for (const [codec, way] of [['uncompressed', was], ['zstd', was], ['zstd', false]]) {
-    zstdIn.zlib = way;
+  for (const codec of hasZstd() ? ['uncompressed', 'zstd'] : ['uncompressed']) {
     for (const name of ['pages_dict', 'pages_plain']) {
       const fetch = world({ codec, versions: { [name]: 'v' } });
       const file = await openJobFile(name, { fetch });
       const buf = fs.readFileSync(path.join(IDX, `${name}.${codec}.parquet`));
-      const all = await parquetReadObjects({ file: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length), compressors: await compressors() });
+      const all = await parquetReadObjects({ file: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length), compressors: compressors() });
       const rows = [0, 3, 4, 14, 29, 30, 47, 59];
       const got = await file.readRows(rows, ['url', 'company', 'description']);
-      for (const n of rows) assert.deepEqual(got.get(n), { url: all[n].url, company: all[n].company, description: all[n].description ?? null }, `${name} ${codec} ${way} row ${n}`);
+      for (const n of rows) assert.deepEqual(got.get(n), { url: all[n].url, company: all[n].company, description: all[n].description ?? null }, `${name} ${codec} row ${n}`);
     }
   }
-  zstdIn.zlib = was;
 });
 
-// A whole page, a page in pieces and a page read only from its start give the same bytes. A Node with no ZSTD can compress nothing, so
-// the page is saved: `fixtures/zstd/blocks.zst` is `postings` below, made with zlib.zstdCompressSync.
-test('the fzstd copy gives the bytes that node:zlib gives', async () => {
-  const words = 'payments roadmap design team remote salary berlin austin engineer product data support café naïve'.split(' ');
-  let seed = 7;
-  const word = () => { seed = (seed * 48271) % 2147483647; return words[seed % words.length]; };
-  const want = Buffer.from(Array.from({ length: 3000 }, (_, i) => `Posting ${i}: ${Array.from({ length: 14 }, word).join(' ')}.\n`).join(''));
-  const page = fs.readFileSync(path.join(FIX, 'zstd', 'blocks.zst'));
-  const inPieces = async (size, end) => {
-    const stream = await zstdPieces();
-    const parts = [];
-    for (let at = 0; at < end; at += size) parts.push(...await stream.push(page.subarray(at, Math.min(at + size, end)), at + size >= page.length));
-    stream.close();
-    return Buffer.concat(parts);
-  };
-  const was = zstdIn.zlib;
-  for (const way of was ? [true, false] : [false]) {
-    zstdIn.zlib = way;
-    assert.ok(want.equals((await compressors()).ZSTD(page)), `${way} whole`);
-    for (const size of [1000, 7001, page.length]) assert.ok(want.equals(await inPieces(size, page.length)), `${way} pieces of ${size}`);
-    const start = await inPieces(1000, Math.ceil(page.length * 0.6)); // more than two ZSTD blocks in all, so this is at least one
-    assert.ok(start.length >= 128 * 1024 && start.length < want.length && want.subarray(0, start.length).equals(start), `${way} from the start: ${start.length}`);
-  }
-  zstdIn.zlib = was;
+test('a Node with no ZSTD asks for no daily file and says so in one line', async () => {
+  reset();
+  const state = { jobs: {} };
+  const fetch = world();
+  const r = await sweep(fetch, state, { zstd: false });
+  assert.deepEqual([r.notes, fetch.calls.length, Object.keys(state.jobs).length], [[NO_ZSTD], 0, 0]);
 });
 
-test('J boards sweep: the files after the boards, their own search line, and --count', async () => {
+test('J boards sweep: the files after the boards, their own search line, and --count', needsZstd, async () => {
   reset();
   const words = path.join(home, 'w.json');
   fs.writeFileSync(words, JSON.stringify(BOX));
@@ -272,7 +253,7 @@ test('J boards sweep: the files after the boards, their own search line, and --c
 });
 
 // The command as a session runs it: its own process, its exit code, and the state lock as it is.
-test('J boards sweep twice: a sweep that stores no new file job ends and writes its search line', () => {
+test('J boards sweep twice: a sweep that stores no new file job ends and writes its search line', needsZstd, () => {
   const own = tmpHome();
   const env = { ...process.env, HOME: own, TENJIN_SKILLS_DIR: path.join(own, '.tenjin-skills'), NODE_OPTIONS: `--import=${new URL('./helpers/daily-files-preload.mjs', import.meta.url).href}` };
   const box = (name, v) => { const f = path.join(own, name); fs.writeFileSync(f, JSON.stringify(v)); return f; };
@@ -300,7 +281,7 @@ const cities = () => world({ versions: { cities: 'c1' } });
 const JOB = (n) => `https://acme.example.com/jobs/${n}`;
 const stored = (state) => Object.values(state.jobs).map((j) => [j.url, j.city, j.status]).sort();
 
-test('the same title in three cities is three jobs, and turning one down hides only that one', () => {
+test('the same title in three cities is three jobs, and turning one down hides only that one', needsZstd, () => {
   const own = tmpHome();
   const env = { ...process.env, HOME: own, TENJIN_SKILLS_DIR: path.join(own, '.tenjin-skills'), DAILY_FILES: '{"cities":"c1"}', NODE_OPTIONS: `--import=${new URL('./helpers/daily-files-preload.mjs', import.meta.url).href}` };
   const words = path.join(own, 'w.json');

@@ -22,24 +22,16 @@ const SYSTEM = /^[a-z0-9_]+$/;
 export const FOOTER_FETCH = 65536;
 export const INDEX_COLUMNS = ['url', 'title', 'company', 'location', 'country_iso', 'is_remote', 'posted_at', 'is_stale'];
 
-// Node 20 has no ZSTD in node:zlib, so there the copy of fzstd (lib/vendor/fzstd) gives the same bytes. It is loaded only then. A test sets
-// `zstdIn.zlib` to false to read the fzstd way on a newer Node.
-export const zstdIn = { zlib: typeof zlib.zstdDecompressSync === 'function' };
-const fzstd = () => import('./vendor/fzstd/index.mjs');
-
+// Node 20 has no ZSTD in node:zlib: the daily files are off there, and the caller says so in one line. Nothing fails at import time.
+export const hasZstd = () => typeof zlib.zstdDecompressSync === 'function';
+export const NO_ZSTD = 'this Node has no ZSTD (node:zlib), so the daily job file is not read';
 // The `compressors` of hyparquet, for whole pages.
-export async function compressors() {
-  const decompress = zstdIn.zlib ? zlib.zstdDecompressSync : (await fzstd()).decompress;
-  return { ZSTD: (input) => new Uint8Array(decompress(input)) };
-}
+export const compressors = (zstd = hasZstd()) => ({ ZSTD: (input) => { if (!zstd) throw new Error(NO_ZSTD); return new Uint8Array(zlib.zstdDecompressSync(input)); } });
 
-// One ZSTD stream that is taken in pieces: `push(piece, last)` returns the parts of the output that the piece completes.
-export async function zstdPieces() {
+// One ZSTD stream that is taken in pieces: `push(piece)` returns the parts of the output that the piece completes.
+export function zstdPieces() {
+  if (!hasZstd()) throw new Error(NO_ZSTD);
   const out = [];
-  if (!zstdIn.zlib) {
-    const stream = new (await fzstd()).Decompress((b) => out.push(Buffer.from(b.buffer, b.byteOffset, b.length)));
-    return { async push(piece, last) { stream.push(piece, last); return out.splice(0); }, close() {} };
-  }
   const stream = zlib.createZstdDecompress();
   let failed = null;
   stream.on('data', (d) => out.push(d));
@@ -83,8 +75,8 @@ async function remoteFile(url, fetch, stats) {
 }
 
 // Returns {ok, rows, bytes, requests} or {ok:false, reason}. A row is {url, title, company, location, country, remote, posted, stale}.
-// `remote` is true, false or null (a file may not know it). Never throws: a missing file or a changed shape is a reason.
-export async function readJobIndex(host, { fetch = globalThis.fetch, footerFetch = FOOTER_FETCH } = {}) {
+// `remote` is true, false or null (a file may not know it). Never throws: a missing file, a changed shape or no ZSTD is a reason.
+export async function readJobIndex(host, { fetch = globalThis.fetch, zstd = hasZstd(), footerFetch = FOOTER_FETCH } = {}) {
   if (!INDEX_HOSTS.includes(host)) return { ok: false, reason: `no index for ${host}` };
   const stats = { bytes: 0, requests: 0 };
   try {
@@ -94,7 +86,9 @@ export async function readJobIndex(host, { fetch = globalThis.fetch, footerFetch
     const have = new Set((metadata.schema || []).map((s) => s.name));
     const missing = INDEX_COLUMNS.filter((c) => !have.has(c));
     if (missing.length) return { ok: false, reason: `the ${host} file has no column ${missing.join(', ')}` };
-    const raw = await parquetReadObjects({ file, metadata, columns: INDEX_COLUMNS, compressors: await compressors() });
+    // A file with ZSTD pages needs ZSTD from node:zlib. A file with no compression reads on any Node.
+    if (!zstd && metadata.row_groups.some((g) => g.columns.some((c) => c.meta_data && c.meta_data.codec === 'ZSTD'))) return { ok: false, reason: NO_ZSTD };
+    const raw = await parquetReadObjects({ file, metadata, columns: INDEX_COLUMNS, compressors: compressors(zstd) });
     const rows = raw.filter((r) => typeof r.url === 'string' && typeof r.title === 'string').map((r) => ({
       url: r.url, title: r.title, company: r.company || '', location: r.location || '', country: r.country_iso || '',
       remote: typeof r.is_remote === 'boolean' ? r.is_remote : null, posted: r.posted_at ? String(r.posted_at) : null, stale: r.is_stale === true,
@@ -159,7 +153,7 @@ function pageStream(file, { offset, size, codec, keep }) {
       start = reader.offset;
       full = Buffer.allocUnsafe(h.field_2);
       fed = start;
-      if (codec === 'ZSTD') inflate = await zstdPieces();
+      if (codec === 'ZSTD') inflate = zstdPieces();
       return h;
     },
     async upTo(n) {
@@ -168,7 +162,7 @@ function pageStream(file, { offset, size, codec, keep }) {
         const next = have.subarray(fed);
         fed = have.length;
         if (!inflate) { add(next); continue; }
-        for (const part of await inflate.push(next, have.length >= size)) add(part);
+        for (const part of await inflate.push(next)) add(part);
       }
       return body;
     },
@@ -287,7 +281,7 @@ export async function openJobFile(host, { fetch = globalThis.fetch, footerFetch 
   const schema = new Map((metadata.schema || []).map((s) => [s.name, s]));
   let start = 0;
   const groups = metadata.row_groups.map((g) => { const rows = Number(g.num_rows); const out = { start, rows, chunks: g.columns }; start += rows; return out; });
-  const whole = await compressors();
+  const whole = compressors();
   const read = (columns, rowStart, rowEnd) => parquetReadObjects({ file, metadata, columns, rowStart, rowEnd, useOffsetIndex: true, compressors: whole });
   // a file name that changes with the file, so a kept page is never read for another version of it
   const tag = createHash('sha256').update(String(file.etag || file.byteLength)).digest('hex').slice(0, 16);
