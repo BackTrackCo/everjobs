@@ -179,6 +179,24 @@ test('a list that the page draws itself is named as one, and what stands in it i
   ]);
 });
 
+test('words typed in a list that still stands open are no pick, and every other filled field reads as before', { skip }, () => {
+  // As react-select draws it: typed words take the place of the prompt, and a picked value stands beside the empty input.
+  const drawn = (id, label, held, typed = '', open = false) => `<div><label for="${id}">${label}</label><div><div>${held}<div><input id="${id}" role="combobox" aria-expanded="${open}" value="${typed}"></div></div><div><button type="button"><svg></svg></button></div></div></div>`;
+  const chip = '<div>German</div>';
+  const fields = byLabel(readFields(`<form>${drawn('school', 'School *', '', 'Maple Code Bootcamp', true)}${drawn('degree', 'Degree *', '<div>Bachelor</div>')}${drawn('lang', 'Languages *', chip, 'Fre', true)}
+    <label for="city">City *</label><input id="city" role="combobox" aria-expanded="false" value="Toronto, Canada">
+    <label for="where">Office *</label><select id="where"><option value="">Choose</option><option value="1" selected>London</option></select>
+    <label for="uni">University *</label><select id="uni">${Array.from({ length: 3302 }, (_, i) => `<option value="${i}" ${i === 7 ? 'selected' : ''}>University of Example ${i}</option>`).join('')}</select>
+    <label for="cv">Resume *</label><input type="file" id="cv"><label for="why">Why us? *</label><textarea id="why">Because.</textarea></form>
+    <script>const files = new DataTransfer(); files.items.add(new File(['x'], 'cv.pdf')); document.querySelector('#cv').files = files.files;</script>`));
+  const got = Object.values(fields).map((f) => [f.id, f.shows, f.value]);
+  assert.deepEqual(got, [
+    ['school', '', ''], ['degree', 'Bachelor', undefined], ['lang', 'German', undefined], ['city', 'Toronto, Canada', undefined],
+    ['where', undefined, 'London'], ['uni', undefined, 'University of Example 7'], ['cv', undefined, ['cv.pdf']], ['why', undefined, 'Because.'],
+  ]);
+  assert.equal(fields.University.many, 3302);
+});
+
 test('a long form with a long school list is read whole, with the questions after the list', { skip }, () => {
   // The size of a long public form on which the school list cut the result: 30 fields, 3,302 schools, a few short lists, long questions after them.
   const long = (i) => `Question ${i}: describe your work on the thing this team builds, in your own words, with one example ${'and its result '.repeat(8)}`;
