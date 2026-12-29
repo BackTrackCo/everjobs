@@ -6,7 +6,7 @@ Before the first search come four short messages, each answered before the next.
 
 **1. The resume.** "Hi! I find jobs that fit you, and I can fill out or send the applications too. Drop your resume here as a file, or paste the text, and I'll set up your search." Wait for it, and never search their files for one.
 - **A file:** `J resume <file> --text <file with its plain text>`.
-- **Pasted text:** save it as a `.txt` file. It serves the search, but employers would get this plain text, so ask once for the PDF or Word file, under the first list ("resume file" stands in the line "Not asked yet" until then). Never ask again: a form that needs a file waits for it, or for their words that the text file is fine, which go into the document.
+- **Pasted text:** save it as a `.txt` file. It serves the search. A form that needs a file waits for the PDF or Word file, or for their words that employers may get this plain text file, which go into the document. Ask for the file once only, under the first list ("resume file" stands in the line "Not asked yet" until then).
 - **A link to a page or PDF:** read it and save the text or file.
 - **A LinkedIn link:** you never open LinkedIn. With money in `eververb balance`, find a tool that reads a public profile (`references/paid.md`, 4), name its price and read it once on their yes. Until then the link is in no file, and the yes adds nothing to `Paid`. Its text serves as pasted text. With no money, offer nothing to buy or install: ask for the file or the text (LinkedIn can save a profile as a PDF).
 - **A second resume for one kind of job:** save it with `--for "<that kind>"`, and write into the document, in their words, which jobs get it.
