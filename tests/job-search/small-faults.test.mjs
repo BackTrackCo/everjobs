@@ -44,3 +44,9 @@ test('a writer call that fails does not lose the report of the other jobs', asyn
   assert.match(out[0], /no answers/);
   assert.match(out[1], /sent/);
 });
+
+test('J sent refuses a --days that is no number', () => {
+  const h = home();
+  for (const bad of ['abc', '0', '1.5']) assert.match(h.j('sent', '--days', bad).say, /whole number/);
+  assert.equal(h.must('sent', '--days', '2').sends.length, 0);
+});

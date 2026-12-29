@@ -558,6 +558,7 @@ const commands = {
   }),
 
   sent: (o) => {
+    if (o.days !== undefined && !(Number.isInteger(Number(o.days)) && Number(o.days) >= 1)) throw usage('--days is a whole number.');
     write(() => null);
     const log = sends().reverse();
     if (o._[0]) { const r = log.filter((s) => s.step === o._[0] || s.key === o._[0]); if (!r.length) throw new Refused('no_such_send', 'No send of this is on file.'); return { ok: true, sends: r }; }
