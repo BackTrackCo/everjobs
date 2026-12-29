@@ -204,12 +204,13 @@ export function readBack(job, items, list, file, letter) {
     else if (must && (!guarded || f.required === true || x.required === true) && blank(x.value) && !skipped(f, x)) add(f, 'blank', item);
     else if (guarded && !blank(x.value)) add(f, 'must stay empty: clear it');
     // A choice has to show its answer word for word. Text boxes stay with the helper: sites write them their own way.
-    const same = (v) => JSON.stringify([].concat(v).map((s) => String(s).trim()).sort());
+    const same = (v) => JSON.stringify([].concat(v).map((s) => flat(String(s))).sort());
     // A form read without its options still has a choice when the answer is one that the page lists.
     const choice = item && (f.options.length || (x && [].concat(item.value).every((v) => x.options.includes(String(v)))));
     if (item && item.by !== 'none' && choice && x && x.value !== undefined && x.value !== null && !blank(x.value) && same(x.value) !== same(item.value)) add(f, `must say ${item.value}, the page shows ${x.value}`);
-    if (item && item.value === '<resume>' && x && x.value && ![].concat(x.value).every((v) => path.basename(String(v).replace(/\\/g, '/')) === file)) add(f, `another file than ${file}`);
-    if (item && item.value === '<letter>' && x && x.value && ![].concat(x.value).every((v) => path.basename(String(v).replace(/\\/g, '/')) === letter)) add(f, `another file than ${letter}`);
+    const named = (v) => flat(path.basename(String(v).replace(/\\/g, '/'))).replace(/[_ ]+/g, ' '); // as a site shows a file name
+    if (item && item.value === '<resume>' && x && x.value && ![].concat(x.value).every((v) => named(v) === named(file))) add(f, `another file than ${file}`);
+    if (item && item.value === '<letter>' && x && x.value && ![].concat(x.value).every((v) => named(v) === named(letter))) add(f, `another file than ${letter}`);
   }
   const fresh = more.filter((x) => x.required !== false && (x.value === undefined || x.value === null || blank(x.value)));
   for (const x of more) {

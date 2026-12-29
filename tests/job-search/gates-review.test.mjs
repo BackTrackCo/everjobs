@@ -272,3 +272,19 @@ test('a figure in another notation is the same figure, and another figure is not
     assert.equal(draftProblems(`I want ${value}.`, `I want at least ${known} a year.`).length, 1, `${known} -> ${value}`);
   }
 });
+
+test('a double space, a curly apostrophe or _ in the file name do not refuse a right form', () => {
+  const h = home();
+  const pick = field('p', 'Can you?', { type: 'multi_value_single_select', options: ['Yes, I do', "No, I don't"] });
+  const F = [...FIELDS, pick];
+  h.add('a');
+  const cv = path.join(h.root, 'Robin_Vale_CV.pdf');
+  fs.writeFileSync(cv, '%PDF invented');
+  h.must('resume', cv, '--text', h.file('Robin Vale\nrobin.vale@example.org', 'txt'));
+  h.form('a', F);
+  h.answers('a', [...ANSWERS, { id: 'p', kind: 'fact', by: 'words', value: "No, I don't", words: 'I want to work on developer tools.' }]);
+  const s = h.begin('a');
+  const file = path.basename(s.file);
+  const r = h.check('a', s, { fields: F, over: { p: 'No,  I don\u2019t', resume: [file.replace(/_/g, ' ')] } });
+  assert.equal(r.ok, true, JSON.stringify(r));
+});
