@@ -49,7 +49,7 @@ A job counts as submitted only on their word: `J submitted <key>`. That is the l
 
 ## Stops
 
-`J stop <key> --step <step> --kind upload_blocked|captcha|login|email_code|assessment|account|no_apply|unknown_field|fill_problem|injection_suspected|chrome_disconnected|no_chrome_tools`. Leave `--step` out only when the job is not handed out (a first read). One stop leaves the other jobs running.
+`J stop <key> --step <step> --kind upload_blocked|captcha|login|email_code|assessment|account|no_apply|closed|unknown_field|fill_problem|injection_suspected|chrome_disconnected|no_chrome_tools`. Leave `--step` out only when the job is not handed out (a first read). One stop leaves the other jobs running.
 
 - **After a passed last check, a stop means nobody knows** whether it went out. Only a CAPTCHA, or `--not-sent "<what the page says>"` when the page itself shows that nothing went out, says otherwise.
 - **CAPTCHA, or an email or phone code:** the helper records it. With `--filled` the form is in an open Chrome tab: tell the person which application needs them.
