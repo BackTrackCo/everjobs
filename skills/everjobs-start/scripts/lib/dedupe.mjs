@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { bump, companyTitleKey, normLabel } from './store.mjs';
+import { bump, companyTitleKey, normLabel, reopen } from './store.mjs';
 import { ALL_SYSTEMS, parseBoardUrl } from './boards.mjs';
 import { isNeverAutomated } from './platforms.mjs';
 
@@ -196,6 +196,7 @@ export function mergeJobs(state, swept, nowIso) {
         existing.warnings = [...new Set([...(existing.warnings || []).filter((w) => !FILE_WARNINGS.includes(w)), ...(j.warnings || [])])];
       }
       index(existing);
+      if (existing.closed && (existing.boardSays || {}).listed === false && (onBoard(j) || (j.employerPosting || {}).jobId)) reopen(existing, { listed: true });
       if (changed) {
         if (existing.reviewedHash) existing.reviewAgain = true;
         bump(existing); // new data for this job: a changed posting
