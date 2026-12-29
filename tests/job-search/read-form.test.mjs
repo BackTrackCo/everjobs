@@ -17,3 +17,13 @@ test('the script lists a plain form with its marks, options and values', () => {
     { id: 'visa', label: 'Do you need a visa?', required: true, type: 'multi_value_single_select', options: ['Yes', 'No'], value: ['No'] },
   ]);
 });
+
+test('a password is never read, and aria-required marks a control or its whole group as required', () => {
+  const radios = (name, legend, attrs, each = {}) => h('fieldset', attrs, h('legend', {}, legend), ...['Yes', 'No'].map((x) => h('label', {}, h('input', { type: 'radio', name, ...each }), x)));
+  const fields = readForm(h('form', {},
+    box('secret', 'Password', { type: 'password', $: { value: 'invented-secret' } }),
+    box('city', 'City', { 'aria-required': 'true' }),
+    radios('relocate', 'Would you move?', {}, { 'aria-required': 'true' }),
+    radios('travel', 'Can you travel?', { 'aria-required': 'true' })));
+  assert.deepEqual(fields.map((f) => [f.id, f.required, 'value' in f]), [['secret', false, false], ['city', true, true], ['relocate', true, true], ['travel', true, true]]);
+});

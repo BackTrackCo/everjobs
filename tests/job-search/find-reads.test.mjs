@@ -12,6 +12,14 @@ test('the web guard keeps its list of hosts and refuses all else', async () => {
   for (const ok of ['https://boards-api.greenhouse.io/v1/boards/a/jobs', 'https://api.lever.co/v0/postings/a', 'https://api.ashbyhq.com/posting-api/job-board/a']) assert.doesNotThrow(() => assertAllowed(ok), ok);
   for (const bad of ['https://example.com/', 'https://www.linkedin.com/jobs/view/1', 'https://news.ycombinator.com/item?id=1', 'https://www.ycombinator.com/jobs/role/software-engineer', 'https://luma.com/x']) assert.throws(() => assertAllowed(bad), bad);
   await assert.rejects(guardedFetch('https://example.com/', {}, async () => new Response('')), /host not allowed/);
+  // The one link that the person gave may be outside the list. It is never read when it points inside, by its name or by what its name resolves to.
+  let fetched = 0;
+  const read = (url, address) => guardedFetch(url, {}, async () => { fetched += 1; return new Response(''); }, { allowUrl: url, lookup: async () => [{ address }] });
+  for (const url of ['https://localhost/cv.pdf', 'https://127.0.0.1/cv.pdf', 'https://192.168.1.4/cv.pdf', 'https://[::1]/cv.pdf', 'https://nas.local/cv.pdf']) await assert.rejects(read(url, '93.184.216.34'), url);
+  for (const address of ['10.0.0.5', '127.0.0.1', '169.254.169.254', '::1', '::ffff:10.0.0.5', 'fd00::1']) await assert.rejects(read('https://files.example.org/cv.pdf', address), address);
+  assert.equal(fetched, 0);
+  await read('https://files.example.org/cv.pdf', '93.184.216.34');
+  assert.equal(fetched, 1);
 });
 
 test('the three board systems parse the saved answers', () => {

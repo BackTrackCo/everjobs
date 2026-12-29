@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { home, doc, field, FIELDS, ANSWERS, WHY, seen } from './helpers/env.mjs';
+import { samePage } from '../../skills/everjobs-start/scripts/lib/sites.mjs';
 
 const no = (r, why, label = '') => {
   assert.equal(r.ok, false, `${label} ${JSON.stringify(r)}`);
@@ -65,6 +66,8 @@ test('G06 a send with no check stops the next start', () => {
   assert.deepEqual(h.sends().map((r) => [r.key, r.outcome]), [['a', 'sent']]);
   assert.ok(!h.sends()[0].checked);
   no(h.start('b'), 'unchecked_send');
+  h.must('ok', '--go-on', '--words', 'I looked, go on');
+  assert.ok(h.begin('b').step, 'their word starts sending again');
 });
 
 test('G07 the send record is on disk when J check says ok, and a step gets one ok', () => {
@@ -75,6 +78,8 @@ test('G07 the send record is on disk when J check says ok, and a step gets one o
   assert.ok(fs.existsSync(h.record(s.step)));
   no(h.check('a', s), 'checked_before'); // one ok for one click
   assert.equal(h.must('result', s.step, 'sent').recorded, 'unknown', 'a "sent" with no words of the page is not known');
+  // the resume copy is in the session's own folder, which may be a repository: git takes nothing of it
+  assert.equal(fs.readFileSync(path.join(h.own.CLAUDE_PROJECT_DIR, '.everjobs-upload', '.gitignore'), 'utf8'), '*\n');
 });
 
 const badReadBack = [
@@ -163,16 +168,33 @@ for (const [name, line, job, why] of refusedAtStart) {
   });
 }
 
+// Written out here: a site that drops from the code's list fails this.
+const NEVER = ['linkedin.com', 'indeed.com', 'glassdoor.com', 'ziprecruiter.com', 'monster.com', 'simplyhired.com', 'careerbuilder.com', 'dice.com', 'wellfound.com', 'ycombinator.com', 'workatastartup.com', 'x.com', 'twitter.com', 'reddit.com', 'upwork.com', 'fiverr.com', 'freelancer.com', 'toptal.com', 'contra.com', 'guru.com', 'peopleperhour.com'];
 test('G20 a form on a site of the deny list, or of another job', () => {
-  for (const url of ['https://www.linkedin.com/jobs/view/123', 'https://www.indeed.com/viewjob?jk=abc']) {
-    const h = home(); h.add('a', { url });
-    const formed = h.j('form', 'a', h.file(seen([{ id: 'name', label: 'Full name', required: true, type: 'input_text' }])), '--url', url);
+  const d = home();
+  for (const [i, host] of NEVER.entries()) {
+    const key = `n${i}`, url = `https://www.${host}/jobs/view/123`;
+    d.add(key, { url });
+    const formed = d.j('form', key, d.file(seen([{ id: 'name', label: 'Full name', required: true, type: 'input_text' }])), '--url', url);
     no(formed, 'site_not_allowed', url);
-    no(h.start('a'), null, url);
-    assert.equal(h.show('a').step, undefined);
+    no(d.start(key), null, url);
+    assert.equal(d.show(key).step, undefined);
   }
   const h = home(); h.add('a');
   no(h.j('form', 'a', h.file(seen(FIELDS)), '--url', h.url.a.replace('11111111', '99999999')), 'other_job');
+});
+
+test('the last check refuses the page of another job, and of another employer, on the same hiring site', () => {
+  const at = (board, id) => `https://jobs.ashbyhq.com/${board}/11111111-2222-4333-8444-${id}`;
+  const form = at('acme', '000000000001');
+  const others = [['another job', at('acme', '000000000002')], ['another employer', at('globex', '000000000001')], ['both', at('globex', '000000000002')]];
+  assert.equal(samePage(form, `${form}/application`), true);
+  for (const [name, url] of others) assert.equal(samePage(form, url), false, name);
+  const h = home(); h.ready('a', { url: form });
+  const s = h.begin('a');
+  for (const [name, url] of others) no(h.check('a', s, { url }), 'other_page', name);
+  assert.deepEqual(h.records(), []);
+  assert.equal(h.check('a', s).ok, true);
 });
 
 const INITECH = { company: 'Initech', website: 'https://initech.com' };
