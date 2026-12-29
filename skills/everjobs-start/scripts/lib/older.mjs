@@ -214,7 +214,9 @@ const siteOf = (s) => (hostOf(/^https?:/i.test(str(s)) ? str(s) : `https://${str
 function exclusions(rules, profile) {
   const guard = (v) => (typeof v === 'string' ? { name: v } : obj(v));
   const named = (effect) => rules.filter((r) => r.effect === effect).map((r) => guard(r.value)).filter((g) => str(g.name));
-  const each = (g) => { const sites = [].concat(g.domains ?? g.domain ?? []).map(siteOf).filter(Boolean); return [g.name, ...list(g.aliases)].filter(str).map((name, i) => ({ name, sites: i ? [] : sites })); };
+  // The block holds no name with brackets or a comma: "Meta (Facebook)" is two names, and ", Inc." goes.
+  const plain = (name) => { const [, one, two] = /^([^()]*?)\s*\(([^()]*)\)\s*$/.exec(name) || []; return (one ? [one, two] : [name]).map((x) => x.replace(/,\s*(inc|llc|ltd|corp|co)\.?$/i, '').trim()).filter(Boolean); };
+  const each = (g) => { const sites = [].concat(g.domains ?? g.domain ?? []).map(siteOf).filter(Boolean); return [g.name, ...list(g.aliases)].filter(str).flatMap(plain).map((name, i) => ({ name, sites: i ? [] : sites })); };
   const excluded = list(obj(profile.unattended).excludeCompanies).filter(str).map((name) => ({ name }));
   const held = (guards, more = {}) => guards.flatMap(each).map((e) => ({ name: e.name, sites: e.sites.filter(isSite), ...more }));
   return { never: held([...named('exclude_company'), ...excluded]), fill: held(named('fill_only').filter((g) => g.name !== 'all'), { fill: true }) };

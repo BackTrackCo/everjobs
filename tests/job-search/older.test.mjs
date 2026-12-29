@@ -113,7 +113,7 @@ test('the names to never apply to, with their sites, and the names to ask first 
   h.move();
   const { never, askFirst, send } = h.widest();
   assert.equal(send, 'on my own');
-  assert.deepEqual(never, [{ name: 'Initech', sites: ['initech.com'] }, { name: 'Initech Labs', sites: [] }, { name: 'Salt and Pine, Inc.', sites: [] }, { name: 'AG', sites: [] }]);
+  assert.deepEqual(never, [{ name: 'Initech', sites: ['initech.com'] }, { name: 'Initech Labs', sites: [] }, { name: 'Salt and Pine', sites: [] }, { name: 'AG', sites: [] }]);
   assert.deepEqual(askFirst, ['Hooli', 'Globex', 'Vandelay'].map((name) => ({ name, sites: [], ...(name === 'Globex' ? { referral: true } : {}), ...(name === 'Hooli' ? { fill: true } : {}) })));
 });
 
@@ -309,4 +309,11 @@ test('a resume file that they chose for one job is named on the job', () => {
   const h = old({ st: state({ jobs: jobs(job(1, { resumeFile: '/old/uploads/Vale-Resume-Northwind.pdf' })) }) });
   h.move();
   assert.deepEqual(h.job(1).holdWarnings, ['you had chosen another resume file for this job: Vale-Resume-Northwind.pdf']);
+});
+
+test('a company name with brackets or a comma is carried as names that the block can hold', () => {
+  const h = old({ rules: ['Meta (Facebook)', 'Initech, Inc.'].map((value) => ({ effect: 'exclude_company', value, words: 'no' })) });
+  h.move();
+  assert.deepEqual(h.widest().never.map((e) => e.name), ['Meta', 'Facebook', 'Initech']);
+  assert.equal(h.check({ never: 'Meta, Facebook, Initech' }).ok, true);
 });
