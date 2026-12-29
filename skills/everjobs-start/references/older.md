@@ -3,6 +3,7 @@
 1. `J older` prints old settings. `widest` is the most they allowed.
 2. Write them into the document or `template` in the person's words. Drop nothing, add nothing. What fits nowhere goes under "What fits me" as it stands. There too:
    - `widest.showFirst`: put the line `Show first: <them>` into the block. Code then holds such a form for their yes.
+   - `widest.jobSites`: put the line `Job site listings: <it>` into the block. With `you apply`, give them each such job with its link in `siteLinks`, and do nothing on that site.
    - Each limit in `unattended` (`minScore`, `excludeLevels`, `hosts`): a line of its own that a job outside it is shown to them first. `emailMinScore` is one for emails alone: say so. Their search places are not such a limit.
    - `applyMode` `open_only`: they only want to see jobs, fill none unasked. `Send` is not "you press submit".
 

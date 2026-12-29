@@ -137,6 +137,7 @@ function moveJob(o, key, state, resume) {
   if (o.via === 'web') j.snippet = true;
   for (const f of ['kept', 'askFirst', 'readHolds']) if (o[f] !== undefined) j[f] = o[f];
   if (bySite(o.applyVia) === 'site') j.askFirst = true; // their choice for this one job
+  if (o.applyVia === 'employer') j.viaEmployer = true;
   const found = foundOf({ ...o, key }, list(state.posts));
   if (found) j.found = found;
 
@@ -235,8 +236,6 @@ function notAlone(state, profile) {
   const places = Array.isArray(profile.places) ? profile.places : search.place ? [search.place] : [];
   const remote = typeof search.remote === 'boolean' ? search.remote : profile.remote;
   if (!obj(obj(state.consent).dryRun).confirmedAt) return 'you had allowed me to send on my own, but the first form was never confirmed, so no form went out that way';
-  const where = bySite(obj(profile.apply).where);
-  if (['site', 'ask'].includes(where)) return `I sent on my own only where a job had no page on a job site${where === 'site' ? ', and you applied there yourself' : ', and asked you about the others'}. I cannot tell them apart any more`;
   if ((u.places !== undefined && !same(u.places, places)) || (u.remote !== undefined && (u.remote === true) !== (remote === true)) || (u.roles !== undefined && !list(u.roles).some((r) => str(r).toLowerCase() === str(search.role).toLowerCase()))) return 'I sent on my own only for places or roles that are not the ones of your search now';
   return null;
 }
@@ -268,7 +267,8 @@ function widest({ bad, state, profile, rules, lessons }) {
   const askFirst = [...fill, ...[...pending, ...lessons.filter((l) => l.effect === 'company_attended').map((l) => l.subject)].map((name) => ({ name, sites: [] }))];
   const real = (e) => /[\p{L}\p{N}]/u.test(str(e.name)); // a name with no letter or digit names nobody
   const pick = obj(obj(state.start).pick).status === 'pending' && profile.applyMode !== 'open_only'; // their pick from the first list still waits
-  return { send, alone, showFirst: auto ? showFirstOf(profile) : [], limits: auto ? limitsOf(obj(profile.unattended)).map((x) => x.word) : [], ...(pick ? { pick } : {}), most, paid: { on }, never: never.filter(real), askFirst: askFirst.filter(real), why };
+  const jobSites = { site: 'you apply', ask: 'ask me' }[bySite(obj(profile.apply).where)];
+  return { ...(jobSites ? { jobSites } : {}), send, alone, showFirst: auto ? showFirstOf(profile) : [], limits: auto ? limitsOf(obj(profile.unattended)).map((x) => x.word) : [], ...(pick ? { pick } : {}), most, paid: { on }, never: never.filter(real), askFirst: askFirst.filter(real), why };
 }
 
 function moveResume(state, profile) {
@@ -363,6 +363,7 @@ function settings() {
   return { ok: true, document: documentFile(), widest: older || null, profile, rules: all.rules, lessons: all.lessons, note: str(all.prefs.note) || null, answers, textsLeftOut: all.answers.length - typed.length, writing, contacts: obj(all.state.contacts), leads: leadsOf(all.state).filter(([, l]) => l.intro).map(([key, l]) => ({ key, status: l.status, draft: l.intro })), events: obj(obj(all.state.events).items), ...(hasOld() ? summary(all) : {}), ...(older?.noResume ? { resume: 'missing' } : {}) };
 }
 
+const LISTING = ['you apply', 'ask me']; // the stricter one first
 const RANK = ['paused', 'you press submit', 'show you first', 'on my own'];
 const PER_DAYS = { minute: 1 / 1440, hour: 1 / 24, day: 1, week: 7 };
 const rate = (most) => most.n / (PER_DAYS[most.per] * (most.every || 1));
@@ -374,7 +375,7 @@ function bothWays(was, all) {
   const union = (line) => [...new Map([...was[line], ...now[line]].map((e) => [JSON.stringify(e), e])).values()];
   return {
     ...was, send: RANK[Math.min(RANK.indexOf(was.send), RANK.indexOf(now.send))], alone: now.alone, showFirst: [...new Set([...list(was.showFirst), ...now.showFirst])], limits: now.limits, most: slow ? { ...slow, n: Math.min(slow.n, (fast || slow).n) } : null,
-    pick: Boolean(was.pick && now.pick), paid: { on: was.paid.on.filter((k) => now.paid.on.includes(k)) }, never: union('never'), askFirst: union('askFirst'), why: [...new Set([...was.why, ...now.why])],
+    pick: Boolean(was.pick && now.pick), ...(LISTING.find((x) => [was.jobSites, now.jobSites].includes(x)) ? { jobSites: LISTING.find((x) => [was.jobSites, now.jobSites].includes(x)) } : {}), paid: { on: was.paid.on.filter((k) => now.paid.on.includes(k)) }, never: union('never'), askFirst: union('askFirst'), why: [...new Set([...was.why, ...now.why])],
   };
 }
 // One sentence for each line of the block that allows more than the old setup did.
@@ -384,6 +385,7 @@ function wider(block, was) {
   if (!(was.send === 'on my own' ? RANK : ['paused', was.send]).includes(block.send)) add('Send', block.send, was.send);
   const shown = list(was.showFirst).filter((x) => !list(block.showFirst).includes(x));
   if (shown.length && block.send !== 'you press submit') out.push(`"Show first" does not name: ${shown.join(', ')}. The earlier version sent no such form on its own.`);
+  if (was.jobSites && !(block.jobSites === 'you apply' || block.jobSites === was.jobSites)) out.push(`The line "Job site listings: ${was.jobSites}" is missing.`);
   if (was.pick && !block.pick) out.push('Their pick from the first list still waits, and the line "First list: you pick" is missing.');
   const { most } = block;
   // Neither a faster rate nor a bigger lot at once.

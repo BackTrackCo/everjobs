@@ -10,7 +10,7 @@ import { AT, job, jobs, now, old as setup, PROFILE, state, url, YES } from './he
 import { paceMs, wakeAt } from '../../skills/everjobs-start/scripts/lib/find.mjs';
 import { parseBlock, perText } from '../../skills/everjobs-start/scripts/lib/block.mjs';
 import { periodStart } from '../../skills/everjobs-start/scripts/lib/gates.mjs';
-import { doc } from './helpers/env.mjs';
+import { doc, home } from './helpers/env.mjs';
 
 // Here the move is made by a command, as in a session.
 const old = (o) => { const h = setup(o); return Object.assign(h, { move: () => h.must('status'), state: h.stored }); };
@@ -486,7 +486,6 @@ test('the note says how sending stands, what is shown first, and why it does not
   assert.doesNotMatch(note({}), /legal terms|Your own limits|Emails/);
   const unconfirmed = note({ st: state({ consent: { ...YES, dryRun: { records: [], confirmedAt: null } } }) });
   assert.match(unconfirmed, /never confirmed.*show you each form/);
-  assert.match(note({ profile: { ...PROFILE, apply: { where: 'site' } } }), /job site.*show you each form/);
   assert.match(note({ profile: { ...PROFILE, unattended: { places: ['Berlin'] } } }), /not the ones of your search.*show you each form/);
   assert.match(note({ profile: { ...PROFILE, emailMinScore: 95 }, st: state({ consent: { ...YES, email: { at: AT } } }) }), /Emails.*95.*each one/);
   assert.match(note({ st: state({ consent: YES, sendPause: { at: AT } }) }), /paused/);
@@ -666,4 +665,29 @@ test('a number for each period of days or hours comes over as that period', () =
   h.move();
   assert.equal(h.check({ send: 'on my own', most: '5 a day' }).why, 'wider');
   assert.equal(h.check({ send: 'on my own', most: '5 every 2 days' }).why, undefined);
+});
+
+// Where a job had a page on a job site, they applied there themselves, or were asked for each. The document keeps that, and sending goes on.
+test('their choice for job site listings comes over, and sending on their own goes on', () => {
+  const links = [{ site: 'LinkedIn', url: 'https://www.linkedin.com/jobs/view/1' }];
+  for (const [where, line] of [['site', 'you apply'], ['linkedin', 'you apply'], ['ask', 'ask me']]) {
+    const h = old({ profile: { ...PROFILE, apply: { where } } });
+    h.move();
+    const { widest } = h.must('older');
+    assert.deepEqual([widest.send, widest.jobSites], ['on my own', line], where);
+    assert.equal(h.check({ send: 'on my own', most: '5 a day' }).why, 'wider', where);
+    if (line === 'you apply') assert.equal(h.check({ send: 'on my own', most: '5 a day', extra: 'Job site listings: ask me' }).why, 'wider');
+    assert.equal(h.check({ send: 'on my own', most: '5 a day', extra: `Job site listings: ${line}` }).why, undefined);
+  }
+  const plain = old({ st: state({}) });
+  plain.move();
+  assert.equal(plain.must('older').widest.jobSites, undefined);
+  for (const [line, why] of [['you apply', 'you_apply'], ['ask me', 'needs_yes'], [null, undefined]]) {
+    const h = home({ document: doc({ send: 'on my own', ...(line ? { extra: `Job site listings: ${line}` } : {}) }) });
+    h.ready('a', { siteLinks: links });
+    assert.equal(h.start('a').why, why, String(line));
+    if (why === 'needs_yes') assert.ok(h.start('a').reasons.some((r) => /job site/.test(r)));
+    const listed = h.must('list').jobs.find((j) => j.key === 'a');
+    assert.deepEqual(listed.siteLinks, line ? links : undefined);
+  }
 });

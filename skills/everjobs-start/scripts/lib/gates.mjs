@@ -1,5 +1,5 @@
 // What may go out. `mayGo` is the one list of gates: `J start` and `J check` both run all of it, each time with the document as it is now.
-import { blockSay, flat, perText, readBlock, sources, waitsForPick, wantsForm } from './block.mjs';
+import { blockSay, flat, onJobSite, perText, readBlock, sources, waitsForPick, wantsForm } from './block.mjs';
 import { noteText } from './content.mjs';
 import { resumeFile, resumeOf, resumes, shaFile, textFile, unstage, wordsGone } from './form.mjs';
 import { companyMatch, isNever, isPage, onePosting, sameJobKey, samePlainPage } from './sites.mjs';
@@ -115,6 +115,7 @@ export function needsYes(job, { block, log, now, wants, yesWants }) {
   // These hold only what goes out with no word from them: their yes covers it, also after a new read.
   if (job.action !== 'send') shown.push(job.action === 'prepare' ? 'they want to see this kind before it goes out' : job.action === 'show' ? 'they only want to see this kind' : job.action === 'skip' ? `not for them: ${job.line}` : 'it is not marked as a job that fits');
   if (job.askFirst) shown.push('you said to see this one before it goes out');
+  if (onJobSite(job, block, 'ask me')) shown.push('it is listed on a job site too, and you want to be asked about those');
   if (oldScore(job, wants)) shown.push('its score is for older words');
   const okAt = yes(job) ? Date.parse(job.ok.at) : 0;
   const before = (s) => s.outcome !== 'not_sent' && s.key !== job.key && !(Date.parse(s.outcomeAt || s.at) <= okAt); // a date that cannot be read holds
@@ -149,6 +150,7 @@ export function mayGo(state, job, ctx, step = null) {
   const never = block.never.find((e) => companyMatch(e, job) === 'same');
   if (never) return no('never', `"Never" names ${never.name}.`);
   if (waitsForPick(job, block)) return no('first_pick', 'This job waits for the person\'s pick from the first list (references/first.md, 5).');
+  if (onJobSite(job, block, 'you apply')) return no('you_apply', 'The person applies on the job site themselves: give them the link in `siteLinks`. Do nothing on that site.');
   if (job.reread) return no('posting_changed', 'The posting changed after it was read. Read it again first.');
   const old = outdated(job);
   if (old) return no(`no_${old}`, old === 'form' ? 'The form was not read yet, or the posting changed since.' : 'The answers are missing, or the form or the posting changed since.');

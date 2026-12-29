@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { flat, perText, strayLines, waitsForPick, wantsForm } from './lib/block.mjs';
+import { flat, onJobSite, perText, strayLines, waitsForPick, wantsForm } from './lib/block.mjs';
 import { changedSince, emailForm, labelKey, makeAnswers, makeForm, readBack, resumeFile, resumeOf, resumes, shaFile, stage, stageLetter, textFile, unstage } from './lib/form.mjs';
 import { contentHash } from './lib/content.mjs';
 import { listOptions } from './lib/boards.mjs';
@@ -245,6 +245,7 @@ const commands = {
       if (!['form', 'answers', 'fill'].includes(need)) wait(need);
       else if (oldScore(j, ctx.wants) && !j.ok) wait('its score is for older words');
       else if (!wantsForm(j)) wait(j.action === 'show' ? 'they only want to see this kind' : 'not for them');
+      else if (onJobSite(j, block, 'you apply')) wait('they apply on the job site');
       else if (need === 'form' && isNever(j.url)) wait('only on a site I never open');
       else if (need === 'form' && /^http:/i.test((j.form || {}).url || j.url)) wait('its link is not https'); // J form takes no such page
       else if (taken.has(companyKey(j))) wait('one form at a time for a company');

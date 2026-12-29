@@ -38,9 +38,9 @@ test('on my own only for a person who had it, and stricter where the old setup w
     [{ profile: { ...PROFILE, unattended: { roles: ['Designer'] } } }, 'show you first'],
     [{ profile: { ...PROFILE, unattended: { places: ['Toronto'], remote: true, roles: ['backend engineer'] } } }, 'on my own'],
     [{ st: state({ start: { pick: { status: 'pending' } } }) }, 'on my own'], // the line First list holds that one
-    [{ profile: { ...PROFILE, apply: { where: 'site' } } }, 'show you first'],
-    [{ profile: { ...PROFILE, apply: { where: 'linkedin' } } }, 'show you first'],
-    [{ profile: { ...PROFILE, apply: { where: 'ask' } } }, 'show you first'],
+    [{ profile: { ...PROFILE, apply: { where: 'site' } } }, 'on my own'], // the line Job site listings holds those
+    [{ profile: { ...PROFILE, apply: { where: 'linkedin' } } }, 'on my own'], // the line Job site listings holds those
+    [{ profile: { ...PROFILE, apply: { where: 'ask' } } }, 'on my own'], // the line Job site listings holds those
     [{ profile: { ...PROFILE, applyMode: 'attended' } }, 'show you first'],
     [{ profile: { ...PROFILE, applyMode: 'open_only' } }, 'show you first'],
     [{ profile: { ...PROFILE, applyMode: undefined } }, 'show you first'],

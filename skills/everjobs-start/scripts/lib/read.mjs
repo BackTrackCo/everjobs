@@ -241,7 +241,7 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
     const ctx = look(state);
     const all = Object.values(state.jobs).filter((j) => from === null || Date.parse(j.firstSeen) >= from);
     const match = all.filter((j) => o.mark === undefined || j.mark === o.mark).sort((a, b) => (b.fit ?? -1) - (a.fit ?? -1));
-    const jobs = (o.count === undefined ? match : match.slice(0, count(o.count, 'count'))).map((j) => ({ key: j.key, mark: j.mark, action: j.action, office: j.office, alone: alone(j, ctx), ...(oldScore(j, ctx.wants) ? { olderWishes: true } : {}), company: short(j.company), title: short(j.title), place: j.place, pay: j.salary, posted: j.posted, url: j.url, fit: j.fit, line: j.line, warnings: [...new Set([...(j.warnings || []), ...holdsOf(j)])], found: j.found }));
+    const jobs = (o.count === undefined ? match : match.slice(0, count(o.count, 'count'))).map((j) => ({ key: j.key, mark: j.mark, action: j.action, office: j.office, alone: alone(j, ctx), ...(oldScore(j, ctx.wants) ? { olderWishes: true } : {}), company: short(j.company), title: short(j.title), place: j.place, pay: j.salary, posted: j.posted, url: j.url, ...(ctx.block.jobSites && j.siteLinks?.length ? { siteLinks: j.siteLinks } : {}), fit: j.fit, line: j.line, warnings: [...new Set([...(j.warnings || []), ...holdsOf(j)])], found: j.found }));
     return { ok: true, jobs, counts: { ...marks(all.filter((j) => !j.left)), shown: jobs.length, more: match.length - jobs.length } };
   }
 
