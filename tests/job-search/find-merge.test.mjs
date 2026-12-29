@@ -178,3 +178,15 @@ test('the only opening of a title is not taken when it is in another city', asyn
   const r = await J('find', 'pages');
   assert.deepEqual(jobs().map((j) => [j.title, j.url.includes('ashbyhq')]), [['Backend Engineer', false], ['Data Engineer', true], ['Designer', true]], JSON.stringify(r));
 });
+
+test('one bad answer of a board does not end the lookup of a company', async () => {
+  for (const status of [503, 429]) {
+    home();
+    merge([lead(1)]);
+    wanted();
+    network([['https://api.ashbyhq.com/posting-api/job-board/zeta', status]]);
+    assert.equal((await J('find', 'pages')).found, 0);
+    network([ashby(['aa', 'Backend Engineer', 'Berlin'])]);
+    assert.equal((await J('find', 'pages')).found, 1, String(status));
+  }
+});

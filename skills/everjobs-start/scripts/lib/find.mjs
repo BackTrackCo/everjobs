@@ -165,6 +165,7 @@ async function boardJobs(company) {
   const seen = new Map();
   let asked = 0;
   let answered = 0;
+  let failed = false;
   const fetch = async (url, opts) => {
     let have = seen.get(url);
     if (!have) {
@@ -172,6 +173,7 @@ async function boardJobs(company) {
       asked++;
       const res = await globalThis.fetch(url, opts);
       answered++;
+      if (res.status === 429 || res.status >= 500) failed = true;
       have = { status: res.status, headers: res.headers, body: await res.text() };
       seen.set(url, have);
     }
@@ -179,8 +181,8 @@ async function boardJobs(company) {
   };
   const { pick } = await findBoardByName(company, fetch);
   const r = pick ? await fetchBoard({ ats: pick.ats, token: pick.token, region: 'us', name: company }, fetch) : null;
-  // `offline` marks a company that no request reached: it is tried again another time
-  return { jobs: r && r.ok ? r.jobs.filter((j) => !isFakeJob(j)) : [], offline: asked > 0 && !answered };
+  // `offline` marks a company with no real answer, from no request or from a board that failed: it is tried again another time
+  return { jobs: r && r.ok ? r.jobs.filter((j) => !isFakeJob(j)) : [], offline: (asked > 0 && !answered) || (failed && !r?.ok) };
 }
 
 async function pages() {
@@ -199,7 +201,7 @@ async function pages() {
     for (const [c, jobs] of byCompany) {
       const r = await boardJobs(jobs[0].company);
       asked += jobs.length;
-      if (r.offline) { notes.push(`no request reached the boards of ${jobs[0].company}`); continue; }
+      if (r.offline) { notes.push(`no answer from the boards of ${jobs[0].company}`); continue; }
       updateState((s) => {
         (s.search.pagesTried ||= {})[c] = new Date().toISOString();
         for (const { key } of jobs) {
