@@ -48,7 +48,10 @@ function parse(argv, command) {
 function input(where) {
   if (!where) throw usage('Give a JSON file, or - for stdin.');
   const text = fs.readFileSync(where === '-' ? 0 : where, 'utf8');
-  try { return JSON.parse(text); } catch { throw usage('This is not JSON.'); }
+  let j;
+  try { j = JSON.parse(text); } catch { throw usage('This is not JSON.'); }
+  if (Array.isArray(j?.fields?.fields)) j.fields = j.fields.fields; // the whole object that the page script returns, handed in as the list
+  return j;
 }
 const iso = (now) => new Date(now).toISOString();
 const today = (now) => { const d = new Date(now); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-'); }; // where the person is

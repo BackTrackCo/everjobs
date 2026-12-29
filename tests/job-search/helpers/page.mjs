@@ -45,6 +45,7 @@ class El {
   get id() { return this.attrs.id ?? ''; }
   get name() { return this.attrs.name ?? ''; }
   get type() { return this.attrs.type ?? (this.tag === 'input' ? 'text' : this.tag); }
+  get title() { return this.attrs.title ?? ''; }
   get placeholder() { return this.attrs.placeholder ?? ''; }
   get required() { return 'required' in this.attrs; }
   get multiple() { return 'multiple' in this.attrs; }
@@ -57,6 +58,7 @@ class El {
   get options() { return this.all.filter((o) => o.tag === 'option'); }
   get selectedOptions() { const o = this.options.filter((x) => x.$.checked); return o.length || this.multiple ? o : this.options.slice(0, 1); }
   get labels() { return this.root.all.filter((l) => l.tag === 'label' && (l.attrs.for ? l.attrs.for === this.id : l.contains(this))); }
+  getBoundingClientRect() { const [width, height, left = 0, top = 0] = this.$.box ?? [300, 40]; return { width, height, right: left + width, bottom: top + height }; }
   checkVisibility() { return !this.$.hidden && (this.parentElement ? this.parentElement.checkVisibility() : true); }
 }
 export const h = (tag, attrs, ...kids) => new El(tag, attrs ?? {}, kids);
@@ -66,5 +68,5 @@ export function readForm(...body) {
   const page = h('body', {}, body);
   const document = { body: page, querySelectorAll: (s) => page.querySelectorAll(s), getElementById: (id) => page.all.find((e) => e.id === id) ?? null };
   const getComputedStyle = (e, part) => (part ? { content: 'none' } : { display: e.$.hidden ? 'none' : INLINE.includes(e.tag) ? 'inline' : 'block' });
-  return JSON.parse(JSON.stringify(vm.runInNewContext(fs.readFileSync(path.join(SKILL, 'references/read-form.js'), 'utf8'), { document, getComputedStyle })));
+  return JSON.parse(JSON.stringify(vm.runInNewContext(fs.readFileSync(path.join(SKILL, 'references/read-form.js'), 'utf8'), { document, getComputedStyle, TextEncoder, scrollX: 0, scrollY: 0 })));
 }

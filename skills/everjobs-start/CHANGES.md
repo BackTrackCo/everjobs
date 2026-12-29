@@ -24,6 +24,9 @@ What is different:
 - A second resume can serve one kind of job, and a form that asks for a cover letter file gets one.
 - The paid writer is gone. Text samples go into your document as examples of how you write.
 - Forms are answered from everything you said, in your document and your resume. You are asked only what they don't settle. Correct what you said, and every form that is not sent yet gets the new answer first.
+- Long forms are read whole: a long school list no longer hides the questions after it. When a list does not hold your school, the form's own "Other" or "Not listed" is taken.
+- A form that is read again keeps the choices of a list it did not open again, so you are not asked for the same agreement twice.
+- `--help` and `-h` on any `J` command print its usage and change nothing: no state or update check is written.
 
 ## 0.1.0
 

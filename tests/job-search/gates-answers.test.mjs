@@ -372,3 +372,27 @@ test('what a form and its answers refuse', async (t) => {
     await t.test(name, () => assert.throws(() => answers(f, given, more), (e) => e.out?.why === why));
   }
 });
+
+test('the object that the page script returns is taken as the field list, at the read and at the check', () => {
+  const read = (fields) => ({ fields: fields.map((f, i) => ({ n: `${i + 1}/${fields.length}`, ...f })), frames: [] });
+  const h = home();
+  h.add('a');
+  h.must('form', 'a', h.file(seen(read(FIELDS))), '--url', h.url.a);
+  assert.equal(h.answers('a').ok, true);
+  const step = h.begin('a');
+  const r = h.j('check', step.step, h.file(seen(read(h.filled(step)))), '--tab', step.tab, '--url', h.url.a);
+  assert.equal(r.ok, true, JSON.stringify(r));
+});
+
+test('a form read again keeps the options of a list that was not opened again, so a yes still holds', () => {
+  const agree = (more) => field('privacy', 'I agree to the Privacy Policy', { type: 'multi_value_single_select', ...more });
+  for (const mark of [{ drawn: true, shows: 'Select...' }, { many: 120 }]) {
+    const h = formed([agree({ options: ['I agree'] })]);
+    const first = h.show('a').form.hash;
+    h.form('a', [agree(mark)]);
+    const { form } = h.show('a');
+    assert.deepEqual([form.fields[0].options, form.hash], [['I agree'], first], JSON.stringify(mark));
+    h.form('a', [agree()]); // with no mark, a list with no options is taken as read
+    assert.deepEqual(h.show('a').form.fields[0].options, []);
+  }
+});

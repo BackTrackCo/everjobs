@@ -58,3 +58,17 @@ test('a resume never goes into a letter field, a letter never into a resume fiel
   assert.deepEqual(bad(lettered(`${WHY} I led 40 people.`)), ['cl']);
   assert.deepEqual(bad({ ...lettered(), name: 'Somebody Else' }), ['cl']);
 });
+
+test('--help on any command prints that command\'s own usage and changes no file', () => {
+  const h = home();
+  h.add('a'); // state that a command could change
+  const skills = h.own.TENJIN_SKILLS_DIR;
+  const tree = () => fs.readdirSync(skills, { recursive: true }).sort().map((f) => [f, fs.statSync(path.join(skills, f)).isFile() ? fs.readFileSync(path.join(skills, f), 'utf8') : null]);
+  const before = tree();
+  for (const name of h.j('--help').commands) { // every command of the CLI's own table, so a new one is covered
+    const r = h.j(name, '--help');
+    assert.deepEqual([r.code, r.ran], [0, false], name);
+    assert.ok(r.help.join('\n').includes(`J ${name}`), name);
+    assert.deepEqual(tree(), before, `J ${name} --help changes nothing`);
+  }
+});
