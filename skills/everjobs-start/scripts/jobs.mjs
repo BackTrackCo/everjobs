@@ -288,7 +288,7 @@ const commands = {
   leave: (o) => write((state, now) => {
     if (!o._.length || Boolean(o.back) === Boolean(o.why)) throw usage('J leave <key> ... --why "<reason>", or --back');
     notKey(state, o.why);
-    for (const j of o._.map((k) => jobOf(state, k))) { if (o.back) delete j.left; else { j.left = { why: o.why, at: iso(now) }; delete j.ok; delete j.kept; delete j.before?.yes; } } // leaving ends the yes and the pick
+    for (const j of o._.map((k) => jobOf(state, k))) { if (o.back) delete j.left; else { if (j.filled) { unstage(j.filled.upload); delete j.filled; } j.left = { why: o.why, at: iso(now) }; delete j.ok; delete j.kept; delete j.before?.yes; } } // leaving ends the yes and the pick
     return { ok: true, [o.back ? 'back' : 'left']: o._ };
   }),
 

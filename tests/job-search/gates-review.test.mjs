@@ -383,3 +383,13 @@ test('a hiring system under Never, with its site, does not stop every employer o
   h.ready('b', { company: 'Northwind Trade', title: 'Data Engineer', website: 'https://lever.co' });
   no(h.start('b', 't2'), 'never');
 });
+
+test('"not that one" on a filled form ends it and removes its file', () => {
+  const h = home({ document: doc({ send: 'you press submit' }) });
+  h.ready('a');
+  const s = h.begin('a');
+  no(h.check('a', s), 'filled');
+  h.must('leave', 'a', '--why', 'not that one');
+  assert.deepEqual(h.must('status').filled, []);
+  assert.equal(fs.existsSync(s.file), false);
+});
