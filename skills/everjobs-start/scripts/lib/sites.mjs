@@ -64,7 +64,9 @@ function words(name) { const w = raw(name); return w.length > 1 && LEGAL.include
 // The person's own list against one job: 'same' (the name or its site), 'like' (a name that only looks like it), or null.
 export function companyMatch(entry, job) {
   const mail = ((job.form || {}).email || '').split('@')[1];
-  const hosts = [mail && `https://${mail}`, job.url, job.website && (/^https?:/.test(job.website) ? job.website : `https://${job.website}`), job.form && job.form.url].map(hostOf).filter(Boolean);
+  // A link on a form system that many employers share says nothing about whose job it is.
+  const own = (u) => (u && (postingOf(u) || ['docs.google.com', 'forms.gle'].includes(hostOf(u))) ? null : u);
+  const hosts = [mail && `https://${mail}`, own(job.url), job.website && (/^https?:/.test(job.website) ? job.website : `https://${job.website}`), own(job.form && job.form.url)].map(hostOf).filter(Boolean);
   if (entry.sites.some((d) => hosts.some((h) => within(h, d)))) return 'same';
   const c = words(job.company);
   if (c.join(' ') === words(entry.name).join(' ')) return 'same';

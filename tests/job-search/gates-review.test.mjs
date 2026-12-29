@@ -375,3 +375,11 @@ test('a site that is written as a link or a path still holds under Never', () =>
     no(h.start('a'), 'never');
   }
 });
+
+test('a hiring system under Never, with its site, does not stop every employer on it', () => {
+  const h = home({ document: doc({ never: 'Lever (lever.co)' }) });
+  h.ready('a', { company: 'Northwind', url: 'https://jobs.lever.co/northwind/11111111-2222-4333-8444-000000000001' });
+  assert.equal(h.start('a').ok, true);
+  h.ready('b', { company: 'Northwind Trade', title: 'Data Engineer', website: 'https://lever.co' });
+  no(h.start('b', 't2'), 'never');
+});
