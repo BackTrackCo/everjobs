@@ -111,7 +111,7 @@ export function mergeJobs(state, swept, nowIso) {
     }
     // The same posting under another link: this link names a posting that a stored job is on, or the same company, title and place. A
     // different opening on the same board is a separate job. A marketplace project is its own link.
-    const twin = j.marketplace ? null : Object.values(state.jobs).find((x) => !x.marketplace && ((proven(key) && x.url && normalizeUrl(x.url) === key) || (companyTitleKey(x) === companyTitleKey(j) && oldPlace(x) === oldPlace(j) && !(x.sourceId && j.sourceId && x.sourceId !== j.sourceId) && !(x.board && j.board && x.board === j.board && x.sourceId !== j.sourceId))));
+    const twin = j.marketplace ? null : Object.values(state.jobs).find((x) => !x.marketplace && ((proven(key) && x.url && normalizeUrl(x.url) === key) || (!isClosed(x) && companyTitleKey(x) === companyTitleKey(j) && oldPlace(x) === oldPlace(j) && !(x.sourceId && j.sourceId && x.sourceId !== j.sourceId) && !(x.board && j.board && x.board === j.board && x.sourceId !== j.sourceId))));
     if (twin) {
       twin.alsoAt = [...new Set([...(twin.alsoAt || []), key])];
       if (j.foundBy && twin.foundBy && j.foundBy !== twin.foundBy) twin.alsoFoundBy = [...new Set([...(twin.alsoFoundBy || []), j.foundBy])];
@@ -356,5 +356,7 @@ export async function takeResults({ obj: given, fetch = globalThis.fetch, now = 
 
 // No page to apply on: no link off the never list, or a stop at the job's own link that no page there can end. A page result is final.
 // J page refuses a job with one of these stops, so no helper gets it.
+// The posting itself closed: the same role at a new link is a new job.
+const isClosed = (j) => j.stop?.kind === 'closed' || j.left?.why === 'the posting closed';
 export const CLOSED_STOPS = ['private_data', 'not_sent', 'email_code', 'bot_check', 'page_gives_orders', 'refused'];
 export const needsPage = (j) => !j.paged && !j.left && !(j.end && ['sent', 'unknown'].includes(j.end.outcome)) && !(j.form && j.form.email) && (!isPage(j.url) || isNever(j.url) || Boolean(j.stop && ['sign_in', 'account', 'no_form'].includes(j.stop.kind))) && !CLOSED_STOPS.includes(j.stop?.kind);

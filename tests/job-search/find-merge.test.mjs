@@ -151,3 +151,17 @@ test('J searches gives the facts, with the words on paid work as the document ha
   assert.ok(r.history[0].input.includes(slice.trim()), 'what a search cost and asked is on record');
   assert.deepEqual([r.history[0].id, r.history[0].kind, r.history[0].new, r.history[0].waiting, r.waiting.jobs], ['s1', 'web', 1, 1, 1]);
 });
+
+const webRow = (url, more = {}) => ({ title: 'Backend Engineer', employer: 'Acme', city: 'Austin', region: '', country: 'US', employmentType: '', remote: false, postedAt: null, salary: null, applyLinks: [{ url, publisher: '' }], description: 'An invented posting.', sourceUrl: url, ...more });
+
+test('a job that closed and opened again at a new link is stored', async () => {
+  home();
+  network([]);
+  const [a, b] = ['https://careers.example.com/jobs/1', 'https://careers.example.com/jobs/2'];
+  await J('find', 'web', file({ postings: [webRow(a)] }), '--slice', 'x');
+  assert.equal((await J('form', a, '--stop', 'closed', '--words', 'This job is no longer open', '--url', a)).ok, true);
+  assert.equal((await J('find', 'web', file({ postings: [webRow(b)] }), '--slice', 'x')).new, 1);
+  assert.equal((await J('find', 'web', file({ postings: [webRow(a)] }), '--slice', 'x')).new, 0); // the closed link itself stays one job
+  change((s) => { s.jobs[b].left = { why: 'the posting closed', at: NOW }; });
+  assert.equal((await J('find', 'web', file({ postings: [webRow('https://careers.example.com/jobs/3')] }), '--slice', 'x')).new, 1);
+});
