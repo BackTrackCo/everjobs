@@ -1,6 +1,5 @@
 import { graph } from './graph.mjs';
-import { applyRulesToJob } from './shim.mjs';
-import { placesOf } from './shim.mjs';
+import { applyRulesToJob, placesOf } from './shim.mjs';
 
 const DAY = 86400000;
 
