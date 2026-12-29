@@ -11,8 +11,8 @@ import { kindOf, readResult, loopVars, specInput, fitsSpec, fillFromSpec } from 
 
 // The one file that spawns `tenjin mcp`: a small JSON-RPC client over stdio, no dependency. Each need goes to the
 // router's own `request` tool in two steps: the need as text or a catalog tool id, then the run with `{id, input}`. The answer to the
-// first step is a spec that names a supplier, or an offer of operations that names none: the offer's lead operation is then read (free)
-// for its input fields. The router picks the seller and applies the person's limits and needs_approval; the skill
+// first step is a spec that names a supplier, or an offer of operations that names none: the offer's lead row lists its input fields, and
+// the CLI checks the input against the operation before it pays. The router picks the seller and applies the person's limits and needs_approval; the skill
 // adds no money rule. Only a `fulfilled` envelope delivers; every other status holds that search with its reason.
 // shutdown: `tenjin mcp` starts a routing top-up each time and, once stdin closes, waits up to 30 s for a deposit in flight to settle;
 // killing it earlier would cut that deposit off. collect and poll: a paid answer that is still running is asked for, free, until it settles.
@@ -276,15 +276,8 @@ async function runNeedOnce(client, need, { save = saveResult } = {}, sent) {
       const row = (spec.operations || [])[0];
       if (!offer || !row || !row.operation || !kindOf(need.kind)) return held(need, 'no_adapter', 'no operation in the offer; the next attended turn runs this search as the Haiku step');
       seller = `operation ${row.operation}`;
-      let read;
-      try {
-        read = await client.request({ operation: row.operation, id: offer }, client.timeouts.query);
-      } catch (e) {
-        return held(need, e.code || 'failed', e.message);
-      }
-      if (read.status !== 'operation') return held(need, read.status || 'no_spec', read.reason || `the router did not describe ${seller}`, read);
-      specIn = operationInput(read.input, row.input);
-      names = specIn.fields.map((f) => f.name);
+      names = Object.keys(row.input || {});
+      specIn = { fields: names.map((name) => ({ name })) };
       mappers = SUPPLIERS.filter((s) => s.kind === need.kind).map((s) => s.mapper);
     } else {
       sup = need.tool ? pickTool(need.tool, need.kind) : pickSupplier(JSON.stringify(spec), need.kind);
@@ -317,8 +310,7 @@ async function runNeedOnce(client, need, { save = saveResult } = {}, sent) {
       if (f && Object.keys(f).length) { input = f; fit = fitsSpec(f, specIn); }
     }
     if (!input || !fit.ok) {
-      const missing = fit.missing.length ? fit.missing : offered ? specIn.fields.filter((f) => f.required).map((f) => f.name) : [];
-      const why = !specIn && !input ? `the service lists no input fields and the loop has no mapping for ${need.kind} from ${seller}` : `the loop's input does not hold the fields ${need.kind} from ${seller} requires${missing.length ? ` (${missing.join(', ')})` : ''}`;
+      const why = !specIn && !input ? `the service lists no input fields and the loop has no mapping for ${need.kind} from ${seller}` : `the loop's input does not hold the fields ${need.kind} from ${seller} requires${fit.missing.length ? ` (${fit.missing.join(', ')})` : ''}`;
       return H(need, 'no_input', `${why}. Nothing was paid.`);
     }
     let gone = false;
@@ -387,13 +379,6 @@ async function runNeedOnce(client, need, { save = saveResult } = {}, sent) {
     return H(need, 'parse_failure', `the answer of ${need.kind} from ${seller} could not be read: ${read.reason}`, env || undefined);
   }
   return { ok: true, status: 'fulfilled', cost, ingest: { need: (kindOf(need.kind) || {}).ingestAs || need.kind, query: need.query, status: 'fulfilled', fullResultPath, cost, ...(costCents === null ? {} : { costCents }), ...read.ingest } };
-}
-
-// An operation's input schema in the shape a spec's input list has. A listing with no properties lists only the names in its offer row.
-function operationInput(schema, rowInput) {
-  const properties = (schema && schema.properties) || rowInput || {};
-  const required = (schema && schema.required) || [];
-  return { fields: Object.entries(properties).map(([name, p]) => ({ name, type: (p && p.type) || null, required: required.includes(name) })) };
 }
 
 // The receipt of a routed run: the fee and the service's payment, each as "$0.00025". In cents, or null when an amount cannot be read.
