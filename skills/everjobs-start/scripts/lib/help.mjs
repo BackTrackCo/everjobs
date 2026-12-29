@@ -36,7 +36,7 @@ const USAGE = {
     ['`J form <key> --stop <kind> --words "<w>" [--url <page>]`', 'The form cannot be read or used', '`stopped`'],
   ],
   answers: [
-    ['`J answers <key> <file> --wishes <w> [--place "<p>"] [--show-first "<quote>"] [--resume "<name>"]`', 'The writer\'s answers, all fields in one list. `--resume`: one of `resumes`, in place of the main one, for the file and for the quotes. `--wishes` is the value that `J show` gave. `--show-first` holds this job for a "send it", with words of the document.', '`ref`, `next`: `fill`, `yes`, `question` or a reason, `waits`. Or `why: "refused"` with `bad` [{`id`, `label`, `problem`}], and nothing is saved. `why: "read_again"`: the writer found an agreement whose text the reader did not give, so the form is read again'],
+    ['`J answers <key> <file> --wishes <w> [--place "<p>"] [--show-first "<quote>"] [--resume "<name>"]`', 'The writer\'s answers, all fields in one list. `--resume`: one of `resumes`, in place of the main one, for the file and for the quotes. `--wishes` is the value that `J show` gave. `--show-first` holds this job for a "send it", with words of the document.', '`ref`, `next`: `fill`, `yes`, `question` or a reason, `waits`. `changedSinceYes`: the questions whose answers are not the ones they said yes to before the update. Or `why: "refused"` with `bad` [{`id`, `label`, `problem`}], and nothing is saved. `why: "read_again"`: the writer found an agreement whose text the reader did not give, so the form is read again'],
   ],
   same: [
     ['`J same <key> ... --wishes <w>` or `--all`', 'After an edit of the document: these answers are still right. `--all` takes only answers, and only scores, that were good for the version just before', '`kept`'],

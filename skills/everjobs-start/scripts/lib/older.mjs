@@ -119,7 +119,15 @@ function foundOf(j, posts) {
 }
 const STOPS = { captcha: 'bot_check', login: 'sign_in', sign_in: 'sign_in', account: 'account', email_code: 'email_code', injection_suspected: 'page_gives_orders' };
 const ASKS = ['needs_facts', 'unknown_field', 'eeo_missing', 'needs_resume_file']; // the question comes again from the writer
-function moveJob(o, key, state) {
+// A form that waited for the person, as the earlier version told them apart: a finished one, one that also waits for a fact of theirs, and
+// any that has their yes.
+const waited = (j, approval) => (j.status === 'apply_ready' && j.sheet) || (j.status === 'prepared' && j.awaitingApproval) || (approval && ['shortlisted', 'prepared', 'apply_ready'].includes(j.status));
+// What it held: the answers, for the writer and for the yes, which holds only for the same ones (form.mjs, changedSince).
+function keptForm(o, approval, resume) {
+  const fields = list(obj(o.sheet).fields).filter((f) => f.label && ![undefined, null, ''].includes(f.value)).map((f) => ({ label: f.label, ...(f.parent ? { parent: f.parent } : {}), value: f.value }));
+  return { fields, resume: resume?.sha ?? null, ...(approval && approval.sheetHash === obj(o.sheet).hash ? { yes: { at: approval.at } } : {}) };
+}
+function moveJob(o, key, state, resume) {
   const desc = typeof o.desc === 'string' ? o.desc : '';
   const j = { key };
   for (const f of CARRIED) if (o[f] !== undefined && o[f] !== null) j[f] = o[f];
@@ -136,6 +144,12 @@ function moveJob(o, key, state) {
   const hold = [...list(o.holdWarnings), ...(o.fillOnly ? ['you said to fill this one and not to send it'] : []), ...(list(o.warnings).includes('injection_suspected') ? ['the posting has text aimed at AI tools'] : []), ...(declined ? ['you declined a legal box on this form'] : [])];
   if (hold.length) j.holdWarnings = hold;
   if (outcomeOf({ ...o, key }, list(state.applications))) return j;
+  const approval = obj(state.approvals)[key];
+  if (waited(o, approval)) {
+    j.before = keptForm(o, approval, resume);
+    // With no yes, what was held for more than the person's way of applying stays held.
+    if (!j.before.yes && (o.action !== 'send' || o.mark === 'possible' || o.awaitingApproval)) j.holdWarnings = [...list(j.holdWarnings), 'it waited for your yes before the update'];
+  }
 
   const leave = (why) => { j.left = { why, at: o.statusAt || new Date().toISOString() }; };
   const stop = (kind, words) => { j.stop = { kind, words, at: o.statusAt || new Date().toISOString() }; };
@@ -222,7 +236,7 @@ function aloneText(state, profile, off) {
     obj(state.consent).email && `Emails could go out while you were away${typeof floor === 'number' ? ` from a score of ${floor}` : ''}. Now I show you each one until you say that emails go out too.`].filter(Boolean).join(' ');
 }
 // What the person has to hear after the move, for their note.
-const changes = (forms) => ['Your saved jobs came over and are read and scored again.', ...(forms ? [`Forms that waited for you: ${forms}. They are made new, and a yes that you gave for one no longer counts.`] : []), 'Two things are gone: the follow-up on referrals and the paid writer.'];
+const changes = (forms) => ['Your saved jobs came over and are read and scored again.', ...(forms ? [`Forms that waited for you: ${forms}. Their answers came over, and the forms are read again from their pages. A yes that you gave holds when a form still takes the same answers.`] : []), 'Two things are gone: the follow-up on referrals and the paid writer.'];
 const NOW = { 'on my own': 'I still send on my own', paused: 'Sending is paused', 'you press submit': 'I fill the forms and you press submit', 'show you first': 'I show you each form until you tell me to send on my own' }; // by the line "Send" of the document
 const fillsAll = (rules) => rules.some((r) => r.effect === 'fill_only' && (r.value === true || r.value === 'all'));
 function widest({ bad, state, profile, rules, lessons }) {
@@ -272,8 +286,7 @@ function readAll() {
 function summary({ bad, state }) {
   const coming = oldSends(state);
   const gone = new Set(coming.map((s) => s.key));
-  // As the earlier version told them apart: a finished form, one that also waits for a fact of theirs, and any form that has their yes.
-  const waiting = Object.entries(obj(state.jobs)).filter(([key, j]) => j && !gone.has(key) && ((j.status === 'apply_ready' && j.sheet) || (j.status === 'prepared' && j.awaitingApproval) || (obj(state.approvals)[key] && ['shortlisted', 'prepared', 'apply_ready'].includes(j.status)))).length;
+  const waiting = Object.entries(obj(state.jobs)).filter(([key, j]) => j && !gone.has(key) && waited(j, obj(state.approvals)[key])).length;
   const count = (outcome) => coming.filter((s) => s.outcome === outcome).length;
   return {
     counts: { jobs: Object.values(obj(state.jobs)).filter((j) => j && typeof j === 'object').length, sent: count('sent'), mayHaveBeenSent: count('unknown'), waitingForms: waiting, unreadableRecords: oldRecords().corrupt, unreadableFiles: bad },
@@ -304,10 +317,10 @@ export function moveOlder() {
     if (moveResume(state, all.profile)) state.older.noResume = true;
     for (const [key, o] of Object.entries(obj(all.state.jobs))) {
       if (!o || typeof o !== 'object') continue;
-      const moved = moveJob(o, key, all.state);
+      const moved = moveJob(o, key, all.state, state.resume);
       const there = Object.hasOwn(state.jobs, key) ? state.jobs[key] : null;
       if (!there) state.jobs[key] = moved;
-      else for (const f of ['left', 'stop', 'holdWarnings', 'readHolds', 'askFirst']) if (moved[f]) there[f] ||= moved[f]; // found again before the move: the holds still apply
+      else for (const f of ['left', 'stop', 'holdWarnings', 'readHolds', 'askFirst', 'before']) if (moved[f]) there[f] ||= moved[f]; // found again before the move: the holds still apply
     }
     bringSends(state, oldSends(all.state));
     state.moved = { at: new Date().toISOString(), from, size };

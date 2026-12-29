@@ -6,7 +6,7 @@ For each job:
 
 **1. Does it still fit?** The person's words may be newer than the pick. If they rule the job out ("only remote", "no agencies"), run `J leave <key> --why "<their words>"` and go on. If they want to see such a job first ("show me Series A companies first"), add `--show-first "<their exact words in the document>"` in step 3.
 
-**2. Answer every field.** With `added` in `form`, only the fields that it names: the other answers stand. One entry each: `{"id", "kind", "by", "words", "value"}`.
+**2. Answer every field.** With `before` in `J show --to-write`, this form waited for the person before the update: give each question that it names the same value, unless the document now says otherwise. With `added` in `form`, only the fields that it names: the other answers stand. One entry each: `{"id", "kind", "by", "words", "value"}`.
 - `"by": "words"` with `"kind": "fact"`, or with one of the kinds below: a fact. `words` is an exact quote from the document or the resume that says it. `value` is what goes on the form, and may be the option that means the same. Quote enough that a stranger would agree. Years with a tool, a degree, a title, a date: only when the quote says it.
 - `"by": "written"` with `"kind": "open"`: an open question, in your words.
 - `"by": "found"`: how they heard about the job. `words` quotes the job's `found`.

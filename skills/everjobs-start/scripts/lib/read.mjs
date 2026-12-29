@@ -182,11 +182,13 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
     if (op.rev !== undefined && !(typeof op.rev === 'string' && op.rev.trim())) throw usage('rank rev is the rev that J read --file gave.');
     if (op.rev === undefined && (job.reviewRead.again || (job.reread && job.fit !== undefined))) throw usage(`rank of ${op.key} needs the rev that J read --file gave: its posting or their words changed since a read.`);
     // A job with work of its own on file is never a `no`: the person decides.
-    const mark = op.action === 'skip' && !(job.form || job.answers || job.ok) ? 'no' : op.fit >= FIT ? 'fit' : 'possible';
+    // A form that waited before the update is not dropped by a new read: the person decides.
+    const action = job.before && ['skip', 'show'].includes(op.action) ? 'prepare' : op.action;
+    const mark = action === 'skip' && !(job.form || job.answers || job.ok) ? 'no' : op.fit >= FIT ? 'fit' : 'possible';
     const office = op.office?.trim() || null;
     // What is on the form was written for one office: another one sends it back to the writer, and the yes for it ends.
     if (job.answers && (job.answers.office || null) !== office) delete job.ok;
-    Object.assign(job, { fit: op.fit, mark, action: op.action, office, line: String(op.line).slice(0, 200), readHolds: (op.holds || []).map((w) => String(w).slice(0, 120)), contactTitles: titles && titles.length ? [...new Set(titles.map((x) => x.trim()))] : null, wants: job.reviewRead.wants });
+    Object.assign(job, { fit: op.fit, mark, action, office, line: String(op.line).slice(0, 200), readHolds: (op.holds || []).map((w) => String(w).slice(0, 120)), contactTitles: titles && titles.length ? [...new Set(titles.map((x) => x.trim()))] : null, wants: job.reviewRead.wants });
     delete job.reviewRead;
     delete job.handed;
     delete job.handedOut;

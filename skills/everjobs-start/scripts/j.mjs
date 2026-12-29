@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { flat, perText, strayLines, waitsForPick, wantsForm } from './lib/block.mjs';
-import { emailForm, labelKey, makeAnswers, makeForm, readBack, resumeFile, resumeOf, resumes, shaFile, stage, stageLetter, textFile, unstage } from './lib/form.mjs';
+import { changedSince, emailForm, labelKey, makeAnswers, makeForm, readBack, resumeFile, resumeOf, resumes, shaFile, stage, stageLetter, textFile, unstage } from './lib/form.mjs';
 import { contentHash } from './lib/content.mjs';
 import { listOptions } from './lib/boards.mjs';
 import { CLOSED_STOPS, setFound } from './lib/results.mjs';
@@ -285,7 +285,7 @@ const commands = {
   leave: (o) => write((state, now) => {
     if (!o._.length || Boolean(o.back) === Boolean(o.why)) throw usage('J leave <key> ... --why "<reason>", or --back');
     notKey(state, o.why);
-    for (const j of o._.map((k) => jobOf(state, k))) { if (o.back) delete j.left; else { j.left = { why: o.why, at: iso(now) }; delete j.ok; delete j.kept; } } // leaving ends the yes and the pick
+    for (const j of o._.map((k) => jobOf(state, k))) { if (o.back) delete j.left; else { j.left = { why: o.why, at: iso(now) }; delete j.ok; delete j.kept; delete j.before?.yes; } } // leaving ends the yes and the pick
     return { ok: true, [o.back ? 'back' : 'left']: o._ };
   }),
 
@@ -332,8 +332,11 @@ const commands = {
     if (j.form.seen) for (const x of answers.items) if (JSON.stringify(x.value) !== JSON.stringify(j.answers?.items.find((w) => w.id === x.id)?.value)) delete j.form.seen[x.id]; // a new answer is typed
     j.answers = { ...answers, at: iso(now) };
     delete j.stop;
+    // The yes that they gave before the update, for a form that still takes the same answers. A hold in their new words is not covered by it.
+    const changed = j.before?.yes && !answers.showFirst && !answers.waits.length ? changedSince(j.before, j.form.fields, answers) : null;
+    if (changed && !changed.length) j.ok = { hash: answers.hash, at: j.before.yes.at, words: 'your yes from before the update', told: [] };
     const need = stageOf(state, j, ctx);
-    return { ok: true, key: j.key, ref: refOf(j), ...upload(state, j), next: need === 'needs_yes' ? 'yes' : need, waits: answers.waits.map((w) => w.ask) };
+    return { ok: true, key: j.key, ref: refOf(j), ...upload(state, j), next: need === 'needs_yes' ? 'yes' : need, waits: answers.waits.map((w) => w.ask), ...(changed?.length ? { changedSinceYes: changed } : {}) };
   }); },
 
   // The words of the document changed, and these answers hold for the new words too. `--all` covers only answers made for the version just before.
@@ -367,7 +370,7 @@ const commands = {
     if (!o._.length) throw usage('J ok <key>#<hash> ... --words "<their words>": one ref for each job that the person saw.');
     return { ok: true, jobs: o._.map((ref) => {
       const j = jobOf(state, Object.hasOwn(state.jobs, ref) ? ref : ref.replace(/#[^#]*$/, ''));
-      if (o.withdraw) { delete j.ok; j.askFirst = true; return { key: j.key, withdrawn: true }; } // it does not go alone after they took the yes back
+      if (o.withdraw) { delete j.ok; delete j.before?.yes; j.askFirst = true; return { key: j.key, withdrawn: true }; } // it does not go alone after they took the yes back
       if (o.again) {
         if (j.filled) { unstage(j.filled.upload); delete j.filled; return { key: j.key, again: true }; } // the tab is gone
         if (!j.stop) return { key: j.key, ok: false, why: 'no_stop' };

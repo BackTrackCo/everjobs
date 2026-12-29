@@ -162,6 +162,22 @@ export function makeAnswers(job, given, text, resume, { place = null, showFirst 
 // The words that an answer rests on are looked up again before each send: an edit of the document takes back what was built on it.
 export const wordsGone = (items, text) => items.filter((x) => x.words && !hasWords(text[x.in], x.words)).map((x) => x.words);
 
+// A yes from before the update holds while the new form takes the same answers, by question, with the same resume file. What differs
+// is named, so that the person sees why they are asked again. The date of signing is made at the send, so it is not compared.
+const same = (v) => JSON.stringify([].concat(v).map((x) => (x === true ? 'yes' : flat(x).toLowerCase())).sort());
+export function changedSince(before, fields, answers) {
+  const was = new Map(before.fields.map((f) => [asked(f), f]));
+  const out = [];
+  for (const x of answers.items) {
+    if (x.by === 'none' || x.by === 'today') continue;
+    const f = fields.find((y) => y.id === x.id), old = was.get(asked(f));
+    was.delete(asked(f));
+    const file = x.value === '<resume>';
+    if (!old || (file ? !answers.resume || answers.resume !== before.resume : same(x.value === '<letter>' ? x.letter : x.value) !== same(old.value))) out.push(f.label);
+  }
+  return [...out, ...[...was.values()].map((f) => f.label)];
+}
+
 // ---- the read-back ----
 // An optional list that does not offer the answer stays empty, and the person is told.
 const skipped = (f, x) => Boolean(x && flat(x.notOffered) && blank(x.value) && f.required === false && x.required !== true);

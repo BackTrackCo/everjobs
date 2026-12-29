@@ -69,8 +69,9 @@ for (const shape of ['one-copy', 'two-copies']) {
     assert.equal(r.textsLeftOut, 1, 'the text with a yes is counted, not shown as theirs');
     const moved = Object.values(h.state().jobs);
     assert.equal(moved.length, 2);
-    for (const j of moved) assert.deepEqual([j.form, j.answers, j.ok], [undefined, undefined, undefined], 'the form is read and answered again, and waits for a new yes');
-    assert.doesNotMatch(JSON.stringify([r.answers, moved]), /maps that Acme|Beta builds/);
+    for (const j of moved) assert.deepEqual([j.form, j.answers, j.ok], [undefined, undefined, undefined], 'the form is read and answered again');
+    assert.deepEqual(moved.map((j) => Boolean(j.before.yes)), [true, false]);
+    assert.doesNotMatch(JSON.stringify(r.answers), /maps that Acme|Beta builds/);
   });
 }
 
@@ -220,7 +221,7 @@ test('the sites of a company where they only fill are held under Ask first', () 
   assert.equal(h.check({ ask: 'Hooli (hooli.com)' }).ok, true);
 });
 
-test('the note tells that waiting forms are made new and their yes is gone, and counts no form that went out', () => {
+test('the note tells that waiting forms keep their answers and their yes, and counts no form that went out', () => {
   const sheet = { hash: 'h', passed: true, fields: [] };
   const waiting = [job(1, { status: 'apply_ready', sheet }), job(2, { status: 'prepared', sheet, awaitingApproval: true, missingFacts: ['phone'] }), job(3, { status: 'prepared', sheet: { ...sheet, passed: false }, awaitingApproval: false }), job(5, { status: 'prepared', sheet, awaitingApproval: false })];
   const others = [job(4, { status: 'apply_ready', sheet, unknownSend: AT }), job(6, { status: 'submitted', sheet }), job(7, { status: 'skipped', sheet })]; // may be out, went out, left out
@@ -229,7 +230,7 @@ test('the note tells that waiting forms are made new and their yes is gone, and 
   assert.equal(note({ jobs: jobs(job(8, { status: 'shortlisted' })), approvals: { [url(8)]: { sheetHash: 'h', at: AT } } }).counts.waitingForms, 1, 'their yes, with the form not made yet');
   const moved = note({ jobs: jobs(...waiting, ...others), approvals: Object.fromEntries([1, 5, 7].map((n) => [url(n), { sheetHash: 'h', at: AT }])) });
   assert.equal(moved.counts.waitingForms, 3, 'the finished one, the one that waits for a fact, and the one with their yes');
-  assert.ok(moved.tell.some((t) => /waited for you: 3\b.*made new.*yes.*no longer counts/.test(t)), JSON.stringify(moved.tell));
+  assert.ok(moved.tell.some((t) => /waited for you: 3\b.*answers came over.*yes.*same answers/.test(t)), JSON.stringify(moved.tell));
   assert.ok(moved.tell.some((t) => /referrals.*paid writer/.test(t)));
   assert.ok(!note({ jobs: jobs(job(3, { status: 'submitted' })) }).tell.some((t) => /waited/.test(t)));
 });
@@ -537,4 +538,60 @@ test('an old session with no usable time of its last step counts from the last c
     fs.utimesSync(path.join(h.dir, 'state.json'), past, past);
     assert.equal(h.start('a').ok, true, String(touchedAt));
   }
+});
+
+// A form that waited for the person's yes keeps its answers, and a yes that they gave still holds, as the earlier version did.
+const sheetOf = (values) => ({ hash: 'h1', passed: true, fields: Object.entries(values).map(([label, value]) => ({ id: label.toLowerCase(), label, value, tag: 'fact', required: true })) });
+const SHEET = { 'Full name': 'Robin Vale', Email: 'robin.vale@example.org', Resume: 'resume.pdf', 'Why do you want to work here?': 'I like small teams and developer tools.' };
+function waitingForm({ yes, resume = true }) {
+  const file = path.join(fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'r-')), 'resume.pdf');
+  fs.writeFileSync(file, '%PDF invented');
+  const h = setup({ profile: { ...PROFILE, applyMode: 'attended', ...(resume ? { resumeUploadPath: file } : {}) }, st: state({ jobs: jobs(job(1, { status: 'apply_ready', sheet: sheetOf(SHEET) })), approvals: yes ? { [url(1)]: { sheetHash: 'h1', at: AT } } : {} }) });
+  h.must('status');
+  assert.equal(h.check().ok, true);
+  return h;
+}
+const make = (h, answers = ANSWERS) => {
+  h.must('add', h.file([{ key: url(1), company: 'Company 1', title: 'Backend Engineer', url: url(1), desc: 'Company 1 hires for Go services.', fit: 90, mark: 'fit', line: 'x', action: 'send' }]));
+  h.must('form', url(1), h.file(seen(FIELDS)), '--url', url(1));
+  return h.must('answers', url(1), h.file(answers), '--wishes', h.must('show', url(1)).wishes);
+};
+
+test('a waiting form comes over with its answers for the writer', () => {
+  const h = waitingForm({ yes: false });
+  const [shown] = h.must('show', url(1), '--to-write').jobs;
+  assert.deepEqual(shown.before.fields.map((f) => [f.label, f.value]), Object.entries(SHEET));
+  assert.equal(make(h).next, 'yes');
+});
+
+test('a yes given before the update holds for the same answers', () => {
+  const h = waitingForm({ yes: true });
+  assert.equal(make(h).next !== 'yes', true);
+  assert.equal(h.start(url(1)).ok, true);
+});
+
+test('a yes given before the update does not hold for another answer, and the difference is named', () => {
+  const h = waitingForm({ yes: true });
+  const r = make(h, ANSWERS.map((a) => (a.id === 'why' ? { ...a, value: 'Another reason entirely.' } : a)));
+  assert.deepEqual([r.next, r.changedSinceYes], ['yes', ['Why do you want to work here?']]);
+  assert.equal(h.start(url(1)).why, 'needs_yes');
+});
+
+test('a yes given before the update does not hold without its resume file, or after it was taken back', () => {
+  const gone = waitingForm({ yes: true, resume: false });
+  gone.must('resume', gone.file('%PDF another', 'pdf'), '--text', gone.file('Robin Vale\nrobin.vale@example.org', 'txt'));
+  assert.equal(make(gone).next, 'yes');
+  const h = waitingForm({ yes: true });
+  make(h);
+  h.must('ok', url(1), '--withdraw', '--words', 'Not this one yet');
+  assert.equal(make(h).next, 'yes');
+});
+
+test('a reader that now says skip does not drop a form that waited', () => {
+  const h = waitingForm({ yes: false });
+  h.must('read', '--person', h.file({ role: 'Backend Engineer', roleWords: [], remote: true, freelance: null, places: [], facts: {} }));
+  const call = h.must('read').calls.flat().find((c) => c.kind === 'slice');
+  const [read] = h.must('read', '--file', call.file).jobs;
+  h.must('score', h.file([{ op: 'rank', key: read.key, rev: read.rev, action: 'skip', fit: 40, line: 'x' }]));
+  assert.equal(h.stored().jobs[url(1)].action, 'prepare');
 });
