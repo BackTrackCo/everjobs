@@ -380,7 +380,9 @@ function settings() {
   const older = kept && bothWays(kept, all);
   // Only what they typed: a text that the skill wrote is not their words, also after their yes. A job's own copy of an answer that they gave for
   // every job says nothing more.
-  const typed = all.answers.filter((e) => e.how === 'typed');
+  // An answer on the right to work or a visa that stood for every job: the earlier version removes it at its next start.
+  const reused = (e) => !e.perJob && /\b(visa|sponsor|work permit|authori[sz]ed to work|right to work|legally (?:authori[sz]ed|eligible)|eligib\w* to work|relocat|citizen|clearance)/i.test(str(e.q));
+  const typed = all.answers.filter((e) => e.how === 'typed' && !reused(e));
   const general = typed.filter((e) => !e.perJob);
   const isFirst = (e) => list(e.options).length > 0 && e.answer === e.options[0];
   const answers = typed.filter((e) => !(e.perJob && general.some((g) => g.q === e.q && g.answer === e.answer && isFirst(g) === isFirst(e)))).map((e) => {
