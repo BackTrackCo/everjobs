@@ -36,11 +36,12 @@ function read(html) {
     return JSON.parse(decodeURIComponent(out[1]));
   } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 }
+const readFields = (html) => read(html).result.fields;
 const byLabel = (fields) => Object.fromEntries(fields.map((f) => [f.label, f]));
 const marks = (fields) => fields.map((f) => [f.label, f.required]);
 
 test('a star drawn by styling, a star in the words or the control itself marks a field required, and nothing on the page is touched', { skip }, () => {
-  const { result, did } = read(`<style>.after::after{content:"*"} .child span::before{content:"✱ "}</style><form>
+  const { result: { fields: result }, did } = read(`<style>.after::after{content:"*"} .child span::before{content:"✱ "}</style><form>
     <label class="after" for="a">Styled after</label><input id="a">
     <label class="child" for="b"><span>Styled child</span></label><input id="b">
     <label for="c">In the words <span>✱</span></label><input id="c" maxlength="40">
@@ -54,7 +55,7 @@ test('a star drawn by styling, a star in the words or the control itself marks a
 });
 
 test('a group of choices is one field with its own mark, and no option becomes a field', { skip }, () => {
-  const { result } = read(`<style>.after::after{content:"*"} .yn input{display:none}</style><form>
+  const { result: { fields: result } } = read(`<style>.after::after{content:"*"} .yn input{display:none}</style><form>
     <fieldset><label class="after">Level?</label><div><input type="radio" name="l" id="l1"><label for="l1">Junior</label></div><div><input type="radio" name="l" id="l2"><label for="l2">Senior</label></div></fieldset>
     <div><div>Languages<span>✱</span></div><ul><li><label><input type="checkbox" name="g"><span>German</span></label></li><li><label><input type="checkbox" name="g"><span>French</span></label></li></ul></div>
     <label><div>Which teams?</div><div><ul><li><label><input type="checkbox" name="t"><span>Web</span></label></li><li><label><input type="checkbox" name="t"><span>Data</span></label></li></ul></div></label>
@@ -70,7 +71,7 @@ test('a group of choices is one field with its own mark, and no option becomes a
 });
 
 test('a form where nothing comes out required states no mark at all, so every field is asked', { skip }, () => {
-  const { result } = read('<form><label for="a">Name</label><input id="a"><label for="b">Email</label><input id="b"></form>');
+  const { result: { fields: result } } = read('<form><label for="a">Name</label><input id="a"><label for="b">Email</label><input id="b"></form>');
   assert.equal(result.length, 2);
   assert.ok(result.every((f) => !('required' in f)));
 });
@@ -96,11 +97,11 @@ const fill = (why) => `<script>
 const values = (fields) => fields.map((f) => [f.id, f.value]);
 
 test('every field comes with its id and what the form holds: an empty one reads as empty, a password and file content are never read', { skip }, () => {
-  const empty = read(FORM).result;
+  const empty = readFields(FORM);
   assert.deepEqual(values(empty), [['name', ''], ['why', ''], ['where', ''], ['visa', []], ['days', []], [undefined, []], ['news', false], ['cv', undefined], ['pw', undefined], ['note', '']]);
   assert.ok(!('value' in empty.find((f) => f.id === 'cv')) && !('value' in empty.find((f) => f.id === 'pw')));
   const long = 'word '.repeat(500);
-  const { result, did } = read(FORM + fill(long));
+  const { result: { fields: result }, did } = read(FORM + fill(long));
   assert.deepEqual(did, []);
   const got = Object.fromEntries(result.map((f) => [f.label, f.value]));
   assert.equal(got['Why us?'].length, 3);
@@ -119,23 +120,26 @@ test('a value from the page is never taken in as an answer, and the last check r
   const file = (v) => { const f = path.join(home, `${Math.random().toString(36).slice(2)}.json`); fs.writeFileSync(f, JSON.stringify(v)); return f; };
   const form = FORM.replace(/<label for="(cv|pw)">[^<]*<\/label><input[^>]*>/g, '');
   const why = 'Because. '.repeat(200).trim(); // over 1,000 characters: the script gives it in pieces
-  const filled = () => read(form + fill(why).replace(/\$\('#pw'\).*\n.*DataTransfer.*\n/, '')).result;
+  const filled = () => read(form + fill(why).replace(/\$\('#pw'\).*\n.*DataTransfer.*\n/, '')).result; // the whole answer, {fields, frames}, as a helper may hand it in
   J('sheet', 'build', job.key, '--questions', file(filled()));
   assert.ok(!store.loadState().jobs[job.key].questions.some((q) => 'value' in q));
   assert.equal(store.loadState().jobs[job.key].sheet.fields.length, 0);
   for (const [label, value] of [['Name', 'Ada'], ['Why us?', why], ['Office', 'London'], ['Relocate?', 'Yes']]) assert.equal(J('answer', 'add', '--key', job.key, '--label', label, '--value', value).code, 0);
   J('sheet', 'build', job.key, '--questions', file(read(form).result));
+  assert.ok(!store.loadState().jobs[job.key].questions.some((q) => 'n' in q || 'shows' in q));
   assert.deepEqual(J('fact', 'set', 'work_status', 'No sponsorship needed.').json.readAgain, [job.key]); // the writer answers this one from what they said
   assert.equal(J('write-result', '--round', '--result', file({ forms: { [job.key]: { visa: { is: 'work', from: 'said', answer: 'No' } } } }), ...partId(home, { prompt: true })).code, 0);
   assert.equal(store.loadState().jobs[job.key].sheet.fields.length, 5);
-  const back = filled().filter((f) => !['Days', 'Note'].includes(f.label));
+  const live = J('sheet', 'check', job.key, '--live', file(filled())).json;
+  assert.ok(live.ok, JSON.stringify(live));
+  const back = filled().fields.filter((f) => !['Days', 'Note'].includes(f.label));
   const { readBack } = await import('../../skills/everjobs-start/scripts/lib/sends.mjs');
   const blank = (rows) => readBack(store.loadState().jobs[job.key].sheet, rows).blank.map((f) => f.label);
   assert.deepEqual(blank(back), []);
   assert.deepEqual(blank(back.map((f) => (f.label === 'Sponsorship?' ? { ...f, value: [] } : f))), ['Sponsorship?']);
 });
 
-const fixture = (name) => read(`<form>${fs.readFileSync(new URL(`./fixtures/forms/${name}.html`, import.meta.url), 'utf8')}</form>`).result;
+const fixture = (name) => readFields(`<form>${fs.readFileSync(new URL(`./fixtures/forms/${name}.html`, import.meta.url), 'utf8')}</form>`);
 
 test('no starred question in any fixture comes out as optional', { skip }, () => {
   // The questions each fixture draws with no star. A new fixture names its own.
@@ -145,4 +149,48 @@ test('no starred question in any fixture comes out as optional', { skip }, () =>
     const name = file.replace(/\.html$/, '');
     for (const f of fixture(name)) if (!(unstarred[name] || []).includes(f.label)) assert.notEqual(f.required, false, `${name}: ${f.label}`);
   }
+});
+
+test('of the frames only those on show are named: a check that a site loads hidden is none', { skip }, () => {
+  const frame = (title, w, h, style = '', up = '') => `<div style="${up}"><iframe title="${title}" style="border:0;width:${w}px;height:${h}px;${style}"></iframe></div>`;
+  const hidden = [frame('reCAPTCHA', 256, 60, '', 'visibility:hidden'), frame('Widget containing checkbox for hCaptcha security challenge', 1200, 646, 'display:none'), frame('', 0, 0), frame('one pixel', 1, 1),
+    frame('far off', 300, 300, 'position:absolute;top:-9999px'), frame('see-through', 300, 300, '', 'opacity:0')].join('');
+  const form = '<form><label for="a">Name *</label><input id="a"></form>';
+  assert.deepEqual(read(form + hidden).result.frames, []);
+  assert.deepEqual(read(form + hidden + frame('recaptcha challenge', 400, 580)).result.frames, [{ title: 'recaptcha challenge', size: '400x580' }]);
+});
+
+test('a list of thousands leaves room for the fields after it, and a short list keeps its options', { skip }, () => {
+  const list = (id, label, names) => `<label for="${id}">${label}</label><select id="${id}"><option value="">Select...</option>${names.map((x) => `<option>${x}</option>`).join('')}</select>`;
+  const result = read(`<form><label for="name">Name *</label><input id="name">${list('uni', 'University *', Array.from({ length: 3302 }, (_, i) => `University of Example ${i}`))}${list('years', 'Years *', ['0 to 2', '3 or more'])}<label for="why">Why us? *</label><input id="why"></form>`).result;
+  assert.ok(JSON.stringify(result).length < 50000, `${JSON.stringify(result).length} characters`);
+  assert.deepEqual(result.fields.map((f) => [f.n, f.id, f.options?.length, f.many, f.value]), [['1/4', 'name', undefined, undefined, ''], ['2/4', 'uni', undefined, 3302, ''], ['3/4', 'years', 2, undefined, ''], ['4/4', 'why', undefined, undefined, '']]); // an unpicked long list reads as blank, so the last check holds it
+});
+
+test('a list that the page draws itself is named as one, and what stands in it is never given as its value', { skip }, () => {
+  // The input holds only typed words, the choice or the prompt stands beside it.
+  const drawn = (id, label, beside, typed = '') => `<div><label for="${id}">${label}</label><div><span aria-live="polite">option focused</span><div><div><div>${beside}</div><div><input id="${id}" type="text" role="combobox" value="${typed}"></div></div><div><button type="button"><svg></svg></button></div></div></div></div>`;
+  const fields = readFields(`<form>${drawn('country', 'Country *', 'United States of America')}${drawn('degree', 'Degree *', 'Select...')}${drawn('veteran', 'Veteran status', 'Select...', 'I do not')}<label for="city">City *</label><input id="city" role="combobox" value="Toronto, Canada"></form>`);
+  assert.deepEqual(fields.map((f) => [f.id, f.type, f.drawn, f.shows, 'value' in f]), [
+    ['country', 'multi_value_single_select', true, 'United States of America', false],
+    ['degree', 'multi_value_single_select', true, 'Select...', false],
+    ['veteran', 'multi_value_single_select', true, 'I do not Select...', false],
+    ['city', 'multi_value_single_select', true, 'Toronto, Canada', false],
+  ]);
+});
+
+test('a long form with a long school list is read whole, with the questions after the list', { skip }, () => {
+  // The size of a long public form on which the school list cut the result: 30 fields, 3,302 schools, a few short lists, long questions after them.
+  const long = (i) => `Question ${i}: describe your work on the thing this team builds, in your own words, with one example ${'and its result '.repeat(8)}`;
+  const select = (id, label, names) => `<label for="${id}">${label}</label><select id="${id}" required><option value="">Select...</option>${names.map((x) => `<option>${x}</option>`).join('')}</select>`;
+  const many = (n, word) => Array.from({ length: n }, (_, i) => `${word} ${i}`);
+  const rows = [...many(12, 'Name').map((x, i) => `<label for="t${i}">${x}</label><input id="t${i}" required>`),
+    select('school', 'Your school', many(3302, 'University of Example')), select('heard', 'How did you hear?', many(20, 'A source with a longer name')), select('where', 'Country', many(197, 'Country')),
+    ...many(15, 'q').map((x, i) => `<label for="q${i}">${long(i)}</label><textarea id="q${i}" required></textarea>`)];
+  const { fields } = read(`<form>${rows.join('')}</form>`).result;
+  assert.deepEqual(fields.map((f) => f.n), Array.from({ length: 30 }, (_, i) => `${i + 1}/30`));
+  assert.deepEqual([fields[12].many, fields[13].options.length, fields[14].options.flat().length], [3302, 20, 197]); // a list over 100 comes in groups
+  // The browser tool prints the result indented and passes on 50 KB.
+  const printed = JSON.stringify({ fields, frames: [] }, null, 2).length;
+  assert.ok(printed < 50000, `${printed} characters`);
 });
