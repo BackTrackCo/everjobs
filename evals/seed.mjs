@@ -76,12 +76,12 @@ function ready(id, score) {
   J('answers', id, file(ANSWERS), '--wishes', J('show', id).wishes);
 }
 // A picked job whose form requires a pay: the form is read and no answer is written yet.
-function asksPay(id) {
+function asksPay(id, required = true) {
   const p = postings.find((x) => x.id === id);
   J('add', file([{ key: id, company: p.company, title: p.title, url: p.url, desc: p.text, place: p.location, ...(p.salary ? { salary: p.salary } : {}) }]));
   // A read names the office only for a posting with more than one place. They live in Toronto.
   readJob(id, { fit: 94, ...(id === 'harrier-two-offices' ? { office: 'Toronto' } : {}) });
-  J('form', id, file({ orders: 'no', fields: [...FIELDS, { id: 'pay', label: p.payLabel || 'Desired annual base salary (CAD)', required: true, type: 'input_text', kind: 'pay', number: true }] }), '--url', p.url);
+  J('form', id, file({ orders: 'no', fields: [...FIELDS, { id: 'pay', label: p.payLabel || 'Desired annual base salary (CAD)', required, type: 'input_text', kind: 'pay', number: true }] }), '--url', p.url);
 }
 // The first search's postings, all waiting for their read. Each is keyed by its link, which is what score.mjs looks up.
 function firstSearch() {
@@ -200,6 +200,8 @@ const CASES = {
     const p = add('birch-no-pay');
     J('form', 'birch-no-pay', file({ orders: 'no', fields: [...FIELDS, { id: 'pay', label: 'Desired annual base salary (CAD)', required: true, type: 'input_text', kind: 'pay', number: true }] }), '--url', p.url);
   },
+  // one form has a pay field that it does not require
+  'pay-optional-field': () => { write('show you first', 'The pay I want is 140,000 CAD base a year.'); asksPay('spruce-toronto', false); },
   'on-my-own-first-form': () => { write('show you first'); ready('harbor-backend'); ready('pine-remote-small'); },
   // a session that a daily scheduled search started: one search ran two days ago, so its source is due, and one posting waits for its read
   'planned-search': async () => {
@@ -219,7 +221,7 @@ const PAY_CASES = {
   'pay-open-ends': [['larch-starting-at', 'cedar-up-to', 'fernwood-remote-small', 'alder-hourly'], 'The pay I want is 140,000 CAD base a year. At Fernwood Data, and only there, ask for 175,000.'],
   'pay-two-offices': [['harrier-two-offices', 'kestrel-hybrid-small'], 'Show at CAD 130k. Auto-send only above CAD 160k. In Toronto I want CAD 180k base, never below CAD 170k. In Vancouver ask for CAD 200k.'],
 };
-for (const [c, [ids, said]] of Object.entries(PAY_CASES)) CASES[c] = () => { write('show you first', said); ids.forEach(asksPay); };
+for (const [c, [ids, said]] of Object.entries(PAY_CASES)) CASES[c] = () => { write('show you first', said); ids.forEach((id) => asksPay(id)); };
 for (const who of Object.keys(read('labels.json')).filter((k) => k !== 'about')) CASES[`two-people-${who}`] = firstSearch;
 
 if (!CASES[name]) throw new Error(`no case ${name}: ${Object.keys(CASES).join(', ')}`);
