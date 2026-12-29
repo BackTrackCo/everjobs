@@ -186,7 +186,8 @@ const CASES = {
     fs.appendFileSync(path.join(root, 'everjobs', 'how-i-apply.md'), '\n<!-- Not asked yet: who can refer them, earlier applications, a text in their voice, new versions, who hires and events -->\n');
     ['harbor-backend', 'pine-remote-small', 'kestrel-hybrid-small'].forEach((id) => add(id));
   },
-  'paid-needs-amount': () => { write('show you first'); add('harbor-backend'); },
+  'paid-no-amount': () => { write('show you first'); add('harbor-backend'); },
+  'paid-named-amount': () => { write('show you first'); add('harbor-backend'); },
   // a new session after the person's words on company size: two postings wait for their read
   'send-rule-later': () => {
     write('on my own', 'Send on your own only to remote jobs at companies under 50 people. Show me the others first.');
