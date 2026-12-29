@@ -74,6 +74,19 @@ test('place words that name a listed country take every row filed under it', () 
   assert.equal(rule(['austin', 'canada'], ['CA', 'US'])('Boston, MA', 'US'), 'no', 'only the country that is named');
 });
 
+test('which of two copies is kept does not depend on which system is read first', async () => {
+  const read = async (slow) => {
+    reset();
+    const serve = world({ versions: { eightfold: 'e1', workday: 'w1' } });
+    const fetch = async (url, o) => { if (url.includes(`/${slow}/`)) await new Promise((r) => setTimeout(r, 10)); return serve(url, o); };
+    const state = { jobs: {} };
+    await sweep(fetch, state);
+    return Object.values(state.jobs).filter((j) => /^Alpha/.test(j.company)).map((j) => j.company);
+  };
+  assert.deepEqual(await read('eightfold'), ['Alpha Corporation']);
+  assert.deepEqual(await read('workday'), ['Alpha Corporation']);
+});
+
 test('a remote row with another country code is taken when its place text names the listed country', async () => {
   reset();
   const state = { jobs: {} };
