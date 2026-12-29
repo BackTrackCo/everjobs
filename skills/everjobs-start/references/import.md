@@ -7,7 +7,7 @@ You read, with your own file tools, each skill they said yes to: its `SKILL.md` 
 ## Where each part goes
 
 - **What they judge a job by** (the role filter, what to skip, a hard minimum of years, the lowest pay, what goes to review): the note. If it passes 200 words, say what you left out.
-- **How they want things written** ("my words only", "do not draft new answers"): `J writing rules add`, one line each. The writer reads the note only for pay.
+- **How they want things written** ("my words only", "do not draft new answers"): `J writing rules add`, one line each.
 - **Companies to skip or only fill, jobs per round, contact count, quiet hours:** rules and settings ([preferences.md](preferences.md)). Say each company back.
 - **Saved answers:** `J answer add`. **Facts and accounts:** `J fact set`.
 - **Jobs they already applied to:** `J import applied --file <json>` with `[{"company","title","url","appliedAt"}]`, so none goes out twice. `J import undo <id>` takes back exactly that import.
