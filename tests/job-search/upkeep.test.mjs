@@ -401,6 +401,7 @@ test('a job left under the released hash stays left on the first command after t
     const a = leftJob(1);
     const b = leftJob(2, { employerWebsite: 'https://leftco2.example.test' });
     seed([[a, 'no_match'], [b, 'no_careers_page']]);
+    store.updateState((s) => { s.start = { firstAt: '2026-11-01T00:00:00Z' }; });
     assert.equal(store.loadState().upkeepStamp || null, null, 'an update: the stamp is not the installed one');
     const before = leftOf([a, b]);
     await run();

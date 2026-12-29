@@ -2203,7 +2203,7 @@ const commands = {
       upkeepChecked = true;
       // A session that still holds the old SKILL.md gets the new text, once the new version has taken over its calls.
       const handed = process.env.JOB_SEARCH_HANDED_OVER ? { instructions: instructionsOf(), instructionsNext: `Job Search was updated and the new version now answers this session. The text in \`instructions\` replaces the SKILL.md you hold: follow it from now on. Its references are in ${path.join(SKILL_DIR, 'references')}.` } : {};
-      return out({ missing, tenjin, loop, ...(upkeepNow ? { upkeep: upkeepNow } : {}), ...handed, next: missing[0] === 'resume' ? HELLO : missing.length ? 'Do not stop mid-setup: run J ask plan, say its two messages one at a time, then J start record (references/setup.md).' : `${afterStart}.${planNext}`, ...(missing.length ? { steps: SETUP_STEPS } : {}), ...(planLines ? { plan: planLines } : {}), start: st.start || null });
+      return out({ missing, tenjin, loop, ...(upkeepNow ? { upkeep: upkeepNow } : {}), ...handed, next: missing[0] === 'resume' ? HELLO : missing.length ? 'Setup is not finished: go on with the first step of references/setup.md that is not done. J profile get shows what they already answered.' : `${afterStart}.${planNext}`, ...(missing.length ? { steps: SETUP_STEPS } : {}), ...(planLines ? { plan: planLines } : {}), start: st.start || null });
     }
     if (sub === 'later') {
       // Setup saves when to offer sending on their own (`J start record --later`); this marks it offered.
@@ -2298,7 +2298,7 @@ const commands = {
     // An auto mode whose consent is off (taken back) sends nothing on its own until the rules are shown back.
     const rulesBack = auto && !consentNow.ok ? ', then show back what sending automatically does for a clear yes, then J consent record unattended (references/apply.md, "Sending automatically"): nothing goes out on its own until then' : '';
     const next = (first
-      ? `Do not stop after recording start choices: make the money choice if it is unanswered (J ask money), then say the \`say\` text as printed${rulesBack}, run the first search and J report, start J watch last (or state manual / schedule loop status in Codex), and end the report reply with one Loop status line.`
+      ? `Do not stop after recording start choices: make the money choice if it is unanswered (J ask money), then say the \`say\` text as printed${rulesBack}, run the first search and J report, and start J watch last (or state manual / schedule loop status in Codex).`
       : `The change is saved. Say the \`say\` line${rulesBack}.`) + (first && noPick ? " There is no pick: mark the task 'You pick the jobs' done." : '');
     return out({ ...budgetNote(), recorded: { mode, frequency, positions, where, ...(nextProfile.freelance !== undefined ? { freelance: nextProfile.freelance } : {}), ...(auto ? { also: nextProfile.autoAllow || [] } : {}) }, ...(consent ? { consent } : {}), say, loop, next, note: !auto ? 'no consent is needed for this mode' : consentNow.ok ? 'sending automatically is on: the first form it fills on its own waits for the person\'s yes unless 3 applications they okayed already went out (J ask dryrun)' : `sending automatically is off until the rules are shown back and J consent record unattended (${consentNow.reason})` });
   },

@@ -35,7 +35,4 @@ Hand in your answers with `J ops`: one `rank` for every job you were shown, with
 
 ## Your reply
 
-Eight replies share about 8,000 characters on the way to the person, and the rest is cut, so reply with these lines and nothing else:
-
-- one line with the count of each action;
-- one line for each job this person would want to see now, best first, four at most: company, title, place, pay when shown, its link as given, your `line` and any warning. None is fine.
+One line with the count of each action, and nothing else: the results you handed in hold the rest.

@@ -60,15 +60,15 @@ const REASON_WORDS = { employer_page: 'employer page', search_due: 'search', pos
 export const itemWords = (reason, n) => { const w = REASON_WORDS[reason] || reason.replace(/_due$/, '').replace(/_/g, ' '); return `${n} ${w}${n > 1 ? (/(s|ch|sh|x)$/.test(w) ? 'es' : 's') : ''}`; };
 
 // ---- the first-run pick and the messages after it ----------------------------------------------------------------------------------
-// The pick message, and nothing else: the numbered jobs (company, title, place, pay; no scores), how many more are saved, and the
-// question. `list` is the frozen list (`pick.shown`), so a job that closed since keeps its number and says so; `jobs` is every job the
-// pick counts (work.mjs pickJobs), so "all" names as many jobs as the keys `J report` gives.
+// The pick message, and nothing else: the numbered jobs (no scores), how many more are saved, and the question. `list` is the frozen list
+// (`pick.shown`), so a job that closed since keeps its number and says so; `jobs` is every job the pick counts (work.mjs pickJobs), so
+// "all" names as many jobs as the keys `J report` gives.
 export function pickMessage(state, list, jobs) {
   const rest = jobs.slice(list.length);
   const fits = rest.filter((j) => j.mark === 'fit').length;
   const maybe = rest.filter((j) => j.mark === 'possible').length;
   const L = [list.length === 1 ? 'Done. Here is the job I like most for you:' : `Done. Here are the ${list.length} jobs I like most for you:`];
-  list.forEach((j, i) => L.push(`${i + 1}. ${jobLine(j)}${j.status === 'closed' ? ' (closed now)' : ''}`));
+  list.forEach((j, i) => L.push(`${i + 1}. ${jobLine(j)}`));
   const saved = [fits ? `${fits} more strong fit${fits === 1 ? '' : 's'}` : '', maybe ? `${maybe} possible one${maybe === 1 ? '' : 's'}` : ''].filter(Boolean);
   if (saved.length) L.push('', `${saved.join(' and ')} ${fits + maybe === 1 ? 'is' : 'are'} saved. Ask to see them anytime.`);
   L.push('', jobs.length === 1 ? 'Should I go after it? Say "yes", or "no".' : `Which ones should I go after? Say "all" for all ${jobs.length}, or name them.`);
@@ -172,7 +172,7 @@ function toSeeLines(state, profile, since) {
   const now = all.filter((j) => !since || !(Date.parse(j.actionAt) < Date.parse(since)));
   const old = all.length - now.length;
   return [
-    ...(now.length ? ['', `## For you to look at (${now.length})`, ...now.map((j) => `- ${jobLine(j)}: ${j.fitLine} | ${j.url}`), '', `I leave these to you.${profile.applyMode === 'open_only' ? '' : ' Tell me which ones I should go after.'}`] : []),
+    ...(now.length ? ['', `## For you to look at (${now.length})`, ...now.map((j) => `- ${jobLine(j)}`), '', `I leave these to you.${profile.applyMode === 'open_only' ? '' : ' Tell me which ones I should go after.'}`] : []),
     ...(old ? ['', `${old} more from earlier ${old === 1 ? 'is' : 'are'} still in your list. Say "show them" to see them again.`] : []),
   ];
 }

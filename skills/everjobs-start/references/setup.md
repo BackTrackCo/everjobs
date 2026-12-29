@@ -1,12 +1,12 @@
 # The first run
 
-Goal: from a resume to a first list of jobs the person picks from. Ask only what the next step needs; the rest comes when it matters. Do not stop halfway.
+Goal: from a resume to a first list of jobs the person picks from. Ask only what the next step needs; the rest comes when it matters. Never ask what the resume or a reply already answers: leave that question out of the message, and skip a message with no question left. Do not stop halfway.
 
 The task list is `J start status` `steps`, word for word (never write the steps as text). Mark each one when it ends: "Read your resume" after `J resume set`, "Your preferences" after `J start record`, "Find your first jobs" after the first `J report`, "You pick the jobs" after `J keep` (with `--no-pick`, right after `J start record`).
 
 ## In order
 
-1. **The resume.** Say the `next` of `J start status` as given, and wait. Save what they give:
+1. **The resume.** Say the `next` of `J start status` as given, and wait. Then run `J tenjin`, `J chrome set on|off` and `J rc set on|unknown`, which the steps below read, and save what they give:
    - a file: `J resume set --file <file>`. Read a PDF or a Word file yourself, then save its text with `--text`.
    - pasted text: `J resume set --text` (standard input). Forms that need a file wait until they give one (`needs_resume_file`).
    - a public link, a LinkedIn profile too: `J resume set --url <link>`. When it could not be read, say what `say` or `ask` gives, and wait.

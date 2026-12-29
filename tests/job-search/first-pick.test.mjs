@@ -39,7 +39,7 @@ const worked = () => Object.values(store.loadState().jobs).filter((j) => !['new'
 const listed = (out) => out.split('\n').filter((l) => /^\d+\. /.test(l));
 
 test('while the pick waits nothing is prepared, and the report is the pick alone: the jobs, how many more are saved, the question', async () => {
-  const jobs = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => checked(n, n === 8 ? { mark: 'possible', fitLine: 'pay unclear' } : {}));
+  const jobs = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => checked(n, n === 8 ? { mark: 'possible', fitLine: 'pay unclear' } : n === 1 ? { salary: '$150,000 - $180,000', fitLine: 'Go, 5 years' } : {}));
   const profile = fresh(jobs);
   assert.deepEqual(work.plannedJobs(store.loadState(), profile, empty), []);
   await prep.prepareInCode({ fetch: null, profile });
@@ -47,7 +47,8 @@ test('while the pick waits nothing is prepared, and the report is the pick alone
   assert.deepEqual(worked(), [], 'neither the watcher\'s prepare pass nor J work prepares a job');
   assert.throws(() => store.applyOps([{ op: 'transition', key: key(1), to: 'shortlisted' }]), /keep/);
   const { say: out, keys } = J('report').json;
-  assert.deepEqual(listed(out).map((l) => l.split(',')[0]), ['1. Co1', '2. Co2', '3. Co3', '4. Co4', '5. Co5', '6. Co6'], 'best first, six');
+  assert.deepEqual(listed(out).map((l) => l.split(',')[0]), ['1. [Co1', '2. [Co2', '3. [Co3', '4. [Co4', '5. [Co5', '6. [Co6'], 'best first, six');
+  assert.ok(out.includes(`1. [Co1, Engineer 1](${key(1)}) · Berlin · $150K–$180K\n   - Go, 5 years\n2. `), `the link, the place, the pay and the reason: ${out}`);
   assert.match(out, /^1 more strong fit and 1 possible one are saved\./m, 'the rest are counted, not listed');
   assert.match(out, /Say "all" for all 8,/);
   assert.deepEqual(keys, jobs.map((j) => j.key), '"all" names as many jobs as the keys the model can pass: the six shown, then the saved ones');

@@ -100,7 +100,7 @@ A few quick ones before I start:
 3. Anything else? Pay, company size, things to skip?`;
 // What each `--mode` means, numbered as the message lists it, so a number names one. The agent reads the answer in the person's own words.
 const PLAN_MODES = Object.fromEntries(MODE_ORDER.map((k, i) => [RECORD_MODE[k], `${i + 1}. ${MODES[k].say()}`]));
-const PLAN_NEXT = 'Say `first` as one plain message, with what you read from the resume in place of its <...> line, and wait; save the answers (references/setup.md step 4). Then say `second` as printed, as one plain message, and wait. Run `record` with the way their answer fits and their words (step 5).';
+const PLAN_NEXT = 'references/setup.md steps 4 and 5: `first`, then `second`, then `record`.';
 // What a stored positions rule says in words, for the saved plan (an imported or earlier rule is shown, never replaced by the default).
 const positionsWords = (rule) => {
   const v = rule && rule.value;

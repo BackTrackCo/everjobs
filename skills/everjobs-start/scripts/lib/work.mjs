@@ -428,8 +428,9 @@ function workItems(state, overlay, now, profile, opts) {
   let waits = 0;
   let judgeHint = null;
   const routed = !sourcesOff(state) && !state.held.some((h) => h.reason === 'tenjin_missing') && !['missing', 'outdated', 'unfunded'].includes((state.tenjin || {}).status);
-  // The search never waits for a payment: the free path runs until Tenjin is ready, and the paid sources join from then on.
-  if (!itemStillLeft(state, 'search', profile, now)) {
+  // The search never waits for a payment: the free path runs until Tenjin is ready, and the paid sources join from then on. It starts with
+  // `J start record`: a role alone, saved while setup still asks where and how, is not a search yet.
+  if (startAtOf(state) && !itemStillLeft(state, 'search', profile, now)) {
     const base = { key: 'search', reason: 'search_due', company: '', hint: tenjinHint(state, 'daily_search'), askTenjin: setupDue(state, { attended: opts.unattended !== true }), routed };
     // A round is offered once in each period of the search frequency, whatever is on hand.
     const need = needOf(state, profile, overlay, now);

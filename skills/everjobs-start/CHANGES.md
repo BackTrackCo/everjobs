@@ -10,7 +10,7 @@
 - Two changes to your profile at the same moment are both kept: a fact you give while your resume link loads is no longer lost.
 - Ask for "6 jobs for now" and only this round changes: later rounds keep your number, or the usual 5.
 - With no saved number, the first round takes up to 20 jobs and each round after it up to 5 (not 24 and 8), and hiring managers start at the 5 best jobs each week (not 8). The setup choices are 20 and 5, 40 and 10, and 80 and 20. A saved number stays. Applications still go in sets of 8.
-- While you wait for a search, see good matches with their links as each group of jobs is checked, before the full list.
+- Setup starts with your resume, with no checks before it, and asks nothing you already answered. The jobs come in one list when the search is done, each with its link and a short reason.
 - A form that is filled, or that stopped for you (a login, a missing fact), no longer uses up a place in the next rounds, so new forms keep being prepared, and sending automatically keeps going until your number is sent.
 - The watcher no longer wakes your session every 20 minutes for the same unchanged work.
 - A hiring post is no longer dropped for its words: "my DMs are open" or "for hire" in a real job offer hid it from you. One post missed in a review no longer sends the whole batch back.

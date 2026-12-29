@@ -95,7 +95,7 @@ test('the cities a new setup saves in places reach the free search: the web quer
   const stepFour = { search: { role: 'backend engineer', remote: false }, places: ['Berlin', 'Munich'] }; // as setup step 4 saves it: no search.place
   const plan = ws.webPlan(stepFour, null, NOW);
   for (const query of plan.queries) for (const city of stepFour.places) assert.ok(query.includes(`"${city}"`), `${city} in: ${query}`);
-  store.updateState((s) => { Object.assign(s, store.emptyState()); });
+  store.updateState((s) => { Object.assign(s, store.emptyState(), { start: { firstAt: '2026-11-01T00:00:00Z' } }); });
   const daily = work.buildWorkList(store.loadState(), empty, NOW, stepFour).items.find((i) => i.reason === 'search_due');
   assert.deepEqual(daily.query.places, stepFour.places, 'the board sweep gets every city');
   assert.equal(yclib.placeSlug([{ name: 'Munich', slug: 'munich' }, { name: 'Remote', slug: 'remote' }], stepFour), 'munich', "the first of the person's cities that YC lists");
@@ -103,6 +103,17 @@ test('the cities a new setup saves in places reach the free search: the web quer
   assert.ok(ws.webPlan({ search: { role: 'backend engineer', place: 'Berlin' } }, null, NOW).queries[0].includes('"Berlin"'));
   // a person who works only remote: no city in any query
   assert.doesNotMatch(ws.webPlan({ search: { role: 'backend engineer', remote: true }, places: [] }, null, NOW).queries.join(' '), /"Berlin"|\(\)/);
+});
+
+test('a role saved while setup still asks its questions makes no search due: the search starts with J start record', () => {
+  for (const tenjin of ['missing', 'ready']) {
+    fresh({ ...profile, resumeText: 'x' });
+    store.updateState((s) => { s.tenjin = { status: tenjin }; if (tenjin === 'ready') s.money = { answer: 'pick', features: ['sources'] }; });
+    const due = () => work.workList({ now: new Date().setHours(23), commit: false }).items.map((i) => i.reason);
+    assert.deepEqual(due(), [], tenjin);
+    assert.equal(record('--mode', 'attended').code, 0);
+    assert.deepEqual(due(), ['search_due'], tenjin);
+  }
 });
 
 test('Send automatically: J ask auto is one short card whose answer is the saved permissions; the say-back and the saved plan name each one only when it is on', () => {
