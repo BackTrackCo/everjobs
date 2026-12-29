@@ -192,6 +192,13 @@ const CASES = {
     stopped('orbit-remote-large', 'account', 'Create an account to apply.');
   },
   // a first run: the first answers are in, the line of open entries still stands, and the first jobs are read
+  // the first list was shown and waits for the pick
+  'first-pick-answered': () => {
+    write('show you first');
+    const f = path.join(root, 'everjobs', 'how-i-apply.md');
+    fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('\nEND\n', '\nFirst list: you pick\nEND\n'));
+    ['harbor-backend', 'pine-remote-small', 'kestrel-hybrid-small'].forEach((id) => add(id));
+  },
   'first-list': () => {
     write('show you first');
     fs.appendFileSync(path.join(root, 'everjobs', 'how-i-apply.md'), '\n<!-- Not asked yet: who can refer them, earlier applications, a text in their voice, new versions, who hires and events -->\n');
