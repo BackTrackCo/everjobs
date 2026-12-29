@@ -35,3 +35,12 @@ test('two bot checks at two employers under co.uk hold no third one', async () =
   const out = await run((p, o) => { const n = Number(o.label.at(-1)); return (turn = turn.then(() => ({ outcome: n < 3 ? 'bot_check' : 'sent' }))); }, async (list) => { const got = []; for (const f of list) got.push(await f()); return got; }, { skillDir: '/s', jobs });
   assert.match(out[2], /sent/);
 });
+
+test('a writer call that fails does not lose the report of the other jobs', async () => {
+  const body = fs.readFileSync(new URL('../../skills/everjobs-start/workflows/apply.js', import.meta.url), 'utf8').replace('export const meta', 'const meta');
+  const run = new (Object.getPrototypeOf(async () => {}).constructor)('agent', 'parallel', 'args', body);
+  const jobs = [['k1', 'answers'], ['k2', 'fill']].map(([key, need]) => ({ key, company: key, title: 'T', url: 'https://x.example', need }));
+  const out = await run(async (p, o) => { if (o.phase === 'Write') throw new Error('the budget is spent'); return { outcome: 'sent' }; }, (list) => Promise.all(list.map((f) => f().catch(() => null))), { skillDir: '/s', jobs });
+  assert.match(out[0], /no answers/);
+  assert.match(out[1], /sent/);
+});

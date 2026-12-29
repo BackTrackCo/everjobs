@@ -25,7 +25,7 @@ async function read(j) {
   return null
 }
 async function write(jobs) {
-  const w = await agent(`${J}${guide('write.md')}The jobs, as keys: ${JSON.stringify(jobs.map((j) => j.key))}\nReturn for each its key, next (the word that J answers printed, "left", or "refused") and a short detail.${rules}`, { agentType: 'general-purpose', model: 'opus', label: `write ${jobs.length}`, phase: 'Write', schema: WRITTEN })
+  const w = await agent(`${J}${guide('write.md')}The jobs, as keys: ${JSON.stringify(jobs.map((j) => j.key))}\nReturn for each its key, next (the word that J answers printed, "left", or "refused") and a short detail.${rules}`, { agentType: 'general-purpose', model: 'opus', label: `write ${jobs.length}`, phase: 'Write', schema: WRITTEN }).catch(() => null)
   const next = Object.fromEntries(((w && w.jobs) || []).map((x) => [x.key, x]))
   for (const j of jobs) say(j.key, (next[j.key] || {}).next || 'no answers', (next[j.key] || {}).detail)
   return jobs.filter((j) => (next[j.key] || {}).next === 'fill')
