@@ -8,7 +8,7 @@ Your task holds one of these. Pass lists on stdin (`-`).
 
 ## Read the form
 
-Read the page (`get_page_text`). Then run the whole text of `read-form.js` (next to this file), word for word, with `javascript_tool`. Run no other script on the page, not even one that only reads: to look at one field, use `read_page`. The script lists every field with its `id`, `label`, `required`, `type`, `options` and current `value`. Hand its list in as it is, without controls that are no part of the application, such as the site's search box. Code joins a text in pieces and options in groups.
+Read the page (`get_page_text`). Then run the whole text of `read-form.js` (next to this file), word for word, with `javascript_tool`. Run no other script on the page, not even one that only reads: to look at one field, use `read_page`. Hand in its `fields` as they are, without controls that are no part of the application, such as the site's search box. Code joins a text in pieces and options in groups. When the numbers `n` ("3/27") show a gap, run it again. A list marked `many` is too long to send: leave its `options` out.
 
 The script does not see everything. Use `read_page` for a dropdown that loads its options when opened, the parts of a date and a form in a frame from another site, `get_page_text` for a text that is cut or shows `[BLOCKED` or `[TRUNCATED`, and a screenshot for the star beside a label. Never guess: leave out an `id` the page does not have, and leave out `required` when you could not see whether the field is marked. If you cannot read the whole form, stop with `--kind no_apply`.
 
@@ -24,15 +24,15 @@ The script never gives these. Before you hand a list in, add them yourself where
 
 ## First read (a `prepare_due` item)
 
-Open `url` in a new tab and check that it is this job and still open. If it sends you to another site to apply, follow that one link when its host is not on the gate 4 list, and check again. Read the form, run `J sheet build <key> --questions - --url <the form's page>` and close the tab. Another job or no way to apply: stop with `--kind no_apply`.
+Open `url` in a new tab and check that it is this job and still open. If it sends you to another site to apply, follow that one link when its host is not on the gate 4 list, and check again. Read the form. Open each list marked `drawn`, except countries and schools, add the `options` it shows, and close it with Escape. Run `J sheet build <key> --questions - --url <the form's page>` and close the tab. Another job or no way to apply: stop with `--kind no_apply`.
 
 ## Fill
 
 1. **Check the live form.** Open `url` in a new tab, never one that is already open (other helpers work beside you). Read the form, add the `kind`s and run `J sheet check <key> --live - --step <step> --tab <tab id>`. Unless it prints `ok: true`, fill nothing and return what it printed. If it prints `alsoFill`, fill those fields too and use its `sheetHash` from then on.
-2. **Fill** exactly the handout's `fields`, each in the control with its `id`; with no `id` on the page, the one with its question, below the question in `after`. Write a value the way the box takes it. Pick the number's country for a phone. Leave every other field empty, and clear what the site put there.
+2. **Fill** exactly the handout's `fields`, each in the control with its `id`; with no `id` on the page, the one with its question, below the question in `after`. Write a value the way the box takes it. In a list with `drawn` or `many`, or a box that suggests while you type (a city, a school), typed words are no answer: click it, type the first words of the answer, and click the option that means the same (a plain `select` takes `form_input`). In any list, pick the option that says what the answer says to that question. For a name that is not listed, the form's own "Other" or "Not listed" is the answer. Pick the number's country for a phone. Leave every other field empty, and clear what the site put there.
 3. **The file**, for a field whose value is `<resume>`: run `J uploads stage <key>`, give `file_upload` exactly the path it prints in the field's own file box (never an "Autofill from resume" box: it can change other answers), then run `J uploads unstage <key>` at once, also when the upload failed. No path: stop with `--kind upload_blocked`.
 4. **Check your work.** Nobody checks the values after you. Run the whole script again and compare every field with its answer. The site may write a value its own way ("$150,000" for 150000). Put right what means something else, such as another amount or cut text. If you cannot, stop with `--kind fill_problem` and name the field.
-5. **Hand in the form** as it is now: the whole list, empty fields too. Where the script gives no `value` (a dropdown the page draws, a file box emptied after the upload), look with `read_page` and add what the page shows: the picked words, `["Resume.pdf"]`, or `""`. Never add what you meant to fill; leave `value` out when you cannot read it. Give the list to one of these, each with `--tab <tab id> --url <the page> --read -`:
+5. **Hand in the form** as it is now: the whole list, empty fields too. Where the script gives no `value` (a `drawn` list, a file box emptied after the upload), look with `read_page` and add what the page shows: the picked words, `["Resume.pdf"]`, or `""` when nothing is picked (a prompt like "Select...", or words that were only typed). Never add what you meant to fill; leave `value` out when you cannot read it. Give the list to one of these, each with `--tab <tab id> --url <the page> --read -`:
    - `submit: true`: `J may-submit <step> <sheetHash>`
    - `dryRun: true`: `J dryrun record <step>`
    - `fillOnly: true`: `J fill done <step>`
@@ -47,7 +47,7 @@ A handout with `fromFilled` is filled already, in `tab`: do step 1 there, change
 `J stop <key> --step <step> --kind <kind>` (no `--step` on a first read), then return.
 - Gates 3, 6 and 8 name the kinds. A redirect to a host that is not in `hosts` is `no_apply`; Chrome that stops answering is `chrome_disconnected`.
 - **A closed job:** when the page of this job says it is closed or takes no more applications, stop with `--kind closed`, on a first read or a fill: the job leaves the list.
-- **Bot check, or a code by email or phone:** never touch the check. Never read the code field, treat it as a missing answer or look for the code in messages. Before the fill: `--kind captcha|email_code`, with `--url <that page>` for a bot check when a first read followed a link. Once the form is filled, also at or after submit: add `--filled` and leave the tab open.
+- **Bot check, or a code by email or phone:** only a puzzle or box that wants an answer, as a screenshot shows it, is a check; a hidden frame or a small badge is not. Never touch the check. Never read the code field, treat it as a missing answer or look for the code in messages. Before the fill: `--kind captcha|email_code`, with `--url <that page>` for a bot check when a first read followed a link. Once the form is filled, also at or after submit: add `--filled` and leave the tab open.
 - **A page you do not trust:** fill nothing. `<kind>` is your reason, as `asks_for_money`. Return its words.
 
 After the click record nothing else yourself.
