@@ -8,7 +8,7 @@ import path from 'node:path';
 import { hasWords, parseBlock, perText, sources } from './block.mjs';
 import { contentHash } from './content.mjs';
 import { resumeFile, shaFile } from './form.mjs';
-import { companyMatch, hostOf, onlyLegalForm, sameJobKey } from './sites.mjs';
+import { addOther, companyMatch, hostOf, onlyLegalForm, sameJobKey } from './sites.mjs';
 import { documentFile, home, loadState, newId, readOr, resumeText, sends, sha, updateState, writeAtomic, writeRecord } from './store.mjs';
 
 const root = () => path.dirname(home());
@@ -337,6 +337,10 @@ export function moveOlder() {
     }
     for (const [key, l] of leadsOf(all.state)) if (!Object.hasOwn(state.jobs, key)) state.jobs[key] = leadJob(l, key);
     bringSends(state, oldSends(all.state));
+    for (const r of all.rules) if (['exclude_company', 'fill_only'].includes(r.effect)) {
+      const v = obj(r.value);
+      for (const company of list(v.notCovered).filter(str)) for (const name of [v.name, ...list(v.aliases)].filter(str)) addOther(state, name, company);
+    }
     state.moved = { at: new Date().toISOString(), from, size };
     return { moved: true };
   });

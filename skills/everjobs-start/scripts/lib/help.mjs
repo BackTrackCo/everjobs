@@ -4,7 +4,7 @@ import { NEVER_HOSTS } from './sites.mjs';
 // The options that each command takes, and no other. A "=" marks one that takes a value.
 export const OPTIONS = {
   resume: 'text= for=', next: 'count=', leave: 'why= back', form: 'url= email= stop= words= place=', answers: 'wishes= place= show-first= resume=', same: 'wishes= all',
-  show: 'to-write', ok: 'words= go-on site= again withdraw told', start: 'tab=', check: 'tab= url= no-file=', result: 'words= kind= url= person=', sent: 'days=',
+  show: 'to-write', ok: 'words= go-on site= again withdraw told other-company', start: 'tab=', check: 'tab= url= no-file=', result: 'words= kind= url= person=', sent: 'days=',
   'find boards': 'words= only= count past-limit', 'find hn': 'words= budget=', 'find yc': 'role= place= budget=', 'find web': 'slice=',
   older: 'done', page: 'why=', read: 'person= dir= again file=', list: 'mark= days= count=',
 };
@@ -42,7 +42,7 @@ const USAGE = {
     ['`J same <key> ... --wishes <w>` or `--all`', 'After an edit of the document: these answers are still right. `--all` takes only answers, and only scores, that were good for the version just before', '`kept`'],
   ],
   ok: [
-    ['`J ok <ref> ... --words "<w>"`', '"Send it". A `ref` is `<key>#<hash of the answers>`, which covers the page, the place and every value. With `tell` (the company is under "Ask first", an application there before, a name like one under "Never") it needs `--told`: the person heard that too. `--withdraw` takes it back', '`jobs` [{`key`, `ok`, `why`, `tell`}]'],
+    ['`J ok <ref> ... --words "<w>"`', '"Send it". A `ref` is `<key>#<hash of the answers>`, which covers the page, the place and every value. With `tell` (the company is under "Ask first", an application there before, a name like one under "Never") it needs `--told`: the person heard that too. `--other-company`: they say this company is another one than the one on the line, and it is not asked for again. `--withdraw` takes it back', '`jobs` [{`key`, `ok`, `why`, `tell`}]'],
     ['`J ok <key> ... --again --words "<w>"`', 'The person wants a stopped job tried again, or the tab of a `filled` job is gone', '`jobs` [{`key`, `again`}]'],
     ['`J ok --site <host> --again --words "<w>"`', 'The person has an account there now: ends every `sign_in` and `account` stop of a job whose page or stop is on that host, and no other stop', '`again`'],
     ['`J ok --go-on --words "<w>"`', 'Ends the stop after a send with no check', '`wentOn`'],

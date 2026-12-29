@@ -16,7 +16,7 @@ import { help, OPTIONS } from './lib/help.mjs';
 import { moveOlder, oldBatch, oldCopy, olderCommand } from './lib/older.mjs';
 import { foundCounts, personKey, readCommands, short, waiting as unread } from './lib/read.mjs';
 import { samePosting } from './lib/boards.mjs';
-import { companyKey, hostOf, isNever, sameJobKey, samePage } from './lib/sites.mjs';
+import { addOther, companyMatch, companyKey, hostOf, isNever, sameJobKey, samePage } from './lib/sites.mjs';
 import { documentFile, historyFile, loadState, newId, readOr, Refused, resumeText, sends, sha, toolsDir, updateState, writeAtomic, writeRecord } from './lib/store.mjs';
 
 const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -398,6 +398,7 @@ const commands = {
       if (why.length && !o.told) return { key: j.key, ok: false, why: 'tell_first', tell: why, say: 'Tell the person this too. If they still want it, add --told.' };
       j.ok = { hash: j.answers.hash, words: o.words, told: why, at: iso(now), wants: ctx.yesWants }; // the words that this yes was given under
       delete j.askFirst;
+      if (o['other-company']) for (const e of [...ctx.block.never, ...ctx.block.askFirst]) if (companyMatch(e, j) === 'like') addOther(state, e.name, j.company);
       return { key: j.key, ok: true, ...(why.length ? { told: why } : {}) };
     }) };
   }),

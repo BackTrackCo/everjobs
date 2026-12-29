@@ -62,6 +62,8 @@ export function look(state, now = Date.now()) {
   const any = log.length > 0 || Object.values(state.jobs).some((j) => j.end && ['sent', 'unknown'].includes(j.end.outcome));
   // Until the document of a moved setup is checked, no line of it counts.
   const block = state.older ? { ...OLDER, pick: state.older.pick } : readBlock(any);
+  // Company names that the person said are another company than the one on the line.
+  for (const line of ['never', 'askFirst']) if (block[line]) block[line] = block[line].map((e) => ({ ...e, not: state.otherCompany?.[e.name.toLowerCase()] }));
   return { now, log, block, wants: wantsNow(state, block), yesWants: yesNow(state, block), text: sources(), out: running(state), ordered: Object.values(state.jobs).filter((j) => j.stop && j.stop.kind === 'page_gives_orders') };
 }
 export const blockError = (b) => ({ ok: false, why: b.error || 'block', say: b.say || blockSay(b), line: b.line, problem: b.problem, allowed: b.allowed });

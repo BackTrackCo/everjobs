@@ -68,6 +68,7 @@ export function companyMatch(entry, job) {
   if (entry.sites.some((d) => hosts.some((h) => within(h, d)))) return 'same';
   const c = words(job.company);
   if (c.join(' ') === words(entry.name).join(' ')) return 'same';
+  if (entry.not?.includes(c.join(' '))) return null;
   // A site alone ("acme.com") also names a company, but only by its look.
   const r = entry.sites.includes(entry.name.toLowerCase().replace(/^www\./, '')) ? raw(labelOf(entry.name)) : words(entry.name);
   if (!r.length || !c.length) return null;
@@ -77,4 +78,9 @@ export function companyMatch(entry, job) {
   return boards.some((b) => raw(b).join('') === r.join('')) ? 'like' : null;
 }
 export const companyKey = (job) => words(job.company).join(' ');
+export function addOther(state, name, company) {
+  const list = ((state.otherCompany ||= {})[name.toLowerCase()] ||= []);
+  const key = companyKey({ company });
+  if (!list.includes(key)) list.push(key);
+}
 export const sameJobKey = (job) => `${companyKey(job)}|${raw(job.title).join(' ')}`;

@@ -239,3 +239,9 @@ test('J next, J start and J check bring a send that an old session made after th
   }
 });
 
+
+test('a company that they said is another one stays so after the move', () => {
+  const h = old({ rules: [{ effect: 'exclude_company', value: { name: 'Acme', aliases: [], domains: ['acme.com'], notCovered: ['Acme Robotics Inc.'] }, words: 'never Acme' }] });
+  h.move();
+  assert.deepEqual(h.stored().otherCompany, { acme: ['acme robotics'] });
+});

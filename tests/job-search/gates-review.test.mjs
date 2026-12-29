@@ -296,3 +296,15 @@ test('in "you press submit" a name near one under Never is asked about before th
   h.ok(ref, '--told');
   assert.equal(h.begin('a').fillOnly, true);
 });
+
+test('"that is another company" is remembered for that company name', () => {
+  const h = home({ document: doc({ never: 'Acme' }) });
+  const ref = h.ready('a', { company: 'Acme Robotics' });
+  no(h.start('a'), 'needs_yes');
+  h.ok(ref, '--told', '--other-company');
+  assert.equal(h.start('a').ok, true);
+  h.ready('b', { company: 'Acme Robotics', title: 'Frontend Engineer' });
+  assert.equal(h.start('b', 't2').ok, true);
+  h.ready('c', { company: 'Acme Labs' });
+  no(h.start('c', 't3'), 'needs_yes');
+});
