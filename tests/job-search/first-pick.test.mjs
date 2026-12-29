@@ -13,6 +13,7 @@ const prep = await import(`${S}prepare.mjs`);
 const work = await import(`${S}work.mjs`);
 const report = await import(`${S}report.mjs`);
 const { wantsVersion } = await import(`${S}wants.mjs`);
+const { readProfile: profileNow } = await import(`${S}profile.mjs`);
 
 const J = (...a) => runJobs(home, a, { offline: true });
 const dir = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search');
@@ -77,6 +78,22 @@ test('when every job the person named has closed, nothing is kept: the pick stay
   assert.deepEqual(r.json.pick, { status: 'pending', how: null });
   assert.doesNotMatch(r.json.next, /done/, 'the task stays open with the pick');
   assert.equal(J('keep', key(1)).json.pick.status, 'done', 'the next answer ends it');
+});
+
+test('after "all", every job the list did not show stays in the full report by its key, until it is started', () => {
+  const far = Array.from({ length: 30 }, (_, i) => i + 1);
+  fresh(far.map((n) => checked(n, { url: `${key(n)}?gh_src=x`, ...(n === 9 ? { action: 'show' } : {}) })));
+  const { keys, saved } = J('report').json;
+  assert.equal(saved.length, 24);
+  J('keep', ...keys);
+  store.updateState((s) => { for (const k of keys) s.jobs[k].status = 'prepared'; });
+  J('report'); // the next days' reports
+  const all = () => J('report', '--all').stdout.split('\n');
+  const named = (k) => all().filter((l) => l.endsWith(` | ${k}`)).length;
+  assert.ok(saved.every((k) => named(k) === 1), 'each once, past twenty, also one they only want to see');
+  assert.ok(!keys.some((k) => named(k)), 'a started one is not on the list');
+  assert.equal(J('keep', saved[0]).json.kept.length, 1);
+  assert.ok(work.plannedJobs(store.loadState(), profileNow(), empty).some((j) => j.key === saved[0]), 'one they name later is worked on');
 });
 
 // Kept jobs whose forms were read: prepared, with these questions on their forms.
