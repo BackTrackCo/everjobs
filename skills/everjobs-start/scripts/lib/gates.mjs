@@ -2,7 +2,7 @@
 import { blockSay, flat, onJobSite, perText, readBlock, sources, waitsForPick, wantsForm } from './block.mjs';
 import { noteText } from './content.mjs';
 import { resumeFile, resumeOf, resumes, shaFile, textFile, unstage, wordsGone } from './form.mjs';
-import { companyMatch, isNever, isPage, onePosting, sameJobKey, samePlainPage } from './sites.mjs';
+import { companyMatch, isNever, isPage, mayBeSame, onePosting, sameJobKey, samePlainPage } from './sites.mjs';
 import { hashOf, readOr, resumeText, sends, writeRecord } from './store.mjs';
 
 export const STEP_MS = 20 * 60000;
@@ -92,6 +92,8 @@ export function end(state, job, { outcome, words = '', kind = null, by = 'skill'
 }
 
 // What needs a "send it" from the person, tied to the exact answers they saw.
+// The company where they wait for a referral: an entry of "Ask first" that says so, under its name or a near one.
+export const referralOf = (job, block) => (block.askFirst || []).find((e) => e.referral && (companyMatch(e, job) || mayBeSame(e.name, job.company)));
 export function needsYes(job, { block, log, now, wants, yesWants }) {
   const why = [];
   const shown = [];
@@ -104,7 +106,7 @@ export function needsYes(job, { block, log, now, wants, yesWants }) {
     if (block.showFirst.includes('written answers') && items.some((x) => ['written', 'letter'].includes(x.by) || (x.own && x.kind === 'open'))) shown.push('it has an answer that I wrote');
   }
   if (job.answers?.showFirst) shown.push(`you said: "${job.answers.showFirst}"`);
-  const first = block.askFirst.find((e) => companyMatch(e, job));
+  const first = block.askFirst.find((e) => companyMatch(e, job)) || referralOf(job, block);
   if (first) why.push(`"Ask first" names ${first.name}`);
   const like = block.never.find((e) => companyMatch(e, job) === 'like');
   if (like) why.push(`the name looks like ${like.name}, which is under "Never"`);
@@ -149,6 +151,9 @@ export function mayGo(state, job, ctx, step = null) {
   if (twin) return no('out', `The same company and title is in work as ${twin.key}.`);
   const never = block.never.find((e) => companyMatch(e, job) === 'same');
   if (never) return no('never', `"Never" names ${never.name}.`);
+  // Nothing goes out ahead of a referral that they can get. When they press submit themselves, the choice stays theirs.
+  const referral = block.send !== 'you press submit' && referralOf(job, block);
+  if (referral) return no('referral', `A referral at ${referral.name} is pending. This goes out when they say that it is in, or to go without it.`);
   if (waitsForPick(job, block)) return no('first_pick', 'This job waits for the person\'s pick from the first list (references/first.md, 5).');
   if (onJobSite(job, block, 'you apply')) return no('you_apply', 'The person applies on the job site themselves: give them the link in `siteLinks`. Do nothing on that site.');
   if (job.reread) return no('posting_changed', 'The posting changed after it was read. Read it again first.');

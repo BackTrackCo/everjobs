@@ -123,7 +123,7 @@ const CASES = [
   ['you press submit', { profile: { ...PROFILE, applyMode: 'fill_only' } }, [{ send: 'you press submit' }, { send: 'paused' }], { Send: [{ send: 'show you first' }, { send: 'on my own' }] }],
   ['paused', { st: state({ sendPause: { at: AT } }) }, [{ send: 'paused' }], { Send: [{ send: 'you press submit' }, { send: 'show you first' }] }],
   ['no number', { rules: [{ effect: 'period_max', value: 'none', words: 'w' }] }, [{ most: 'no number' }, { most: '99 an hour' }], {}],
-  ['names', NAMED, [{ never: NEVER, ask: 'Globex' }, { never: `${NEVER}, Globex` }, { never: 'initech.com, Initech (initech.com), Salt & Pine', ask: 'Globex (you wait for a referral)' }], { Never: [{ never: 'Salt & Pine Inc', ask: 'Globex' }, { never: 'Initech, Salt & Pine Inc', ask: 'Globex' }, { never: 'Initech (initech.com), Salt', ask: 'Globex', text: 'Salt and Pine, Inc.' }, { never: 'Initech (initech.com)', ask: 'Globex, Salt & Pine Inc' }], 'Ask first': [{ never: NEVER }, { never: NEVER, text: 'Globex' }] }],
+  ['names', NAMED, [{ never: NEVER, ask: 'Globex (referral: pending)' }, { never: `${NEVER}, Globex` }, { never: 'initech.com, Initech (initech.com), Salt & Pine', ask: 'Globex (you wait for a referral)' }], { Never: [{ never: 'Salt & Pine Inc', ask: 'Globex (referral: pending)' }, { never: 'Initech, Salt & Pine Inc', ask: 'Globex (referral: pending)' }, { never: 'Initech (initech.com), Salt', ask: 'Globex (referral: pending)', text: 'Salt and Pine, Inc.' }, { never: 'Initech (initech.com)', ask: 'Globex (referral: pending), Salt & Pine Inc' }], 'Ask first': [{ never: NEVER }, { never: NEVER, ask: 'Globex' }, { never: NEVER, text: 'Globex' }] }],
 ];
 for (const [name, setup, passes, wide] of CASES) {
   test(`J older --done: ${name}`, () => {
@@ -235,7 +235,7 @@ test('the note tells that waiting forms keep their answers and their yes, and co
   const moved = note({ jobs: jobs(...waiting, ...others), approvals: Object.fromEntries([1, 5, 7].map((n) => [url(n), { sheetHash: 'h', at: AT }])) });
   assert.equal(moved.counts.waitingForms, 3, 'the finished one, the one that waits for a fact, and the one with their yes');
   assert.ok(moved.tell.some((t) => /waited for you: 3\b.*answers came over.*yes.*same answers/.test(t)), JSON.stringify(moved.tell));
-  assert.ok(moved.tell.some((t) => /referrals.*paid writer/.test(t)));
+  assert.ok(moved.tell.some((t) => /paid writer/.test(t)));
   assert.ok(!note({ jobs: jobs(job(3, { status: 'submitted' })) }).tell.some((t) => /waited/.test(t)));
 });
 
@@ -690,4 +690,32 @@ test('their choice for job site listings comes over, and sending on their own go
     const listed = h.must('list').jobs.find((j) => j.key === 'a');
     assert.deepEqual(listed.siteLinks, line ? links : undefined);
   }
+});
+
+// A referral that they wait for holds the company's jobs, a near name too, and no "send it" lifts that. Only they can say that it is in.
+test('a pending referral holds a near name, and no yes lifts it', () => {
+  const h = home({ document: doc({ send: 'show you first', ask: 'Meta (referral: Sam, pending)' }) });
+  h.ready('a', { company: 'Meta Platforms, Inc.' });
+  h.ready('b', { company: 'Metabase' });
+  assert.equal(h.start('a').why, 'referral');
+  assert.equal(h.start('b').why, 'needs_yes');
+  h.must('show', 'a');
+  assert.equal(h.must('next').jobs.some((j) => j.key === 'a'), false);
+  h.write(doc({ send: 'on my own' }));
+  assert.equal(h.start('a').why, undefined);
+  h.write(doc({ send: 'you press submit', ask: 'Meta (referral: Sam, pending)' }));
+  assert.equal(h.start('a').why, 'out');
+  const plain = home({ document: doc({ send: 'on my own', ask: 'Meta (a friend works there)' }) });
+  plain.ready('a', { company: 'Meta' });
+  assert.equal(plain.start('a').why, 'needs_yes'); // any other entry there: a yes lifts it
+});
+
+test('a pending referral comes over as one, and the note says nothing is gone but the paid writer', () => {
+  const h = old({ profile: { ...PROFILE, referrals: { globex: { company: 'Globex', status: 'pending', referrer: 'Sam', askedAt: AT }, umbra: { company: 'Umbra', status: 'in' } } } });
+  h.move();
+  assert.deepEqual(h.must('older').widest.askFirst, [{ name: 'Globex', sites: [], referral: true }]);
+  assert.equal(h.check({ send: 'on my own', ask: 'Globex' }).why, 'wider');
+  const note = h.check({ send: 'on my own', ask: 'Globex (referral: Sam, pending)' }).note;
+  assert.ok(note.tell.every((t) => !/referral/i.test(t)), JSON.stringify(note.tell));
+  assert.ok(note.tell.some((t) => /paid writer/.test(t)));
 });

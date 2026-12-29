@@ -247,7 +247,7 @@ function aloneText(state, profile, off) {
     obj(state.consent).email && `Emails could go out while you were away${typeof floor === 'number' ? ` from a score of ${floor}` : ''}. Now I show you each one until you say that emails go out too.`].filter(Boolean).join(' ');
 }
 // What the person has to hear after the move, for their note.
-const changes = (forms, leads, wake) => ['Your saved jobs came over and are read and scored again.', ...(wake ? ['Your search still runs by itself while a session is open.'] : []), ...(leads ? [`Your saved hiring posts came over as jobs: ${leads}.`] : []), ...(forms ? [`Forms that waited for you: ${forms}. Their answers came over, and the forms are read again from their pages. A yes that you gave holds when a form still takes the same answers.`] : []), 'Two things are gone: the follow-up on referrals and the paid writer.'];
+const changes = (forms, leads, wake) => ['Your saved jobs came over and are read and scored again.', ...(wake ? ['Your search still runs by itself while a session is open.'] : []), ...(leads ? [`Your saved hiring posts came over as jobs: ${leads}.`] : []), ...(forms ? [`Forms that waited for you: ${forms}. Their answers came over, and the forms are read again from their pages. A yes that you gave holds when a form still takes the same answers.`] : []), 'One thing is gone: the paid writer.'];
 const NOW = { 'on my own': 'I still send on my own', paused: 'Sending is paused', 'you press submit': 'I fill the forms and you press submit', 'show you first': 'I show you each form until you tell me to send on my own' }; // by the line "Send" of the document
 const fillsAll = (rules) => rules.some((r) => r.effect === 'fill_only' && (r.value === true || r.value === 'all'));
 function widest({ bad, state, profile, rules, lessons }) {
@@ -264,7 +264,7 @@ function widest({ bad, state, profile, rules, lessons }) {
   if (on.length) why.push(`paid ${on.join(' and ')} stay on, as before, within the limits that EverVerb holds for a call and for a day`);
   const { never, fill } = exclusions(rules, profile);
   const pending = Object.entries(obj(profile.referrals)).filter(([, r]) => obj(r).status === 'pending').map(([k, r]) => r.company || k);
-  const askFirst = [...fill, ...[...pending, ...lessons.filter((l) => l.effect === 'company_attended').map((l) => l.subject)].map((name) => ({ name, sites: [] }))];
+  const askFirst = [...fill, ...pending.map((name) => ({ name, sites: [], referral: true })), ...lessons.filter((l) => l.effect === 'company_attended').map((l) => ({ name: l.subject, sites: [] }))];
   const real = (e) => /[\p{L}\p{N}]/u.test(str(e.name)); // a name with no letter or digit names nobody
   const pick = obj(obj(state.start).pick).status === 'pending' && profile.applyMode !== 'open_only'; // their pick from the first list still waits
   const jobSites = { site: 'you apply', ask: 'ask me' }[bySite(obj(profile.apply).where)];
@@ -394,10 +394,12 @@ function wider(block, was) {
   const unsaid = list(was.limits).filter((x) => !text.includes(x.toLowerCase()));
   if (unsaid.length && ['on my own', 'paused'].includes(block.send)) out.push(`The words below the block do not say their own limits for sending alone: ${unsaid.join(', ')}.`);
   // A name that no line can hold passes when it stands in the words and nothing goes out on its own.
-  const named = (entries, name) => (onlyLegalForm(name) ? !block.send.startsWith('on my own') && hasWords(text, name.toLowerCase()) : entries.some((e) => companyMatch(e, { company: name }) === 'same'));
+  // A referral that they wait for stands as one, or the company is under "Never".
+  const named = (entries, { name, referral }) => (onlyLegalForm(name) ? !block.send.startsWith('on my own') && hasWords(text, name.toLowerCase())
+    : entries.some((e) => (!referral || e.referral || block.never.includes(e)) && companyMatch(e, { company: name }) === 'same'));
   const sited = (entries, sites) => sites.every((d) => entries.some((e) => e.sites.some((s) => d === s || d.endsWith(`.${s}`))));
   for (const [line, names, entries] of [['Never', was.never, block.never], ['Ask first', was.askFirst, [...block.never, ...block.askFirst]]]) {
-    const lost = names.filter((e) => !(named(entries, e.name) && sited(entries, e.sites)));
+    const lost = names.filter((e) => !(named(entries, e) && sited(entries, e.sites)));
     if (!lost.length) continue;
     out.push(`"${line}" does not hold: ${lost.map((e) => (e.sites.length ? `${e.name} (${e.sites.join(', ')})` : e.name)).join('; ')}.`);
     for (const e of lost.filter((x) => onlyLegalForm(x.name))) out.push(`No line can hold "${e.name}": write it below the block, and set "Send" to "${was.send === 'on my own' ? 'show you first' : was.send}".`);

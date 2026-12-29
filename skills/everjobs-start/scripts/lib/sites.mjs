@@ -50,6 +50,13 @@ export const samePlainPage = (a, b) => pagesOf(a).some((p) => pagesOf(b).some((q
 
 const LEGAL = ['inc', 'llc', 'ltd', 'limited', 'corp', 'co', 'company', 'plc', 'gmbh', 'ag', 'sa', 'bv', 'oy', 'ab', 'pte'];
 export const onlyLegalForm = (name) => { const w = words(name); return !w.length || (w.length === 1 && LEGAL.includes(w[0])); };
+// Maybe the same company, for a referral that they wait for: with the legal forms set aside, one name's words begin the other's
+// ("Meta" and "Meta Platforms"). Only a hold uses it.
+export function mayBeSame(a, b) {
+  const bare = (name) => { const w = raw(name); while (w.length > 1 && [...LEGAL, 'incorporated', 'corporation'].includes(w.at(-1))) w.pop(); return w; };
+  const [short, long] = [bare(a), bare(b)].sort((x, y) => x.length - y.length);
+  return short.length > 0 && short.every((w, i) => w === long[i]);
+}
 // The name in a site: "acme" of acme.com, acme.co.uk and www.acme.com.au.
 const labelOf = (site) => { const p = site.toLowerCase().split('.'); return p.length > 2 && ['co', 'com', 'org', 'net', 'gov', 'ac', 'edu'].includes(p.at(-2)) ? p.at(-3) : p.at(-2); };
 const raw = (s) => String(s || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((w) => w && w !== 'and');

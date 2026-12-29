@@ -47,7 +47,7 @@ Take jobs from `J next` and let the workflow do them: 20 to 40 at once. With a n
 - After several yeses with nothing changed, offer once to send good matches on your own. Note a no.
 - `filled` in `J status` waits in its tab for them to press submit. With `add`, say it is ready but for the file: which one, where it lies, and that they add it first. "I sent that one", also for a job they did alone: `J result <key> sent --person "<their words>"`.
 - **Questions:** `J status` groups them, the ones that free the most jobs first. Put those that mean the same into one, and the answer into the document. Never ask what the document or resume says. While they are away, jobs without a question go on. Demographic questions are one question for all forms: what to say, or decline.
-- **A post that asks for an email or a message, who hires at a company, company events:** `references/people.md`.
+- **A post that asks for an email or a message, who hires at a company, a referral, company events:** `references/people.md`. At a start, ask about each referral that is due by it.
 
 ## What never changes
 

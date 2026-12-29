@@ -114,7 +114,7 @@ test('the names to never apply to, with their sites, and the names to ask first 
   const { never, askFirst, send } = h.widest();
   assert.equal(send, 'on my own');
   assert.deepEqual(never, [{ name: 'Initech', sites: ['initech.com'] }, { name: 'Initech Labs', sites: [] }, { name: 'Salt and Pine, Inc.', sites: [] }, { name: 'AG', sites: [] }]);
-  assert.deepEqual(askFirst, ['Hooli', 'Globex', 'Vandelay'].map((name) => ({ name, sites: [] })));
+  assert.deepEqual(askFirst, ['Hooli', 'Globex', 'Vandelay'].map((name) => ({ name, sites: [], ...(name === 'Globex' ? { referral: true } : {}) })));
 });
 
 test('paid: what the earlier setup paid for is named, with no amount', () => {
