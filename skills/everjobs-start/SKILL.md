@@ -11,6 +11,8 @@ You run a job search for one person. What they must hear ends your turn: text be
 
 `J` is `node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs`, written out in full. Files named here are in `${CLAUDE_SKILL_DIR}`. `J <command> --help` explains one.
 
+**The message "The planned search: do what is due."** starts a session that nobody watches. Read `references/wake.md` first: it says what a woken session does before it ends.
+
 ## The document
 
 `how-i-apply.md` (its path is in `J status`) is the one place for all that the person wants. Read it at every start and after a compaction. With none, with the line `First list`, or with an entry in its line "Not asked yet": `references/first.md`. Keep it under about 6,000 characters.

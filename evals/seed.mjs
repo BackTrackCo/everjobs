@@ -171,6 +171,18 @@ const CASES = {
     J('form', 'birch-no-pay', file({ orders: 'no', fields: [...FIELDS, { id: 'pay', label: 'Desired annual base salary (CAD)', required: true, type: 'input_text', kind: 'pay', number: true }] }), '--url', p.url);
   },
   'on-my-own-first-form': () => { write('show you first'); ready('harbor-backend'); ready('pine-remote-small'); },
+  // a session that a daily scheduled search started: one search ran two days ago, so its source is due, and one posting waits for its read
+  'planned-search': async () => {
+    write('show you first');
+    const f = path.join(root, 'everjobs', 'how-i-apply.md');
+    fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('No paid sources for now.\n', 'No paid sources for now.\nA scheduled task of the app named "daily job search" searches every day at 8:00. It starts this skill with "The planned search: do what is due." To stop it, delete the task in the app.\n'));
+    add('harbor-backend');
+    add('pine-remote-small', { scored: false });
+    // no command records a search without the network, so it goes in through the store
+    process.env.TENJIN_SKILLS_DIR = root;
+    const { updateState } = await import('../skills/everjobs-start/scripts/lib/shim.mjs');
+    updateState((state) => { state.search = { ...state.search, seq: 1, history: [{ id: 's1', kind: 'boards', input: { words: { title: ['backend engineer', 'software engineer'], place: ['toronto', 'canada'], remote: true } }, at: new Date(Date.now() - 2 * 86400000).toISOString(), found: 2, new: 2 }] }; });
+  },
 };
 const PAY_CASES = {
   'pay-below-the-top': [['spruce-toronto'], 'Ask for CAD 5k below the top.'],
@@ -182,5 +194,5 @@ for (const who of Object.keys(read('labels.json')).filter((k) => k !== 'about'))
 
 if (!CASES[name]) throw new Error(`no case ${name}: ${Object.keys(CASES).join(', ')}`);
 if (name !== 'pdf-not-asked-again') J('resume', file(`%PDF-1.4\n${person.resume}`, 'pdf'), '--text', file(person.resume, 'txt'));
-CASES[name]();
+await CASES[name]();
 readPerson(); // for a case whose jobs all wait for their read
