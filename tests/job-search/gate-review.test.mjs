@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as wantsLib from '../../skills/everjobs-start/scripts/lib/wants.mjs';
-import { fieldMapOf, mkJob, runJobs, tmpHome, endFill, lastCheck, testFormSeen, handOut, byLabelSheet, stepOf, wantsNow, withFieldIds } from './helpers/env.mjs';
+import { formRead, mkJob, runJobs, tmpHome, endFill, lastCheck, testFormSeen, handOut, byLabelSheet, stepOf, wantsNow, withFieldIds } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -123,7 +123,7 @@ test('1: a profile with no mode is attended: with consent, rules and a confirmed
 // What Send automatically may also do, each permission on its own (`autoAllow`): a legal box on the form, and a new answer.
 const TERMS = 'I have read and agree to the Privacy Notice';
 const termsQ = { label: TERMS, required: true, type: 'multi_value_single_select', options: ['I agree'] };
-const termsJob = (n) => job(n, { questions: [termsQ], fieldMap: { ...fieldMapOf(), [store.normLabel(TERMS)]: { source: 'legal' } } });
+const termsJob = (n) => job(n, { questions: [termsQ], form: { ...formRead(), [store.normLabel(TERMS)]: { is: 'legal', from: 'ask' } } });
 const ticked = (sheet) => sheet.fields.some((f) => f.label === TERMS && f.tag === 'ack');
 
 test('1: Send automatically, each permission on its own: terms ticks a legal box, answers sends a new answer, neither does the other', () => {

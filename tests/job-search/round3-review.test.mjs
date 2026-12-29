@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { mkJob, runJobs, tmpHome, testFormSeen, handOut, byLabelSheet } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, testFormSeen, handOut, byLabelSheet, partId, writerSays } from './helpers/env.mjs';
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
@@ -98,14 +98,21 @@ test('R3 #2: referral without, remove and name rebuild sheets and drop stale app
     { label: 'Referred by', required: false, type: 'input_text' },
     { label: 'How did you hear about this job?', required: true, type: 'multi_value_single_select', options: ['Job board', 'Employee referral', 'Other'] },
   ];
-  // the writer picked "Employee referral" while a referrer was on file
-  const fieldMap = { 'first name': { source: 'first_name' }, 'referred by': { source: 'referral' }, 'how did you hear about this job': { source: 'heard_about', option: 'Employee referral', by: { heard: 'Job board', referrer: 'Alice' } } };
-  const a = mkReadyJob(3, 'Acme Placeholder', { status: 'prepared', questions: qs, via: 'routed', fieldMap });
+  // the writer read the form while Alice was on file
+  const form = { 'first name': { is: 'first_name', from: 'ask' }, 'referred by': { is: 'referral', from: 'said', answer: 'Alice' }, 'how did you hear about this job': { is: 'heard_about', from: 'said', answer: 'Employee referral' } };
+  const a = mkReadyJob(3, 'Acme Placeholder', { status: 'prepared', questions: qs, via: 'routed', form });
   reset([a], { eeoText: EEO, applyMode: 'attended', facts: { first_name: 'Ada' } });
   J('referral', 'list', 'set', '--words', 'Acme Placeholder (Alice)', '--json', '[{"company": "Acme Placeholder", "referrer": "Alice"}]');
   J('referral', 'in', 'Acme Placeholder'); // a pending referral holds the job from any yes
   const qFile = path.join(home, 'q-r3-2.json');
   fs.writeFileSync(qFile, JSON.stringify(qs));
+  store.updateState((s) => { s.jobs[a.key].readFrom = sheet.restsOn(s.jobs[a.key], profileFile()); });
+  const writer = (by, heard) => {
+    J('write-prompt', '--round');
+    const file = path.join(home, 'round-r3-2.json');
+    fs.writeFileSync(file, JSON.stringify(writerSays({ [a.key]: { 'First Name': ['first_name'], 'Referred by': ['referral', by], [qs[2].label]: ['heard_about', heard] } })));
+    assert.equal(J('write-result', '--round', '--result', file, ...partId(home)).code, 0);
+  };
   assert.equal(J('sheet', 'build', a.key, '--questions', qFile).code, 0);
   assert.equal(J('sheet', 'check', a.key).code, 0);
 
@@ -117,8 +124,10 @@ test('R3 #2: referral without, remove and name rebuild sheets and drop stale app
   assert.equal(J('approve', a.key).code, 0);
   store.updateState((s) => { s.jobs[a.key].submitNow = { sheetHash: hAlice, at: new Date().toISOString() }; handOut(s, a.key); });
 
-  // Rename Alice -> Bob: sheet updates, hash changes, old approval/submitNow cleared.
+  // Rename Alice to Bob: the form goes back to the writer, and the old yes no longer counts.
   assert.equal(J('referral', 'name', 'Acme Placeholder', 'Bob').code, 0);
+  assert.deepEqual([store.loadState().jobs[a.key].needsWriting, store.loadState().jobs[a.key].sheet.fields.some((f) => f.value === 'Alice')], [true, false]);
+  writer('Bob', 'Employee referral');
   st = store.loadState();
   const hBob = st.jobs[a.key].sheet.hash;
   assert.notEqual(hBob, hAlice);
@@ -127,9 +136,8 @@ test('R3 #2: referral without, remove and name rebuild sheets and drop stale app
   assert.equal(st.jobs[a.key].submitNow, null, 'stale submitNow dropped on rename');
   assert.equal(approval.maySubmit(st, profileFile(), empty, a.key, hAlice, true).ok, false);
 
-  assert.equal(st.jobs[a.key].sheet.fields.find((f) => /hear/i.test(f.label)).value, 'Employee referral', 'a referrer is still on file');
 
-  // Approve Bob's sheet, then switch to referral without: Bob disappears, the pick made with a referrer is asked again, approval cleared.
+  // Approve Bob's sheet, then switch to referral without: Bob disappears, and the yes too.
   assert.equal(J('approve', a.key).json.why, 'not_shown', 'the card showed the sheet with Alice');
   J('ask', 'approval', '--key', a.key);
   assert.equal(J('approve', a.key).code, 0);
@@ -142,6 +150,7 @@ test('R3 #2: referral without, remove and name rebuild sheets and drop stale app
     J('referral', 'name', 'Acme Placeholder', 'Bob');
   }
   assert.equal(J('referral', 'without', 'Acme Placeholder').code, 0);
+  writer(null, null);
   st = store.loadState();
   const hWithout = st.jobs[a.key].sheet.hash;
   assert.notEqual(hWithout, hBob);
@@ -150,24 +159,6 @@ test('R3 #2: referral without, remove and name rebuild sheets and drop stale app
   assert.deepEqual(st.jobs[a.key].sheet.unanswered.map((u) => [u.label, u.ask]), [['How did you hear about this job?', true]]);
   assert.equal(st.approvals[a.key], undefined, 'stale approval dropped on without');
   assert.equal(st.jobs[a.key].sheet.passed, false);
-
-  // Required Referred by field becomes failing/prepared when referral is removed.
-  const reqQs = [
-    { label: 'First Name', required: true, type: 'input_text' },
-    { label: 'Referred by', required: true, type: 'input_text' },
-  ];
-  const b = mkReadyJob(4, 'Beta Placeholder', { status: 'prepared', questions: reqQs });
-  reset([b], { eeoText: EEO, applyMode: 'auto_no_new', places: ['Berlin'], facts: { first_name: 'Ada' } });
-  J('referral', 'list', 'set', '--words', 'Beta Placeholder (Pat)', '--json', '[{"company": "Beta Placeholder", "referrer": "Pat"}]');
-  fs.writeFileSync(qFile, JSON.stringify(reqQs));
-  J('sheet', 'build', b.key, '--questions', qFile);
-  J('sheet', 'check', b.key);
-  assert.equal(store.loadState().jobs[b.key].status, 'apply_ready');
-  assert.equal(J('referral', 'remove', 'Beta Placeholder', '--words', 'remove Beta Placeholder').code, 0);
-  st = store.loadState();
-  assert.equal(st.jobs[b.key].sheet.passed, false);
-  assert.equal(st.jobs[b.key].status, 'prepared');
-  assert.deepEqual(st.jobs[b.key].sheet.unanswered.map((u) => u.label), ['Referred by']);
 });
 
 // ---- Finding 4: staged resume inside git working tree is gitignored ----------------------------------------------

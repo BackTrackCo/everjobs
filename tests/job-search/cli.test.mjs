@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { mkJob, runJobs, SKILL, tmpHome } from './helpers/env.mjs';
+import { commands } from '../../skills/everjobs-start/scripts/jobs.mjs';
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const report = await import('../../skills/everjobs-start/scripts/lib/report.mjs');
@@ -105,4 +106,37 @@ test('the CLI runs from a folder whose path has a space in it, and through a sym
   const viaLink = spawnSync(process.execPath, [path.join(link, 'scripts', 'jobs.mjs'), 'rules'], { encoding: 'utf8', env });
   assert.equal(viaLink.status, 0);
   assert.ok(Array.isArray(JSON.parse(viaLink.stdout)));
+});
+
+test('a help call on any command prints usage and changes nothing', () => {
+  const dir = tmpHome();
+  const state = path.join(dir, '.tenjin-skills', 'job-search');
+  fs.mkdirSync(state, { recursive: true });
+  fs.writeFileSync(path.join(state, 'state.json'), '{"schemaVersion":1,"seeded":"a saved setup"}');
+  const tree = () => fs.readdirSync(dir, { recursive: true }).sort().map((f) => [f, fs.statSync(path.join(dir, f)).isFile() ? fs.readFileSync(path.join(dir, f), 'utf8') : null]);
+  const before = tree();
+  // Every command of the module's own table, so a new one is covered without a list here.
+  const calls = [...Object.keys(commands).map((c) => [c, '--help']), ['start', 'record', '--mode', 'attended', '--frequency', 'daily', '-h'], []];
+  for (const args of calls) {
+    const r = runJobs(dir, args);
+    assert.equal(r.code, 0, args.join(' '));
+    if (args.length) assert.deepEqual(Object.keys(r.json), [args[0]], `${args.join(' ')} prints the help of that command and nothing else`);
+    else assert.ok(r.json.usage, 'a bare call prints the general usage');
+    assert.deepEqual(tree(), before, `${args.join(' ')} changes nothing`);
+  }
+});
+
+test('a form read again keeps the options of a list that was not opened again, so an agreement stays given', () => {
+  const dir = tmpHome();
+  const j = mkJob({ status: 'prepared', company: 'Initrode' });
+  store.updateState((s) => { s.jobs = { [j.key]: j }; });
+  const build = (extra) => runJobs(dir, ['sheet', 'build', j.key, '--questions', '-'], { input: JSON.stringify([{ id: 'privacy', label: 'I agree to the Privacy Policy', required: true, type: 'multi_value_single_select', ...extra }]) });
+  assert.equal(build({ options: ['I agree'] }).code, 0);
+  assert.equal(runJobs(dir, ['agree', j.key, 'privacy']).code, 0);
+  for (const mark of [{ drawn: true, shows: 'Select...' }, { many: 120 }]) {
+    assert.equal(build(mark).code, 0);
+    const job = store.loadState().jobs[j.key];
+    assert.deepEqual(job.questions[0].options, ['I agree']);
+    assert.equal(job.sheet.fields.find((f) => f.id === 'privacy')?.value, 'I agree');
+  }
 });

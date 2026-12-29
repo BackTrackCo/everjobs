@@ -22,7 +22,7 @@ For a pause, see SKILL.md, "The round".
 
 ## The note
 
-One short text in their words, 200 words at most. The check reads it with every job, and the writer reads it with every form that asks about pay. `J prefs show` prints it, `J prefs history` the old ones. `J prefs set --file <file>` saves the whole new text and keeps the old one with its date. Add `--wants same` only when no want changed, else the waiting jobs are read again.
+One short text in their words, 200 words at most. The check reads it with every job, and the writer reads it with every form. `J prefs show` prints it, `J prefs history` the old ones. `J prefs set --file <file>` saves the whole new text and keeps the old one with its date. Add `--wants same` only when no want changed, else the waiting jobs are read again.
 
 - **What to do with a kind of job:** what goes out on its own, what to prepare for their review, what only to show, and each exception.
 - When their feedback changes a preference, revise the relevant part of the note. A word about one job (`J keep <key>`) is for that job only, and a pause is not a want: neither goes in the note.

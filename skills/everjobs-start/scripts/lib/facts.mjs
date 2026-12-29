@@ -161,24 +161,16 @@ const HEADERS = { first_name: 'First name', last_name: 'Last name', full_name: '
 // The pay they want, asked once when the note gives none, at the first form that requires it. It names no job, and the answer goes into the
 // note as they say it.
 export const ASKS = { start_date: 'When can you start?', notice_period: 'How much notice do you need to give?', wanted_pay: 'What pay do you want, and in which currency? If a form requires pay, I\'ll follow your instructions for that job. By default I use your target or the midpoint of the posted range for that office, whichever is higher, staying within the advertised limits. With only a starting rate or a ceiling, I respect that limit. You can tell me to handle any job, company or location differently. I\'ll keep a private minimum private unless you ask me to share it.' };
-// Working now, from the resume: a role that runs to the present ("2022 - Present").
-export const workingNow = (resume = '', facts = {}) => Boolean(facts.current_company) || /\b(?:19|20)\d{2}\s*(?:-|\u2013|\u2014|to)\s*(?:present|current|now|today)\b/i.test(String(resume));
-
-// The likely answers to a typed question, most likely first, from the resume (working now or not). Each is {label, description, value,
-// fact}: `value` is what each form gets, one text or one per job; `fact` is what is kept for later forms.
-function likelyAnswers(g, { working = false, now = Date.now() } = {}) {
+// The likely answers to a typed question. Each is {label, description, value, fact}: `value` is what each form gets, one text or one per
+// job; `fact` is what is kept for later forms.
+function likelyAnswers(g, { now = Date.now() } = {}) {
   if (g.factKey === 'start_date') {
     const dateIn = (days) => new Date(now + days * DAY).toISOString().slice(0, 10);
     const opt = (label, days, description) => ({ label, description, value: eachJob(g.jobs, (j) => (hasParts(j) ? dateIn(days) : label)), fact: label });
-    const soon = opt('In 2 weeks', 14, working ? 'You are working now, so two weeks\' notice.' : 'Two weeks from today.');
-    const free = opt('Right away', 0, working ? 'As soon as they want you.' : 'You are free to start now.');
-    const later = opt('In a month', 30, 'About a month from today.');
-    return working ? [soon, free, later] : [free, soon, later];
+    return [opt('Right away', 0, 'As soon as they want you.'), opt('In 2 weeks', 14, 'Two weeks from today.'), opt('In a month', 30, 'About a month from today.')];
   }
   if (g.factKey === 'notice_period') {
-    const two = { label: '2 weeks', description: working ? 'You are working now, so the usual two weeks.' : 'The usual two weeks.', value: '2 weeks', fact: '2 weeks' };
-    const none = { label: 'None', description: working ? 'You can leave right away.' : 'You are free to start now.', value: 'None', fact: 'None' };
-    return [...(working ? [two, none] : [none, two]), { label: '1 month', description: 'A month\'s notice.', value: '1 month', fact: '1 month' }];
+    return [['None', 'You can start right away.'], ['2 weeks', 'The usual two weeks.'], ['1 month', 'A month\'s notice.']].map(([label, description]) => ({ label, description, value: label, fact: label }));
   }
   return [];
 }
@@ -287,7 +279,9 @@ export function applyFactAnswer(state, profile, plan, id, given, addAnswer, give
     if (!mine) { needsMapping.push(j.key); continue; }
     // The saved fact fills this field. A second copy as this job's own answer would stay when the person changes the fact.
     if (g.factKey && !j.options.length && !hasParts(j) && mine === factValueOf(g, given)) continue;
-    addAnswer({ question: j.label, parent: j.parent, field: j.field, answer: mine, how: 'typed', source: j.key, office: j.office, type: j.type, options: j.options.length ? j.options : null, perJob: Boolean(j.perJob) || typeof mapped === 'object' });
+    const answer = { question: j.label, parent: j.parent, field: j.field, answer: mine, how: 'typed', source: j.key, type: j.type, options: j.options.length ? j.options : null };
+    addAnswer({ ...answer, office: j.office, perJob: true });
+    if (!j.perJob && typeof mapped !== 'object') addAnswer(answer); // the writer reads it with the next form
   }
   return { jobs: g.jobs.map((j) => j.key), needsMapping, factKey: g.factKey };
 }

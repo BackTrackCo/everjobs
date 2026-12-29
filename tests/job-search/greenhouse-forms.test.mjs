@@ -14,7 +14,7 @@ const J = (...a) => runJobs(home, a);
 const FORM = path.join(FIX, 'greenhouse-real-forms.json');
 const questions = () => sheet.parseGreenhouseQuestions(fixture('greenhouse-real-forms.json'));
 const reset = () => {
-  fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), { force: true });
+  for (const f of ['profile.json', 'answers.json']) fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', f), { force: true });
   store.updateState((s) => { Object.assign(s, store.emptyState()); });
   J('profile', 'set', JSON.stringify({ places: ['Toronto'], eeoText: 'I am a woman. Decline anything else.', facts: { first_name: 'Pat', last_name: 'Example', email: 'pat@example.test' } }));
 };
@@ -31,15 +31,15 @@ test('a demographic question keeps its own options, so an answer that is not one
   { const g = store.loadState().jobs[j.key]; assert.equal(g.eeoAnswers[idOf(g, 'Please identify your sex.')], 'Female'); }
 });
 
-// The audit's writer marked every legal and demographic question "sensitive"; code routes them by group and label before that mark.
+// The audit's writer marked every legal and demographic question private; code routes them by group and label before that mark.
 const { normLabel } = store;
 const PROFILE = { places: ['Toronto'], eeoText: 'I am a woman. Decline anything else.', facts: { first_name: 'Pat', last_name: 'Example', email: 'pat@example.test', location: 'Toronto, Ontario, Canada' } };
-const mapAll = (qs, source) => Object.fromEntries(qs.map((q) => [normLabel(q.label), { source }]));
-const built = (qs, over = {}) => sheet.buildSheet({ job: mkJob({ key: 'https://boards.greenhouse.io/x/jobs/9', status: 'prepared', mappedAt: 'x', city: 'Toronto', fieldMap: mapAll(qs, 'sensitive'), ...over }), questions: qs, profile: PROFILE });
+const mapAll = (qs, source) => Object.fromEntries(qs.map((q) => [normLabel(q.label), { ...(source === 'none' ? {} : { is: source }), from: 'ask' }]));
+const built = (qs, over = {}) => sheet.buildSheet({ job: mkJob({ key: 'https://boards.greenhouse.io/x/jobs/9', status: 'prepared', city: 'Toronto', form: mapAll(qs, 'private'), ...over }), questions: qs, profile: PROFILE });
 
 test('a question that names a bank is not a bank detail; a bank account number still stops', () => {
   const capitalOne = questions().find((q) => /Capital One Bank/.test(q.label));
-  const s = built([capitalOne], { fieldMap: mapAll([capitalOne], 'none') });
+  const s = built([capitalOne], { form: mapAll([capitalOne], 'none') });
   assert.deepEqual(s.forbidden, []);
   assert.deepEqual(s.unanswered.map((u) => [u.ask, u.options]), [[true, ['Yes', 'No']]], 'asked as a choice');
   assert.deepEqual(built([{ label: 'Bank account number', required: true, type: 'input_text' }]).forbidden, ['Bank account number']);
@@ -63,14 +63,14 @@ function zipJob() {
   reset();
   const form = fixture('greenhouse-real-forms.json');
   const qs = sheet.parseGreenhouseQuestions({ questions: form.questions.filter((q) => /^(First Name|Last Name|Email)$/.test(q.label) || q.label === ZIP) });
-  const j = mkJob({ key: 'https://boards.greenhouse.io/samsara/jobs/3', status: 'shortlisted', company: 'Samsara', city: 'Toronto', region: 'ON', questions: qs, fieldMap: undefined, mappedAt: undefined });
+  const j = mkJob({ key: 'https://boards.greenhouse.io/samsara/jobs/3', status: 'shortlisted', company: 'Samsara', city: 'Toronto', region: 'ON', questions: qs, form: {}});
   store.updateState((s) => { s.jobs[j.key] = j; });
   return j;
 }
 
 test('a required field the writer cannot answer (a zip code) is asked of the person, and the answer fills it; the job never stops', () => {
   const j = zipJob();
-  const res = store.updateState((s) => prep.applyRoundDrafts(s, { [j.key]: { [ZIP]: null } }, readProfile(), { [j.key]: { [ZIP]: 'none' } }));
+  const res = store.updateState((s) => prep.applyForms(s, { [j.key]: { [ZIP]: { from: 'ask' } } }, readProfile(), [{ key: j.key, saw: {}, fields: s.jobs[j.key].questions }]));
   assert.equal(res.written, 1);
   const st = store.loadState();
   assert.equal(st.jobs[j.key].status, 'prepared');
@@ -86,17 +86,33 @@ test('a required field the writer cannot answer (a zip code) is asked of the per
   assert.equal(after.passed, true);
 });
 
+test('no phone is saved: a required one is asked of the person, an optional one stays empty, and neither they nor an empty optional website ever send the form to the writer', async () => {
+  for (const required of [true, false]) {
+    reset();
+    const qs = sheet.parseGreenhouseQuestions({ questions: [['First Name', 'first_name'], ['Email', 'email'], ['Phone', 'phone', required]].map(([label, name, must = true]) => ({ label, required: must, fields: [{ name, type: 'input_text' }] })) });
+    const j = mkJob({ key: 'https://boards.greenhouse.io/samsara/jobs/4', status: 'shortlisted', company: 'Samsara', mark: 'fit', fit: 90, action: 'send', questions: qs, form: {} });
+    // a second form that the writer read before: it said that the optional field asks for a website, which is not saved
+    const read = mkJob({ key: 'https://boards.greenhouse.io/samsara/jobs/5', status: 'apply_ready', company: 'Samsara', mark: 'fit', fit: 90, action: 'send', questions: [...qs.filter((q) => q.id !== 'phone'), { id: 'site', label: 'Website', required: false, type: 'input_text' }], form: { site: { is: 'website', from: 'ask' } } });
+    read.readFrom = sheet.restsOn(read, readProfile());
+    store.updateState((s) => { s.jobs[j.key] = j; s.jobs[read.key] = read; });
+    assert.equal(J('sheet', 'build', read.key, '--questions', (() => { const f = path.join(home, 'site.json'); fs.writeFileSync(f, JSON.stringify(read.questions)); return f; })()).code, 0);
+    for (let n = 0; n < 2; n++) { await prep.prepareInCode({ fetch: null, profile: readProfile() }); J('work'); }
+    const [now, before] = [j, read].map((x) => store.loadState().jobs[x.key]);
+    assert.deepEqual([now.status, Boolean(now.needsWriting), now.sheet.unanswered.map((u) => u.label)], required ? ['prepared', false, ['Phone']] : ['apply_ready', false, []]);
+    assert.deepEqual([Boolean(before.needsWriting), before.sheet.unanswered, before.sheet.unmapped], [false, [], []]);
+    if (required) assert.match(J('ask', 'facts').json.cards[0].questions[0].question, /Phone/i);
+  }
+});
+
 test('a job whose writer answer never reads is never stopped: it stays due, the next round\'s writer call takes it, and the report says why', async () => {
   const work = await import(`${S}work.mjs`);
   const report = await import(`${S}report.mjs`);
   const j = zipJob();
   await prep.prepareInCode({ fetch: null, profile: readProfile() });
-  const qf = path.join(home, 'zip-qs.json');
   const bad = path.join(home, 'zip-bad.txt');
-  fs.writeFileSync(qf, JSON.stringify(j.questions));
   fs.writeFileSync(bad, 'I cannot answer this.');
   for (let n = 0; n < 3; n++) {
-    assert.notEqual(J('write-result', j.key, '--questions', qf, '--result', bad).code, 0);
+    assert.match(J('write-result', j.key, '--result', bad, ...partId(home, { prompt: [j.key] })).json.error, /not JSON/);
     assert.notEqual(J('write-result', '--round', '--result', bad, ...partId(home, { prompt: true })).code, 0);
   }
   const st = store.loadState();
