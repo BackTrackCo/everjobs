@@ -206,8 +206,10 @@ async function pages() {
           const j = s.jobs[key];
           if (!j || j.step || !needsPage(j) || !normLabel(j.title)) continue;
           const same = r.jobs.filter((x) => normLabel(x.title) === normLabel(j.title));
-          // more than one opening of this title: only the one of the same city
-          const here = same.length > 1 ? same.filter((x) => j.city && normLabel(x.city) === normLabel(j.city)) : same;
+          // only one of the same city: unless one side is remote or its city is not known. Of several, only the one of the same city.
+          const inCity = (x) => Boolean(j.city && normLabel(x.city) === normLabel(j.city));
+          const near = same.filter((x) => inCity(x) || j.remote || x.remote || !j.city || !x.city);
+          const here = near.length > 1 ? near.filter(inCity) : near;
           if (here.length !== 1 || isNever(here[0].url)) continue;
           setPage(j, here[0].url);
           j.openConfirmed = true;

@@ -165,3 +165,16 @@ test('a job that closed and opened again at a new link is stored', async () => {
   change((s) => { s.jobs[b].left = { why: 'the posting closed', at: NOW }; });
   assert.equal((await J('find', 'web', file({ postings: [webRow('https://careers.example.com/jobs/3')] }), '--slice', 'x')).new, 1);
 });
+
+const lead = (n, more = {}) => board({ url: `https://www.linkedin.com/jobs/view/${n}`, company: 'Zeta', ats: null, board: null, sourceId: undefined, ...more });
+const wanted = () => change((s) => { for (const j of Object.values(s.jobs)) Object.assign(j, { fit: 80, mark: 'fit', action: 'send' }); });
+const ashby = (...list) => ['https://api.ashbyhq.com/posting-api/job-board/zeta', { jobs: list.map(([id, title, location]) => ({ id, title, location })) }];
+
+test('the only opening of a title is not taken when it is in another city', async () => {
+  home();
+  merge([lead(1), lead(2, { title: 'Data Engineer' }), lead(3, { title: 'Designer', remote: true })]);
+  wanted();
+  network([ashby(['aa', 'Backend Engineer', 'São Paulo'], ['bb', 'Data Engineer', 'Berlin'], ['cc', 'Designer', 'Paris'])]);
+  const r = await J('find', 'pages');
+  assert.deepEqual(jobs().map((j) => [j.title, j.url.includes('ashbyhq')]), [['Backend Engineer', false], ['Data Engineer', true], ['Designer', true]], JSON.stringify(r));
+});
