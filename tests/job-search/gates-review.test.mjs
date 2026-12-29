@@ -393,3 +393,13 @@ test('"not that one" on a filled form ends it and removes its file', () => {
   assert.deepEqual(h.must('status').filled, []);
   assert.equal(fs.existsSync(s.file), false);
 });
+
+test('a form that the person submitted keeps what it held', () => {
+  const h = home({ document: doc({ send: 'you press submit' }) });
+  h.ready('a');
+  const s = h.begin('a');
+  h.check('a', s);
+  h.must('result', 'a', 'sent', '--person', 'I sent it');
+  const [send] = h.must('sent', s.step).sends;
+  assert.equal(send.fields.filter((f) => f.by === 'written')[0].value, WHY);
+});

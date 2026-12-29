@@ -473,7 +473,7 @@ const commands = {
     }
     if (fillOnly()) { // no send record, and it takes its place of `Most` as a filled page: the files stay for the person's submit
       const { shown, why } = needsYes(j, ctx);
-      j.filled = { step: step.id, at: iso(now), tab: step.tab, page: o.url || null, upload: step.file || step.letter, tell: [...shown, ...why], ...leftEmpty(fields), ...(add ? { add, noFile: o['no-file'] } : {}) };
+      j.filled = { step: step.id, at: iso(now), record: { place: j.answers.place, fields, ...(step.file ? { file: path.basename(step.file), fileSha: j.answers.resume } : {}) }, tab: step.tab, page: o.url || null, upload: step.file || step.letter, tell: [...shown, ...why], ...leftEmpty(fields), ...(add ? { add, noFile: o['no-file'] } : {}) };
       j.step = null;
       delete j.stop;
       return filledAs(j.filled);
