@@ -127,11 +127,12 @@ test('a help call on any command prints usage and changes nothing', () => {
 });
 
 test('a form read again keeps the options of a list that was not opened again, so an agreement stays given', () => {
+  const dir = tmpHome();
   const j = mkJob({ status: 'prepared', company: 'Initrode' });
   store.updateState((s) => { s.jobs = { [j.key]: j }; });
-  const build = (extra) => runJobs(home, ['sheet', 'build', j.key, '--questions', '-'], { input: JSON.stringify([{ id: 'privacy', label: 'I agree to the Privacy Policy', required: true, type: 'multi_value_single_select', ...extra }]) });
+  const build = (extra) => runJobs(dir, ['sheet', 'build', j.key, '--questions', '-'], { input: JSON.stringify([{ id: 'privacy', label: 'I agree to the Privacy Policy', required: true, type: 'multi_value_single_select', ...extra }]) });
   assert.equal(build({ options: ['I agree'] }).code, 0);
-  assert.equal(runJobs(home, ['agree', j.key, 'privacy']).code, 0);
+  assert.equal(runJobs(dir, ['agree', j.key, 'privacy']).code, 0);
   for (const mark of [{ drawn: true, shows: 'Select...' }, { many: 120 }]) {
     assert.equal(build(mark).code, 0);
     const job = store.loadState().jobs[j.key];
