@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { placesTaken } from '../../skills/everjobs-start/scripts/lib/gates.mjs';
 import { SKILL } from './helpers/env.mjs';
-import { AT, job, jobs, old, PROFILE, state, url, YES } from './helpers/older.mjs';
+import { dailyFiles, J, network } from './helpers/find.mjs';
+import { AT, job, jobs, now, old, PROFILE, state, url, YES } from './helpers/older.mjs';
 import { perText } from '../../skills/everjobs-start/scripts/lib/block.mjs';
 
 test('the move writes no document, keeps the widest, brings no verdict, and a second run changes nothing', () => {
@@ -327,4 +328,27 @@ test('an application from before comes with what was written in it', () => {
   const h = old({ st: state({ jobs: jobs(job(1, { status: 'submitted' })) }), files: { 'sent/one.json': { key: url(1), company: 'Company 1', title: 'Backend Engineer', checkedAt: AT, fields } } });
   h.move();
   assert.deepEqual(h.log()[0].fields, [{ label: 'Why us?', value: 'I like small teams.' }]);
+});
+
+test('the followed boards and the searches come over: the next sweep reads the boards, and a new search gets a new id', async () => {
+  const board = { name: 'Tinyco', ats: 'lever', token: 'tinyco', region: 'us', from: 'model', lastRead: now() };
+  const past = { id: 's2', kind: 'paid', input: { query: 'go' }, at: now(), found: 1, new: 1 };
+  const h = old({ st: state({ jobs: jobs(job(1, { foundBy: 's2' })), search: { boards: [board], history: [past], seq: 2 } }) });
+  h.must('status');
+  const before = h.must('searches');
+  assert.deepEqual([before.tell, before.boards, before.history.map((x) => x.id)], [undefined, 1, ['s2']]);
+  const posting = { id: '11111111-2222-4333-8444-555555555555', text: 'Backend Engineer', categories: { location: 'Toronto' }, hostedUrl: 'https://jobs.lever.co/tinyco/11111111-2222-4333-8444-555555555555', createdAt: Date.now(), descriptionPlain: 'Go' };
+  const words = h.file({ title: ['backend engineer'], place: ['toronto'] });
+  // The search waits for the network, so the folders of this home stay set until it ends.
+  const real = globalThis.fetch, was = { ...process.env };
+  network([['https://api.lever.co/v0/postings/tinyco', [posting]], ...dailyFiles()]);
+  let found;
+  try {
+    Object.assign(process.env, { TENJIN_SKILLS_DIR: h.own.TENJIN_SKILLS_DIR, HOME: h.own.HOME, CLAUDE_PROJECT_DIR: h.own.CLAUDE_PROJECT_DIR, PATH: h.own.PATH });
+    found = await J('find', 'boards', '--words', words);
+  } finally {
+    globalThis.fetch = real;
+    for (const k of ['TENJIN_SKILLS_DIR', 'HOME', 'CLAUDE_PROJECT_DIR', 'PATH']) if (was[k] === undefined) delete process.env[k]; else process.env[k] = was[k];
+  }
+  assert.deepEqual([found.search, found.boardsRead, found.new], ['s3', 1, 1]);
 });

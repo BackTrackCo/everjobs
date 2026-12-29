@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { hasWords, parseBlock, perText, sources } from './block.mjs';
+import { boardId, boardsOf } from './boardsearch.mjs';
 import { contentHash } from './content.mjs';
 import { resumeFile, shaFile } from './form.mjs';
 import { addOther, companyMatch, hostOf, onlyLegalForm, sameJobKey } from './sites.mjs';
@@ -191,6 +192,18 @@ function leadJob(l, key) {
 }
 const leadsOf = (state) => list(state.leads).filter((l) => l && typeof l === 'object' && !l.joinedJob && str(l.key || l.url)).map((l) => [str(l.key || l.url), l]);
 
+// ---- the search ----
+// The followed company boards, which each sweep reads, and the searches that ran. Jobs keep their search's id, so the ids go on from the last one.
+// A board counts as not read yet: the next sweep reads it.
+function moveSearch(state, old) {
+  const boards = boardsOf(state);
+  for (const b of list(old.boards)) if (b.ats && b.token && !boards.some((x) => boardId(x) === boardId(b))) boards.push({ name: b.name, ats: b.ats, token: b.token, region: b.region, from: b.from, lastRead: null });
+  const mine = list(state.search.history);
+  const theirs = list(old.history).filter((h) => h.id && !mine.some((x) => x.id === h.id));
+  state.search.history = [...theirs, ...mine];
+  state.search.seq = Math.max(0, ...[state.search.seq, old.seq, ...state.search.history.map((h) => String(h.id).slice(1))].map(Number).filter(Number.isFinite));
+}
+
 // ---- the old setup's own rules, copied ----
 const bySite = (v) => (v === 'linkedin' ? 'site' : v); // an older name of the job-site choice
 const INTERVALS = { daily: 1440, twice_daily: 720, weekly: 10080 };
@@ -362,6 +375,7 @@ export function moveOlder() {
     }
     for (const [key, l] of leadsOf(all.state)) if (!Object.hasOwn(state.jobs, key)) state.jobs[key] = leadJob(l, key);
     bringSends(state, oldSends(all.state));
+    moveSearch(state, obj(all.state.search));
     for (const r of all.rules) if (['exclude_company', 'fill_only'].includes(r.effect)) {
       const v = obj(r.value);
       for (const company of list(v.notCovered).filter(str)) for (const name of [v.name, ...list(v.aliases)].filter(str)) addOther(state, name, company);
