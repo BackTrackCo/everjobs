@@ -197,7 +197,7 @@ export function readBack(job, items, list, file, letter) {
     const guarded = (!item || item.by === 'none') && GUARDED.includes(kindIn([f.kind, x && x.kind, item && item.kind]));
     const must = guarded || f.required || (x && x.required === true) || (item && item.by !== 'none' && x);
     if (must && (!x || x.value === undefined || x.value === null)) add(f, x ? 'not read' : 'not on the page', x && item);
-    else if (must && !guarded && blank(x.value) && !skipped(f, x)) add(f, 'blank', item);
+    else if (must && (!guarded || f.required === true || x.required === true) && blank(x.value) && !skipped(f, x)) add(f, 'blank', item);
     else if (guarded && !blank(x.value)) add(f, 'must stay empty: clear it');
     // A choice has to show its answer word for word. Text boxes stay with the helper: sites write them their own way.
     const same = (v) => JSON.stringify([].concat(v).map((s) => String(s).trim()).sort());

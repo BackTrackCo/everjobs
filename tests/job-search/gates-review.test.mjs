@@ -194,3 +194,15 @@ test('G125 a private data stop comes back on their word, the form is read again,
   assert.equal(h.show('a').stop, undefined);
   no(form(), 'private_data');
 });
+
+test('a guarded field that the page now says is required does not pass blank', () => {
+  for (const kind of ['work_right', 'legal', 'demographic', 'pay', 'ai_use']) {
+    const h = home();
+    const extra = field('x', 'One more thing', { required: false, kind, ...(kind === 'pay' ? { number: null } : {}) });
+    h.ready('a', { fields: [...FIELDS, extra], answers: [...ANSWERS, { id: 'x', kind, by: 'none' }] });
+    const s = h.begin('a');
+    const page = h.filled(s, [...FIELDS, extra]).map((f) => (f.id === 'x' ? { ...f, required: true } : f));
+    const r = h.check('a', s, { page });
+    assert.deepEqual([r.ok, r.problems?.map((p) => `${p.label}: ${p.why}`)], [false, ['One more thing: blank']], kind);
+  }
+});
