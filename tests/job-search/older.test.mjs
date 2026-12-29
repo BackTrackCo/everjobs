@@ -278,3 +278,9 @@ test('an application from before holds a company with an accent in its name, as 
     assert.deepEqual([r.ok, r.why, r.reasons], [false, 'needs_yes', ['you applied to the same company and title before']], company);
   });
 });
+
+test('a setup with nothing in it is not moved, and no search is said to run', () => {
+  const h = old({ profile: null, st: { schemaVersion: 1, watcherEver: true, jobs: {} }, note: '' });
+  assert.equal(h.move(), null);
+  assert.equal(h.j('older').why, 'no_older');
+});

@@ -303,12 +303,20 @@ function summary({ bad, state, profile }) {
     counts: { jobs: Object.values(obj(state.jobs)).filter((j) => j && typeof j === 'object').length, sent: count('sent'), mayHaveBeenSent: count('unknown'), waitingForms: waiting, unreadableRecords: oldRecords().corrupt, unreadableFiles: bad },
     toWrite: { contacts: Object.values(obj(state.contacts)).flat().length, events: Object.keys(obj(obj(state.events).items)).length }, // the model writes them into tools/people.md
     hiringPosts: leadsOf(state).length,
-    ...(state.watcherEver ? { wake: str(profile.frequency) || 'daily' } : {}), // their search ran by itself
+    ...(state.watcherEver && mtime(oldFile('profile.json')) ? { wake: str(profile.frequency) || 'daily' } : {}), // their search ran by itself
     notMoved: {},
   };
 }
 
-const hasOld = () => [oldFile('state.json'), oldFile('profile.json')].some(mtime);
+// A setup that holds nothing of theirs is no earlier setup: the skill was opened and left.
+function nothingThere() {
+  if (mtime(oldFile('profile.json')) || oldRecords().records.length) return false;
+  const bad = [];
+  const [state, rules, answers] = ['state.json', 'rules.json', 'answers.json'].map((f) => readOld(f, bad));
+  const held = [state.jobs, state.applications, state.leads, state.contacts, rules.rules, answers.entries];
+  return !bad.length && held.every((v) => !Object.keys(v || {}).length);
+}
+const hasOld = () => [oldFile('state.json'), oldFile('profile.json')].some(mtime) && !nothingThere();
 export function moveOlder() {
   if (!hasOld()) return null;
   const from = mtime(oldFile('state.json'));
