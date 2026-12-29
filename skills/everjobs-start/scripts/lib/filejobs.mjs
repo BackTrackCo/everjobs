@@ -37,6 +37,8 @@ export function rowRule(w) {
   const listed = new Set(w.country || []);
   const names = new Set([...listed].flatMap(countryNames));
   const inText = [...listed].flatMap(namedBy);
+  // the listed countries that the place words name: every row filed under one of them is in a wanted place
+  const whole = new Set([...listed].filter((c) => countryNames(c).some((n) => w.place.includes(n))));
   return (row) => {
     if (!titleHas(row.title, w.title)) return 'no';
     const remote = row.remote === true || /remote/i.test(row.location);
@@ -48,7 +50,7 @@ export function rowRule(w) {
     else {
       const here = listed.has(row.country);
       const bare = row.location.trim().toLowerCase();
-      takes = anywhere ? here : placed || (here && ((w.remote && remote) || !bare || names.has(bare)));
+      takes = anywhere ? here : placed || whole.has(row.country) || (here && ((w.remote && remote) || !bare || names.has(bare)));
       // a remote row that carries another country's code and names a listed country in its place ("Remote - US or Canada")
       takes ||= !here && Boolean(row.country) && remote && row.remote !== false && (w.remote || anywhere) && inText.some((re) => re.test(row.location));
     }

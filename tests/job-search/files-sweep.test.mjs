@@ -64,6 +64,16 @@ test('the place rule of a file row, part by part', () => {
   assert.equal(old(row('Remote', '', true)), 'no_country');
 });
 
+test('place words that name a listed country take every row filed under it', () => {
+  const rule = (place, country) => (location, code) => rowRule(parseWords({ title: ['product'], place, remote: true, country }))({ title: 'Product Manager', location, country: code, remote: null, posted: null });
+  const ca = rule(['toronto', 'canada'], ['CA']);
+  for (const text of ['Montreal, QC, CA', 'Waterloo, ON, CA', 'Halifax']) assert.equal(ca(text, 'CA'), 'yes', text);
+  assert.equal(ca('San Francisco, CA', 'US'), 'no', 'CA is California here');
+  assert.equal(rule(['toronto'], ['CA'])('Montreal, QC, CA', 'CA'), 'no', 'a city alone does not name the country');
+  assert.equal(rule(['london', 'united kingdom'], ['GB'])('Manchester, England, GB', 'GB'), 'yes');
+  assert.equal(rule(['austin', 'canada'], ['CA', 'US'])('Boston, MA', 'US'), 'no', 'only the country that is named');
+});
+
 test('a remote row with another country code is taken when its place text names the listed country', async () => {
   reset();
   const state = { jobs: {} };
