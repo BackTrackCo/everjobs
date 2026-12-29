@@ -277,6 +277,12 @@ function moveResume(state, profile) {
   try {
     const text = str(profile.resumeText) || str(readOr(oldFile('resume.txt')));
     if (text) writeAtomic(resumeText(), text);
+    if (!file && text) { // pasted: it is their resume, as J resume takes a text file
+      const to = resumeFile({ name: 'resume.txt' });
+      fs.mkdirSync(path.dirname(to), { recursive: true, mode: 0o700 });
+      writeAtomic(to, text);
+      state.resume = { name: path.basename(to), sha: shaFile(to) };
+    }
     if (!file) return false;
     if (!/\.(pdf|docx?|odt|rtf|txt)$/i.test(file) || !mtime(file)) return true;
     const to = resumeFile({ name: path.basename(file) });

@@ -284,3 +284,10 @@ test('a setup with nothing in it is not moved, and no search is said to run', ()
   assert.equal(h.move(), null);
   assert.equal(h.j('older').why, 'no_older');
 });
+
+test('a resume that they pasted comes over as their resume', () => {
+  const h = old();
+  h.move();
+  assert.equal(h.stored().resume.name, 'resume.txt');
+  assert.equal(h.stored().older.noResume, undefined);
+});
