@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { ANSWERS, doc, field, FIELDS, home, WHY, seen } from './helpers/env.mjs';
+import { ANSWERS, doc, field, FIELDS, FREE, home, WHY, seen } from './helpers/env.mjs';
 
 const no = (r, why) => { assert.equal(r.ok, false, JSON.stringify(r)); assert.equal(r.why, why, JSON.stringify(r)); };
 const gender = field('g', 'Gender', { type: 'multi_value_single_select', options: ['Woman', 'Man', 'I do not want to answer'], kind: 'demographic' });
@@ -239,4 +239,26 @@ test('a follow-up field with a new id on each load is found by its label', () =>
   const page = h.filled(s, [...FIELDS, more]).map((f) => (f.id === 'which-1' ? { ...f, id: 'which-2', parent: undefined } : f));
   const r = h.check('a', s, { page });
   assert.equal(r.ok, true, JSON.stringify(r));
+});
+
+test('a changed answer does not leave its follow-up behind', () => {
+  const [YES, KIND, NONE] = ['I need a visa to work in Canada.', 'My visa would be an LMIA work permit.', 'I do not need a visa to work in Canada.'];
+  const h = home({ document: doc({ text: `${FREE}\n${YES}\n${KIND}` }) });
+  const F = [field('name', 'Full name'), field('visa', 'Do you need a visa?', { type: 'multi_value_single_select', options: ['Yes', 'No'], kind: 'work_right' })];
+  const more = field('which', 'Which visa?', { parent: 'Do you need a visa?' });
+  const name = ANSWERS[0];
+  const yes = { id: 'visa', kind: 'work_right', by: 'words', value: 'Yes', words: YES };
+  h.add('a');
+  h.form('a', F);
+  h.answers('a', [name, yes]);
+  const s = h.begin('a');
+  no(h.check('a', s, { page: [...h.filled(s, F), { ...more, value: '' }] }), 'more_fields');
+  assert.equal(h.answers('a', [name, yes, { id: 'which', kind: 'work_right', by: 'words', value: 'LMIA work permit', words: KIND }]).ok, true);
+  h.write(doc({ text: `${FREE}\n${NONE}` }));
+  h.must('status');
+  const r = h.answers('a', [name, { ...yes, value: 'No', words: NONE }, { id: 'which', by: 'none', ask: 'Which visa?' }]);
+  assert.deepEqual([r.ok, r.why, r.next], [false, 'read_again', 'form']);
+  h.form('a', F);
+  const done = h.answers('a', [name, { ...yes, value: 'No', words: NONE }]);
+  assert.deepEqual([done.ok, done.waits], [true, []]);
 });

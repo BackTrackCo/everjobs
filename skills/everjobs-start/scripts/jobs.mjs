@@ -321,6 +321,13 @@ const commands = {
     if (!j.form || j.form.posting !== j.hash) throw new Refused('no_form', 'The form was not read yet, or the posting changed since. Read it first.');
     sticky(j);
     sameWishes(o, ctx.text);
+    // A follow-up belongs to the answer that opened it. When that answer changes, the form is read anew, without the follow-up.
+    const parents = new Set((j.form.added || []).map((id) => labelKey(j.form.fields.find((f) => f.id === id)?.parent)));
+    const changedParent = Array.isArray(given) && j.answers && given.some((g) => { const f = j.form.fields.find((x) => x.id === g?.id), was = j.answers.items.find((x) => x.id === g?.id); return f && was && parents.has(labelKey(f.label)) && flat([].concat(g.value ?? '').join()) !== flat([].concat(was.by === 'none' ? '' : was.value).join()); });
+    if (changedParent) {
+      delete j.form;
+      return { ok: false, why: 'read_again', next: 'form', say: 'Nothing was saved. An answer that had opened another field changed, so the form is read again first. Go on with the next job.' };
+    }
     // Fields that showed up at the fill are answered alone: the other answers stay, and are checked again here.
     const old = j.form.added && j.answers && Array.isArray(given) ? j.answers.items.filter((x) => !given.some((g) => g?.id === x.id)).map((x) => (x.letter ? { ...x, value: x.letter } : x)) : [];
     const resume = o.resume ? (state.resumes || []).find((r) => r.name === o.resume) : (old.length && resumeOf(state, j)) || state.resume;
