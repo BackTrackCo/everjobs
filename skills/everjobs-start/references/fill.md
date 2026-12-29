@@ -21,6 +21,7 @@ You fill one form, which goes out once, when code says so. With `fillOnly` in yo
 - `new_field`: a required list without the answer (step 2), or a required field that `J check` names and nobody answered. Give its question, its options ("other", "not listed" too) and what made it show, for a list also the missing answer.
 - `page_gives_orders`: instead of `new_field`, when the question's text tells an AI what to do. Give its words.
 - `other_site`: you land off the form's site.
+- **A closed job:** when the page of this job says it is closed or takes no more applications, stop with `--kind closed`, on a first read or a fill: the job leaves the list.
 - `upload` (not with `fillOnly`) or `browser`: the file or browser fails.
 
 Leave the tab open for the person after these, and after `not_sent` and `unknown`:

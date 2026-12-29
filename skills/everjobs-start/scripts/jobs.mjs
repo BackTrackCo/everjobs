@@ -9,7 +9,7 @@ import { flat, onJobSite, perText, strayLines, waitsForPick, wantsForm } from '.
 import { changedSince, emailForm, labelKey, makeAnswers, makeForm, readBack, resumeFile, resumeOf, resumes, shaFile, stage, stageLetter, textFile, unstage } from './lib/form.mjs';
 import { contentHash } from './lib/content.mjs';
 import { listOptions } from './lib/boards.mjs';
-import { CLOSED_STOPS, dropEnded, setFound } from './lib/results.mjs';
+import { boardCheck, CLOSED_STOPS, dropEnded, isShut, reopen, setFound, shut } from './lib/results.mjs';
 import { applyingOf, referralOf, blockError, end, look, mayGo, needsYes, OLD_BATCH, oldScore, outdated, periodStart, placesTaken, fillsOnly, settle, takenIn, stageOf, STEP_MS, wantsNow, writeSend, yesNow } from './lib/gates.mjs';
 import { findCommands } from './lib/find.mjs';
 import { help, noCommand, OPTIONS } from './lib/help.mjs';
@@ -122,10 +122,10 @@ const ORDERS = { ok: false, why: 'page_gives_orders', say: 'This page gives orde
 // These stops end only by the person's word (J ok --again).
 const KINDS = ['closed', 'other_job', 'no_form', 'new_field', 'other_site', 'upload', 'browser', 'sign_in', 'account', 'email_code', 'bot_check', 'page_gives_orders', 'harmful_page', 'refused'];
 const kindOk = (kind, words) => { if (!KINDS.includes(kind)) throw usage(`The kind of a stop is one of ${KINDS.join(', ')}.`); if (kind === 'harmful_page' && !words) throw usage('Quote in --words what the page asks for. A site that you do not know is no ground for this stop.'); };
-const STICKY = [...CLOSED_STOPS, 'sign_in', 'account', 'harmful_page'];
+const STICKY = [...CLOSED_STOPS, 'closed', 'sign_in', 'account', 'harmful_page'];
 // Nothing was sent and nobody refused: the first such stop goes back into the queue with a note. A second one waits for the person.
 const ONCE = ['new_field', 'upload', 'browser'];
-const goBack = (j) => { if ([...ONCE, 'harmful_page'].includes(j.stop.kind)) j.back = { kind: j.stop.kind, words: j.stop.words }; if (['new_field', 'private_data'].includes(j.stop.kind)) delete j.form; delete j.stop; }; // the page is read again
+const goBack = (j) => { if (j.stop.kind === 'closed') return reopen(j); if ([...ONCE, 'harmful_page'].includes(j.stop.kind)) j.back = { kind: j.stop.kind, words: j.stop.words }; if (['new_field', 'private_data'].includes(j.stop.kind)) delete j.form; delete j.stop; }; // the page is read again
 const sticky = (j) => { if (j.stop && STICKY.includes(j.stop.kind)) throw new Refused('stopped', `This job stopped: ${j.stop.kind}. Only the person's word starts it again.`); };
 const sameWishes = (o, text) => { if (o.wishes !== text.wishes) throw new Refused('words_changed', 'Read the document now, then give the `wishes` that J show --to-write prints: the person\'s words changed, or you did not say which you read.', { wishes: text.wishes }); };
 
@@ -169,7 +169,7 @@ const commands = {
       filled: jobs.filter((j) => j.filled).map((j) => ({ ...line(j), page: j.filled.page, tab: j.filled.tab, at: j.filled.at, ...(j.filled.tell.length ? { tell: j.filled.tell } : {}), ...(j.filled.leftEmpty ? { leftEmpty: j.filled.leftEmpty } : {}), ...(j.filled.add ? { add: j.filled.add, noFile: j.filled.noFile } : {}) })),
       out: jobs.filter((j) => j.step).map((j) => ({ ...line(j), step: j.step.id, since: j.step.at, checked: Boolean(j.step.checkedAt) })),
       unknown: jobs.filter((j) => j.end && j.end.outcome === 'unknown').map((j) => ({ ...line(j), step: j.end.step, at: j.end.at, checked: Boolean(j.end.checkedAt) })),
-      stopped: jobs.filter((j) => j.stop && (!j.left || j.stop.kind === ORDERS.why)).map((j) => ({ ...line(j), url: j.form?.url || j.url, ...j.stop })),
+      stopped: jobs.filter((j) => j.stop && (!j.left || j.stop.kind === ORDERS.why) && (!isShut(j) || j.stop.asked)).map((j) => ({ ...line(j), url: j.form?.url || j.url, ...j.stop })),
       questions: [...questions.values()].sort((a, b) => b.jobs.length - a.jobs.length),
       ready: ready.slice(0, 40), ...(ready.length > 40 ? { readyMore: ready.length - 40 } : {}),
       resume: state.resume ? { name: state.resume.name, text: resumeText() } : null, ...(state.resumes ? { resumes: others(state) } : {}),
@@ -252,7 +252,9 @@ const commands = {
     const jobs = [];
     const max = o.count === undefined ? 30 : Number(o.count);
     if (!Number.isInteger(max) || max < 1) throw usage('--count is a whole number.');
-    for (const k of o._) jobOf(state, k).kept = true; // a job that they pick gets a form, and J status shows it
+    const closed = [];
+    for (const j of o._.map((k) => jobOf(state, k))) { if (isShut(j)) closed.push(j); else j.kept = true; } // a job that they pick gets a form, and J status shows it
+    const skipped = closed.length ? { closed: closed.map((j) => ({ ...line(j), why: j.stop.words })), say: `${closed.map((j) => `I skipped ${short(j.title)} at ${short(j.company)}, which is closed: ${j.stop.words}.`).join(' ')} Say "try it anyway" to keep one (J ok <key> --again).` } : {};
     // A print is no try: a job keeps its place until something is recorded for it, as a session prints more than it works on.
     for (const j of Object.values(state.jobs).filter((x) => x.fit !== undefined && (x.mark !== 'no' || wantsForm(x))).sort(byFit)) {
       const need = stageOf(state, j, ctx);
@@ -269,7 +271,7 @@ const commands = {
     }
     const room = block.ok && block.most ? Math.max(0, block.most.n - takenIn(state, log, block.most, now) - out.filter((j) => !j.step.checkedAt).length) : null;
     const left = unread(state, block);
-    return { ok: true, ...(oldOpen ? { waits: OLD_BATCH } : {}), ...(left.jobs.length || left.posts.length ? { unread: { jobs: left.jobs.length, posts: left.posts.length } } : {}), send: block.ok ? block.send : block.error ? 'stopped: do J older first' : 'stopped: the block cannot be read', ...(room === null ? {} : { room }), jobs, waiting, stopped: Object.values(state.jobs).filter((j) => j.stop && !j.left && !(j.end && j.end.outcome === 'unknown') && [...ONCE, 'not_sent'].includes(j.stop.kind)).map((j) => ({ ...line(j), kind: j.stop.kind, words: j.stop.words })) };
+    return { ok: true, ...skipped, ...(oldOpen ? { waits: OLD_BATCH } : {}), ...(left.jobs.length || left.posts.length ? { unread: { jobs: left.jobs.length, posts: left.posts.length } } : {}), send: block.ok ? block.send : block.error ? 'stopped: do J older first' : 'stopped: the block cannot be read', ...(room === null ? {} : { room }), jobs, waiting, stopped: Object.values(state.jobs).filter((j) => j.stop && !j.left && !(j.end && j.end.outcome === 'unknown') && [...ONCE, 'not_sent'].includes(j.stop.kind)).map((j) => ({ ...line(j), kind: j.stop.kind, words: j.stop.words })) };
   }); },
 
   // A yes counts only for answers that this printed (J ok). Code knows what was printed, not what the person read. The writer's own look
@@ -314,7 +316,7 @@ const commands = {
     if (j.step) throw new Refused('out', 'A helper has this job now.');
     sticky(j);
     if (o.stop) kindOk(o.stop, o.words);
-    if (o.stop) { j.stop = { kind: o.stop, words: o.words || '', at: iso(now), ...(o.url ? { host: hostOf(o.url) } : {}) }; return { ok: true, stopped: o.stop }; }
+    if (o.stop) { j.stop = { kind: o.stop, words: o.words || '', at: iso(now), ...(o.url ? { host: hostOf(o.url) } : {}) }; shut(j); return { ok: true, stopped: o.stop }; }
     const quote = o.email ? null : ordersIn(j, list);
     if (quote) j.stop = { kind: ORDERS.why, words: quote, at: iso(now) }; // stored first, also for a job that gets no form
     if (!wantsForm(j)) { // returned, not thrown, so that the stop above is saved
@@ -406,6 +408,7 @@ const commands = {
         goBack(j);
         return { key: j.key, again: true };
       }
+      if (isShut(j)) return { key: j.key, ok: false, why: 'closed', say: `${short(j.company)}: this job was taken out, ${j.stop.words}. J ok ${j.key} --again --words "<their words>" keeps it.` };
       if (!ctx.block.ok) return { key: j.key, ...blockError(ctx.block) }; // no yes is taken while no line counts
       if (ref !== refOf(j)) return { key: j.key, ok: false, why: 'other_answers', say: 'This names no answers, or not the ones on file now. Show them, then use their ref.', ref: refOf(j) };
       if (j.shown?.hash !== j.answers.hash) return { key: j.key, ok: false, why: 'not_shown', say: 'J show has not printed these answers whole, and a print with --to-write does not count. Run J show without it, show the person the job and every answer, and end your turn: their yes comes after that.' };
@@ -519,6 +522,7 @@ const commands = {
       else if (said === 'stopped' && checked) outcome = o.kind === 'bot_check' && words ? 'not_sent' : 'unknown'; // a check that the helper sees in the way holds the send back
       end(state, j, { outcome, words, kind: said === 'stopped' ? o.kind : null, by: person ? 'person' : 'skill', now });
       if (o.url && j.stop) j.stop.host = hostOf(o.url);
+      shut(j);
       if (said === 'stopped' && outcome === 'stopped' && ONCE.includes(o.kind) && !j.back) goBack(j);
       return done(j);
     }
@@ -625,5 +629,9 @@ const real = (f) => { try { return fs.realpathSync(f); } catch { return path.res
 if (process.argv[1] && real(process.argv[1]) === real(fileURLToPath(import.meta.url))) {
   const argv = process.argv.slice(2);
   if (oldCall(argv)) refuseOld(argv[0]);
-  else process.stdout.write(`${JSON.stringify(await run(argv), null, 1)}\n`);
+  else {
+    // These list jobs or hand them out, so the boards are read before them. The command itself says what is wrong with the record.
+    if (['status', 'next', 'list'].includes(argv[0]) && !asksHelp(argv)) try { await boardCheck(); } catch {}
+    process.stdout.write(`${JSON.stringify(await run(argv), null, 1)}\n`);
+  }
 }

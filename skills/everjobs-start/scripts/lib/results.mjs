@@ -4,12 +4,13 @@ import { contentHash } from './content.mjs';
 import { isNever, isPage, TRACKING } from './sites.mjs';
 import { Refused } from './store.mjs';
 import { ALL_SYSTEMS, boardTarget, fetchBoard, parseBoardUrl } from './boards.mjs';
-import { isFakeJob, noteFoundBoards, pool } from './boardsearch.mjs';
+import { boardRefsOf, isFakeJob, noteFoundBoards, pool, readBoardFacts } from './boardsearch.mjs';
 import { classifyLinks } from './employer.mjs';
 import { jobSiteOf, siteLinksOf } from './platforms.mjs';
 import { wantsForm } from './block.mjs';
 import { companyTitleKey, updateState, loadState } from './shim.mjs';
 import { screenJob } from './verify.mjs';
+import { periodStart } from './gates.mjs';
 
 export const CAREERS = 'The company\'s careers page';
 const HN = { job: 'Hacker News jobs', comment: 'Hacker News, Who is hiring' };
@@ -108,6 +109,7 @@ export function mergeJobs(state, swept, nowIso) {
       if (changed || !existing.place) existing.place = placeText(existing); // the place a form gave stays while the posting is the same
       index(existing);
       if (changed) changedText(existing);
+      if (isClosed(existing) && existing.boardSays?.listed === false && onBoard(j)) reopen(existing, { listed: true });
       setFound(existing, found);
       continue;
     }
@@ -360,6 +362,46 @@ export async function takeResults({ obj: given, fetch = globalThis.fetch, now = 
 // J page refuses a job with one of these stops, so no helper gets it.
 // The posting itself closed: the same role at a new link is a new job.
 const isClosed = (j) => j.stop?.kind === 'closed' || j.left?.why === 'the posting closed';
+
+// ---- a saved job that closed -------------------------------------------------------------------------------------------------------
+// "Its board stopped listing it" and "its own page says it is closed" are facts, and code applies them: the job gets a `closed` stop.
+// Nothing else closes a job, and a board that cannot be read closes none. The way back is J ok --again, or its board listing it again.
+const mayBeOut = (j) => Boolean(j.end && ['sent', 'unknown'].includes(j.end.outcome));
+export const isShut = (j) => j.stop?.kind === 'closed' && !mayBeOut(j);
+// What the person did with it decides whether J status names it. Their yes goes: nothing is sent for a job that was taken out.
+export function shut(job) {
+  if (!isShut(job)) return;
+  const asked = job.kept ? 'picked' : job.ok ? 'said yes to' : job.shown || job.answers ? 'were asked about' : null;
+  if (asked) job.stop.asked = asked;
+  delete job.ok;
+  delete job.before?.yes;
+}
+// The same "not listed" does not close it again. After a page said "closed", the form is read again.
+export function reopen(job, { listed = false } = {}) {
+  if (listed) job.boardSays = { ...job.boardSays, says: 'listed', listed: true };
+  else if (job.boardSays?.listed === false) job.boardSays.anyway = true;
+  if (!job.stop?.board) delete job.form;
+  delete job.stop;
+}
+// A form that is being filled, is filled, or may be out is never touched, nor a stop that holds an open tab or what a page asked for.
+const mayClose = (j) => !(j.step || j.filled || j.left || mayBeOut(j) || ['closed', 'harmful_page', ...CLOSED_STOPS].includes(j.stop?.kind));
+// Once a day, before jobs are listed or handed out: the boards of the saved jobs that can still be used, and of each closed one that the
+// person picked or was asked about, are read. Then a job that its board no longer lists is closed. Gives null with nothing to do.
+export function boardCheck(now = Date.now()) {
+  const since = periodStart(now, 'day');
+  const unlisted = (j) => mayClose(j) && j.boardSays?.says === 'not_listed' && !j.boardSays.anyway && Date.parse(j.boardSays.at) >= since;
+  const due = (j) => ((mayClose(j) && (j.mark !== 'no' || wantsForm(j)) && !(Date.parse(j.firstSeen) >= since)) || (!j.left && isShut(j) && j.stop.asked))
+    && !(Date.parse(j.boardSays?.at) >= since) && boardRefsOf(j).length > 0;
+  const jobs = Object.values(loadState().jobs);
+  const keys = jobs.filter(due).map((j) => j.key);
+  if (!keys.length && !jobs.some(unlisted)) return null;
+  return readBoardFacts({ keys, fetch: globalThis.fetch, since, load: loadState, update: updateState, now }).then(() => updateState((s) => {
+    for (const j of Object.values(s.jobs).filter(unlisted)) {
+      j.stop = { kind: 'closed', words: 'its board no longer lists it', at: new Date(now).toISOString(), board: true };
+      shut(j);
+    }
+  }));
+}
 // As the earlier version did: a job that was left, closed or skipped goes after 90 days. What was sent is in its own record.
 const KEEP_MS = 90 * 86400000;
 export function dropEnded(state, now = Date.now()) {
@@ -369,4 +411,4 @@ export function dropEnded(state, now = Date.now()) {
   }
 }
 export const CLOSED_STOPS = ['private_data', 'not_sent', 'email_code', 'bot_check', 'page_gives_orders', 'refused'];
-export const needsPage = (j) => !j.paged && !j.left && !(j.end && ['sent', 'unknown'].includes(j.end.outcome)) && !(j.form && j.form.email) && (!isPage(j.url) || isNever(j.url) || Boolean(j.stop && ['sign_in', 'account', 'no_form'].includes(j.stop.kind))) && !CLOSED_STOPS.includes(j.stop?.kind);
+export const needsPage = (j) => !j.paged && !j.left && !(j.end && ['sent', 'unknown'].includes(j.end.outcome)) && !(j.form && j.form.email) && (!isPage(j.url) || isNever(j.url) || Boolean(j.stop && ['sign_in', 'account', 'no_form'].includes(j.stop.kind))) && !['closed', ...CLOSED_STOPS].includes(j.stop?.kind);
