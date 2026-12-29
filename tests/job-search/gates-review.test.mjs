@@ -345,3 +345,11 @@ test('J list does not call a job alone that is only on a site the skill never op
   h.add('a', { url: 'https://www.linkedin.com/jobs/view/456' });
   assert.deepEqual(h.must('list').jobs[0].alone, ['only on a site I never open']);
 });
+
+test('J searches does not count a closed or sent job as waiting to be read', () => {
+  const h = home();
+  h.add('a', { fit: undefined, mark: undefined, line: undefined });
+  h.add('b', { fit: undefined, mark: undefined, line: undefined });
+  h.must('form', 'a', '--stop', 'closed', '--words', 'no longer open');
+  assert.equal(h.must('searches').waiting.jobs, h.must('status').unread);
+});

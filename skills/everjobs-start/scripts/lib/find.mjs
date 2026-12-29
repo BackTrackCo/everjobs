@@ -1,4 +1,5 @@
 // The search: the free reads, the hand-ins of the finders and of the post review, and the pages to apply on. help.mjs has each command.
+import { waiting } from './read.mjs';
 import { noteText } from './content.mjs';
 import { wantsForm } from './block.mjs';
 import { look, periodStart } from './gates.mjs';
@@ -282,13 +283,15 @@ export const findCommands = (kit) => ({
     const state = loadState();
     const now = Date.now();
     const jobs = Object.values(state.jobs);
-    const unread = (j) => (j.fit === undefined || Boolean(j.reread)) && !j.left;
+    const { block } = look(state, now);
+    const due = waiting(state, block);
+    const still = new Set(due.jobs);
+    const unread = (j) => still.has(j);
     const history = state.search.history.filter((h) => now - Date.parse(h.at) <= 30 * DAY).map((h) => {
       const mine = jobs.filter((j) => j.foundBy === h.id);
-      return { ...h, input: JSON.stringify(h.input).slice(0, h.kind === 'web' ? 500 : 110), fit: mine.filter((j) => j.mark === 'fit' && !j.left).length, possible: mine.filter((j) => j.mark === 'possible' && !j.left).length, waiting: mine.filter(unread).length + state.posts.filter((p) => p.foundBy === h.id).length };
+      return { ...h, input: JSON.stringify(h.input).slice(0, h.kind === 'web' ? 500 : 110), fit: mine.filter((j) => j.mark === 'fit' && !j.left).length, possible: mine.filter((j) => j.mark === 'possible' && !j.left).length, waiting: mine.filter(unread).length + due.posts.filter((p) => p.foundBy === h.id).length };
     });
-    const { block } = look(state, now);
     const { fits, ...person } = state.person || {};
-    return { ok: true, ...(state.search.history.length ? {} : { tell: FIRST_SEARCH }), person: state.person ? person : null, note: noteText(), history, boards: boardsOf(state).length, waiting: { jobs: jobs.filter(unread).length, posts: state.posts.length }, now: new Date(now).toISOString(), paid: block.paid || null, readFree: ALL_SYSTEMS };
+    return { ok: true, ...(state.search.history.length ? {} : { tell: FIRST_SEARCH }), person: state.person ? person : null, note: noteText(), history, boards: boardsOf(state).length, waiting: { jobs: due.jobs.length, posts: due.posts.length }, now: new Date(now).toISOString(), paid: block.paid || null, readFree: ALL_SYSTEMS };
   },
 });
