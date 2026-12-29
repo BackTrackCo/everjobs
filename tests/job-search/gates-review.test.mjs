@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { ANSWERS, doc, field, FIELDS, home, WHY, seen } from './helpers/env.mjs';
+import { draftProblems } from '../../skills/everjobs-start/scripts/lib/draft.mjs';
+import { ANSWERS, doc, field, FIELDS, FREE, home, WHY, seen } from './helpers/env.mjs';
 
 const no = (r, why) => { assert.equal(r.ok, false, JSON.stringify(r)); assert.equal(r.why, why, JSON.stringify(r)); };
 const gender = field('g', 'Gender', { type: 'multi_value_single_select', options: ['Woman', 'Man', 'I do not want to answer'], kind: 'demographic' });
@@ -193,4 +194,184 @@ test('G125 a private data stop comes back on their word, the form is read again,
   assert.equal(h.show('a').form, undefined);
   assert.equal(h.show('a').stop, undefined);
   no(form(), 'private_data');
+});
+
+test('a guarded field that the page now says is required does not pass blank', () => {
+  for (const kind of ['work_right', 'legal', 'demographic', 'pay', 'ai_use']) {
+    const h = home();
+    const extra = field('x', 'One more thing', { required: false, kind, ...(kind === 'pay' ? { number: null } : {}) });
+    h.ready('a', { fields: [...FIELDS, extra], answers: [...ANSWERS, { id: 'x', kind, by: 'none' }] });
+    const s = h.begin('a');
+    const page = h.filled(s, [...FIELDS, extra]).map((f) => (f.id === 'x' ? { ...f, required: true } : f));
+    const r = h.check('a', s, { page });
+    assert.deepEqual([r.ok, r.problems?.map((p) => `${p.label}: ${p.why}`)], [false, ['One more thing: blank']], kind);
+  }
+});
+
+test('the page of another job of the employer does not pass the last check, also with gh_jid', () => {
+  const h = home();
+  h.ready('a', { url: 'https://www.acme.com/careers?gh_jid=111111' });
+  const s = h.begin('a');
+  no(h.check('a', s, { url: 'https://www.acme.com/careers?gh_jid=222222' }), 'other_page');
+  assert.equal(h.check('a', s).ok, true);
+});
+
+test('the prompt of a list is not a value', () => {
+  for (const prompt of ['Please select', 'Select...', '-- Choose one --']) {
+    const h = home();
+    const list = field('g', 'Gender', { required: false, type: 'multi_value_single_select', options: [prompt, 'Woman', 'Man'], kind: 'demographic' });
+    h.ready('a', { fields: [...FIELDS, list], answers: [...ANSWERS, { id: 'g', kind: 'demographic', by: 'none' }] });
+    const s = h.begin('a');
+    const r = h.check('a', s, { over: { g: prompt }, fields: [...FIELDS, list] });
+    assert.equal(r.ok, true, JSON.stringify(r));
+  }
+  const h = home();
+  const list = field('g', 'Gender', { required: false, type: 'multi_value_single_select', options: ['Please select', 'Woman', 'Man'], kind: 'demographic' });
+  h.ready('a', { fields: [...FIELDS, list], answers: [...ANSWERS, { id: 'g', kind: 'demographic', by: 'none' }] });
+  const s = h.begin('a');
+  no(h.check('a', s, { over: { g: 'Woman' }, fields: [...FIELDS, list] }), 'form');
+});
+
+test('a follow-up field with a new id on each load is found by its label', () => {
+  const h = home();
+  const more = field('which-1', 'Which team?', { parent: 'Why do you want to work here?' });
+  h.ready('a', { fields: [...FIELDS, more], answers: [...ANSWERS, { id: 'which-1', kind: 'fact', by: 'words', value: 'developer tools', words: 'I want to work on developer tools.' }] });
+  const s = h.begin('a');
+  const page = h.filled(s, [...FIELDS, more]).map((f) => (f.id === 'which-1' ? { ...f, id: 'which-2', parent: undefined } : f));
+  const r = h.check('a', s, { page });
+  assert.equal(r.ok, true, JSON.stringify(r));
+});
+
+test('a changed answer does not leave its follow-up behind', () => {
+  const [YES, KIND, NONE] = ['I need a visa to work in Canada.', 'My visa would be an LMIA work permit.', 'I do not need a visa to work in Canada.'];
+  const h = home({ document: doc({ text: `${FREE}\n${YES}\n${KIND}` }) });
+  const F = [field('name', 'Full name'), field('visa', 'Do you need a visa?', { type: 'multi_value_single_select', options: ['Yes', 'No'], kind: 'work_right' })];
+  const more = field('which', 'Which visa?', { parent: 'Do you need a visa?' });
+  const name = ANSWERS[0];
+  const yes = { id: 'visa', kind: 'work_right', by: 'words', value: 'Yes', words: YES };
+  h.add('a');
+  h.form('a', F);
+  h.answers('a', [name, yes]);
+  const s = h.begin('a');
+  no(h.check('a', s, { page: [...h.filled(s, F), { ...more, value: '' }] }), 'more_fields');
+  assert.equal(h.answers('a', [name, yes, { id: 'which', kind: 'work_right', by: 'words', value: 'LMIA work permit', words: KIND }]).ok, true);
+  h.write(doc({ text: `${FREE}\n${NONE}` }));
+  h.must('status');
+  const r = h.answers('a', [name, { ...yes, value: 'No', words: NONE }, { id: 'which', by: 'none', ask: 'Which visa?' }]);
+  assert.deepEqual([r.ok, r.why, r.next], [false, 'read_again', 'form']);
+  h.form('a', F);
+  const done = h.answers('a', [name, { ...yes, value: 'No', words: NONE }]);
+  assert.deepEqual([done.ok, done.waits], [true, []]);
+});
+
+test('a figure in another notation is the same figure, and another figure is not', () => {
+  for (const [known, value] of [['55.000 EUR', '55000'], ['55 000 EUR', '55000'], ["CHF 95'000", '95000'], ['INR 12,00,000', '1200000'], ['55,000 EUR', '55000'], ['55000 EUR', '55.000'], ['1.250.000', '1250000']]) {
+    assert.deepEqual(draftProblems(`I want ${value}.`, `I want at least ${known} a year.`), [], `${known} -> ${value}`);
+  }
+  for (const [known, value] of [['55.000 EUR', '56000'], ['55.000 EUR', '55'], ['55.000 EUR', '550000'], ['55 000 EUR', '5500'], ['INR 12,00,000', '120000'], ['4.5 years', '45'], ['I led 3 teams in 2020', '32020']]) {
+    assert.equal(draftProblems(`I want ${value}.`, `I want at least ${known} a year.`).length, 1, `${known} -> ${value}`);
+  }
+});
+
+test('a double space, a curly apostrophe or _ in the file name do not refuse a right form', () => {
+  const h = home();
+  const pick = field('p', 'Can you?', { type: 'multi_value_single_select', options: ['Yes, I do', "No, I don't"] });
+  const F = [...FIELDS, pick];
+  h.add('a');
+  const cv = path.join(h.root, 'Robin_Vale_CV.pdf');
+  fs.writeFileSync(cv, '%PDF invented');
+  h.must('resume', cv, '--text', h.file('Robin Vale\nrobin.vale@example.org', 'txt'));
+  h.form('a', F);
+  h.answers('a', [...ANSWERS, { id: 'p', kind: 'fact', by: 'words', value: "No, I don't", words: 'I want to work on developer tools.' }]);
+  const s = h.begin('a');
+  const file = path.basename(s.file);
+  const r = h.check('a', s, { fields: F, over: { p: 'No,  I don\u2019t', resume: [file.replace(/_/g, ' ')] } });
+  assert.equal(r.ok, true, JSON.stringify(r));
+});
+
+test('in "you press submit" a name near one under Never is asked about before the form is filled', () => {
+  const h = home({ document: doc({ send: 'you press submit', never: 'Meta' }) });
+  const ref = h.ready('a', { company: 'Meta Platforms, Inc.' });
+  no(h.start('a'), 'needs_yes');
+  h.ok(ref, '--told');
+  assert.equal(h.begin('a').fillOnly, true);
+});
+
+test('"that is another company" is remembered for that company name', () => {
+  const h = home({ document: doc({ never: 'Acme' }) });
+  const ref = h.ready('a', { company: 'Acme Robotics' });
+  no(h.start('a'), 'needs_yes');
+  h.ok(ref, '--told', '--other-company');
+  assert.equal(h.start('a').ok, true);
+  h.ready('b', { company: 'Acme Robotics', title: 'Frontend Engineer' });
+  assert.equal(h.start('b', 't2').ok, true);
+  h.ready('c', { company: 'Acme Labs' });
+  no(h.start('c', 't3'), 'needs_yes');
+});
+
+test('filled forms and sends that the person reports count toward Most', () => {
+  const h = home({ document: doc({ send: 'you press submit', most: '2 a day' }) });
+  for (const k of ['a', 'b', 'c']) h.ready(k);
+  const fill = (k) => { const s = h.begin(k, `tab-${k}`); no(h.check(k, s), 'filled'); };
+  fill('a');
+  fill('b');
+  no(h.start('c', 'tc'), 'most');
+  assert.equal(h.next().room, 0);
+  h.must('result', 'a', 'sent', '--person', 'I sent that one');
+  no(h.start('c', 'tc'), 'most');
+  const own = home({ document: doc({ send: 'you press submit', most: '1 a day' }) });
+  own.ready('a'); own.ready('b');
+  own.must('result', 'a', 'sent', '--person', 'I applied myself');
+  no(own.start('b'), 'most');
+});
+
+test('a company where they press submit themselves: filled, and sent only after a yes that was told that', () => {
+  const h = home({ document: doc({ ask: 'Globex (only fill)' }) });
+  h.ready('a', { company: 'Globex' });
+  const s = h.begin('a');
+  assert.equal(s.fillOnly, true);
+  no(h.check('a', s), 'filled');
+  const ref = h.ready('b', { company: 'Globex', title: 'Frontend Engineer' });
+  h.printed('b');
+  no(h.must('ok', ref, '--words', 'send it').jobs[0], 'tell_first');
+  h.ok(ref, '--told');
+  const two = h.begin('b', 't2');
+  assert.equal(two.fillOnly, undefined);
+  assert.equal(h.check('b', two).ok, true);
+});
+
+test('J list does not call a job alone that is only on a site the skill never opens', () => {
+  const h = home();
+  h.add('a', { url: 'https://www.linkedin.com/jobs/view/456' });
+  assert.deepEqual(h.must('list', 'a').jobs[0].alone, ['only on a site I never open']);
+});
+
+test('J searches does not count a closed or sent job as waiting to be read', () => {
+  const h = home();
+  h.add('a', { fit: undefined, mark: undefined, line: undefined });
+  h.add('b', { fit: undefined, mark: undefined, line: undefined });
+  h.must('form', 'a', '--stop', 'closed', '--words', 'no longer open');
+  assert.equal(h.must('searches').waiting.jobs, h.must('status').unread);
+});
+
+test('J status says what is taken in the period of Most', () => {
+  const h = home({ document: doc({ most: '3 a week' }) });
+  h.ready('a'); h.send('a');
+  assert.equal(h.must('status').sent.taken, 1);
+});
+
+test('"it did not go out" is taken with the key of the job', () => {
+  const h = home(); h.ready('a');
+  const s = h.begin('a');
+  h.check('a', s);
+  assert.equal(h.result(s.step, 'unknown').ok, true);
+  h.must('result', 'a', 'not_sent', '--person', 'It did not go out');
+});
+
+test('a site that is written as a link or a path still holds under Never', () => {
+  for (const line of ['Alphabet (https://www.google.com)', 'Alphabet (google.com/careers)', 'Alphabet (https://google.com/)']) {
+    const h = home({ document: doc({ never: line }) });
+    h.ready('a', { company: 'Google', website: 'https://www.google.com' });
+    no(h.start('a'), 'never');
+  }
 });

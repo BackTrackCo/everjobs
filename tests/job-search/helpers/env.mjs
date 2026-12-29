@@ -5,11 +5,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { run } from '../../../skills/everjobs-start/scripts/j.mjs';
+import { run } from '../../../skills/everjobs-start/scripts/jobs.mjs';
 import { updateState, writeRecord } from '../../../skills/everjobs-start/scripts/lib/store.mjs';
 
 export const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../skills/everjobs-start');
-export const J = path.join(SKILL, 'scripts/j.mjs');
+export const J = path.join(SKILL, 'scripts/jobs.mjs');
 // Each home is a fresh folder under the system's temp folder. All go when the test file ends, also after a failure.
 const homes = [];
 process.on('exit', () => homes.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));
@@ -52,6 +52,12 @@ export function runJ(own, args, env = own) {
 
 // The key of a line of J list: the last part.
 export const keyOf = (line) => line.slice(line.lastIndexOf(' | ') + 3);
+// One hand-out as a session makes it: what J list shows, picked in that order. `asked`: the jobs that the person named.
+export function handOut(must, file, asked) {
+  if (asked.length) must('pick', file({ asked }));
+  const list = must('list');
+  return { ...list, ...must('pick', file({ go: list.jobs.filter(canGo).map(keyOf) })), waiting: list.waiting };
+}
 export const canGo = (line) => / \| can go(,[^|]*)? \| [^|]*$/.test(line);
 export const PERSON = { name: 'Robin Vale', email: 'robin.vale@example.org' };
 export const RESUME = `${PERSON.name}\n${PERSON.email}\nBackend engineer. Built billing services in Go.\nBased in Toronto.\n`;
@@ -59,7 +65,7 @@ export const FREE = 'I like small teams. I want to work on developer tools.';
 export const WHY = 'I like small teams and developer tools.';
 
 export const doc = ({ send = 'on my own', most = 'no number', paid = 'free only', never = '', ask = '', extra = null, end = true, text = FREE } = {}) =>
-  ['CHECKED BEFORE EACH SEND AND PAYMENT', `Send: ${send}`, `Most: ${most}`, `Paid: ${paid}`, `Never: ${never}`, `Ask first: ${ask}`, ...(extra ? [extra] : []), ...(end ? ['END'] : []), '', text, ''].join('\n');
+  ['CHECKED BEFORE EACH SEND', `Send: ${send}`, `Most: ${most}`, `Paid: ${paid}`, `Never: ${never}`, `Ask first: ${ask}`, ...(extra ? [extra] : []), ...(end ? ['END'] : []), '', text, ''].join('\n');
 
 export const field = (id, label, more = {}) => ({ id, label, required: true, type: 'input_text', ...(more.type === 'checkbox' || ['legal', 'attest'].includes(more.kind) ? { text: `${label}, in full.` } : {}), ...more });
 export const seen = (fields, more = {}) => ({ orders: 'no', fields, ...more }); // what a reader hands in
@@ -146,12 +152,7 @@ export function home({ document = doc(), resume = true } = {}) {
       return step;
     },
     sends: () => must('sent').sends,
-    // One hand-out as a session makes it: what J list shows, picked in that order. `asked`: the jobs that the person named.
-    next(...asked) {
-      if (asked.length) must('pick', file({ asked }));
-      const list = must('list');
-      return { ...list, ...must('pick', file({ go: list.jobs.filter(canGo).map(keyOf) })), waiting: list.waiting };
-    },
+    next: (...asked) => handOut(must, file, asked),
     // ---- moving times into the past (there is no clock option) ----
     age: (key, ms) => within(own, () => {
       const back = (v) => (typeof v === 'number' ? v - ms : new Date(Date.parse(v) - ms).toISOString());

@@ -20,7 +20,7 @@ claude plugin install everjobs --marketplace BackTrackCo/eververb
 
 1. Open a new Claude Code session and run `/everjobs-start`. If another command uses that name, run `/everjobs:everjobs-start`.
 2. Answer four short messages: your resume (a file or pasted text), what everjobs read in it with a few questions on places, sponsorship, pay and what to skip, the way you want to apply, and whether to use any [paid extras](#what-you-can-do).
-3. The first search starts. A first search often takes 10 to 25 minutes. everjobs shows the best 5 jobs and gets their forms ready as soon as the first jobs are read, with no list to pick from first. By default nothing goes out until you say yes.
+3. The first search starts. A first search often takes 10 to 25 minutes. everjobs shows the best jobs, and you pick the ones it goes after. By default nothing goes out until you say yes. Ask it to fill or send from the start, and there is no pick.
 
 What you want is kept in one document, in your own words. Change it in chat at any time.
 
@@ -32,7 +32,7 @@ The default is 5 jobs a day. When you run `/everjobs-start` again and your last 
 
 | Task | Included | Optional paid extras from eververb |
 | --- | --- | --- |
-| Find jobs | Company boards on Greenhouse, Lever, Ashby, Teamtailor, Workable, Recruitee and Pinpoint, public daily job files of other hiring systems, Hacker News, Y Combinator, freelance feeds and web search | **More job sources**: job platforms, company career sites, hiring posts on X and LinkedIn, and freelance projects |
+| Find jobs | Company boards on Greenhouse, Lever and Ashby, Hacker News, Y Combinator, freelance feeds and web search | **More job sources**: job platforms, company career sites, hiring posts on X and LinkedIn, and freelance projects |
 | Find people | Team pages, talks, blog posts and public profile links | **Hiring managers** by title and company |
 | Find events | Public event pages of companies you like, for the next 60 days | |
 | Write applications | Claude writes the answers, cover letters and messages | |
@@ -54,7 +54,7 @@ The writer uses your resume and your document, including what you put there abou
 | **Fill them, you press submit** | everjobs fills the form and leaves it open for you to check and submit. |
 | **Send on its own** | Only after your own sentence about sending, everjobs applies to the jobs that fit what you told it. Say which jobs to send, which to show you first and which only to list. |
 
-Before it starts sending on its own, everjobs tells you which jobs, where and how many, and advises you to check the first filled form. It agrees to required legal terms only when you have said it may, and leaves optional boxes empty. It checks a box saying you didn't use AI only when your own words say so.
+Before it starts sending on its own, everjobs tells you which jobs, where and how many, and advises you to check the first filled form. It agrees to required legal terms only when you have said it may, and leaves optional boxes empty. It checks a box saying you didn't use AI only when your own words say so. Answers that come from what you told it, such as visa or relocation, go out without asking again. When your words do not settle one, it holds that application and goes on with the others.
 
 **If a form requires pay,** everjobs uses what you said to ask for. The lowest pay you would take is not treated as the pay to ask for. With no rule from you, it asks.
 

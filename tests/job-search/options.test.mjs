@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { run } from '../../skills/everjobs-start/scripts/j.mjs';
+import { run } from '../../skills/everjobs-start/scripts/jobs.mjs';
 import { OPTIONS } from '../../skills/everjobs-start/scripts/lib/help.mjs';
 import { doc, home, tmp, within } from './helpers/env.mjs';
 

@@ -23,6 +23,14 @@ One for each contact, by "Your own text" in `references/write.md`: which job, th
 
 Show it with the link to the contact and the source. **They send it.** An address that does not stand in the hiring post itself is never written to by you, whatever `Send` says.
 
+## A referral
+
+- While they wait for one, the company's entry under `Ask first` is `Acme (referral: Sam, pending)`. Code holds each job there, a near name too, and no "send it" lifts that. Only their word that it is in, or to go without it: then take the entry out. A job that they submit themselves never waits.
+- "I asked Sam": write under "My goal and pace" `Asked Sam about Acme on <date>.` After 7 days, or their number, ask once whether it is in. "Not yet" starts the days again.
+- The message to the referrer is written as below, and they send it. Only when they ask you to: show the text and the address, and after their yes send it once with a tool that they connected, never through X or LinkedIn. That is the one address outside a hiring post that you write to. Then note the date as above.
+- A link that the employee sends is for them to apply through: `J result <key> sent --person "<their words>"`.
+- "Also worked at": only when `Paid` names contacts. Among the people found, look for one who shares an employer with the resume, judge from dates and titles whether they likely worked together, and say that this is not a referral. Nobody is contacted unless they say so.
+
 ## Company events
 
 For the companies of the jobs they like: meetups, talks, hackathons, office hours, demo days and recruiting events of the next 60 days, near them or online, that the company hosts, sponsors or speaks at. Search the web, read the event page for date, place and host, and show name, date, place, link and why it is worth going. A date or a host that the page does not say is not shown as sure. Never register, answer an invitation, sign in or fill a form there: they do it.

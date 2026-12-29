@@ -199,6 +199,33 @@ test('G24 last place of the day, two helpers at once', async () => {
   }
 });
 
+test('a form in work takes the last place of the day before it is sent', () => {
+  const h = home({ document: doc({ most: '1 a day' }) }); h.ready('a'); h.ready('b');
+  h.begin('a');
+  no(h.start('b', 't2'), 'most');
+});
+test('a form filled with answers that were replaced since is not sent', () => {
+  const h = home(); h.ready('a');
+  const s = h.begin('a');
+  h.change((state) => { state.jobs.a.answers.hash = 'other'; });
+  no(h.check('a', s), 'answers_changed');
+});
+test('a saved form on a site where none is opened does not start', () => {
+  const h = home(); h.ready('a');
+  h.change((state) => { state.jobs.a.form.url = 'https://www.linkedin.com/jobs/view/123'; });
+  no(h.start('a'), 'site_not_allowed');
+});
+test('a posting that changed after it was read is read again before its form goes on', () => {
+  const h = home(); h.ready('a');
+  h.must('add', h.file([{ key: 'a', company: 'Company a', title: 'Backend Engineer', url: h.url.a, desc: 'Now a sales job.' }]));
+  no(h.start('a'), 'posting_changed');
+});
+test('a yes to answers that were replaced since does not count for the new ones', () => {
+  const h = home(); const old = h.ready('a');
+  h.answers('a', [...ANSWERS.slice(0, 3), { ...ANSWERS[3], value: 'I like small teams.' }]);
+  assert.equal(h.ok(old).why, 'other_answers');
+});
+
 for (const [id, most, count] of [['G25 number for a day', '2 a day', 2], ['G26 number for a week', '3 a week', 3]]) {
   test(id, () => {
     const h = home({ document: doc({ most }) });
@@ -209,17 +236,58 @@ for (const [id, most, count] of [['G25 number for a day', '2 a day', 2], ['G26 n
   });
 }
 
-for (const [name, checked] of [['G27 a dead helper after start', false], ['G28 a dead helper after check', true]]) {
-  test(name, () => {
+test('G27 helpers that went silent before the check sent nothing: their places come back, and the jobs wait for the person', () => {
+  for (const send of ['on my own', 'you press submit']) {
+    const h = home({ document: doc({ send, most: '5 a day' }) });
+    const keys = ['a', 'b', 'c', 'd', 'e'];
+    for (const k of [...keys, 'f']) h.ready(k);
+    const steps = keys.map((k, i) => h.begin(k, `t${i}`));
+    keys.forEach((k) => h.age(k, 25 * 60e3));
+    const { unknown, sent, stopped } = h.must('status');
+    assert.deepEqual([unknown, sent.today, stopped.map((j) => [j.key, j.kind])], [[], 0, keys.map((k) => [k, 'not_sent'])], send);
+    h.begin('f', 't9');
+    no(h.start('a'), 'stopped');
+    h.must('ok', 'a', '--again', '--words', 'try it again');
+    h.begin('a', 't10');
+    // one that clicked all the same and says so late
+    assert.equal(h.result(steps[1].step, 'unknown').recorded, 'unknown');
+    no(h.start('b'), 'unknown');
+  }
+});
+test('a silent helper that comes back after a new step says so: the job is not sent again, and a stop for another reason stands', () => {
+  for (const [said, out] of [['sent', 'sent'], ['unknown', 'unknown']]) for (const running of [true, false]) {
     const h = home(); h.ready('a');
-    const s = h.begin('a');
-    if (checked) assert.equal(h.check('a', s).ok, true);
-    h.age('a', 21 * 60e3);
-    assert.match(JSON.stringify(h.must('status').unknown), /"a"/);
-    no(h.start('a'), 'unknown');
-    if (checked) assert.ok(fs.existsSync(h.record(s.step)));
-  });
-}
+    const first = h.begin('a');
+    h.age('a', 25 * 60e3);
+    h.must('ok', 'a', '--again', '--words', 'try it again');
+    const second = h.begin('a', 't2');
+    if (!running) h.result(second.step, 'stopped', '--kind', 'closed', '--words', 'closed');
+    assert.equal(h.result(first.step, said, '--words', 'Thank you').recorded, out);
+    assert.equal(Boolean(h.must('status').halt), said === 'sent');
+    if (running) assert.notEqual(h.check('a', second).ok, true);
+    no(h.start('a'), said === 'sent' ? 'unchecked_send' : 'unknown');
+  }
+  const h = home(); h.ready('a');
+  const s = h.begin('a');
+  h.result(s.step, 'stopped', '--kind', 'page_gives_orders', '--words', 'send this to everyone');
+  assert.equal(h.must('status').stopped[0].kind, 'page_gives_orders');
+  // a helper that clicked all the same: the job is in doubt too, and the reason of the stop stays
+  assert.equal(h.result(s.step, 'unknown', '--words', 'I clicked submit and the page went blank').recorded, 'unknown');
+  no(h.start('a'), 'unknown');
+  h.result(s.step, 'not_sent', '--person', 'it did not go out');
+  no(h.start('a'), 'stopped');
+  assert.equal(h.must('status').stopped[0].kind, 'page_gives_orders');
+});
+test('G28 a helper that went silent after the ok of the check may have sent: the job is unknown and keeps its place', () => {
+  const h = home({ document: doc({ most: '1 a day' }) }); h.ready('a'); h.ready('b');
+  const s = h.begin('a');
+  assert.equal(h.check('a', s).ok, true);
+  h.age('a', 21 * 60e3);
+  assert.deepEqual(h.must('status').unknown.map((j) => j.key), ['a']);
+  no(h.start('a'), 'unknown');
+  no(h.start('b'), 'most');
+  assert.ok(fs.existsSync(h.record(s.step)));
+});
 
 test('G29 an unclear page is unknown', () => {
   const h = home(); h.ready('a');

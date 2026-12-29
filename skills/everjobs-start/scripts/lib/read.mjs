@@ -4,11 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { blockSay, wantsForm } from './block.mjs';
 import { noteText, sectionText } from './content.mjs';
-import { dropPages } from './filejobs.mjs';
 import { evenGroups, packGroups, postFacts, postTextOf, READ_POST_MAX } from './postinfo.mjs';
 import { needsPage as noPage } from './results.mjs';
 import { holdsOf, look, needsYes, oldScore, periodStart, personNow, wantsNow, wantsOf, yes } from './gates.mjs';
-import { companyMatch, NEVER_HOSTS } from './sites.mjs';
+import { isNever, companyMatch, NEVER_HOSTS } from './sites.mjs';
 import { documentFile, hashOf, loadState, readOr, Refused, resumeText, textFile } from './store.mjs';
 
 const OPEN_MS = 30 * 60000; // a job in an open slice is not handed out again
@@ -52,6 +51,7 @@ function alone(j, ctx) {
   if (j.stop) return [`stopped: ${j.stop.kind}. ${j.stop.words}`];
   if (j.hold) return [`held: ${j.hold}`];
   if (!block.ok) return [block.say || blockSay(block)];
+  if (!j.form && isNever(j.url)) return ['only on a site I never open'];
   const named = block.never.find((e) => companyMatch(e, j) === 'same');
   if (named) return [`"Never" names ${named.name}`];
   const { shown, why } = needsYes(j, ctx);
@@ -60,7 +60,7 @@ function alone(j, ctx) {
 }
 
 // One job as J list <key> prints it.
-export const full = (j, ctx) => ({ key: j.key, mark: j.mark, action: j.action, office: j.office, alone: alone(j, ctx), ...(oldScore(j, ctx.wants) ? { olderWishes: true } : {}), company: short(j.company), title: short(j.title), place: j.place, pay: j.salary, posted: j.posted, url: j.url, fit: j.fit, line: j.line, warnings: [...new Set([...(j.warnings || []), ...holdsOf(j)])], found: j.found });
+export const full = (j, ctx) => ({ key: j.key, mark: j.mark, action: j.action, office: j.office, alone: alone(j, ctx), ...(oldScore(j, ctx.wants) ? { olderWishes: true } : {}), company: short(j.company), title: short(j.title), place: j.place, pay: j.salary, posted: j.posted, url: j.url, ...(ctx.block.jobSites && j.siteLinks?.length ? { siteLinks: j.siteLinks } : {}), fit: j.fit, line: j.line, warnings: [...new Set([...(j.warnings || []), ...holdsOf(j)])], found: j.found });
 
 const wrap = (t) => {
   const out = [];
@@ -120,7 +120,6 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
 
   const cut = (o) => write((state, now, { block }) => {
     const { head, wants } = ready(state, block);
-    if (!(state.search?.history || []).some((h) => h.open && now - Date.parse(h.at) < SEARCH_MS)) dropPages();
     const dir = o.dir ? path.resolve(o.dir) : newDir('read');
     fs.mkdirSync(dir, { recursive: true });
     const put = (kind, n, body, size) => { const file = path.join(dir, `${kind}-${n + 1}.json`); fs.writeFileSync(file, JSON.stringify(body, null, 2), { mode: 0o600 }); return { kind, file, count: size }; };
@@ -188,11 +187,14 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
     if (op.rev !== undefined && !(typeof op.rev === 'string' && op.rev.trim())) throw usage('rank rev is the rev that J read --file gave.');
     if (op.rev === undefined && (job.reviewRead.again || (job.reread && job.fit !== undefined))) throw usage(`rank of ${op.key} needs the rev that J read --file gave: its posting or their words changed since a read.`);
     // A job with work of its own on file is never a `no`: the person decides.
-    const mark = op.action === 'skip' && !(job.form || job.answers || job.ok) ? 'no' : op.fit >= FIT ? 'fit' : 'possible';
+    // A form that waited before the update is not dropped by a new read: the person decides.
+    // A saved hiring post stays in the list too.
+    const action = job.before && ['skip', 'show'].includes(op.action) ? 'prepare' : job.lead && op.action === 'skip' ? 'show' : op.action;
+    const mark = action === 'skip' && !(job.form || job.answers || job.ok) ? 'no' : op.fit >= FIT ? 'fit' : 'possible';
     const office = op.office?.trim() || null;
     // What is on the form was written for one office: another one sends it back to the writer, and the yes for it ends.
     if (job.answers && (job.answers.office || null) !== office) delete job.ok;
-    Object.assign(job, { fit: op.fit, mark, action: op.action, office, line: String(op.line).slice(0, 200), readHolds: (op.holds || []).map((w) => String(w).slice(0, 120)), contactTitles: titles && titles.length ? [...new Set(titles.map((x) => x.trim()))] : null, wants: job.reviewRead.wants });
+    Object.assign(job, { fit: op.fit, mark, action, office, line: String(op.line).slice(0, 200), readHolds: (op.holds || []).map((w) => String(w).slice(0, 120)), contactTitles: titles && titles.length ? [...new Set(titles.map((x) => x.trim()))] : null, wants: job.reviewRead.wants });
     delete job.reviewRead;
     delete job.handed;
     delete job.handedOut;

@@ -1,20 +1,32 @@
 // The search: the free reads, the hand-ins of the finders and of the post review, and the pages to apply on. help.mjs has each command.
+import { waiting } from './read.mjs';
 import { noteText } from './content.mjs';
 import { wantsForm } from './block.mjs';
 import { look, periodStart } from './gates.mjs';
 import { companyKey, isNever, isPage } from './sites.mjs';
 import { ALL_SYSTEMS, fetchBoard, parseBoardUrl } from './boards.mjs';
 import { addAndStore, boardsOf, findBoardByName, noteFoundBoards, parseWords, persistBox, runBoxSweep } from './boardsearch.mjs';
-import { runFileSweep } from './filejobs.mjs';
 import { runFreelance } from './freelance.mjs';
 import { cleanWords, DEFAULT_BUDGET_MS, runHn } from './hn.mjs';
 import { mergeJobs, needsPage, takeResults } from './results.mjs';
+import { ownIn } from './own.mjs';
+import { documentFile, readOr, Refused, resumeText } from './store.mjs';
 import { loadState, normLabel, profileOf, updateState, YC_ROLES } from './shim.mjs';
 import { isFakeJob } from './sweep.mjs';
 import { DEFAULT_YC_BUDGET_MS, runYc } from './yc.mjs';
 
 const DAY = 86400000;
 const PAGE_REQUESTS = 9;
+// A search that runs by itself lives as long as the session: J wake ends when the next one is due.
+const PACES = { daily: 1440, twice_daily: 720, weekly: 10080 };
+export function paceMs(pace) {
+  const [, n, unit] = /^(?:every_)?(\d+)([mhd])$/.exec(pace || '') || [];
+  const minutes = PACES[pace] || Number(n) * { m: 1, h: 60, d: 1440 }[unit];
+  return minutes >= 60 && minutes <= 43200 ? minutes * 60000 : null;
+}
+// Never at once: a search that could not run must not wake the session again and again.
+export const wakeAt = (history, ms, now) => Math.max(now + 900000, ...history.map((h) => Date.parse(h.at) + ms));
+
 // What the person hears before their first search. `J searches` gives it until a search ran.
 const FIRST_SEARCH = `Got it. I'll look for (the roles) jobs in (the places), (in person, hybrid or remote): up to (5) new jobs a day. (How I apply, in the way they chose.)
 
@@ -38,7 +50,7 @@ async function search(kind, input, fn) {
   return { ok: true, search: id, found, new: fresh, posts, notes, remaining, ...more };
 }
 
-// The sweep: the live boards, then the daily files, so a posting that a board gave is never stored from a file.
+// The sweep of the company boards.
 async function boards(o, { input, usage }) {
   if (!o.words) throw usage('J find boards --words <file>: {"title": [...], "place": [...], "remote": true}');
   const words = input(o.words);
@@ -46,18 +58,11 @@ async function boards(o, { input, usage }) {
   const fetch = globalThis.fetch;
   const state = loadState();
   const base = { state, profile: profileOf(state), overlay: { rules: [] }, words, fetch };
-  const files = async (opts) => {
-    try {
-      return await runFileSweep({ ...base, state: loadState(), onSystems: (n) => process.stderr.write(`the daily files of ${n} hiring systems\n`), ...opts });
-    } catch (e) {
-      return { notes: [`the daily files could not be searched: ${e.message}`] };
-    }
-  };
   if (o.count !== undefined) {
     if (o.only) throw usage('--count goes without --only.');
     // a limit under zero stops the sweep before its first read of a board, with the number of boards
     const p = await runBoxSweep({ ...base, limit: -1 });
-    return { ok: true, boards: p.estimate.boards, minutes: p.estimate.minutes, files: await files({ count: true }), leftOut: p.leftOut, notes: p.line ? [p.line] : [] };
+    return { ok: true, boards: p.estimate.boards, minutes: p.estimate.minutes, leftOut: p.leftOut, notes: p.line ? [p.line] : [] };
   }
   let only = null;
   let noBoard = [];
@@ -83,9 +88,7 @@ async function boards(o, { input, usage }) {
     const failed = p.unread.filter((u) => u.reason !== 'no postings returned');
     if (failed.length) notes.push(`${failed.length} boards were not read: ${failed.slice(0, 10).map((u) => `${u.board} (${u.reason})`).join(', ')}${failed.length > 10 ? ` and ${failed.length - 10} more` : ''}`);
     if (p.unread.length > failed.length) notes.push(`${p.unread.length - failed.length} boards have no open jobs`);
-    const f = only ? {} : await files({ store: (jobs) => updateState((s) => mergeJobs(s, jobs.map((j) => ({ ...j, foundBy: id })), new Date().toISOString())) });
-    notes.push(...(f.notes || []));
-    return { found: p.jobs.length + (f.added || 0) + (f.alreadyStored || 0), new: added + (f.added || 0), notes, boardsRead: p.boardsRead || 0, ...(p.leftOut ? { leftOut: p.leftOut } : {}), ...(noBoard.length ? { noBoard } : {}), ...(f.systems ? { files: { systems: f.systems, rows: f.rows, remoteNoCountry: f.remoteNoCountry, megabytes: f.megabytes } } : {}) };
+    return { found: p.jobs.length, new: added, notes, boardsRead: p.boardsRead || 0, ...(p.leftOut ? { leftOut: p.leftOut } : {}), ...(noBoard.length ? { noBoard } : {}) };
   });
 }
 
@@ -129,11 +132,18 @@ const freelance = () => search('freelance', {}, async (id) => {
   return { found: r.fetched, new: r.kept, notes: r.lines };
 });
 
+// A paid search names no one.
+function unnamed(input) {
+  const facts = Object.entries(loadState().person?.facts || {}).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`);
+  const own = ownIn(input, readOr(resumeText()) || '', [readOr(documentFile()) || '', ...facts].join('\n'));
+  if (own) throw new Refused('own_data', `The input holds the person's ${own}. A paid call never does: take it out, and make no call with it.`);
+}
 async function web(o, { input, usage }) {
   const slice = String(o.slice || '').trim();
   if (!slice) throw usage('J find web <file> --slice "<what was searched>"');
   const given = input(o._[1]);
   const obj = given && typeof given === 'object' ? { raw: given.raw, results: given.results, postings: given.postings } : {};
+  if (/^paid\b/i.test(slice)) { unnamed(slice); unnamed([].concat(obj.raw || []).map((r) => r?.query)); }
   return search('web', { slice }, async (id) => {
     const r = await takeResults({ obj, foundBy: id });
     return { found: r.items, new: r.added, posts: r.posts, notes: r.notes, ...(r.refused.length ? { refused: r.refused.slice(0, 50) } : {}), ...(r.dropped ? { unusable: r.dropped } : {}) };
@@ -156,6 +166,7 @@ async function boardJobs(company) {
   const seen = new Map();
   let asked = 0;
   let answered = 0;
+  let failed = false;
   const fetch = async (url, opts) => {
     let have = seen.get(url);
     if (!have) {
@@ -163,6 +174,7 @@ async function boardJobs(company) {
       asked++;
       const res = await globalThis.fetch(url, opts);
       answered++;
+      if (res.status === 429 || res.status >= 500) failed = true;
       have = { status: res.status, headers: res.headers, body: await res.text() };
       seen.set(url, have);
     }
@@ -170,8 +182,8 @@ async function boardJobs(company) {
   };
   const { pick } = await findBoardByName(company, fetch);
   const r = pick ? await fetchBoard({ ats: pick.ats, token: pick.token, region: 'us', name: company }, fetch) : null;
-  // `offline` marks a company that no request reached: it is tried again another time
-  return { jobs: r && r.ok ? r.jobs.filter((j) => !isFakeJob(j)) : [], offline: asked > 0 && !answered };
+  // `offline` marks a company with no real answer, from no request or from a board that failed: it is tried again another time
+  return { jobs: r && r.ok ? r.jobs.filter((j) => !isFakeJob(j)) : [], offline: (asked > 0 && !answered) || (failed && !r?.ok) };
 }
 
 async function pages() {
@@ -190,15 +202,18 @@ async function pages() {
     for (const [c, jobs] of byCompany) {
       const r = await boardJobs(jobs[0].company);
       asked += jobs.length;
-      if (r.offline) { notes.push(`no request reached the boards of ${jobs[0].company}`); continue; }
+      if (r.offline) { notes.push(`no answer from the boards of ${jobs[0].company}`); continue; }
       updateState((s) => {
         (s.search.pagesTried ||= {})[c] = new Date().toISOString();
         for (const { key } of jobs) {
           const j = s.jobs[key];
           if (!j || j.step || !needsPage(j) || !normLabel(j.title)) continue;
-          const same = r.jobs.filter((x) => normLabel(x.title) === normLabel(j.title));
-          // more than one opening of this title: only the one of the same city
-          const here = same.length > 1 ? same.filter((x) => j.city && normLabel(x.city) === normLabel(j.city)) : same;
+          const marks = (t) => String(t).replace(/[^+#]/g, ''); // "C++" is not "C#", which the plain label cannot tell
+          const same = r.jobs.filter((x) => normLabel(x.title) === normLabel(j.title) && marks(x.title) === marks(j.title));
+          // only one of the same city: unless one side is remote or its city is not known. Of several, only the one of the same city.
+          const inCity = (x) => Boolean(j.city && normLabel(x.city) === normLabel(j.city));
+          const near = same.filter((x) => inCity(x) || j.remote || x.remote || !j.city || !x.city);
+          const here = near.length > 1 ? near.filter(inCity) : near;
           if (here.length !== 1 || isNever(here[0].url)) continue;
           setPage(j, here[0].url);
           j.openConfirmed = true;
@@ -227,6 +242,13 @@ export const findCommands = (kit) => ({
     return { ok: true, new: r.added, keys: r.keys, waiting: loadState().posts.length, notes: r.notes, ...(r.refused.length ? { refused: r.refused.slice(0, 50) } : {}) };
   },
 
+  paid: (o) => {
+    const given = kit.input(o._[0]);
+    if (!given || typeof given !== 'object' || !Object.keys(given).length) throw kit.usage('J paid <file>: the whole input of the call, as JSON');
+    unnamed(given);
+    return { ok: true, clear: true };
+  },
+
   page: (o) => kit.write((state) => {
     const [key, url] = o._;
     const j = kit.jobOf(state, key);
@@ -242,17 +264,34 @@ export const findCommands = (kit) => ({
     return { ok: true, key, page: url };
   }),
 
+  wake: (o) => {
+    const ms = paceMs(o._[0]);
+    if (!ms) throw kit.usage('J wake <pace>: daily, twice_daily, weekly, every_<n>m, <n>h or <n>d, from one hour to 30 days');
+    const floor = Date.now() + 900000;
+    const due = () => Math.max(floor, wakeAt(loadState().search.history, ms, 0));
+    return new Promise((done) => {
+      const look = () => {
+        const left = due() - Date.now(); // read again each time: a search that ran meanwhile moves it, and a computer that slept is not late
+        if (left <= 0) return done({ ok: true, due: true, say: `The search is due: search what is older than their pace, then start J wake ${o._[0]} again.` });
+        setTimeout(look, Math.min(left, 60000));
+      };
+      look();
+    });
+  },
+
   searches: () => {
     const state = loadState();
     const now = Date.now();
     const jobs = Object.values(state.jobs);
-    const unread = (j) => (j.fit === undefined || Boolean(j.reread)) && !j.left;
+    const { block } = look(state, now);
+    const due = waiting(state, block);
+    const still = new Set(due.jobs);
+    const unread = (j) => still.has(j);
     const history = state.search.history.filter((h) => now - Date.parse(h.at) <= 30 * DAY).map((h) => {
       const mine = jobs.filter((j) => j.foundBy === h.id);
-      return { ...h, input: JSON.stringify(h.input).slice(0, h.kind === 'web' ? 500 : 110), fit: mine.filter((j) => j.mark === 'fit' && !j.left).length, possible: mine.filter((j) => j.mark === 'possible' && !j.left).length, waiting: mine.filter(unread).length + state.posts.filter((p) => p.foundBy === h.id).length };
+      return { ...h, input: JSON.stringify(h.input).slice(0, h.kind === 'web' ? 500 : 110), fit: mine.filter((j) => j.mark === 'fit' && !j.left).length, possible: mine.filter((j) => j.mark === 'possible' && !j.left).length, waiting: mine.filter(unread).length + due.posts.filter((p) => p.foundBy === h.id).length };
     });
-    const { block } = look(state, now);
     const { fits, ...person } = state.person || {};
-    return { ok: true, ...(state.search.history.length ? {} : { tell: FIRST_SEARCH }), person: state.person ? person : null, note: noteText(), history, boards: boardsOf(state).length, waiting: { jobs: jobs.filter(unread).length, posts: state.posts.length }, now: new Date(now).toISOString(), paid: block.paid || null, readFree: ALL_SYSTEMS };
+    return { ok: true, ...(state.search.history.length ? {} : { tell: FIRST_SEARCH }), person: state.person ? person : null, note: noteText(), history, boards: boardsOf(state).length, waiting: { jobs: due.jobs.length, posts: due.posts.length }, now: new Date(now).toISOString(), paid: block.paid || null, readFree: ALL_SYSTEMS };
   },
 });

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { look, mayGo } from '../../../skills/everjobs-start/scripts/lib/gates.mjs';
 import { moveOlder } from '../../../skills/everjobs-start/scripts/lib/older.mjs';
 import { loadState, sends } from '../../../skills/everjobs-start/scripts/lib/store.mjs';
-import { ANSWERS, doc, FIELDS, runJ, seen, tmp, within } from './env.mjs';
+import { ANSWERS, doc, FIELDS, handOut, runJ, seen, tmp, within } from './env.mjs';
 
 const RESUME = 'Robin Vale\nrobin.vale@example.org\nBackend engineer. Built billing services in Go.';
 export const PROFILE = {
@@ -40,6 +40,7 @@ export function old({ profile = PROFILE, st = state(), rules = [], lessons = [],
   const document = path.join(mine, 'how-i-apply.md');
   const h = {
     root, own, dir, mine, document, put, file, j, must, stored,
+    next: (...asked) => handOut(must, file, asked),
     // a real process
     run: (args, more = {}) => spawnSync(process.execPath, args, { env: { ...own, ...more }, cwd: own.CLAUDE_PROJECT_DIR, encoding: 'utf8' }),
     move: () => within(own, moveOlder),
@@ -58,12 +59,12 @@ export function old({ profile = PROFILE, st = state(), rules = [], lessons = [],
     old: () => Object.fromEntries(fs.readdirSync(dir, { recursive: true }).filter((f) => fs.statSync(path.join(dir, f)).isFile()).sort().map((f) => [f, fs.readFileSync(path.join(dir, f), 'utf8')])),
     mtimes: () => fs.readdirSync(own.TENJIN_SKILLS_DIR, { recursive: true }).sort().map((f) => `${f} ${fs.statSync(path.join(own.TENJIN_SKILLS_DIR, f)).mtimeMs}`),
     // a job with a form and answers, so that only the gates stand between it and a send
-    ready(key, more = {}) {
+    ready(key, more = {}, fields = FIELDS, answers = ANSWERS) {
       const at = more.url || `https://jobs.ashbyhq.com/${key}co/11111111-2222-4333-8444-999999999999`;
       must('add', file([{ key, company: `Company ${key}`, title: 'Backend Engineer', url: at, desc: 'Go services.', place: 'Toronto', fit: 90, mark: 'fit', line: 'x', ...more }]));
       must('resume', file('%PDF invented', 'pdf'), '--text', file(RESUME, 'txt'));
-      must('form', key, file(seen(FIELDS)), '--url', at);
-      must('answers', key, file(ANSWERS), '--wishes', must('show', key).wishes);
+      must('form', key, file(seen(fields)), '--url', at);
+      must('answers', key, file(answers), '--wishes', must('show', key).wishes);
       return h;
     },
     start: (key) => j('start', key, '--tab', 't1'),

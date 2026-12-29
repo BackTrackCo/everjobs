@@ -40,7 +40,7 @@ test('a release holds only what the plugin needs, and the skill runs from it', (
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-'));
   execFileSync('tar', ['-x', '-C', dir], { input: execFileSync('git', ['archive', commit], { cwd: ROOT, maxBuffer: 1 << 26 }) });
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'release-home-'));
-  const out = execFileSync(process.execPath, [path.join(dir, 'skills', 'everjobs-start', 'scripts', 'j.mjs'), 'status'], { cwd: home, encoding: 'utf8', env: { ...process.env, HOME: home, TENJIN_SKILLS_DIR: path.join(home, 'skills') } });
+  const out = execFileSync(process.execPath, [path.join(dir, 'skills', 'everjobs-start', 'scripts', 'jobs.mjs'), 'status'], { cwd: home, encoding: 'utf8', env: { ...process.env, HOME: home, TENJIN_SKILLS_DIR: path.join(home, 'skills') } });
   assert.equal(JSON.parse(out).ok, true);
   for (const d of [dir, home]) fs.rmSync(d, { recursive: true });
 });

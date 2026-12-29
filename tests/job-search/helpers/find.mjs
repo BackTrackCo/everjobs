@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { run } from '../../../skills/everjobs-start/scripts/j.mjs';
+import { run } from '../../../skills/everjobs-start/scripts/jobs.mjs';
 import { loadState, updateState } from '../../../skills/everjobs-start/scripts/lib/store.mjs';
 import { tmp } from './env.mjs';
 
@@ -45,17 +45,14 @@ export function network(routes) {
   return fake;
 }
 
-// The daily job files with range reads, the list of systems and the board lists.
-export function dailyFiles({ versions = { workday: 'w1', personio: 'p1' }, codec = 'uncompressed', dirs = [FILES] } = {}) {
+// The daily index files with range reads, and the board lists.
+export function dailyFiles({ codec = 'uncompressed' } = {}) {
   return [['https://storage.stapply.ai/jobs/v1/', (u, opts) => {
-    if (u.pathname === '/jobs/v1/manifest.json') return new Response(JSON.stringify({ by_ats: Object.fromEntries(Object.entries(versions).map(([k, v]) => [k, { parquet_sha256: v }])) }));
-    const host = u.pathname.split('/')[3];
-    const at = dirs.map((d) => path.join(d, `${host}.${codec}.parquet`)).find((f) => fs.existsSync(f));
-    if (!at) return new Response('', { status: 404 });
+    const at = path.join(FILES, `${u.pathname.split('/')[3]}.${codec}.parquet`);
+    if (!fs.existsSync(at)) return new Response('', { status: 404 });
     const buf = fs.readFileSync(at);
-    const etag = `"${host}-${versions[host]}"`;
-    if (opts.method === 'HEAD') return new Response(null, { headers: { etag, 'content-length': String(buf.length) } });
+    if (opts.method === 'HEAD') return new Response(null, { headers: { 'content-length': String(buf.length) } });
     const m = /^bytes=(\d+)-(\d*)$/.exec((opts.headers || {}).range || '');
-    return new Response(new Uint8Array(buf.subarray(Number(m[1]), m[2] === '' ? buf.length : Number(m[2]) + 1)), { status: 206, headers: { etag } });
+    return new Response(new Uint8Array(buf.subarray(Number(m[1]), m[2] === '' ? buf.length : Number(m[2]) + 1)), { status: 206 });
   }], ['https://raw.githubusercontent.com/', (u) => { const f = path.join(SAVED, 'boards-index/lists', path.basename(u.pathname)); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : 404; }]];
 }

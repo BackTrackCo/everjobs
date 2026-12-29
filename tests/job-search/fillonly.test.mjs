@@ -23,7 +23,7 @@ test('J start needs no yes, J check reads the page back and never says ok', () =
   assert.deepEqual([r.ok, r.why, r.over], [false, 'filled', true]);
   assert.match(r.say, /leave the tab open/);
   assert.equal(h.records().length, 0);
-  assert.equal(h.start('b').ok, true); // no place of `Most` is taken, and a next step can start
+  assert.equal(h.start('b').why, 'most'); // the filled form takes its place of `Most`
   const s = h.must('status');
   assert.deepEqual(s.filled.map((j) => [j.key, j.company, j.title, j.page, j.tab]), [['a', 'Company a', 'Backend Engineer', h.url.a, step.tab]]);
   assert.equal(s.sent.today, 0);
@@ -68,7 +68,7 @@ test('"I sent that one" is recorded for a filled job and for one with no form, a
   const { step } = filled(h, 'a');
   for (const key of ['a', 'b']) assert.equal(h.must('result', key, 'sent', '--person', 'I sent it').recorded, 'sent');
   assert.equal(h.records().length, 2);
-  assert.deepEqual([h.must('status').filled, h.must('status').sent.all, h.must('status').sent.today], [[], 2, 0]);
+  assert.deepEqual([h.must('status').filled, h.must('status').sent.all, h.must('status').sent.today], [[], 2, 2]); // what they sent themselves counts for today
   assert.equal(fs.existsSync(step.file), false);
   assert.equal(h.start('a').why, 'sent');
   h.ready('c', { company: 'Company a' });

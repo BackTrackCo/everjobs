@@ -50,6 +50,13 @@ export const samePlainPage = (a, b) => pagesOf(a).some((p) => pagesOf(b).some((q
 
 const LEGAL = ['inc', 'llc', 'ltd', 'limited', 'corp', 'co', 'company', 'plc', 'gmbh', 'ag', 'sa', 'bv', 'oy', 'ab', 'pte'];
 export const onlyLegalForm = (name) => { const w = words(name); return !w.length || (w.length === 1 && LEGAL.includes(w[0])); };
+// Maybe the same company, for a referral that they wait for: with the legal forms set aside, one name's words begin the other's
+// ("Meta" and "Meta Platforms"). Only a hold uses it.
+export function mayBeSame(a, b) {
+  const bare = (name) => { const w = raw(name); while (w.length > 1 && [...LEGAL, 'incorporated', 'corporation'].includes(w.at(-1))) w.pop(); return w; };
+  const [short, long] = [bare(a), bare(b)].sort((x, y) => x.length - y.length);
+  return short.length > 0 && short.every((w, i) => w === long[i]);
+}
 // The name in a site: "acme" of acme.com, acme.co.uk and www.acme.com.au.
 const labelOf = (site) => { const p = site.toLowerCase().split('.'); return p.length > 2 && ['co', 'com', 'org', 'net', 'gov', 'ac', 'edu'].includes(p.at(-2)) ? p.at(-3) : p.at(-2); };
 const raw = (s) => String(s || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((w) => w && w !== 'and');
@@ -61,6 +68,7 @@ export function companyMatch(entry, job) {
   if (entry.sites.some((d) => hosts.some((h) => within(h, d)))) return 'same';
   const c = words(job.company);
   if (c.join(' ') === words(entry.name).join(' ')) return 'same';
+  if (entry.not?.includes(c.join(' '))) return null;
   // A site alone ("acme.com") also names a company, but only by its look.
   const r = entry.sites.includes(entry.name.toLowerCase().replace(/^www\./, '')) ? raw(labelOf(entry.name)) : words(entry.name);
   if (!r.length || !c.length) return null;
@@ -70,4 +78,9 @@ export function companyMatch(entry, job) {
   return boards.some((b) => raw(b).join('') === r.join('')) ? 'like' : null;
 }
 export const companyKey = (job) => words(job.company).join(' ');
+export function addOther(state, name, company) {
+  const list = ((state.otherCompany ||= {})[name.toLowerCase()] ||= []);
+  const key = companyKey({ company });
+  if (!list.includes(key)) list.push(key);
+}
 export const sameJobKey = (job) => `${companyKey(job)}|${raw(job.title).join(' ')}`;

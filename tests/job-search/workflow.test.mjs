@@ -87,7 +87,7 @@ test('a skill folder with a space in its path is quoted for every helper, and an
   const Fn = Object.getPrototypeOf(async () => {}).constructor;
   for (const [name, args] of [['apply', { jobs: [job(1, 'fill')] }], ['find', { agents: [{ kind: 'slice', file: '/f.json' }] }]]) {
     const body = fs.readFileSync(new URL(`../../skills/everjobs-start/workflows/${name}.js`, import.meta.url), 'utf8').replace('export const meta', 'const meta');
-    for (const [skillDir, line] of [['/a b/s', 'J is node "/a b/s/scripts/j.mjs", written'], ['/s', 'J is node /s/scripts/j.mjs, written']]) {
+    for (const [skillDir, line] of [['/a b/s', 'J is node "/a b/s/scripts/jobs.mjs", written'], ['/s', 'J is node /s/scripts/jobs.mjs, written']]) {
       const prompts = [];
       await new Fn('agent', 'parallel', 'phase', 'log', 'args', body)(async (p) => { prompts.push(p); return { outcome: 'sent' }; }, parallel, () => {}, () => {}, { ...args, skillDir });
       assert.ok(prompts[0].startsWith(line), prompts[0]);

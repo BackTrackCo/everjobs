@@ -1,9 +1,11 @@
 // Results to stored jobs: what a second read keeps and changes, where a job was found, posts, pages and the searches. All invented.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { mergeJobs, needsPage, takeResults } from '../../skills/everjobs-start/scripts/lib/results.mjs';
 import { emailForm } from '../../skills/everjobs-start/scripts/lib/form.mjs';
-import { change, file, home, J, jobs, network, state } from './helpers/find.mjs';
+import { change, dir, file, home, J, jobs, network, state } from './helpers/find.mjs';
 
 const NOW = '2026-12-01T10:00:00.000Z';
 const board = (more = {}) => ({ url: 'https://jobs.ashbyhq.com/acme/1', ats: 'ashby', board: 'ashby:acme', sourceId: '1', title: 'Backend Engineer', company: 'Acme', city: 'Berlin', region: '', country: 'DE', rawLocation: 'Berlin | Remote', remote: false, desc: 'Go services.', place: 'Berlin|', applyLinks: ['https://jobs.ashbyhq.com/acme/1'], ...more });
@@ -114,6 +116,27 @@ test('J find pages takes the same title on the board of the company, once for a 
   assert.equal(net.calls.length, before);
 });
 
+test('a paid input with the name, email, phone or profile link of the person is refused before the call, and is not stored after it', async () => {
+  home({ document: ['CHECKED BEFORE EACH SEND', 'Send: show you first', 'Most: no number', 'Paid: searches', 'Never:', 'Ask first:', 'END', '', 'I like small teams such as github.com/vercel. I want 120000 - 140000 a year.', 'My profile is linkedin.com/in/robinvale-dev', ''].join('\n') });
+  fs.writeFileSync(path.join(dir(), 'resume.txt'), 'Resume\nRobin Vale | Backend Engineer\nrvale@example.org\n+1 (416) 555-0134\ngithub.com/robincodes\n');
+  const stored = async (slice, raw = []) => { const r = await J('find', 'web', file(raw.length ? { raw } : { results: [{ url: 'https://jobs.ashbyhq.com/acme/1', title: 'Backend Engineer', snippet: 'Go services.' }] }), '--slice', slice); return r.ok ? 'stored' : r.say; };
+  const OWN = { name: [{ q: 'jobs for robin  vale' }, { q: 'Vale, Robin' }, { q: 'Robin%20Vale' }, { q: 'robin+vale' }, { first_name: 'Robin', last_name: 'Vale' }], email: [{ q: 'RVale@example.org' }, { q: 'rvale%40example.org' }], phone: [{ q: 'call 416-555-0134' }], 'profile link': [{ url: 'https://github.com/robincodes' }, { q: 'robinvale-dev' }] };
+  for (const [kind, inputs] of Object.entries(OWN)) for (const input of inputs) {
+    const r = await J('paid', file(input));
+    assert.deepEqual([r.ok, r.why], [false, 'own_data'], JSON.stringify(input));
+    assert.match(r.say, new RegExp(`person's ${kind}`), JSON.stringify(input));
+    assert.match(await stored(`paid, 40.00: ${JSON.stringify({ tool: 'a-search', input })}`), new RegExp(`person's ${kind}`));
+  }
+  assert.match(await stored('paid, 40.00: backend jobs', [{ query: 'backend rvale@example.org', results: [] }]), /person's email/);
+  assert.deepEqual([(await J('searches')).history, (await J('status')).found.unread], [[], 0]);
+  change((s) => { s.person = { facts: { full_name: 'Robin Quill' } }; });
+  assert.equal((await J('paid', file({ q: 'jobs for Robin Quill' }))).why, 'own_data', 'a saved fact counts too');
+  for (const input of [{ q: 'backend', min: 120000, max: 140000 }, { query: 'backend engineer Toronto', limit: 100, date_from: '2026-12-28T10:30:00Z' }, { q: 'jobs at Vercel' }, { words: ['robin nests', 'vale of tears'] }, { q: 'backend engineer 100% remote' }]) {
+    assert.equal((await J('paid', file(input))).clear, true, JSON.stringify(input));
+    assert.equal(await stored(`paid, 0.02: ${JSON.stringify(input)}`), 'stored');
+  }
+});
+
 test('J searches gives the facts, with the words on paid work as the document has them', async () => {
   home({ document: ['CHECKED BEFORE EACH SEND AND PAYMENT', 'Send: show you first', 'Most: no number', 'Paid: at most 2 USD a day on searches', 'Never:', 'Ask first:', 'END', '', '## What fits me', 'Small teams.', ''].join('\n') });
   network([]);
@@ -127,4 +150,59 @@ test('J searches gives the facts, with the words on paid work as the document ha
   assert.ok(r.readFree.includes('greenhouse'));
   assert.ok(r.history[0].input.includes(slice.trim()), 'what a search cost and asked is on record');
   assert.deepEqual([r.history[0].id, r.history[0].kind, r.history[0].new, r.history[0].waiting, r.waiting.jobs], ['s1', 'web', 1, 1, 1]);
+});
+
+const webRow = (url, more = {}) => ({ title: 'Backend Engineer', employer: 'Acme', city: 'Austin', region: '', country: 'US', employmentType: '', remote: false, postedAt: null, salary: null, applyLinks: [{ url, publisher: '' }], description: 'An invented posting.', sourceUrl: url, ...more });
+
+test('a job that closed and opened again at a new link is stored', async () => {
+  home();
+  network([]);
+  const [a, b] = ['https://careers.example.com/jobs/1', 'https://careers.example.com/jobs/2'];
+  await J('find', 'web', file({ postings: [webRow(a)] }), '--slice', 'x');
+  assert.equal((await J('form', a, '--stop', 'closed', '--words', 'This job is no longer open', '--url', a)).ok, true);
+  assert.equal((await J('find', 'web', file({ postings: [webRow(b)] }), '--slice', 'x')).new, 1);
+  assert.equal((await J('find', 'web', file({ postings: [webRow(a)] }), '--slice', 'x')).new, 0); // the closed link itself stays one job
+  change((s) => { s.jobs[b].left = { why: 'the posting closed', at: NOW }; });
+  assert.equal((await J('find', 'web', file({ postings: [webRow('https://careers.example.com/jobs/3')] }), '--slice', 'x')).new, 1);
+});
+
+const lead = (n, more = {}) => board({ url: `https://www.linkedin.com/jobs/view/${n}`, company: 'Zeta', ats: null, board: null, sourceId: undefined, ...more });
+const wanted = () => change((s) => { for (const j of Object.values(s.jobs)) Object.assign(j, { fit: 80, mark: 'fit', action: 'send' }); });
+const ashby = (...list) => ['https://api.ashbyhq.com/posting-api/job-board/zeta', { jobs: list.map(([id, title, location]) => ({ id, title, location })) }];
+
+test('the only opening of a title is not taken when it is in another city', async () => {
+  home();
+  merge([lead(1), lead(2, { title: 'Data Engineer' }), lead(3, { title: 'Designer', remote: true })]);
+  wanted();
+  network([ashby(['aa', 'Backend Engineer', 'São Paulo'], ['bb', 'Data Engineer', 'Berlin'], ['cc', 'Designer', 'Paris'])]);
+  const r = await J('find', 'pages');
+  assert.deepEqual(jobs().map((j) => [j.title, j.url.includes('ashbyhq')]), [['Backend Engineer', false], ['Data Engineer', true], ['Designer', true]], JSON.stringify(r));
+});
+
+test('one bad answer of a board does not end the lookup of a company', async () => {
+  for (const status of [503, 429]) {
+    home();
+    merge([lead(1)]);
+    wanted();
+    network([['https://api.ashbyhq.com/posting-api/job-board/zeta', status]]);
+    assert.equal((await J('find', 'pages')).found, 0);
+    network([ashby(['aa', 'Backend Engineer', 'Berlin'])]);
+    assert.equal((await J('find', 'pages')).found, 1, String(status));
+  }
+});
+
+test('the first link that may be opened is the page, not a job site that stands before it', async () => {
+  home();
+  network([]);
+  const [site, own] = ['https://www.linkedin.com/jobs/view/1', 'https://careers.example.com/jobs/77'];
+  await J('find', 'web', file({ postings: [webRow(site, { applyLinks: [{ url: site, publisher: 'LinkedIn' }, { url: own, publisher: 'Acme careers' }] })] }), '--slice', 'x');
+  assert.deepEqual(jobs().map((j) => [j.url, j.siteLinks.map((l) => l.url)]), [[own, [site]]]);
+});
+
+test('a C++ job does not get the form of a C# job', async () => {
+  home();
+  merge([lead(1, { title: 'C++ Developer' })]);
+  wanted();
+  network([ashby(['aa', 'C# Developer', 'Berlin'])]);
+  assert.equal((await J('find', 'pages')).found, 0);
 });
