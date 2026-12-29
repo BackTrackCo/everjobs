@@ -2844,7 +2844,7 @@ const commands = {
       return out({ search: sid, added: r.added.map((b) => ({ name: b.name, board: b.board })), already: r.already, noBoard: r.noBoard, boards: r.boards });
     }
     if (sub === 'sweep') {
-      if (!flags.words || flags.words === true) return out({ error: 'boards sweep --words <file>: {"title": [...], "place": [...], "remote": true, "text": [...]}; add --past-limit to read more boards than the limit, --only <file> to read only the boards of the companies named in the file (a JSON list of names or {"name", "board"}), --count to only count the daily file postings that the words select' }, 2);
+      if (!flags.words || flags.words === true) return out({ error: 'boards sweep --words <file>: {"title": [...], "place": [...], "remote": true, "text": [...]}; add --past-limit to read more boards than the limit, --only <file> to read only the boards of the companies named in the file (a JSON list of names or {"name", "board"})' }, 2);
       const t0 = Date.now();
       let added = 0;
       const wordsObj = readJsonArg(flags.words);
@@ -2858,10 +2858,6 @@ const commands = {
           return { notes: [`the daily files could not be searched: ${e.message}`] };
         }
       };
-      if (flags.count !== undefined) {
-        if (flags.only !== undefined) return out({ error: 'boards sweep --count counts daily file postings, which --only does not read' }, 2);
-        return out({ files: await files({ count: true }) });
-      }
       // `--only <file>`: the boards of the named companies, and no others (the same file shape as `boards add`).
       let only = null;
       let onlyNames = null;

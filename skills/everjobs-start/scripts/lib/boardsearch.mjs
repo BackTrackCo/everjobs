@@ -47,9 +47,9 @@ const fresh = (e, now) => Boolean(e && e.at && now - Date.parse(e.at) < DAY);
 const retryLater = (e, now) => Boolean(e && e.failedAt && now - Date.parse(e.failedAt) < RETRY_AFTER_MS);
 
 // ---- the search box ----------------------------------------------------------------------------------------------------------
-// {"title": [...], "place": [...], "remote": true, "text": [...], "country": ["US"], "days": 30}. Title words are required. See
+// {"title": [...], "place": [...], "remote": true, "text": [...], "country": ["US"]}. Title words are required. See
 // `jobMatches` for the place rule of a live board and filejobs.mjs `rowRule` for a daily file row. On a live board `country` only adds
-// matches and `days` does nothing: a live board often names no country, and the review gives the place verdict.
+// matches: a live board often names no country, and the review gives the place verdict.
 export function parseWords(raw) {
   const list = (k) => {
     const v = raw[k];
@@ -64,10 +64,6 @@ export function parseWords(raw) {
   const country = list('country').map((c) => c.toUpperCase());
   if (country.some((c) => !/^[A-Z]{2}$/.test(c))) throw new Error('words.country must be two-letter country codes, such as "US" or "GB"');
   if (country.length) w.country = country;
-  if (raw.days !== undefined) {
-    if (!Number.isInteger(raw.days) || raw.days < 1) throw new Error('words.days must be a whole number of days');
-    w.days = raw.days;
-  }
   // An old words file may still hold `perCompany`: it is ignored. No count drops a job. The round's room is the only count, and a job past it waits.
   return w;
 }

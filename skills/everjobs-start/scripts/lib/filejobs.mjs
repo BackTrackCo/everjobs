@@ -31,15 +31,14 @@ const namedBy = (code) => ['long', 'short'].map((style) => new Intl.DisplayNames
   .map((name) => new RegExp(`(?<!\\p{L})${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\p{L})`, name.length > 2 ? 'iu' : 'u'));
 
 // ---- which rows the box takes ----------------------------------------------------------------------------------------------------
-// A row is {title, location, country, remote, posted}. Returns a function of a row: 'yes', 'no', or 'no_country' for a remote row
+// A row is {title, location, country, remote}. Returns a function of a row: 'yes', 'no', or 'no_country' for a remote row
 // with no country code and no place word in it: counted, never stored.
-export function rowRule(w, now = Date.now()) {
+export function rowRule(w) {
   const listed = new Set(w.country || []);
   const names = new Set([...listed].flatMap(countryNames));
   const inText = [...listed].flatMap(namedBy);
   return (row) => {
     if (!titleHas(row.title, w.title)) return 'no';
-    if (w.days && Date.parse(row.posted) < now - w.days * DAY) return 'no';
     const remote = row.remote === true || /remote/i.test(row.location);
     const hay = (w.country ? row.location : `${row.location} ${row.country}`).toLowerCase();
     const placed = w.place.some((p) => hay.includes(p));
@@ -193,16 +192,6 @@ function failureNotes(failures) {
   });
 }
 
-const AGES = [['0 to 7 days', 7], ['8 to 30 days', 30], ['31 to 90 days', 90], ['older', Infinity]];
-function byAge(rows, now) {
-  const out = Object.fromEntries([...AGES.map(([k]) => [k, 0]), ['no date', 0]]);
-  for (const r of rows) {
-    const age = (now - Date.parse(r.posted)) / DAY;
-    out[Number.isNaN(age) ? 'no date' : AGES.find(([, to]) => age <= to)[0]]++;
-  }
-  return out;
-}
-
 // ---- storing ---------------------------------------------------------------------------------------------------------------------
 const placeOf = (location) => { const p = splitPlace(location); return { ...p, place: `${p.city}|${p.region}` }; };
 // What the state already has: its links, and the company, title and place of its jobs that are not closed. A job that a file row can still
@@ -247,8 +236,8 @@ const loadDone = (key, now) => {
   return all;
 };
 
-// `store(jobs)` writes the jobs of one system and returns the links that are new. `count` reads no link and no text and stores nothing.
-export async function runFileSweep({ words, state, profile, overlay, fetch, now = Date.now(), count = false, zstd = hasZstd(), store = (jobs) => mergeJobs(state, jobs, new Date(now).toISOString()), onSystems = null }) {
+// `store(jobs)` writes the jobs of one system and returns the links that are new.
+export async function runFileSweep({ words, state, profile, overlay, fetch, now = Date.now(), zstd = hasZstd(), store = (jobs) => mergeJobs(state, jobs, new Date(now).toISOString()), onSystems = null }) {
   const w = parseWords(words);
   const notes = [];
   const stats = { bytes: 0 };
@@ -262,7 +251,7 @@ export async function runFileSweep({ words, state, profile, overlay, fetch, now 
   if (onSystems) onSystems(systems.length);
 
   // step 1: the light columns, then the rows that the box takes
-  const rule = rowRule(w, now);
+  const rule = rowRule(w);
   const failed = readJson(failedFile(), {});
   const failures = [];
   const selected = new Map();
@@ -282,7 +271,6 @@ export async function runFileSweep({ words, state, profile, overlay, fetch, now 
   });
   writeJsonAtomic(failedFile(), failed);
   const finish = () => { notes.push(...failureNotes(failures)); return done(); };
-  if (count) { out.byAge = byAge([...selected.values()].flatMap((s) => s.rows), now); return finish(); }
 
   // step 2: the link and company of each selected row not yet decided
   const key = wordsKey(w);

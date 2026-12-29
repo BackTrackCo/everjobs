@@ -43,7 +43,7 @@ test('the systems of the list are read, but not those with a live reader or a jo
 
 test('the place rule of a file row, part by part', () => {
   const row = (location, country, remote = false) => ({ title: 'Product Manager', location, country, remote, posted: '2026-11-20T00:00:00Z' });
-  const rule = rowRule(parseWords(BOX), NOW);
+  const rule = rowRule(parseWords(BOX));
   assert.equal(rule(row('Austin, TX', 'US')), 'yes', 'a place word');
   assert.equal(rule(row('Anywhere', 'US', true)), 'yes', 'remote in a listed country');
   assert.equal(rule(row('Remote - US', 'US', null)), 'yes', 'the place text says remote');
@@ -54,18 +54,14 @@ test('the place rule of a file row, part by part', () => {
   assert.equal(rule(row('Austin (remote)', '', true)), 'yes', 'a place word, with no country');
   assert.equal(rule({ ...row('Austin', 'US'), title: 'Engineer' }), 'no');
   // a country with no city and no remote: every row in the country
-  const all = rowRule(parseWords({ title: ['product'], country: ['US'] }), NOW);
+  const all = rowRule(parseWords({ title: ['product'], country: ['US'] }));
   assert.equal(all(row('Boston, MA', 'US')), 'yes');
   assert.equal(all(row('Berlin', 'DE')), 'no');
   // without a country the place words read the place text and the code; a remote row with no country is still only counted
-  const old = rowRule(parseWords({ title: ['product'], place: ['de'], remote: true }), NOW);
+  const old = rowRule(parseWords({ title: ['product'], place: ['de'], remote: true }));
   assert.equal(old(row('Berlin', 'DE')), 'yes');
   assert.equal(old(row('Remote', 'FR', true)), 'yes');
   assert.equal(old(row('Remote', '', true)), 'no_country');
-  // days keeps newer rows and rows with no date
-  const days = rowRule(parseWords({ ...BOX, days: 5 }), NOW);
-  assert.equal(days(row('Austin', 'US')), 'no');
-  assert.equal(days({ ...row('Austin', 'US'), posted: null }), 'yes');
 });
 
 test('a remote row with another country code is taken when its place text names the listed country', async () => {
@@ -73,7 +69,7 @@ test('a remote row with another country code is taken when its place text names 
   const state = { jobs: {} };
   const r = await sweep(world({ versions: { abroad: 'a1' } }), state, { words: { title: ['product manager'], place: ['toronto'], remote: true, country: ['CA'] } });
   assert.deepEqual([r.rows, r.added, r.remoteNoCountry, Object.values(state.jobs).map((j) => j.company)], [1, 1, 0, ['Lambda']]);
-  const rule = (box, location, country = 'US') => rowRule(parseWords({ title: ['product'], ...box }), NOW)({ title: 'Product Manager', location, country, remote: true, posted: null });
+  const rule = (box, location, country = 'US') => rowRule(parseWords({ title: ['product'], ...box }))({ title: 'Product Manager', location, country, remote: true, posted: null });
   const ca = { place: ['toronto'], remote: true, country: ['CA'] };
   assert.equal(rule({ ...ca, remote: false }, 'Remote - US or Canada'), 'no', 'remote is not allowed');
   assert.equal(rule(ca, 'Remote, CA'), 'no', 'the code is not looked for: it is also a US state');
@@ -81,14 +77,13 @@ test('a remote row with another country code is taken when its place text names 
   assert.equal(rule(us, 'Remote - Canada or US', 'CA'), 'yes', 'the short name');
   assert.equal(rule(us, 'Remote, join us', 'CA'), 'no');
   assert.equal(rule(ca, 'Remote - Canada', ''), 'no_country', 'no code stays counted only');
-  const marked = (remote) => rowRule(parseWords({ title: ['product'], ...ca }), NOW)({ title: 'Product Manager', location: 'Remote - Canada', country: 'US', remote, posted: null });
+  const marked = (remote) => rowRule(parseWords({ title: ['product'], ...ca }))({ title: 'Product Manager', location: 'Remote - Canada', country: 'US', remote, posted: null });
   assert.deepEqual([marked(null), marked(false)], ['yes', 'no'], 'the file says it is not remote');
 });
 
-test('words: country codes and days are checked, and a box without them keeps its key', () => {
+test('words: country codes are checked, and a box without them keeps its key', () => {
   assert.deepEqual(parseWords({ title: ['a'], country: ['us'] }).country, ['US']);
   assert.throws(() => parseWords({ title: ['a'], country: ['usa'] }), /two-letter/);
-  assert.throws(() => parseWords({ title: ['a'], days: 0 }), /words\.days/);
   assert.equal(wordsKey(parseWords({ title: ['a'] })), wordsKey({ title: ['a'], place: [], text: [], remote: false }));
 });
 
@@ -183,14 +178,6 @@ test('a file that fails keeps the old copy and says so, and one with no copy doe
   assert.equal(later.rows, 7, 'the rows of the old copy are still selected');
 });
 
-test('count reads no link and no text and stores nothing', async () => {
-  reset();
-  const state = { jobs: {} };
-  const r = await sweep(world(), state, { count: true });
-  assert.deepEqual([r.rows, r.remoteNoCountry, Object.keys(state.jobs).length, r.added], [7, 1, 0, undefined]);
-  assert.deepEqual(r.byAge, { '0 to 7 days': 1, '8 to 30 days': 5, '31 to 90 days': 0, older: 1, 'no date': 0 });
-});
-
 test('a board read of the same link takes the file job over and keeps its status', async () => {
   reset();
   const state = { jobs: {} };
@@ -225,7 +212,7 @@ test('a Node with no ZSTD asks for no daily file and says so in one line', async
   assert.deepEqual([r.notes, fetch.calls.length, Object.keys(state.jobs).length], [[NO_ZSTD], 0, 0]);
 });
 
-test('J boards sweep: the files after the boards, their own search line, and --count', needsZstd, async () => {
+test('J boards sweep: the files after the boards, their own search line', needsZstd, async () => {
   reset();
   const words = path.join(home, 'w.json');
   fs.writeFileSync(words, JSON.stringify(BOX));
@@ -241,10 +228,7 @@ test('J boards sweep: the files after the boards, their own search line, and --c
     try { await jobsCli.commands.boards(['sweep'], { words, ...flags }); } finally { [globalThis.fetch, process.stdout.write] = real; }
     return JSON.parse(text);
   };
-  const count = await sweepCli({ count: true });
-  assert.equal(Object.keys(store.loadState().jobs).length, 0);
   const r = await sweepCli({});
-  assert.equal(count.files.rows, 7);
   assert.equal(r.files.added, 6);
   const state = store.loadState();
   assert.ok(Object.values(state.jobs).every((j) => j.foundBy === r.files.search));
@@ -266,7 +250,6 @@ test('J boards sweep twice: a sweep that stores no new file job ends and writes 
   // no row matches: the first sweep has nothing to store
   const none = run(box('none.json', { ...BOX, title: ['astronaut'] }));
   assert.deepEqual([none.files.rows, none.files.added, lines()], [0, 0, [[none.files.search, 0, 0]]]);
-  assert.equal(run(box('w.json', BOX), '--count').files.rows, 7);
   const first = run(box('w.json', BOX));
   assert.equal(first.files.added, 6);
   const second = run(box('w.json', BOX));
