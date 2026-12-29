@@ -15,6 +15,7 @@ import { findCommands } from './lib/find.mjs';
 import { help, OPTIONS } from './lib/help.mjs';
 import { moveOlder, oldBatch, oldCopy, olderCommand } from './lib/older.mjs';
 import { foundCounts, personKey, readCommands, short, waiting as unread } from './lib/read.mjs';
+import { samePosting } from './lib/boards.mjs';
 import { companyKey, hostOf, isNever, sameJobKey, samePage } from './lib/sites.mjs';
 import { documentFile, historyFile, loadState, newId, readOr, Refused, resumeText, sends, sha, toolsDir, updateState, writeAtomic, writeRecord } from './lib/store.mjs';
 
@@ -442,7 +443,7 @@ const commands = {
       fields = j.answers.items.map((x) => ({ label: x.id, by: x.by, ...(x.gap ? { gap: x.gap } : {}), value: x.value }));
     } else {
       if (String(o.tab) !== step.tab) return { ok: false, why: 'other_tab', say: `This step fills tab ${step.tab}.` };
-      if (!samePage(j.form.url, o.url)) return { ok: false, why: 'other_page', say: `This page is not the form of this job (${j.form.url}).` };
+      if (!samePage(j.form.url, o.url) || samePosting({ url: j.form.url }, o.url) === false) return { ok: false, why: 'other_page', say: `This page is not the form of this job (${j.form.url}).` };
       if (step.file && shaFile(step.file) !== j.answers.resume) return { ok: false, why: 'other_file', say: 'The file for this upload changed or is gone. Stop this step.' };
       if (step.letter && readOr(step.letter) !== j.answers.items.find((x) => x.value === '<letter>').letter) return { ok: false, why: 'other_file', say: 'The file for this upload changed or is gone. Stop this step.' };
       const back = readBack(j, j.answers.items, read.fields, step.file ? path.basename(step.file) : null, step.letter ? path.basename(step.letter) : null);

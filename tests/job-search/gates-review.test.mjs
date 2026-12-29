@@ -206,3 +206,11 @@ test('a guarded field that the page now says is required does not pass blank', (
     assert.deepEqual([r.ok, r.problems?.map((p) => `${p.label}: ${p.why}`)], [false, ['One more thing: blank']], kind);
   }
 });
+
+test('the page of another job of the employer does not pass the last check, also with gh_jid', () => {
+  const h = home();
+  h.ready('a', { url: 'https://www.acme.com/careers?gh_jid=111111' });
+  const s = h.begin('a');
+  no(h.check('a', s, { url: 'https://www.acme.com/careers?gh_jid=222222' }), 'other_page');
+  assert.equal(h.check('a', s).ok, true);
+});
