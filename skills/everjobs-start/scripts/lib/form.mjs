@@ -130,7 +130,7 @@ function answerOne(f, a, text) {
   // Pay by a rule: `posting` quotes the figures of the posting that the number was worked out from.
   const worked = kind === 'pay' && by === 'words' && a.posting !== undefined;
   if (worked && !(MONEY.test(a.posting) && hasWords(flat(text.posting), a.posting))) return { bad: 'posting quotes the words of the posting that hold its pay figures' };
-  // Current or past pay, their lowest, a range: asked for each job, so the words that answer it name the company of this one.
+  // Current or past pay, or whether a range suits them: asked for each job, so the words that answer it name the company of this one.
   if (kind === 'other_pay' && by === 'words' && !` ${companyKey({ company: a.words })} `.includes(` ${text.employer} `)) return { bad: 'this pay question is answered for this job alone: quote words that they gave for it, which name the company, else use none and ask' };
   if (quoted) {
     const places = by === 'found' ? ['found'] : OWN_WORDS.includes(kind) ? ['document'] : ['document', 'resume'];

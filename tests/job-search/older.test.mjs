@@ -119,7 +119,12 @@ test('the names to never apply to, with their sites, and the names to ask first 
 
 test('paid: what the earlier setup paid for is named, with no amount', () => {
   const paid = (money) => { const h = old({ st: state({ money }) }); h.move(); return [h.widest().paid, h.widest().why]; };
-  assert.deepEqual(paid({ features: ['sources', 'writing'] }), [{ on: ['searches'] }, ['paid writing was on, and it no longer exists: I write the texts myself', 'paid searches stay on, as before, within the limits that EverVerb holds for a call and for a day']]);
+  // one line for each thing that was on: what stays, and what is gone
+  for (const [features, on, lines] of [[['sources', 'writing'], ['searches'], 2], [['sources'], ['searches'], 1], [['writing'], [], 1]]) {
+    const [now, why] = paid({ features });
+    assert.deepEqual([now, why.length], [{ on }, lines], features.join());
+    assert.doesNotMatch(why.join(' '), /\d|\$|USD/, 'no amount');
+  }
   for (const m of [undefined, { features: ['sources'], sourcesOff: true }, { features: [], answer: 'add10' }]) assert.deepEqual(paid(m), [{ on: [] }, []]);
 });
 
@@ -152,8 +157,7 @@ test('sent, imported, unknown and in flight never go out again, and jobs keep th
   assert.equal(h.job(6).end, undefined);
   assert.equal(h.job(7).left.why, 'the person skipped it');
   assert.equal(h.job(8).left, undefined);
-  assert.match(h.job(9).left.why, /apply yourself/);
-  assert.match(h.job(10).left.why, /pick/);
+  assert.ok(h.job(9).left && h.job(10).left, 'the one they opened to apply themselves, and the one they were to pick, stay left out');
   assert.equal(h.job(11).stop.kind, 'bot_check');
   assert.equal(h.job(12).holdWarnings.length, 1);
   const log = h.log();

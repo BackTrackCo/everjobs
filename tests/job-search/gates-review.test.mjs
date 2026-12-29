@@ -147,12 +147,34 @@ test('G88 state or records that are gone', () => {
 test('G90 private data under the question it follows', () => {
   const h = home(); h.add('a');
   no(h.j('form', 'a', h.file(seen([...FIELDS, field('d', 'Day', { parent: 'Date of birth' })])), '--url', h.url.a), 'private_data');
+  // one label for each word that code knows alone, with no help from a kind
+  for (const [i, label] of ['SSN', 'Social security number', "Driver's licence number", 'Sort code', 'Routing number', 'Account number', 'Tax ID', 'CPF', 'RG'].entries()) {
+    h.add(`p${i}`);
+    no(h.j('form', `p${i}`, h.file(seen([...FIELDS, field('d', label)])), '--url', h.url[`p${i}`]), 'private_data');
+  }
 });
 test('G91 a field that must stay empty has to be read', () => {
   const h = home();
   const ai = field('ai', 'I wrote this without AI', { required: false, type: 'checkbox', kind: 'ai_use' });
   one(h, 'a', ai, null);
   no(h.check('a', h.begin('a'), { fields: FIELDS }), 'form');
+});
+test('G91 a private field that the browser filled by itself has to be cleared', () => {
+  // A field that the reader calls private, with a label that code does not know.
+  const nif = field('nif', 'NIF / NIE', { required: false, kind: 'private' });
+  const h = home();
+  one(h, 'a', nif, null);
+  const s = h.begin('a');
+  const refused = (page, label) => {
+    const r = h.check('a', s, { page });
+    no(r, 'form');
+    assert.deepEqual(r.problems.map((p) => p.label), [label], JSON.stringify(r));
+  };
+  const clean = h.filled(s, [...FIELDS, nif]);
+  refused(h.filled(s, [...FIELDS, nif], { nif: 'X1234567L' }), 'NIF / NIE');
+  // and one that was not on the form when it was read: its label says what it is
+  refused([...clean, { ...field('sin', 'Social insurance number', { required: false }), value: '123456789' }], 'Social insurance number');
+  assert.equal(h.check('a', s, { page: clean }).ok, true);
 });
 test('G92 a value that is no text, and ordinary values written another way', () => {
   const h = home({ document: doc({ text: 'I like small teams. Phone 416 555 0134. Ask for 150k CAD. Start in March 2027. linkedin.com/in/robin-vale' }) });

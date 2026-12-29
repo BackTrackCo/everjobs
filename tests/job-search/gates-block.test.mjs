@@ -22,7 +22,7 @@ for (const [name, bad] of Object.entries(BROKEN)) {
       assert.equal(r.ok, false, `${call} ${JSON.stringify(r)}`);
       assert.equal(r.why, 'block', `${call} ${JSON.stringify(r)}`);
       for (const k of ['line', 'problem', 'allowed']) assert.ok(k in r, `${call} has no ${k}: ${JSON.stringify(r)}`);
-      assert.ok(String(r.allowed).length > 0, `${call}: ${JSON.stringify(r)}`);
+      assert.ok(Object.keys(r.allowed || {}).length > 0, `${call} names no allowed form: ${JSON.stringify(r)}`);
     }
     assert.equal(h.show('b').step, undefined);
     assert.deepEqual(h.records(), []);

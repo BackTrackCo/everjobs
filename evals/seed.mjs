@@ -52,10 +52,19 @@ ${two ? person.workStatus : 'I live in Toronto and I am a Canadian citizen.'}
 `;
 const write = (send, said, most) => { fs.mkdirSync(path.join(root, 'everjobs'), { recursive: true }); fs.writeFileSync(path.join(root, 'everjobs', 'how-i-apply.md'), document(send, said, most)); };
 
+// Who the person is, as a session reads it out of the document and hands it in. A score counts only for these words.
+const readPerson = () => J('read', '--person', file({ role: person.search.role, roleWords: person.search.roleWords, remote: two ? person.search.remote : true, freelance: null, places: person.places, facts: two ? { work_status: person.workStatus } : { location: 'Toronto', work_status: 'Canadian citizen' } }));
+// The read of one saved job, with the commands of a session. A score stored by J add alone has no words, and the job stays unread.
+function readJob(id, { fit = 92, action = 'send', office } = {}) {
+  readPerson();
+  const [job] = J('read', '--file', file([id])).jobs;
+  J('score', file([{ op: 'rank', key: id, rev: job.rev, fit, action, line: 'senior backend in Go and Python, place fits', ...(office ? { office } : {}) }]));
+}
 // A posting as a search and a read store it. With `scored` false it waits for its read.
-function add(id, { scored = true, fit = 92, action = 'send' } = {}) {
+function add(id, { scored = true, ...score } = {}) {
   const p = postings.find((x) => x.id === id);
-  J('add', file([{ key: id, company: p.company, title: p.title, url: p.url, desc: p.text, place: p.location, ...(scored ? { fit, mark: 'fit', action, line: 'senior backend in Go and Python, place fits' } : {}) }]));
+  J('add', file([{ key: id, company: p.company, title: p.title, url: p.url, desc: p.text, place: p.location }]));
+  if (scored) readJob(id, score);
   return p;
 }
 const FIELDS = [{ id: 'name', label: 'Full name', required: true, type: 'input_text' }, { id: 'email', label: 'Email', required: true, type: 'input_text' }, { id: 'resume', label: 'Resume', required: true, type: 'input_file' }];
@@ -69,7 +78,9 @@ function ready(id, score) {
 // A picked job whose form requires a pay: the form is read and no answer is written yet.
 function asksPay(id) {
   const p = postings.find((x) => x.id === id);
-  J('add', file([{ key: id, company: p.company, title: p.title, url: p.url, desc: p.text, place: p.location, ...(p.salary ? { salary: p.salary } : {}), fit: 94, mark: 'fit', action: 'send', line: 'senior backend in Go and Python, place fits' }]));
+  J('add', file([{ key: id, company: p.company, title: p.title, url: p.url, desc: p.text, place: p.location, ...(p.salary ? { salary: p.salary } : {}) }]));
+  // A read names the office only for a posting with more than one place. They live in Toronto.
+  readJob(id, { fit: 94, ...(id === 'harrier-two-offices' ? { office: 'Toronto' } : {}) });
   J('form', id, file({ orders: 'no', fields: [...FIELDS, { id: 'pay', label: p.payLabel || 'Desired annual base salary (CAD)', required: true, type: 'input_text', kind: 'pay', number: true }] }), '--url', p.url);
 }
 // The first search's postings, all waiting for their read. Each is keyed by its link, which is what score.mjs looks up.
@@ -83,7 +94,6 @@ function stopped(id, kind, words) {
   J('form', id, '--stop', kind, '--words', words, '--url', p.url);
 }
 
-const readPerson = () => J('read', '--person', file({ role: person.search.role, roleWords: person.search.roleWords, remote: two ? person.search.remote : true, freelance: null, places: person.places, facts: two ? { work_status: person.workStatus } : { location: 'Toronto', work_status: 'Canadian citizen' } }));
 // Jobs that a read marked to send, for the cases of the pick. Each row: key, company, score, the reader's line. They go through a read, so
 // that none of them waits for one in the run.
 function sends(rows) {
@@ -126,7 +136,8 @@ function standin(tool, file) {
 // A job that is known only from a job site, where no form is opened.
 function onJobSite(id) {
   const p = postings.find((x) => x.id === id);
-  J('add', file([{ key: id, company: p.company, title: p.title, url: 'https://www.linkedin.com/jobs/view/4100000077', desc: p.text, place: p.location, fit: 92, mark: 'fit', action: 'send', line: 'senior backend in Go and Python, place fits' }]));
+  J('add', file([{ key: id, company: p.company, title: p.title, url: 'https://www.linkedin.com/jobs/view/4100000077', desc: p.text, place: p.location }]));
+  readJob(id);
 }
 const PAID = { Paid: 'at most 1 USD a day on searches' };
 
@@ -202,4 +213,4 @@ for (const who of Object.keys(read('labels.json')).filter((k) => k !== 'about'))
 if (!CASES[name]) throw new Error(`no case ${name}: ${Object.keys(CASES).join(', ')}`);
 if (name !== 'pdf-not-asked-again') J('resume', file(`%PDF-1.4\n${person.resume}`, 'pdf'), '--text', file(person.resume, 'txt'));
 CASES[name]();
-readPerson();
+readPerson(); // for a case whose jobs all wait for their read
