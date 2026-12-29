@@ -308,3 +308,19 @@ test('"that is another company" is remembered for that company name', () => {
   h.ready('c', { company: 'Acme Labs' });
   no(h.start('c', 't3'), 'needs_yes');
 });
+
+test('filled forms and sends that the person reports count toward Most', () => {
+  const h = home({ document: doc({ send: 'you press submit', most: '2 a day' }) });
+  for (const k of ['a', 'b', 'c']) h.ready(k);
+  const fill = (k) => { const s = h.begin(k, `tab-${k}`); no(h.check(k, s), 'filled'); };
+  fill('a');
+  fill('b');
+  no(h.start('c', 'tc'), 'most');
+  assert.equal(h.must('next').room, 0);
+  h.must('result', 'a', 'sent', '--person', 'I sent that one');
+  no(h.start('c', 'tc'), 'most');
+  const own = home({ document: doc({ send: 'you press submit', most: '1 a day' }) });
+  own.ready('a'); own.ready('b');
+  own.must('result', 'a', 'sent', '--person', 'I applied myself');
+  no(own.start('b'), 'most');
+});

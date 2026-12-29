@@ -28,7 +28,9 @@ export const periodStart = (now, per, every = 1) => {
   return d.getTime();
 };
 // Sends that take a place: all that this skill made and that may have gone out. One the person made alone takes none.
-export const placesTaken = (log, per, now, every) => log.filter((s) => s.outcome !== 'not_sent' && !['person', 'before'].includes(s.by) && Date.parse(s.at) >= periodStart(now, per, every)).length;
+export const placesTaken = (log, per, now, every) => log.filter((s) => s.outcome !== 'not_sent' && s.by !== 'before' && Date.parse(s.at) >= periodStart(now, per, every)).length;
+// The places of one period: what went out, also by the person, and the forms that are filled and wait.
+export const takenIn = (state, log, { per, every }, now) => placesTaken(log, per, now, every) + Object.values(state.jobs).filter((j) => j.filled && Date.parse(j.filled.at) >= periodStart(now, per, every)).length;
 const running = (state) => Object.values(state.jobs).filter((j) => j.step);
 // The document, the sends and the quoted words as they are at this moment. Made new for each command, never kept.
 // What a read is judged against. `applying` follows the line `Send`, and a pause or an unreadable block keeps the one from before.
@@ -175,6 +177,10 @@ export function mayGo(state, job, ctx, step = null) {
     // A file that is attached can go up at once, so a name near one under "Never" is asked about here too.
     const like = why.filter((w) => w.endsWith('under "Never"') && !(yes(job) && job.ok.told.includes(w)));
     if (like.length) return no('needs_yes', 'This one waits for the person\'s word before it is filled.', { reasons: like, tell: why, ref: `${job.key}#${job.answers.hash}` });
+    if (block.most) {
+      const taken = takenIn(state, log, block.most, now) + out.filter((j) => !j.step.checkedAt).length;
+      if (taken >= block.most.n) return no('most', `The document says at most ${perText(block.most)}, and ${taken} are taken.`);
+    }
     return { ok: true, asked: false, fillOnly: true, tell: [...shown, ...why] };
   }
   // A yes lifts what the person was told with it, not what came up later.
@@ -182,7 +188,7 @@ export function mayGo(state, job, ctx, step = null) {
   const open = yes(job) ? why.filter((w) => !job.ok.told.includes(w)) : [...shown, ...why];
   if (open.length) return no('needs_yes', 'This one waits for the person\'s "send it", or something changed since they said it.', { reasons: open, ...(why.length ? { tell: why } : {}), ref: `${job.key}#${job.answers.hash}` });
   if (block.most) {
-    const taken = placesTaken(log.filter((s) => !(step && s.step === step.id)), block.most.per, now, block.most.every) + (step ? 0 : out.filter((j) => !j.step.checkedAt).length);
+    const taken = takenIn(state, log.filter((s) => !(step && s.step === step.id)), block.most, now) + (step ? 0 : out.filter((j) => !j.step.checkedAt).length);
     if (taken >= block.most.n) return no('most', `The document says at most ${perText(block.most)}, and ${taken} are taken.`);
   }
   return { ok: true, asked: yes(job) };

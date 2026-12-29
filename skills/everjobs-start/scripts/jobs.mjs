@@ -10,7 +10,7 @@ import { changedSince, emailForm, labelKey, makeAnswers, makeForm, readBack, res
 import { contentHash } from './lib/content.mjs';
 import { listOptions } from './lib/boards.mjs';
 import { CLOSED_STOPS, setFound } from './lib/results.mjs';
-import { applyingOf, referralOf, blockError, end, look, mayGo, needsYes, OLD_BATCH, oldScore, outdated, periodStart, placesTaken, settle, stageOf, STEP_MS, wantsNow, writeSend, yesNow } from './lib/gates.mjs';
+import { applyingOf, referralOf, blockError, end, look, mayGo, needsYes, OLD_BATCH, oldScore, outdated, periodStart, placesTaken, settle, takenIn, stageOf, STEP_MS, wantsNow, writeSend, yesNow } from './lib/gates.mjs';
 import { findCommands } from './lib/find.mjs';
 import { help, OPTIONS } from './lib/help.mjs';
 import { moveOlder, oldBatch, oldCopy, olderCommand } from './lib/older.mjs';
@@ -254,7 +254,7 @@ const commands = {
       else if (jobs.length >= max) wait('more');
       else { taken.add(companyKey(j)); jobs.push({ ...line(j), url: (j.form || {}).url || j.url, ...(j.form && j.form.email ? { email: j.form.email } : {}), need, ...(block.ok && block.send === 'you press submit' ? { fillOnly: true } : {}), ...(j.form?.tab ? { tab: j.form.tab } : {}), ...(j.back ? { note: `${j.back.kind}: ${j.back.words}` } : {}) }); }
     }
-    const room = block.ok && block.most ? Math.max(0, block.most.n - placesTaken(log, block.most.per, now, block.most.every) - out.filter((j) => !j.step.checkedAt).length) : null;
+    const room = block.ok && block.most ? Math.max(0, block.most.n - takenIn(state, log, block.most, now) - out.filter((j) => !j.step.checkedAt).length) : null;
     const left = unread(state, block);
     return { ok: true, ...(oldOpen ? { waits: OLD_BATCH } : {}), ...(left.jobs.length || left.posts.length ? { unread: { jobs: left.jobs.length, posts: left.posts.length } } : {}), send: block.ok ? block.send : block.error ? 'stopped: do J older first' : 'stopped: the block cannot be read', ...(room === null ? {} : { room }), jobs, waiting, stopped: Object.values(state.jobs).filter((j) => j.stop && !j.left && !(j.end && j.end.outcome === 'unknown') && [...ONCE, 'not_sent'].includes(j.stop.kind)).map((j) => ({ ...line(j), kind: j.stop.kind, words: j.stop.words })) };
   }); },
@@ -471,7 +471,7 @@ const commands = {
       } else if (back.problems.length) return { ok: false, why: 'form', say: 'Put these right, read the whole form again and check again. If you have no answer for one, stop the step.', problems: back.problems };
       fields = back.fields;
     }
-    if (fillOnly()) { // no send record and no place of `Most`: the files stay for the person's submit
+    if (fillOnly()) { // no send record, and it takes its place of `Most` as a filled page: the files stay for the person's submit
       const { shown, why } = needsYes(j, ctx);
       j.filled = { step: step.id, at: iso(now), tab: step.tab, page: o.url || null, upload: step.file || step.letter, tell: [...shown, ...why], ...leftEmpty(fields), ...(add ? { add, noFile: o['no-file'] } : {}) };
       j.step = null;
@@ -539,7 +539,7 @@ const commands = {
     if (!person || said !== 'sent') throw new Refused('no_such_step', `There is no step ${id}.`);
     j = jobOf(state, id); // the person applied on their own
     if (j.end && j.end.outcome === 'sent') return { ok: false, why: 'recorded', say: 'This job is sent already.' };
-    if (!j.step && !(j.end && j.end.outcome === 'unknown')) j.end = { step: j.filled?.step || newId(), at: iso(now), checkedAt: null };
+    if (!j.step && !(j.end && j.end.outcome === 'unknown')) j.end = { step: j.filled?.step || newId(), at: j.filled?.at || iso(now), checkedAt: null };
     delete j.stop;
     end(state, j, { outcome: 'sent', words, by: 'person', now });
     return done(j, oldOpen ? { tell: 'The session from before the update does not know this and may still send this job. Tell the person to close that session now.' } : {});
