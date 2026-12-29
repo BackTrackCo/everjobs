@@ -50,7 +50,11 @@ export function makeForm(job, url, list) {
   const [own, its] = [postingOf(job.url), postingOf(url)];
   if (own && own.id && its && its.id && own.id !== its.id) throw new Refused('other_job', 'This page is the form of another job.');
   const ids = new Set();
-  const fields = whole(list).map((f) => {
+  // A list that the page draws itself, or one too long to hand on, comes without its options on a later read: the ones read before stay.
+  const before = job.form?.fields || [];
+  const fields = whole(list).map((g) => {
+    const had = (g.drawn || g.many) && !g.options.length && before.find((x) => asked(x) === asked(g) && x.nth === g.nth);
+    const f = had ? { ...g, options: had.options } : g;
     if (f.kind !== undefined && !KINDS[f.kind]) throw new Refused('unknown_kind', `A field's kind is one of ${ORDER.join(', ')}.`, { label: f.label });
     if (![true, false, 'unseen'].includes(f.required)) throw new Refused('required_not_said', 'Look at the mark of each field and set required to true or false. Where nobody can see a mark, set "unseen".', { label: f.label });
     if (!labelKey(f.label)) throw new Refused('no_question', 'A field has no question. Read it on the page and add its label.', { id: f.id || null });
