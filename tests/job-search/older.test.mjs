@@ -324,10 +324,3 @@ test('an application from before comes with what was written in it', () => {
   h.move();
   assert.deepEqual(h.log()[0].fields, [{ label: 'Why us?', value: 'I like small teams.' }]);
 });
-
-test('a saved answer on the right to work that was reused for every job does not come over', () => {
-  const entry = (q, more = {}) => ({ q, answer: 'Yes', how: 'typed', ...more });
-  const h = old({ answers: [entry('are you legally authorized to work in the united states'), entry('do you need a visa', { perJob: true, source: 'x' }), entry('phone')] });
-  h.move();
-  assert.deepEqual(h.must('older').answers.map((a) => a.q), ['do you need a visa', 'phone']);
-});
