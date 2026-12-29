@@ -198,3 +198,11 @@ test('the first link that may be opened is the page, not a job site that stands 
   await J('find', 'web', file({ postings: [webRow(site, { applyLinks: [{ url: site, publisher: 'LinkedIn' }, { url: own, publisher: 'Acme careers' }] })] }), '--slice', 'x');
   assert.deepEqual(jobs().map((j) => [j.url, j.siteLinks.map((l) => l.url)]), [[own, [site]]]);
 });
+
+test('a C++ job does not get the form of a C# job', async () => {
+  home();
+  merge([lead(1, { title: 'C++ Developer' })]);
+  wanted();
+  network([ashby(['aa', 'C# Developer', 'Berlin'])]);
+  assert.equal((await J('find', 'pages')).found, 0);
+});

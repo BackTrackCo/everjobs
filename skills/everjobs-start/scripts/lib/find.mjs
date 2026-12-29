@@ -207,7 +207,8 @@ async function pages() {
         for (const { key } of jobs) {
           const j = s.jobs[key];
           if (!j || j.step || !needsPage(j) || !normLabel(j.title)) continue;
-          const same = r.jobs.filter((x) => normLabel(x.title) === normLabel(j.title));
+          const marks = (t) => String(t).replace(/[^+#]/g, ''); // "C++" is not "C#", which the plain label cannot tell
+          const same = r.jobs.filter((x) => normLabel(x.title) === normLabel(j.title) && marks(x.title) === marks(j.title));
           // only one of the same city: unless one side is remote or its city is not known. Of several, only the one of the same city.
           const inCity = (x) => Boolean(j.city && normLabel(x.city) === normLabel(j.city));
           const near = same.filter((x) => inCity(x) || j.remote || x.remote || !j.city || !x.city);
