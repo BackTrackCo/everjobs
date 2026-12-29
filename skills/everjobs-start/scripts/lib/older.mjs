@@ -63,6 +63,9 @@ function outcomeOf(j, applications) {
 const skillSent = (j, applications) => !j.appliedImport && obj(j.applied).source !== 'person' && Boolean((j.send && j.send.outcome !== 'not_sent') || j.mayAt || j.inFlight || j.unknownSend || applications.some((a) => !a.source && a.key === j.key));
 const sendId = (key) => `before-${sha(String(key)).slice(0, 12)}`;
 function oldSends(state) {
+  const { records } = oldRecords();
+  // What was written in an application, where the earlier version kept a record of its form.
+  const written = (key) => { const fields = list(obj(records.find((r) => r.key === key && list(r.fields).length)).fields).filter((f) => f && f.label).map((f) => ({ label: f.label, value: f.value ?? null })); return fields.length ? { fields } : {}; };
   const jobs = obj(state.jobs);
   const applications = list(state.applications).filter(Boolean);
   const out = [];
@@ -70,7 +73,7 @@ function oldSends(state) {
   for (const [key, j] of Object.entries(jobs)) {
     const outcome = outcomeOf({ ...j, key }, applications);
     const ledger = applications.find((a) => a.key === key) || {};
-    if (outcome) add(key, j.company, j.title, applyUrl(j), when(obj(j.send).at, obj(j.applied).at, ledger.at, j.statusAt, j.mayAt, obj(j.inFlight).at, obj(j.fillReady).at, j.unknownSend), outcome, skillSent({ ...j, key }, applications) ? { by: 'skill' } : {});
+    if (outcome) add(key, j.company, j.title, applyUrl(j), when(obj(j.send).at, obj(j.applied).at, ledger.at, j.statusAt, j.mayAt, obj(j.inFlight).at, obj(j.fillReady).at, j.unknownSend), outcome, { ...written(key), ...(skillSent({ ...j, key }, applications) ? { by: 'skill' } : {}) });
   }
   for (const a of applications) {
     const [company, title] = String(a.companyKey || '').split('|');

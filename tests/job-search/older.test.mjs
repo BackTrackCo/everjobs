@@ -317,3 +317,10 @@ test('a company name with brackets or a comma is carried as names that the block
   assert.deepEqual(h.widest().never.map((e) => e.name), ['Meta', 'Facebook', 'Initech']);
   assert.equal(h.check({ never: 'Meta, Facebook, Initech' }).ok, true);
 });
+
+test('an application from before comes with what was written in it', () => {
+  const fields = [{ id: 'why', label: 'Why us?', value: 'I like small teams.', from: 'written' }];
+  const h = old({ st: state({ jobs: jobs(job(1, { status: 'submitted' })) }), files: { 'sent/one.json': { key: url(1), company: 'Company 1', title: 'Backend Engineer', checkedAt: AT, fields } } });
+  h.move();
+  assert.deepEqual(h.log()[0].fields, [{ label: 'Why us?', value: 'I like small teams.' }]);
+});
