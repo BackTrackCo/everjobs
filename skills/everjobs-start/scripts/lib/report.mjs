@@ -22,7 +22,7 @@ import { liveRules } from './overlay.mjs';
 import { jobsAwaiting } from './searchstate.mjs';
 import { fmt, searchCostCents } from './prices.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
-import { placesOf, remoteOf } from './profile.mjs';
+import { freelanceWords, placesOf, remoteOf } from './profile.mjs';
 
 // The score a list line shows: a possible job says so, because the line above it is a fit job with the same kind of number.
 const scoreOf = (j) => (j.mark === 'possible' ? `${j.fit ?? '?'} possible` : j.fit ?? '?');
@@ -159,9 +159,6 @@ const loopLine = (state, profile, now) => {
 // covers one the person did not see.
 const ACK_WORD = { legal: 'terms', ai_use: 'AI use' };
 const yesLines = (j) => ((j.sheet && j.sheet.fields) || []).flatMap((f) => (f.tag === 'new_writing' || f.src === 'said' ? [`  - ${f.src === 'said' ? 'from what you told me' : 'new answer'}, "${f.label}": ${String(f.value).replace(/\n/g, ' ')}`] : f.tag === 'ack' ? [`  - ${ACK_WORD[f.src] || 'attestation'}, "${f.label}": ${f.value === 'checked' ? 'ticked' : f.value}`] : []));
-// The freelance question waits once a post review reported an offer; the report shows it, so the push does not repeat it.
-const FREELANCE_LINE = 'One question waits for your answer: whether to look for freelance and contract work too.';
-const freelanceWaits = (state, profile) => Boolean(state.freelanceOfferAt) && (profile || {}).freelance === undefined;
 // Where the search looked, after its role: the places and the remote choice as setup saves them (" in Berlin, Munich and remote", ", remote").
 const searchedWhere = (profile) => { const places = placesOf(profile).join(', '); const remote = remoteOf(profile) === true; return places ? ` in ${places}${remote ? ' and remote' : ''}` : remote ? ', remote' : ''; };
 // The jobs the person's words ask only to see, each once with its reason and its link. The ones an earlier report named are counted; the full
@@ -183,8 +180,7 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   if (state.sendPause) L.push(pauseLine(state), '');
   if (profile.search && profile.search.role) {
     const sr = profile.search;
-    const fl = profile.freelance === 'only' ? ' (freelance and contract only)' : profile.freelance === 'also' ? ' (including freelance and contract work)' : '';
-    L.push(`Searched for ${sr.role}${searchedWhere(profile)}${fl}.`, '');
+    L.push(`Searched for ${sr.role}${searchedWhere(profile)}${freelanceWords(profile)}.`, '');
   }
   const fresh = jobs.filter((j) => j.status === 'new' || j.status === 'reviewed').filter((j) => !since || Date.parse(j.firstSeen) >= Date.parse(since));
   const planned = plannedJobs(state, profile, overlay, now);
@@ -234,7 +230,6 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
     for (const j of stuck) L.push(`- ${j.company}, ${j.title}: ${holdWords(j, parkReasons(j, profile, overlay))}`);
   }
   if (referralListWaiting(state, profile)) L.push('', REFERRAL_LIST_LINE);
-  if (freelanceWaits(state, profile)) L.push('', FREELANCE_LINE);
   const held = state.held.filter((h) => PERSON_HELD.includes(h.reason));
   if (held.length) { L.push('', '## Needs you'); for (const h of held) L.push(`- ${h.reason.replace(/_/g, ' ')}${h.detail ? `: ${h.detail}` : ''}`); }
   const mail = pendingEmails(state, profile || {});
@@ -287,8 +282,7 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
     const sr = profile.search;
     const src = (k) => (sr.sources && sr.sources[k]) || 'person';
     const words = (sr.roleWords || []).length ? ` (${sr.roleWords.join(', ')})` : '';
-    const fl = profile.freelance === 'only' ? ' (freelance and contract only)' : profile.freelance === 'also' ? ' (including freelance and contract work)' : '';
-    L.push(`Searched for ${sr.role}${words}${searchedWhere(profile)}${fl}, from ${src('role') === 'resume' ? 'your resume' : 'what you told me'}; tell me to change it.`, '');
+    L.push(`Searched for ${sr.role}${words}${searchedWhere(profile)}${freelanceWords(profile)}, from ${src('role') === 'resume' ? 'your resume' : 'what you told me'}; tell me to change it.`, '');
   }
   L.push(`## New jobs (${fresh.length})`);
   for (const j of fresh.slice(0, 20)) L.push(`- ${scoreOf(j)} | ${j.title}, ${j.company}, ${[j.city, j.region].filter(Boolean).join(', ') || (j.remote ? 'remote' : '')}${j.salary ? ` | pay: ${j.salary}` : ''}${j.fitLine ? ` | ${j.fitLine}` : ''}${warningsOf(j).length ? ` | warnings: ${warningsOf(j).join('; ')}` : ''} | ${j.url}`);
@@ -368,7 +362,6 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
     for (const j of stuck) L.push(`- ${j.company}, ${j.title}: ${why(j).length ? holdWords(j, why(j)) : 'needs your yes'}`);
   }
   if (referralListWaiting(state, profile)) L.push('', REFERRAL_LIST_LINE);
-  if (freelanceWaits(state, profile)) L.push('', FREELANCE_LINE);
   const leads = (state.leads || []).filter((l) => l.status === 'new' && !l.joinedJob);
   if (leads.length) {
     L.push('', `## People hiring (${leads.length})`);

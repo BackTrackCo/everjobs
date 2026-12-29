@@ -22,10 +22,6 @@ import { NOTES_NEXT, notesText, notesUnseen } from './notes.mjs';
 import { placesOf, readProfile, remoteOf } from './profile.mjs';
 
 export const POST_BATCH = 100;
-// Until the person answers the freelance question, the post reviewer, who reads every post, reports a freelance or contract
-// offer; the question comes after that report, never from a word in a post ("no contractors" is not an offer).
-const FREELANCE_CHECK = 'The person has not said whether they want freelance or contract work. Add "freelanceOffer": true to the ingest file when an employer or a client in this batch hires for freelance or contract work (a contract role, a fixed engagement, 1099 work). A post that only names such work, as in "no contractors", or a person who offers their own services, is not such an offer.';
-const ASK_FREELANCE = { why: 'a post review found a freelance or contract offer', question: 'J ask freelance', then: 'J freelance set off|also|only, with the answer' };
 export const GATES = {
   referral_list: 'One question is open for the kept jobs: at which of their companies someone can refer the person. Attended: `J ask after-pick`, then `J referral list set` as it prints. On a wake ask nothing: the `notify` line tells them. Never guess a company. (references/referrals.md)',
   referral_pending: 'A referral is due for its follow-up: `J ask referral` (references/referrals.md). Until they answer, the jobs at that company wait: none joins an approval or a round.',
@@ -62,7 +58,7 @@ export function gatesOnce(wl) {
     gates[id] = i.gate;
     return { ...i, gate: id };
   });
-  return { ...(wl.notes ? { notes: wl.notes, notesNext: wl.notesNext } : {}), ...(wl.askFreelance ? { askFreelance: wl.askFreelance } : {}), gates, ...wl, items }; // what the person must see comes first
+  return { ...(wl.notes ? { notes: wl.notes, notesNext: wl.notesNext } : {}), gates, ...wl, items }; // what the person must see comes first
 }
 
 
@@ -455,9 +451,7 @@ function workItems(state, overlay, now, profile, opts) {
   // file), and writes one ingest file, keeping fixed subagent overhead low while still isolating one bad batch from the rest.
   const fresh = (state.posts || []).filter((p) => p.status === 'new');
   for (const batch of packGroups(fresh, (p) => postTextOf(p).length, POST_BATCH)) {
-    const item = { key: `posts:${batch[0].url}`, reason: 'post_review', title: `${batch.length} hiring posts`, company: '', posts: batch.map(postFacts), gate: GATES.post_review };
-    if (profile.freelance === undefined) item.freelanceCheck = FREELANCE_CHECK;
-    items.push(item);
+    items.push({ key: `posts:${batch[0].url}`, reason: 'post_review', title: `${batch.length} hiring posts`, company: '', posts: batch.map(postFacts), gate: GATES.post_review });
   }
   const jobs = jobItems(state, overlay, now, profile);
   items.push(...jobs.items);
@@ -572,8 +566,6 @@ export function waitingSetRaw(state) {
   { const rw = referralWaiting(state, profile, overlay, Date.now()); if (rw.due.length) w[`referral:due:${rw.due.length}`] = sha(canonical(rw.due.map((g) => g.id))).slice(0, 10); if (referralListWaiting(state, profile) && !pickPending(state)) w['referral:list'] = 'list'; }
   // The pick, once shown (J report), waits for the person: one push, which nothing else rides on.
   { const pick = (state.start || {}).pick; if (pickPending(state) && pick.shown && pick.shown.length) w[`pick:${pick.shown.length}`] = pick.shownAt; }
-  // A post review found a freelance or contract offer and the person has not said yet: in an unattended round nobody can answer `J work`.
-  if (state.freelanceOfferAt && profile.freelance === undefined && !pickPending(state)) w['ask:freelance'] = state.freelanceOfferAt;
   { const n = unseenEvents(state).length; if (n) w[`events:${n}`] = sha(canonical(unseenEvents(state).map((x) => x.event.id).sort())).slice(0, 10); }
   const mail = pendingEmails(state, profile);
   if (mail.length) w[`email:${mail.length}`] = sha(canonical(mail.map((c) => c.id))).slice(0, 10);
@@ -641,7 +633,6 @@ export function notifyLine(state, overlay, now = Date.now()) {
   }
   if (questions.length) { const n = Number(questions[0].slice(6)); parts.push(`${n} question${n > 1 ? 's wait' : ' waits'} for your answers`); }
   if (referrals.includes('referral:list')) parts.push('one question waits for your answer: which companies you can get a referral at, or none');
-  if (fresh.includes('ask:freelance')) parts.push('one question waits for your answer: whether to look for freelance and contract work too');
   { const due = referrals.find((k) => k.startsWith('referral:due:')); if (due) { const d = Number(due.slice(13)); parts.push(`${d} referral follow-up${d > 1 ? 's are' : ' is'} due`); } }
   if (newEvents.length) { const n = Number(newEvents[0].slice(7)); parts.push(`${n} new event${n > 1 ? 's' : ''} by your target companies`); }
   if (updates.length) parts.push(`${updates.length} update${updates.length > 1 ? 's' : ''} for the report`);
@@ -708,9 +699,6 @@ export function workList({ now = Date.now(), commit = false, unattended = false,
     const quiet = unattended || groups;
     const notes = !quiet && notesUnseen(state) ? notesText(state) : null;
     const wl = buildWorkList(state, overlay, now, profile, { unattendedOpen: unattendedBatchOpen(), unattended: quiet, groups });
-    // The freelance question comes once a post review reports an offer, not at setup, and stays until the person answers it. It waits
-    // while the first-run pick is pending: nothing rides on the pick.
-    if (profile.freelance === undefined && state.freelanceOfferAt && !pickPending(state)) wl.askFreelance = ASK_FREELANCE;
     const n = notifyLine(state, overlay, now);
     wl.notify = n.line;
     wl.notifyQuiet = Boolean(n.quiet);

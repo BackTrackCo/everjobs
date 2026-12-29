@@ -14,7 +14,7 @@ import { askedAs } from './fields.mjs';
 import { givenResumeText } from './personal.mjs';
 import { ASKS, aboutLine } from './facts.mjs';
 import { AUTO_DEFAULT, MODES, MODE_ORDER, RECORD_MODE, modeKey, modeOf, permits } from './modes.mjs';
-import { placesOf, remoteOf } from './profile.mjs';
+import { freelanceWords, placesOf, remoteOf } from './profile.mjs';
 import { hostOf } from './platforms.mjs';
 import { warningsOf } from './store.mjs';
 const q = (header, question, options, multiSelect = false) => ({ header, question, multiSelect, options });
@@ -97,7 +97,9 @@ const FIRST_MESSAGE = `Here's what I got from your resume:
 A few quick ones before I start:
 1. Where do you want to work? Is remote OK?
 2. Where would you need a visa or sponsorship?
-3. Anything else? Pay, company size, things to skip?`;
+3. Anything else? Pay, company size, things to skip?
+
+I can also look for freelance or contract work. Let me know if you want that.`;
 // What each `--mode` means, numbered as the message lists it, so a number names one. The agent reads the answer in the person's own words.
 const PLAN_MODES = Object.fromEntries(MODE_ORDER.map((k, i) => [RECORD_MODE[k], `${i + 1}. ${MODES[k].say()}`]));
 const PLAN_NEXT = 'references/setup.md steps 4 and 5: `first`, then `second`, then `record`.';
@@ -180,7 +182,7 @@ export function planSay({ profile = {}, overlay = { rules: [] }, pick = null, te
   const places = placesOf(profile);
   const work = workWords(profile);
   const roles = listWords([...new Set([s.role, ...(s.variants || [])].filter((r) => typeof r === 'string' && r.trim()))]);
-  const what = `${work === 'remote' ? 'remote ' : ''}${roles ? `${roles} jobs` : 'jobs'}${places.length ? ` in ${listWords(places)}` : ''}${work && work !== 'remote' ? `, ${work}` : ''}`;
+  const what = `${work === 'remote' ? 'remote ' : ''}${roles ? `${roles} jobs` : 'jobs'}${freelanceWords(profile)}${places.length ? ` in ${listWords(places)}` : ''}${work && work !== 'remote' ? `, ${work}` : ''}`;
   const when = everyWords(frequency);
   const more = (intervalMsOf(frequency) || 0) < intervalMsOf('daily') ? ' More checks use more of your Claude usage.' : '';
   const mode = modeKey(profile.applyMode);
@@ -222,17 +224,6 @@ export function autoUpdateQuestion() {
     questions: [q('Updates', 'May I turn on updates for the everjobs plugin?', [
       { label: 'Yes, turn on updates', description: 'I turn on auto-update for the eververb catalog in your Claude Code settings. Once installed, a new version takes over after any open batch finishes.' },
       { label: 'No, keep them off', description: 'I leave updates off and do not ask again. You can turn them on later in /plugin, on the Marketplaces tab, under eververb.' },
-    ])],
-  };
-}
-
-// Optional freelance/contract search track: same search settings and cadence, finding only (never auto-applies on ban-risk marketplaces).
-export function freelanceQuestion() {
-  return {
-    questions: [q('Freelance', 'Should I also search for freelance and contract work?', [
-      { label: 'Regular roles only (Recommended)', description: 'Search regular job postings only.' },
-      { label: 'Yes, also search freelance', description: 'Find freelance and contract work alongside regular jobs, using the same settings. Never auto-applies on freelance marketplaces.' },
-      { label: 'Freelance & contract only', description: 'Find freelance, contract and fractional gigs only, using the same settings. Never auto-applies on freelance marketplaces.' },
     ])],
   };
 }

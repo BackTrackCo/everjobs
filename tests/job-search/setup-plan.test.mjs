@@ -116,6 +116,16 @@ test('a role saved while setup still asks its questions makes no search due: the
   }
 });
 
+test('freelance work is off unless they ask for it in setup; then it is searched and said back', () => {
+  for (const [said, on] of [[null, false], ['also', true], ['only', true]]) {
+    fresh({ ...profile, resumeText: 'x' });
+    if (said) J('freelance', 'set', said);
+    assert.equal(/freelance/.test(record('--mode', 'attended').json.say), on, String(said));
+    J('money', 'pick', 'none');
+    assert.equal(/freelance/.test(JSON.stringify(J('search', 'plan').json.queries)), on, String(said));
+  }
+});
+
 test('Send automatically: J ask auto is one short card whose answer is the saved permissions; the say-back and the saved plan name each one only when it is on', () => {
   const card = J('ask', 'auto');
   assert.equal(card.code, 0, card.stdout);

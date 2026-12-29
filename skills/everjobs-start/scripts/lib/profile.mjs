@@ -34,6 +34,8 @@ export const placesOf = (profile = {}) => (Array.isArray(profile.places) ? profi
 // Whether the person takes remote jobs: `search.remote` as setup saves it (true takes remote jobs too, false is in person or hybrid only),
 // null when not said. Every reader takes it from here. An older profile kept it in a top-level `remote`; this reads it as the same choice.
 export const remoteOf = (profile = {}) => { const s = (profile.search || {}).remote; return typeof s === 'boolean' ? s : typeof profile.remote === 'boolean' ? profile.remote : null; };
+// Whether the search takes freelance and contract work, as the lines to the person say it; nothing while it is off, the default.
+export const freelanceWords = (profile = {}) => ({ only: ' (freelance and contract only)', also: ' (including freelance and contract work)' }[profile.freelance] || '');
 
 // The voluntary demographic answers (gender, race or ethnicity, veteran status, disability) are the person's own text, never a
 // choice: `eeoText`.
