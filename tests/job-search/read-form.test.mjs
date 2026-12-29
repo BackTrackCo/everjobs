@@ -128,7 +128,7 @@ test('a value from the page is never taken in as an answer, and the last check r
   J('sheet', 'build', job.key, '--questions', file(read(form).result));
   assert.ok(!store.loadState().jobs[job.key].questions.some((q) => 'n' in q || 'shows' in q));
   assert.deepEqual(J('fact', 'set', 'work_status', 'No sponsorship needed.').json.readAgain, [job.key]); // the writer answers this one from what they said
-  assert.equal(J('write-result', '--round', '--result', file({ map: { [job.key]: { visa: 'work' } }, answers: { [job.key]: { visa: 'No' } } }), ...partId(home, { prompt: true })).code, 0);
+  assert.equal(J('write-result', '--round', '--result', file({ forms: { [job.key]: { visa: { is: 'work', from: 'said', answer: 'No' } } } }), ...partId(home, { prompt: true })).code, 0);
   assert.equal(store.loadState().jobs[job.key].sheet.fields.length, 5);
   const live = J('sheet', 'check', job.key, '--live', file(filled())).json;
   assert.ok(live.ok, JSON.stringify(live));
