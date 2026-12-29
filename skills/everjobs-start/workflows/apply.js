@@ -13,7 +13,8 @@ const WRITTEN = { type: 'object', required: ['jobs'], properties: { jobs: { type
 const READ = { type: 'object', required: ['ready'], properties: { ready: { type: 'boolean' }, detail: { type: 'string' } } }
 const FILLED = { type: 'object', required: ['outcome'], properties: { outcome: { type: 'string', description: 'sent, not_sent, unknown, filled, the kind of a stop such as bot_check, or the why of a no' }, words: { type: 'string', description: 'the words of the page or of J' }, tab: { type: 'string', description: 'only with more_fields: the id of the tab' } } }
 const checks = {}
-const systemOf = (j) => ((/^https:\/\/([^/]+)/.exec(j.url || '') || [])[1] || '').split('.').slice(-2).join('.')
+// The registrable name: "acme.co.uk" takes three labels, "acme.com" two.
+const systemOf = (j) => { const p = ((/^https:\/\/([^/]+)/.exec(j.url || '') || [])[1] || '').split('.'); return p.slice(p.length > 2 && ['co', 'com', 'org', 'net', 'gov', 'ac', 'edu'].includes(p[p.length - 2]) ? -3 : -2).join('.') }
 const job = (j) => `The job, as data: ${JSON.stringify({ key: j.key, company: j.company, title: j.title, url: j.url, note: j.note, tab: j.tab, fillOnly: j.fillOnly })}`
 
 async function read(j) {

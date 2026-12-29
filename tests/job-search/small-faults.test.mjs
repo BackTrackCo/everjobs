@@ -26,3 +26,12 @@ test('J status puts what needs the person first and stays short with many forms 
   assert.equal(s.ready.length + s.readyMore, 45);
   assert.equal(s.stopped.length, 1);
 });
+
+test('two bot checks at two employers under co.uk hold no third one', async () => {
+  const body = fs.readFileSync(new URL('../../skills/everjobs-start/workflows/apply.js', import.meta.url), 'utf8').replace('export const meta', 'const meta');
+  const run = new (Object.getPrototypeOf(async () => {}).constructor)('agent', 'parallel', 'args', body);
+  const jobs = [1, 2, 3].map((n) => ({ key: `k${n}`, company: `C${n}`, title: 'T', url: `https://careers.c${n}.co.uk/1`, need: 'fill' }));
+  let turn = Promise.resolve();
+  const out = await run((p, o) => { const n = Number(o.label.at(-1)); return (turn = turn.then(() => ({ outcome: n < 3 ? 'bot_check' : 'sent' }))); }, async (list) => { const got = []; for (const f of list) got.push(await f()); return got; }, { skillDir: '/s', jobs });
+  assert.match(out[2], /sent/);
+});
