@@ -183,7 +183,8 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
     if (op.rev === undefined && (job.reviewRead.again || (job.reread && job.fit !== undefined))) throw usage(`rank of ${op.key} needs the rev that J read --file gave: its posting or their words changed since a read.`);
     // A job with work of its own on file is never a `no`: the person decides.
     // A form that waited before the update is not dropped by a new read: the person decides.
-    const action = job.before && ['skip', 'show'].includes(op.action) ? 'prepare' : op.action;
+    // A saved hiring post stays in the list too.
+    const action = job.before && ['skip', 'show'].includes(op.action) ? 'prepare' : job.lead && op.action === 'skip' ? 'show' : op.action;
     const mark = action === 'skip' && !(job.form || job.answers || job.ok) ? 'no' : op.fit >= FIT ? 'fit' : 'possible';
     const office = op.office?.trim() || null;
     // What is on the form was written for one office: another one sends it back to the writer, and the yes for it ends.

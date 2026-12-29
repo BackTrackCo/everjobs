@@ -94,7 +94,7 @@ test('J older prints the old settings as data, read anew each time', () => {
   assert.deepEqual(r.answers, [{ q: 'notice', answer: 'Two weeks' }, { q: 'level', answer: 'Junior', firstOption: true }, { q: 'met before', answer: 'No', perJob: true, givenFor: 'Company 1' }]);
   assert.deepEqual(r.writing, [path.join(h.own.TENJIN_SKILLS_DIR, 'writing/rules.md')]);
   assert.deepEqual(r.counts, { jobs: 2, sent: 1, mayHaveBeenSent: 1, waitingForms: 0, unreadableRecords: 1, unreadableFiles: [] });
-  assert.deepEqual(r.notMoved, { leads: 2, scheduledSearch: true });
+  assert.deepEqual(r.notMoved, { scheduledSearch: true });
   assert.deepEqual([r.widest.send, r.widest.paid], ['on my own', { on: ['searches'] }]);
   assert.equal(r.resume, undefined);
   h.put('prefs.json', { note: 'Changed.' });
@@ -250,7 +250,7 @@ test('the note comes with --done, J told ends it, and a second --done changes no
   assert.equal(h.check({}).ok, true);
   const [note, ...more] = h.must('status').notes;
   assert.equal(more.length, 0);
-  assert.deepEqual([note.counts.jobs, note.counts.sent, note.notMoved.leads, note.notMoved.resume, note.why], [1, 1, 1, 'missing', []]);
+  assert.deepEqual([note.counts.jobs, note.counts.sent, note.notMoved.resume, note.why], [1, 1, 'missing', []]);
   assert.equal(h.must('older', '--done').older, 'done');
   const told = h.must('told', note.id); // closes the note, so it hands out all of it
   assert.deepEqual(told.note, note);
@@ -594,4 +594,27 @@ test('a reader that now says skip does not drop a form that waited', () => {
   const [read] = h.must('read', '--file', call.file).jobs;
   h.must('score', h.file([{ op: 'rank', key: read.key, rev: read.rev, action: 'skip', fit: 40, line: 'x' }]));
   assert.equal(h.stored().jobs[url(1)].action, 'prepare');
+});
+
+// The hiring posts that waited for a message were a list of their own. They come over as jobs, and none is lost to a new read.
+const lead = (n, more = {}) => ({ url: `hn:${n}`, key: `hn:${n}`, source: 'hn', channel: 'email', author: 'poster', email: `jobs${n}@hire${n}.example`, employer: `Hire ${n}`, role: 'Backend Engineer', place: 'Toronto', excerpt: `Hire ${n} is hiring.`, postText: `Hire ${n} is hiring a backend engineer. Write to jobs${n}@hire${n}.example.`, status: 'new', foundAt: AT, intro: null, joinedJob: null, ...more });
+test('saved hiring posts come over, with their drafts, and can be emailed', () => {
+  const intro = { channel: 'email', subject: 'Go work', text: 'Hi, I build billing services in Go.' };
+  const h = old({ st: state({ leads: [lead(1, { intro }), lead(2, { employer: '', author: 'ada', status: 'new' }), lead(3, { status: 'not_interested' }), lead(4, { joinedJob: url(9) })] }) });
+  h.move();
+  const moved = h.state().jobs;
+  assert.deepEqual(Object.keys(moved).sort(), ['hn:1', 'hn:2', 'hn:3']);
+  assert.deepEqual([moved['hn:1'].company, moved['hn:1'].title, moved['hn:2'].company, Boolean(moved['hn:3'].left)], ['Hire 1', 'Backend Engineer', 'ada, employer not named', true]);
+  const older = h.must('older');
+  assert.deepEqual(older.leads.map((l) => [l.key, l.draft?.text]), [['hn:1', intro.text]]);
+  const note = h.check({}).note;
+  assert.ok(note.tell.some((t) => /hiring posts/.test(t)), JSON.stringify(note.tell));
+  assert.equal(note.notMoved.leads, undefined);
+  h.must('read', '--person', h.file({ role: 'Backend Engineer', roleWords: [], remote: true, freelance: null, places: [], facts: {} }));
+  const call = h.must('read').calls.flat().find((c) => c.kind === 'slice');
+  const jobs = h.must('read', '--file', call.file).jobs;
+  h.must('score', h.file(jobs.map((j) => ({ op: 'rank', key: j.key, rev: j.rev, action: 'skip', fit: 20, line: 'x' }))));
+  assert.deepEqual(['hn:1', 'hn:2'].map((k) => h.state().jobs[k].action), ['show', 'show']);
+  h.must('next', 'hn:1'); // their pick, as for every job that is only shown
+  assert.equal(h.must('form', 'hn:1', '--email', 'jobs1@hire1.example').ok, true);
 });
