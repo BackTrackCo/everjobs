@@ -38,4 +38,4 @@ Write in the person's voice, warm and direct, to the question and its limit. Giv
 - No em dashes, no links, no praise of the company, no "passionate", "excited" or "perfect fit". No line that only says that they match.
 - A cover letter: 100 to 150 words, no header.
 
-Return for each job its key and `next` from the last output, nothing else.
+Return for each job its key, `next` from the last output and a short detail, nothing else.
