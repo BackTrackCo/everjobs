@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, fixture } from './helpers/env.mjs';
 import { boardTarget, fetchBoard, parseBoardUrl, samePosting } from '../../skills/everjobs-start/scripts/lib/boards.mjs';
+import { jobMatches, parseWords } from '../../skills/everjobs-start/scripts/lib/boardsearch.mjs';
+import { mergeJobs } from '../../skills/everjobs-start/scripts/lib/dedupe.mjs';
 import { guardedFetch } from '../../skills/everjobs-start/scripts/lib/net.mjs';
 import { SYSTEMS, inTurn, resetSystems } from '../../skills/everjobs-start/scripts/lib/systems/index.mjs';
 import teamtailor from '../../skills/everjobs-start/scripts/lib/systems/teamtailor.mjs';
@@ -30,6 +32,27 @@ test('a recorded answer of each system becomes stored jobs, and each job link na
     assert.ok(j.title && j.desc, ats);
     assert.deepEqual([parseBoardUrl(j.url).jobId, boardTarget([{ url: j.url }]).token], [j.sourceId, token], ats);
   }
+});
+
+// Workable sends one entry for each place of a job, under one shortcode.
+const entry = (city, region, country) => ({ title: 'Product Designer', shortcode: '5E494FB5A4', telecommuting: true, description: '<p>Design.</p>', city, state: region, country, locations: [{ city, region, country, hidden: false }] });
+const PLACES = [entry('London', 'England', 'United Kingdom'), entry('', '', 'United States'), entry('', '', 'Germany')];
+
+test('a Workable job in several places is one job that a search finds by each of them', async () => {
+  const { jobs } = await read('workable', 'acme', async () => answer({ name: 'Acme', jobs: PLACES }));
+  assert.deepEqual(jobs.map((j) => j.rawLocation), ['London, England, United Kingdom | Germany | United States | Remote']);
+  for (const box of [{ place: ['london'] }, { place: ['germany'] }, { place: ['austin'], country: ['US'] }]) assert.equal(jobMatches(jobs[0], parseWords({ title: ['designer'], ...box })), true, JSON.stringify(box));
+  assert.equal(jobMatches(jobs[0], parseWords({ title: ['designer'], place: ['austin'], country: ['CA'] })), false);
+});
+
+test('the next read of an unchanged Workable job in several places keeps its review, in any order of the entries', async () => {
+  const state = { jobs: {} };
+  const sweepOf = async (list) => mergeJobs(state, (await read('workable', 'acme', async () => answer({ name: 'Acme', jobs: list }))).jobs, new Date().toISOString());
+  await sweepOf(PLACES);
+  const [job] = Object.values(state.jobs);
+  Object.assign(job, { status: 'reviewed', reviewedHash: job.hash });
+  await sweepOf([...PLACES].reverse());
+  assert.deepEqual([Object.keys(state.jobs).length, job.hash === job.reviewedHash, job.reviewAgain], [1, true, undefined]);
 });
 
 test('pay that a system gives as fields is kept', async () => {

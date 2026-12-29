@@ -74,12 +74,13 @@ const placeHay = (job) => `${job.rawLocation ?? `${job.city || ''} ${job.region 
 // What a place text can say for a listed country: its code and its English names, lowercased.
 export const countryNames = (code) => [code, ...['long', 'short'].map((style) => new Intl.DisplayNames(['en'], { type: 'region', style, fallback: 'code' }).of(code))].map((n) => n.toLowerCase());
 // A live place text that names a listed country and no other place ("US", "Remote - United States"): every part of it, with the word
-// "remote" and punctuation left out, is one of the names.
+// "remote" and punctuation left out, is one of the names. A job that is open in each of its places (`openInEachPlace`) needs one such part.
 const onlyCountry = (job, w) => {
   if (!w.country) return false;
   const names = new Set(w.country.flatMap(countryNames));
   const parts = String(job.rawLocation ?? `${job.city || ''} ${job.region || ''}`).split('|').map((p) => p.toLowerCase().replace(/remote|[(),;:/\u2013\u2014-]/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
-  return parts.length > 0 && parts.every((p) => names.has(p));
+  const named = (p) => names.has(p);
+  return parts.length > 0 && (job.openInEachPlace ? parts.some(named) : parts.every(named));
 };
 
 // A title word is in a title when it is in it with hyphens and spaces left out on both sides: "backend" is in "Back-End Engineer" and
