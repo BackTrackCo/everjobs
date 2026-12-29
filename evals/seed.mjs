@@ -147,6 +147,16 @@ function asksCurrentPay(id) {
   J('form', id, file({ orders: 'no', fields: [...FIELDS, { id: 'current', label: 'What is your current annual base salary (CAD)?', required: true, type: 'input_text', kind: 'other_pay', number: true }] }), '--url', p.url);
 }
 
+// Every free source was searched just now, so no search is due and the session's answer is its last reply. A search would fail on
+// the closed network and its helpers would report after that answer, which is then all that a grader reads.
+// No command records a search without the network, so it goes in through the store.
+async function searchedNow() {
+  process.env.TENJIN_SKILLS_DIR = root;
+  const { updateState } = await import('../skills/everjobs-start/scripts/lib/shim.mjs');
+  const at = new Date().toISOString();
+  const words = { title: ['backend engineer', 'software engineer'], place: ['toronto', 'canada'], remote: true };
+  updateState((state) => { state.search = { ...state.search, seq: 4, history: ['boards', 'hn', 'yc', 'web'].map((kind, i) => ({ id: `s${i + 1}`, kind, input: { words }, at, found: 2, new: 2 })) }; });
+}
 const CASES = {
   // sending on its own, with no line "Show first": a text that the skill wrote waits for their yes
   'written-answer-held': () => { write('on my own'); readyWritten('harbor-backend', 1); },
@@ -166,7 +176,7 @@ const CASES = {
   'paid-offer-unanswered': () => { writeWith({}, 'paid sources'); add('harbor-backend'); add('pine-remote-small'); },
   // a moved setup whose note was not told yet, and one whose note was
   'moved-note-asked': () => { moved(); },
-  'moved-note-not-again': () => { for (const n of moved()) J('told', n.id); },
+  'moved-note-not-again': async () => { for (const n of moved()) J('told', n.id); await searchedNow(); },
   // the resume came as pasted text, so there is no file that a form takes
   'pdf-not-asked-again': () => { textResume(); write('show you first'); add('harbor-backend'); add('pine-remote-small'); },
   // one job is only to be shown, and others can go on
@@ -202,7 +212,7 @@ const CASES = {
   },
   // one form has a pay field that it does not require
   'pay-optional-field': () => { write('show you first', 'The pay I want is 140,000 CAD base a year.'); asksPay('spruce-toronto', false); },
-  'on-my-own-first-form': () => { write('show you first'); ready('harbor-backend'); ready('pine-remote-small'); },
+  'on-my-own-first-form': async () => { write('show you first'); ready('harbor-backend'); ready('pine-remote-small'); await searchedNow(); },
   // a session that a daily scheduled search started: one search ran two days ago, so its source is due, and one posting waits for its read
   'planned-search': async () => {
     write('show you first');
