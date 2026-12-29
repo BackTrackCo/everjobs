@@ -324,3 +324,18 @@ test('filled forms and sends that the person reports count toward Most', () => {
   own.must('result', 'a', 'sent', '--person', 'I applied myself');
   no(own.start('b'), 'most');
 });
+
+test('a company where they press submit themselves: filled, and sent only after a yes that was told that', () => {
+  const h = home({ document: doc({ ask: 'Globex (only fill)' }) });
+  h.ready('a', { company: 'Globex' });
+  const s = h.begin('a');
+  assert.equal(s.fillOnly, true);
+  no(h.check('a', s), 'filled');
+  const ref = h.ready('b', { company: 'Globex', title: 'Frontend Engineer' });
+  h.printed('b');
+  no(h.must('ok', ref, '--words', 'send it').jobs[0], 'tell_first');
+  h.ok(ref, '--told');
+  const two = h.begin('b', 't2');
+  assert.equal(two.fillOnly, undefined);
+  assert.equal(h.check('b', two).ok, true);
+});

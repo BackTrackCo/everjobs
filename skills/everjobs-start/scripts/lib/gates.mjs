@@ -98,6 +98,13 @@ export function end(state, job, { outcome, words = '', kind = null, by = 'skill'
 // What needs a "send it" from the person, tied to the exact answers they saw.
 // The company where they wait for a referral: an entry of "Ask first" that says so, under its name or a near one.
 export const referralOf = (job, block) => (block.askFirst || []).find((e) => e.referral && (companyMatch(e, job) || mayBeSame(e.name, job.company)));
+const ownSubmit = (e) => `you said that for ${e.name} I only fill the form and you press submit`;
+// Is this job only filled? With "you press submit", or for a company where they say so, until a yes that was told that.
+export function fillsOnly(job, block) {
+  if (block.send === 'you press submit') return true;
+  const own = (block.askFirst || []).find((e) => e.fill && companyMatch(e, job));
+  return Boolean(own) && !(yes(job) && job.ok.told.includes(ownSubmit(own)));
+}
 export function needsYes(job, { block, log, now, wants, yesWants }) {
   const why = [];
   const shown = [];
@@ -111,7 +118,7 @@ export function needsYes(job, { block, log, now, wants, yesWants }) {
   }
   if (job.answers?.showFirst) shown.push(`you said: "${job.answers.showFirst}"`);
   const first = block.askFirst.find((e) => companyMatch(e, job)) || referralOf(job, block);
-  if (first) why.push(`"Ask first" names ${first.name}`);
+  if (first) why.push(first.fill ? ownSubmit(first) : `"Ask first" names ${first.name}`);
   const like = block.never.find((e) => companyMatch(e, job) === 'like');
   if (like) why.push(`the name looks like ${like.name}, which is under "Never"`);
   if (holdsOf(job).length) why.push(holdsOf(job).join('; '));
@@ -171,7 +178,7 @@ export function mayGo(state, job, ctx, step = null) {
   if (gone.length) return no('words_gone', 'Answers rest on words that are no longer in their source. Write them again.', { words: gone });
   if ((job.answers.items.some((x) => ['written', 'letter'].includes(x.by)) && job.answers.resume !== (resume?.sha ?? null)) || (job.answers.items.some((x) => x.by === 'resume') && !(resume && shaFile(resumeFile(resume)) === resume.sha))) return no('resume_changed', 'The resume changed after these answers were written. Hand the answers in again.');
   // Nothing goes out in this mode: a step never gets an ok, and a start needs no yes.
-  if (block.send === 'you press submit' && (step || wantsForm(job))) {
+  if (fillsOnly(job, block) && (step || wantsForm(job))) {
     if (step) return no('you_press_submit', 'The person presses submit. Do not click it.');
     const { shown, why } = needsYes(job, ctx);
     // A file that is attached can go up at once, so a name near one under "Never" is asked about here too.

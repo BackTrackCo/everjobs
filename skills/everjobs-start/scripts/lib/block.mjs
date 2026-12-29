@@ -37,7 +37,7 @@ function companies(text) {
     if (name === undefined || !name.trim()) return null;
     const n = name.trim();
     const sites = inside.split(/[\s,;]+/).concat(isSite(n) ? [n] : []).filter(isSite).map((s) => s.toLowerCase().replace(/^www\./, ''));
-    return !isSite(n) && onlyLegalForm(n) ? null : { name: n, sites, ...(/\breferral\b/i.test(inside) ? { referral: true } : {}) };
+    return !isSite(n) && onlyLegalForm(n) ? null : { name: n, sites, ...(/\breferral\b/i.test(inside) ? { referral: true } : {}), ...(/\b(only fill|fill only)\b/i.test(inside) ? { fill: true } : {}) };
   });
   return out.includes(null) ? null : out;
 }

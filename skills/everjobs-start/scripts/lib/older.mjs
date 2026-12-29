@@ -214,8 +214,8 @@ function exclusions(rules, profile) {
   const named = (effect) => rules.filter((r) => r.effect === effect).map((r) => guard(r.value)).filter((g) => str(g.name));
   const each = (g) => { const sites = [].concat(g.domains ?? g.domain ?? []).map(siteOf).filter(Boolean); return [g.name, ...list(g.aliases)].filter(str).map((name, i) => ({ name, sites: i ? [] : sites })); };
   const excluded = list(obj(profile.unattended).excludeCompanies).filter(str).map((name) => ({ name }));
-  const held = (guards) => guards.flatMap(each).map((e) => ({ name: e.name, sites: e.sites.filter(isSite) }));
-  return { never: held([...named('exclude_company'), ...excluded]), fill: held(named('fill_only').filter((g) => g.name !== 'all')) };
+  const held = (guards, more = {}) => guards.flatMap(each).map((e) => ({ name: e.name, sites: e.sites.filter(isSite), ...more }));
+  return { never: held([...named('exclude_company'), ...excluded]), fill: held(named('fill_only').filter((g) => g.name !== 'all'), { fill: true }) };
 }
 
 // ---- the widest that the old setup allowed ----
@@ -247,7 +247,7 @@ function aloneText(state, profile, off) {
     obj(state.consent).email && `Emails could go out while you were away${typeof floor === 'number' ? ` from a score of ${floor}` : ''}. Now I show you each one until you say that emails go out too.`].filter(Boolean).join(' ');
 }
 // What the person has to hear after the move, for their note.
-const changes = (forms, leads, wake) => ['Your saved jobs came over and are read and scored again.', ...(wake ? ['Your search still runs by itself while a session is open.'] : []), ...(leads ? [`Your saved hiring posts came over as jobs: ${leads}.`] : []), ...(forms ? [`Forms that waited for you: ${forms}. Their answers came over, and the forms are read again from their pages. A yes that you gave holds when a form still takes the same answers.`] : []), 'One thing is gone: the paid writer.'];
+const changes = (forms, leads, wake, own = []) => [...(own.length ? [`Companies where you press submit yourself stay so: ${own.join(', ')}.`] : []), 'Your saved jobs came over and are read and scored again.', ...(wake ? ['Your search still runs by itself while a session is open.'] : []), ...(leads ? [`Your saved hiring posts came over as jobs: ${leads}.`] : []), ...(forms ? [`Forms that waited for you: ${forms}. Their answers came over, and the forms are read again from their pages. A yes that you gave holds when a form still takes the same answers.`] : []), 'One thing is gone: the paid writer.'];
 const NOW = { 'on my own': 'I still send on my own', paused: 'Sending is paused', 'you press submit': 'I fill the forms and you press submit', 'show you first': 'I show you each form until you tell me to send on my own' }; // by the line "Send" of the document
 const fillsAll = (rules) => rules.some((r) => r.effect === 'fill_only' && (r.value === true || r.value === 'all'));
 function widest({ bad, state, profile, rules, lessons }) {
@@ -399,13 +399,13 @@ function wider(block, was) {
   if (unsaid.length && ['on my own', 'paused'].includes(block.send)) out.push(`The words below the block do not say their own limits for sending alone: ${unsaid.join(', ')}.`);
   // A name that no line can hold passes when it stands in the words and nothing goes out on its own.
   // A referral that they wait for stands as one, or the company is under "Never".
-  const named = (entries, { name, referral }) => (onlyLegalForm(name) ? !block.send.startsWith('on my own') && hasWords(text, name.toLowerCase())
-    : entries.some((e) => (!referral || e.referral || block.never.includes(e)) && companyMatch(e, { company: name }) === 'same'));
+  const named = (entries, { name, referral, fill }) => (onlyLegalForm(name) ? !block.send.startsWith('on my own') && hasWords(text, name.toLowerCase())
+    : entries.some((e) => (!referral || e.referral || block.never.includes(e)) && (!fill || e.fill || block.never.includes(e) || block.send === 'you press submit') && companyMatch(e, { company: name }) === 'same'));
   const sited = (entries, sites) => sites.every((d) => entries.some((e) => e.sites.some((s) => d === s || d.endsWith(`.${s}`))));
   for (const [line, names, entries] of [['Never', was.never, block.never], ['Ask first', was.askFirst, [...block.never, ...block.askFirst]]]) {
     const lost = names.filter((e) => !(named(entries, e) && sited(entries, e.sites)));
     if (!lost.length) continue;
-    out.push(`"${line}" does not hold: ${lost.map((e) => (e.sites.length ? `${e.name} (${e.sites.join(', ')})` : e.name)).join('; ')}.`);
+    out.push(`"${line}" does not hold: ${lost.map((e) => { const inside = [...e.sites, ...(e.fill ? ['only fill'] : [])]; return inside.length ? `${e.name} (${inside.join(', ')})` : e.name; }).join('; ')}.`);
     for (const e of lost.filter((x) => onlyLegalForm(x.name))) out.push(`No line can hold "${e.name}": write it below the block, and set "Send" to "${was.send === 'on my own' ? 'show you first' : was.send}".`);
   }
   return out;
@@ -426,7 +426,7 @@ function done() {
     const { counts, toWrite, notMoved, hiringPosts, wake } = hasOld() ? summary(all) : {}; // with the folder gone there is nothing to count
     // Asked here once, unless the document or their earlier answer has it already. A job there waits for them before it is sent.
     const ask = !block.askFirst.length && !obj(obj(all.profile).referralList).answeredAt;
-    const note = { id: newId(), at: new Date().toISOString(), counts, tell: changes(counts?.waitingForms, hiringPosts, wake), ...(ask ? { ask: 'Which companies do you know someone at who can refer you, or none? I ask you before I send there.' } : {}), why: [...was.why, ...(was.alone ? [`${was.alone} ${NOW[block.send]}.`] : [])], toWrite, notMoved: { ...notMoved, ...(was.noResume && !state.resume ? { resume: 'missing' } : {}) } };
+    const note = { id: newId(), at: new Date().toISOString(), counts, tell: changes(counts?.waitingForms, hiringPosts, wake, was.askFirst.filter((e) => e.fill).map((e) => e.name)), ...(ask ? { ask: 'Which companies do you know someone at who can refer you, or none? I ask you before I send there.' } : {}), why: [...was.why, ...(was.alone ? [`${was.alone} ${NOW[block.send]}.`] : [])], toWrite, notMoved: { ...notMoved, ...(was.noResume && !state.resume ? { resume: 'missing' } : {}) } };
     (state.notes ||= []).push(note);
     delete state.older;
     return { ok: true, note };

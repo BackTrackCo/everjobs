@@ -10,7 +10,7 @@ import { changedSince, emailForm, labelKey, makeAnswers, makeForm, readBack, res
 import { contentHash } from './lib/content.mjs';
 import { listOptions } from './lib/boards.mjs';
 import { CLOSED_STOPS, setFound } from './lib/results.mjs';
-import { applyingOf, referralOf, blockError, end, look, mayGo, needsYes, OLD_BATCH, oldScore, outdated, periodStart, placesTaken, settle, takenIn, stageOf, STEP_MS, wantsNow, writeSend, yesNow } from './lib/gates.mjs';
+import { applyingOf, referralOf, blockError, end, look, mayGo, needsYes, OLD_BATCH, oldScore, outdated, periodStart, placesTaken, fillsOnly, settle, takenIn, stageOf, STEP_MS, wantsNow, writeSend, yesNow } from './lib/gates.mjs';
 import { findCommands } from './lib/find.mjs';
 import { help, OPTIONS } from './lib/help.mjs';
 import { moveOlder, oldBatch, oldCopy, olderCommand } from './lib/older.mjs';
@@ -252,7 +252,7 @@ const commands = {
       else if (need === 'form' && /^http:/i.test((j.form || {}).url || j.url)) wait('its link is not https'); // J form takes no such page
       else if (taken.has(companyKey(j))) wait('one form at a time for a company');
       else if (jobs.length >= max) wait('more');
-      else { taken.add(companyKey(j)); jobs.push({ ...line(j), url: (j.form || {}).url || j.url, ...(j.form && j.form.email ? { email: j.form.email } : {}), need, ...(block.ok && block.send === 'you press submit' ? { fillOnly: true } : {}), ...(j.form?.tab ? { tab: j.form.tab } : {}), ...(j.back ? { note: `${j.back.kind}: ${j.back.words}` } : {}) }); }
+      else { taken.add(companyKey(j)); jobs.push({ ...line(j), url: (j.form || {}).url || j.url, ...(j.form && j.form.email ? { email: j.form.email } : {}), need, ...(block.ok && fillsOnly(j, block) ? { fillOnly: true } : {}), ...(j.form?.tab ? { tab: j.form.tab } : {}), ...(j.back ? { note: `${j.back.kind}: ${j.back.words}` } : {}) }); }
     }
     const room = block.ok && block.most ? Math.max(0, block.most.n - takenIn(state, log, block.most, now) - out.filter((j) => !j.step.checkedAt).length) : null;
     const left = unread(state, block);

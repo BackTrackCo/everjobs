@@ -3,6 +3,7 @@
 1. `J older` prints old settings. `widest` is the most they allowed.
 2. Write them into the document or `template` in the person's words. Drop nothing, add nothing. What fits nowhere goes under "What fits me" as it stands. There too:
    - `widest.showFirst`: put the line `Show first: <them>` into the block. Code then holds such a form for their yes.
+   - `widest.askFirst` with `fill`: the line is `<company> (only fill)`, with its sites in the same brackets. They press submit there themselves.
    - `widest.askFirst` with `referral`: the line is `<company> (referral: <who>, pending)`, by `profile.referrals`. When they asked (`askedAt`), write under "My goal and pace" `Asked <who> about <company> on <date>.`, with their number of days when `rules` has `referral_delay_days`. A `draft` of the message goes into `tools/people.md`.
    - `widest.jobSites`: put the line `Job site listings: <it>` into the block. With `you apply`, give them each such job with its link in `siteLinks`, and do nothing on that site.
    - Each limit in `unattended` (`minScore`, `excludeLevels`, `hosts`): a line of its own that a job outside it is shown to them first. `emailMinScore` is one for emails alone: say so. Their search places are not such a limit.
