@@ -24,7 +24,7 @@ test('G74 demographic with words of the person', () => {
   const h = home({ document: doc({ text: 'I like small teams. Decline demographic questions.' }) });
   assert.equal(one(h, 'a', gender, { by: 'words', words: 'Decline demographic questions', value: 'I do not want to answer' }).next, 'fill');
   assert.equal(one(h, 'b', { ...gender, required: false }, null).next, 'fill');
-  assert.deepEqual(h.begin('b').leaveEmpty, ['Gender']);
+  assert.deepEqual(h.begin('b').leaveEmpty.map((x) => x.label), ['Gender']);
 });
 test('G75 required terms with no words: every such job waits with one question', () => {
   const h = home();
