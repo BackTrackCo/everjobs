@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Long forms are read whole: a long school list no longer hides the questions after it, and in a city or school box a suggestion gets clicked.
+- Long forms are read whole: a long school list no longer hides the questions after it, and in a city or school box a suggestion gets clicked. When a list does not hold your school, the form's own "Other" or "Not listed" is taken.
 - A form that is read again keeps the choices of a list it did not open again, so you are not asked for the same agreement twice.
 - `--help` and `-h` on any `J` command print its usage and change nothing: a command such as `start record --help` no longer saves a setup, and no state or update check is written.
 - The search guide now says that the free search keeps only jobs whose title contains one of its title entries as a whole.
