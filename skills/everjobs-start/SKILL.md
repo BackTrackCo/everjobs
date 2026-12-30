@@ -30,7 +30,7 @@ A line that code cannot read stops sending: repair it when their words are clear
 
 ## Finding
 
-Read `references/search.md` before the first search. `J list` has what was found, best first.
+Read `references/search.md` before the first search. `J list` has what was found, best first. Every saved job is in `~/.tenjin-skills/everjobs/state.json`, under `jobs`: for any other question about them, read it with a filter, it is too large to read whole. Change what is in `~/.tenjin-skills/` only through `J`, except the document.
 
 - When a search is done, show the best jobs once, up to the number a day, saved and new together: company, title, place, shown pay, link, why it fits, warnings, what a hold waits for (`alone` in `J list`), and how many more good ones are saved.
 - Search at a start when the last one in `J searches` is older than their pace. With `J wake` in "My goal and pace", start it at each start with Bash `run_in_background: true`. When it ends, search what is older than that pace and start it again, until they say otherwise. With them away: `references/wake.md`. Speak of jobs a day, never of rounds or waves.
