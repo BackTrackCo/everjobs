@@ -333,10 +333,20 @@ test('a pick hands out in its own order, one job for each company, and the list 
   for (const bad of [{}, { go: 'a' }, { first: ['a'] }, { hold: ['a'] }]) assert.equal(h.j('pick', h.file(bad)).why, 'usage', JSON.stringify(bad));
 });
 test('the best lines of J list carry their link, up to the number a day, and a sent job takes none of those places', () => {
-  const h = scored({ was: send(99), a: send(90), b: send(80), c: send(70) }, { most: '2 a day' });
+  const h = scored(Object.fromEntries([['was', send(99)], ...'abcdefghijklmnopqrstuv'.split('').map((k, i) => [k, send(90 - i)])]), { most: '8 a day' });
   h.must('result', 'was', 'sent', '--person', 'I applied');
-  const linked = h.must('list').jobs.filter((l) => l.includes('https://')).map(keyOf);
-  assert.deepEqual(linked, ['a', 'b']);
+  assert.deepEqual(h.must('list').jobs.filter((l) => l.includes('https://')).map(keyOf), [...'abcdefgh']);
+  h.write(doc({ most: '30 a day' }));
+  assert.equal(h.must('list').jobs.filter((l) => l.includes('https://')).length, 22); // no lower limit of the code's own
+});
+test('a first list that is shown a day late links all 6 that it can show, and each can be picked', () => {
+  const h = scored(Object.fromEntries('abcdefg'.split('').map((k, i) => [k, { fit: 90 - i, action: 'show' }])), { most: '20 now, then 5 a day' });
+  h.change((s) => { for (const j of Object.values(s.jobs)) j.addedAt = j.firstSeen = new Date(Date.now() - 86400e3).toISOString(); });
+  const list = h.must('list');
+  assert.equal(list.room, 5); // the number of a later day
+  const linked = list.jobs.filter((l) => l.includes('https://')).map(keyOf);
+  assert.deepEqual(linked, [...'abcdef']);
+  assert.deepEqual(pick(h, { asked: linked }).jobs.map((j) => j.key), linked);
 });
 test('J list keeps each job that was found, with its stage: a job that waits for a read, one to show, one to skip and a sent one', () => {
   const h = scored({ go: send(60), see: { fit: 75, action: 'show' }, no: { fit: 20, mark: 'no', action: 'skip' }, was: send(99) });

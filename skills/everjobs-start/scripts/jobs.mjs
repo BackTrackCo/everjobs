@@ -272,7 +272,7 @@ const commands = {
       const closest = held.slice(0, 10).map((j) => jobLine(j, `held: ${j.hold}`));
       const waiting = {};
       const rows = [];
-      let links = Math.min(ctx.block.most ? capOf(state, ctx.block.most, now) : 10, 20); // the best ones, which the person is shown, carry their link
+      let links = ctx.block.most ? Math.max(6, capOf(state, ctx.block.most, now)) : 10; // those a list shows carry their link: the number a day, and the first list takes 6 on any day
       for (const j of ranked) {
         const { why } = canGo(state, j, ctx);
         if (why && !j.step) waiting[why] = (waiting[why] || 0) + 1;
