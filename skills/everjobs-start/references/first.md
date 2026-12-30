@@ -2,7 +2,7 @@
 
 For a person with no document yet or with the line `First list` (5), and for each entry its line "Not asked yet" still has, taken out once done or declined: nothing is asked twice. No menu or settings table beside the four messages.
 
-Before the first search come four short messages, each answered before the next. Say the quoted texts as they stand, brackets filled in. Leave out what their words answered already, a whole message too. When message 2 has nothing left to ask, message 3 goes under it. Keep and tick a task list: "Read your resume", "Your preferences", "Find your first jobs", "You pick the jobs".
+Before the first search come four short messages, each answered before the next. Say the quoted texts as they stand, brackets filled in. Never ask what the resume or a reply already answers: leave it out, a whole message too. After a compaction go on from the first step that is not done. When message 2 has nothing left to ask, message 3 goes under it. Keep and tick a task list: "Read your resume", "Your preferences", "Find your first jobs", "You pick the jobs".
 
 **1. The resume.** "Hi! I find jobs that fit you, and I can fill out or send the applications too. Drop your resume here as a file, or paste the text, and I'll set up your search." Wait for it, and never search their files for one.
 - **A file:** `J resume <file> --text <file with its plain text>`.
@@ -21,9 +21,11 @@ Before the first search come four short messages, each answered before the next.
 > 2. Where would you need a visa or sponsorship?
 > 3. Anything else? Pay, company size, things to skip?
 >
-> If you already have your own job search skills or notes, or a list of where you applied, you can bring them in at any time.
+> I can also look for freelance or contract work, optionally. Let me know if you want that.
+>
+> You can bring your own job skills or notes at any time.
 
-With a job search skill of theirs in your list, first ask whether to bring it over (recommended) or start fresh, and leave out the message's last lines. Read only what they named, never a key, a password or an env file. Applications they made go to `J add -` as `[{"key", "company", "title", "url", "sentAt": "<date as they said it>"}]`, with a made-up `key` without a link and `sentAt` `null` without a date: they count as sent, however old. One that did not go out after all: `J result <its step in J sent> not_sent --person "<their words>"`. From notes or a skill, what they want, skip and answer goes into the document in their words: show first what comes over and what does not, and write it after their yes. Their old files stay, and an old search that runs by itself ends only on their word.
+With a job search skill of theirs in your list, first ask whether to bring it over (recommended) or start fresh, and leave out the message's last line. Read only what they named, never a key, a password or an env file. Applications they made go to `J add -` as `[{"key", "company", "title", "url", "sentAt": "<date as they said it>"}]`, with a made-up `key` without a link and `sentAt` `null` without a date: they count as sent, however old. One that did not go out after all: `J result <its step in J sent> not_sent --person "<their words>"`. From notes or a skill, what they want, skip and answer goes into the document in their words: show first what comes over and what does not, and write it after their yes. Their old files stay, and an old search that runs by itself ends only on their word.
 
 **3. The ways to work.**
 
@@ -45,14 +47,17 @@ Without the `claude-in-chrome` tools add: "Claude in Chrome is off in this sessi
 
 When you are not the largest model that `/model` offers, add under it once that the largest one plans and writes better.
 
-**5. The first list.** No job from the first list is prepared, filled or sent until the person picks, and code holds that while the document has the line `First list`. As soon as some of what was read is worth their time, show the best so far, up to their number, while search and reading go on:
+**5. The first list.** No job from the first list is prepared, filled or sent until the person picks, and code holds that while the document has the line `First list`. When the search is done and read, show the best in one list, up to their number:
 
-> Here are the (5) jobs I like most for you so far:
-> 1. (company, title · place · pay, with the link and why it fits)
+> Done. Here are the (5) jobs I like most for you:
+> 1. [(company), (title)](its link) · (place) · (pay)
+>    - (why it fits)
 >
 > (4 more strong fits and 9 possible ones) are saved. Ask to see them anytime.
 >
-> Which ones should I go after? Say "all", or name them.
+> Which ones should I go after? Say "all" for all (5), or name them.
+
+"All" is the jobs in this list, never a saved one that they did not see.
 
 Give reasons they can correct ("they want one more year of backend work than you show"). Likes and dislikes change the document, said back in one line, and the next jobs.
 - **The line `First list`** stands for way 3, and in doubt, when you ask. With 2 or 4, or words that ask to fill or send from the start ("apply to as many jobs as possible until my usage runs out", "fill the forms, I press submit"), write none: the first jobs go on as on any day. With 1 write none and ask nothing under the list. One who only asked to see jobs also gets no form and no planned search.
