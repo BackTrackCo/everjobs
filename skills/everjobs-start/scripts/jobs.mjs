@@ -300,11 +300,22 @@ const commands = {
     const skipped = [];
     const skip = (key, why) => { skipped.push({ key, why }); return null; };
     const known = (key) => (Object.hasOwn(state.jobs, key) ? state.jobs[key] : skip(key, 'there is no such job'));
-    const shutPicks = [...new Set([...asked, ...go])].filter((k) => Object.hasOwn(state.jobs, k) && isShut(state.jobs[k])).map((k) => state.jobs[k]);
-    const open = (key) => !shutPicks.some((j) => j.key === key);
-    const closed = shutPicks.length ? { closed: shutPicks.map((j) => ({ ...line(j), why: j.stop.words })), say: `${shutPicks.map((j) => `I skipped ${short(j.title)} at ${short(j.company)}, which is closed: ${j.stop.words}.`).join(' ')} Say "try it anyway" to keep one (J ok <key> --again).` } : {};
+    // Their pick stands, also for a job that the check dropped or that was set aside: only a closed job and one already applied to are refused.
+    const shutPicks = [], applied = [];
+    for (const j of [...new Set([...asked, ...go])].filter((k) => Object.hasOwn(state.jobs, k)).map((k) => state.jobs[k])) {
+      if (isShut(j)) shutPicks.push(j);
+      else if (asked.includes(j.key) && j.end && ['sent', 'unknown'].includes(j.end.outcome)) applied.push(j);
+    }
+    const open = (key) => ![...shutPicks, ...applied].some((j) => j.key === key);
+    const what = (j) => `I skipped ${short(j.title)} at ${short(j.company)}`;
+    const says = [
+      ...shutPicks.map((j) => `${what(j)}, which is closed: ${j.stop.words}.`),
+      ...(shutPicks.length ? ['Say "try it anyway" to keep one (J ok <key> --again).'] : []),
+      ...applied.map((j) => `${what(j)}: ${j.end.outcome === 'sent' ? 'you applied already' : 'nobody can tell if an application went out already'}.`),
+    ];
+    const refused = { ...(shutPicks.length ? { closed: shutPicks.map((j) => ({ ...line(j), why: j.stop.words })) } : {}), ...(applied.length ? { applied: applied.map(line) } : {}), ...(says.length ? { say: says.join(' ') } : {}) };
     const named = []; // their word first: it lets a form be written for a job to show or to skip, and ends a hold
-    for (const key of asked.filter(open)) { const j = known(key); if (j) { j.kept = true; delete j.hold; named.push(key); } }
+    for (const key of asked.filter(open)) { const j = known(key); if (j) { j.kept = true; delete j.hold; delete j.left; named.push(key); } }
     let held = 0;
     for (const [key, why] of Object.entries(hold)) {
       const j = known(key);
@@ -327,13 +338,13 @@ const commands = {
       else if (size > MANY) notPrinted++;
       else if (taken.has(companyKey(j))) wait(key, 'one form at a time for a company');
       else {
-        const entry = { ...line(j), url: (j.form || {}).url || j.url, ...(j.form && j.form.email ? { email: j.form.email } : {}), need, ...(ctx.block.ok && fillsOnly(j, ctx.block) ? { fillOnly: true } : {}), ...(j.form?.tab ? { tab: j.form.tab } : {}), ...(j.back ? { note: `${j.back.kind}: ${j.back.words}` } : {}) };
+        const entry = { ...line(j), url: (j.form || {}).url || j.url, ...(j.form && j.form.email ? { email: j.form.email } : {}), need, ...(j.kept ? { picked: true } : {}), ...(ctx.block.ok && fillsOnly(j, ctx.block) ? { fillOnly: true } : {}), ...(j.form?.tab ? { tab: j.form.tab } : {}), ...(j.back ? { note: `${j.back.kind}: ${j.back.words}` } : {}) };
         size += Buffer.byteLength(JSON.stringify(entry, null, 1));
         if (size > MANY) notPrinted++;
         else { taken.add(companyKey(j)); j.givenAt = iso(now); jobs.push(entry); }
       }
     }
-    return { ok: true, ...closed, ...around(state, now, ctx), jobs, ...(later.length ? { later } : {}), ...(notPrinted ? { notPrinted } : {}), ...(skipped.length ? { skipped } : {}), held };
+    return { ok: true, ...refused, ...around(state, now, ctx), jobs, ...(later.length ? { later } : {}), ...(notPrinted ? { notPrinted } : {}), ...(skipped.length ? { skipped } : {}), held };
   }); },
 
   // A yes counts only for answers that this printed (J ok). Code knows what was printed, not what the person read. The writer's own look
