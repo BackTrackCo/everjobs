@@ -196,3 +196,21 @@ test('jobs stored through the real paths (a box sweep, a paid listing, a --slice
   assert.deepEqual([...filed].sort(), waiting, 'each waiting job is in exactly one slice file');
   assert.equal(printed.items.filter((i) => i.reason === 'new_job').length, 0);
 });
+
+// ---- the round's size ----------------------------------------------------------------------------------------------------------------
+test('a round is planned the same whatever the person\'s number is and however many good jobs are saved', async () => {
+  const work = await import(`${S}work.mjs`);
+  const at = new Date(NOW).toISOString();
+  const round = (saved, number) => {
+    const s = store.emptyState();
+    s.start = { firstAt: at };
+    for (let i = 0; i < saved; i++) { const key = `https://boards.greenhouse.io/acme/jobs/${i}`; s.jobs[key] = mkJob({ key, status: 'reviewed', mark: 'fit', fit: 90, action: 'prepare', firstSeen: at }); }
+    const overlay = number === undefined ? empty : { rules: [{ id: 'r', effect: 'period_max', value: number }], lessons: [] };
+    const { counts, ...facts } = ss.searchFacts(s, profile, NOW);
+    const item = work.buildWorkList(s, overlay, NOW, profile).items.find((i) => i.reason === 'search_due');
+    return { facts, offered: item && [item.title, item.gate, item.need, item.sizeFrom, item.rv] };
+  };
+  const first = round(0);
+  assert.ok(first.offered, 'the round is offered');
+  for (const [saved, number] of [[8, 5], [30, 5], [30, 20], [30, 'none']]) assert.deepEqual(round(saved, number), first, `${saved} saved, number ${number}`);
+});

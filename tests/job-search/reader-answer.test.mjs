@@ -358,15 +358,6 @@ test('a warning from the live page holds the form through every later read, also
   }
 });
 
-test('the jobs on hand for the number they asked for: one to see counts in the period that found it; one that is stopped, left alone or not for them does not', async () => {
-  const ss = await import('../../skills/everjobs-start/scripts/lib/searchstate.mjs');
-  const onHand = (over) => { const j = start('Backend roles.', { fit: 90, mark: 'fit', action: 'send', ...over }); return ss.fitWaiting({ ...store.loadState(), jobs: { [j.key]: job(j.key) } }, PROFILE); };
-  for (const action of ['send', 'prepare', 'show']) assert.equal(onHand({ action }), 1, action);
-  const before = { firstSeen: new Date(Date.now() - 40 * 86400000).toISOString() }; // found in an earlier period
-  assert.deepEqual(['send', 'prepare', 'show'].map((action) => onHand({ action, ...before })), [1, 1, 0]);
-  for (const over of [{ parked: { reasons: ['captcha'] } }, { left: { reason: 'nothing_new' } }, { action: 'skip' }]) assert.equal(onHand(over), 0, JSON.stringify(over));
-});
-
 test('a person who only wants to find jobs gets the list with links, and a picked job only opens its page: no form and no question', () => {
   const profile = { ...PROFILE, applyMode: 'open_only' };
   const url = 'https://boards.greenhouse.io/acme/jobs/7';

@@ -1,17 +1,17 @@
 # Search
 
-Goal: enough good jobs for this round, with no search wasted. You plan, finders search, slices judge. Code stores each job once, counts, and reads the boards. No search runs while an unattended apply batch is open.
+Goal: every good job the sources hold for this round, with no search wasted. You plan, finders search, slices judge. Code stores each job once, counts, and reads the boards. No search runs while an unattended apply batch is open.
 
 ## The round
 
 A round comes once each period, whatever already waits.
 
 1. Judge what already waits (Slices, below).
-2. Read `J search facts`: the note, the person, `need`, `history`, the paid tools with prices, what the free sources still hold. In `history`, `new` counts jobs, `posts` counts posts that went to the post review, and `fromPosts` the jobs made from them.
-3. Run a wave of finders, judge what they stored, and read the facts again. While `need.need` is above 0, run another.
-4. Stop when the need is met or the latest wave finds little new. End with `J search round --done [--waves <n>]`: until then the round counts as open, and the next wake goes on from `history`.
+2. Read `J search facts`: the note, the person, `history`, the paid tools with prices, what the free sources still hold. In `history`, `new` counts jobs, `posts` counts posts that went to the post review, and `fromPosts` the jobs made from them.
+3. Run a wave of finders, judge what they stored, and read the facts again.
+4. Run another wave until the latest one finds little new. End with `J search round --done [--waves <n>]`: until then the round counts as open, and the next wake goes on from `history`.
 
-`need.need` is their number for the round (`need.sizeFrom` says where it comes from) less the good jobs that already wait. With `sizeFrom: "all"` there is no number: plan wide, and stop when searches find nothing new.
+Plan each round from what the sources hold. The person's number says how many jobs they are brought, never how far to search: good jobs that already wait do not shorten a round.
 
 When the person is there, say one line per wave. The jobs come in the report, once.
 

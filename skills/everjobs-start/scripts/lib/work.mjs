@@ -9,7 +9,7 @@ import { openUrlOf } from './open.mjs';
 import { outdatedLine } from './prices.mjs';
 import { importMatcher, reviewStale, sha } from './dedupe.mjs';
 import { notForThem, verdictStale, wantsForm, wantsStale, wantsVersion } from './wants.mjs';
-import { needOf, roundOfPeriod } from './searchstate.mjs';
+import { roundOfPeriod } from './searchstate.mjs';
 import { canonical } from './overlay.mjs';
 import { cleanupStale, isActive, batchMode } from './batch.mjs';
 import { packGroups, postFacts, postTextOf } from './postinfo.mjs';
@@ -32,9 +32,9 @@ export const GATES = {
   fill_ready_email_code: 'Only the person can finish this application. Ask them to enter the verification code in the open Chrome tab and submit there only if still needed. Never ask for the code or submit it yourself. When they confirm it went through, run `J submitted <key>`. If the tab is gone and they confirm it did not go through, run `J stop <key> --kind email_code`.',
   fill_ready_referral: 'Filled and waiting, and the person waits for a referral at this company, so the skill does not submit it. They have two choices. Submit it themselves in the open tab and say so: `J submitted <key>`. Skip it: `J approve <key> --withdraw --skip "<reason>"`.',
   employer_page: 'The browser stopped at this job\'s own link, or it has none off the deny list. Helpers look for another page to apply on: start the printed `calls` (references/search.md, "Helpers").',
-  search_due: 'Paid sources are off or not ready: run the round of references/search.md for free, with no `J search paid`. Judge the jobs that wait (`J work --commit --groups`), read `J search facts`, send finders (`J boards sweep`, `J hn`, `J yc`, the web queries of `J search plan`, and `J freelance read` when they want freelance work), judge what they stored, and search again only while the need is above 0. End with `J search round --done`.',
+  search_due: 'Paid sources are off or not ready: run the round of references/search.md for free, with no `J search paid`. Judge the jobs that wait (`J work --commit --groups`), read `J search facts`, send finders (`J boards sweep`, `J hn`, `J yc`, the web queries of `J search plan`, and `J freelance read` when they want freelance work), judge what they stored, and search again until the latest wave finds little new. End with `J search round --done`.',
   search_due_freelance: 'Paid sources are off or not ready, and the person wants freelance and contract work only: run the round of references/search.md for free, with no `J search paid` and no sweep of company boards. Judge the jobs that wait (`J work --commit --groups`), send finders (`J freelance read`, the web queries of `J search plan`), and judge what they stored. End with `J search round --done`.',
-  search_plan: 'You plan this round (references/search.md). Judge the jobs that wait (`J work --commit --groups`), read `J search facts`, send a wave of finders, judge what they stored, and search again only while the need is above 0. End with `J search round --done`.',
+  search_plan: 'You plan this round (references/search.md). Judge the jobs that wait (`J work --commit --groups`), read `J search facts`, send a wave of finders, judge what they stored, and search again until the latest wave finds little new. End with `J search round --done`.',
   review_due: 'The posting or the person\'s wants changed after this job was judged. Judge it again: `J work --commit --groups`, then the printed `calls` (references/search.md, "Helpers").',
   post_review: 'Hiring posts that nobody has sorted yet. Helpers do it: start the printed `calls` (references/search.md, "Helpers").',
   contacts_requested: 'Find people to write to, each with a source link (references/contacts.md). Nobody found: `J leave contacts:<key> --reason none_found`.',
@@ -476,14 +476,13 @@ function workItems(state, overlay, now, profile, opts) {
   if (startAtOf(state) && !itemStillLeft(state, 'search', profile, now)) {
     const base = { key: 'search', reason: 'search_due', company: '', hint: tenjinHint(state, 'daily_search'), askTenjin: setupDue(state, { attended: opts.unattended !== true }), routed };
     // A round is offered once in each period of the search frequency, whatever is on hand.
-    const need = needOf(state, profile, overlay, now);
     const start = periodStart(now, frequencyOf(profile));
     const open = !roundOfPeriod(state, start);
     if (routed) {
       // With Tenjin you plan the round (`J search facts`).
       const hourOk = !(state.search || {}).rounds || !state.search.rounds.length || frequencyOf(profile) !== 'daily' || new Date(now).getHours() >= (profile.sweepHour ?? graph().sweep.defaultHour);
       if (profile.search && profile.search.role && !opts.unattendedOpen && open && hourOk) {
-        items.push({ ...base, title: 'Plan the search round', gate: GATES.search_plan, need: Number.isFinite(need.need) ? need.need : null, sizeFrom: need.sizeFrom, rv: `s:${start}:${need.need}` });
+        items.push({ ...base, title: 'Plan the search round', gate: GATES.search_plan, rv: `s:${start}` });
       }
     } else if (searchDue(state, profile, now, opts) && open) {
       const last = state.routed.lastSearchAt;
