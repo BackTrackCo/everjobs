@@ -44,3 +44,11 @@ test('the longest lists give way, so a long form arrives whole, and only the fra
   assert.ok(JSON.stringify({ fields, frames }).length <= 30000);
   assert.deepEqual(frames, [{ title: 'a puzzle', size: '300x40' }]);
 });
+
+test('words typed in a list that still stands open are no pick, and a picked value beside an input still shows', () => {
+  // As a select widget draws it: typed words take the place of the prompt, and a picked value stands beside the empty input.
+  const drawn = (id, held, typed = '', open = false) => h('div', {}, h('label', { for: id }, id), h('div', {}, h('div', {}, ...(held ? [h('div', {}, held)] : []),
+    h('div', {}, h('input', { id, type: 'text', role: 'combobox', 'aria-expanded': String(open), $: { value: typed } })))));
+  const { fields } = readForm(h('form', {}, drawn('school', null, 'Maple Code Bootcamp', true), drawn('degree', 'Bachelor'), drawn('lang', 'German', 'Fre', true), drawn('city', null, 'Toronto, Canada')));
+  assert.deepEqual(fields.map((f) => [f.id, f.shows, f.value]), [['school', '', ''], ['degree', 'Bachelor', undefined], ['lang', 'German', undefined], ['city', 'Toronto, Canada', undefined]]);
+});

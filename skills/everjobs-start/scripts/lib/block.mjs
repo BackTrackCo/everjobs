@@ -17,12 +17,12 @@ export const ALLOWED = {
 };
 const SHOW_FIRST = ['legal boxes', 'written answers']; // what goes out only after their yes, also with "on my own"
 const sendOf = (v) => (/^(show you first|you press submit|paused|on my own(, emails too)?)$/.test(v) ? { send: v } : null);
-export const perText = ({ n, per, every }) => (every > 1 ? `${n} every ${every} ${per}s` : `${n} ${per === 'hour' ? 'an' : 'a'} ${per}`);
+export const perText = ({ n, per, every, first }) => `${first === undefined ? '' : `${first} now, then `}${every > 1 ? `${n} every ${every} ${per}s` : `${n} ${per === 'hour' ? 'an' : 'a'} ${per}`}`;
 // The line "Job site listings" is about a job that has a page on a job site too, unless they chose the company's own page for it.
 export const onJobSite = (job, block, choice) => Boolean(block.jobSites === choice && job.siteLinks?.length && !job.viaEmployer);
 // The jobs that a form is written for.
 export const wantsForm = (job) => Boolean(job.ok || job.kept) || ['send', 'prepare'].includes(job.action);
-export const DEFAULTS = { send: 'show you first', most: { n: 5, per: 'day' }, paid: null, never: [], askFirst: [], pick: true, showFirst: ['written answers'] };
+export const DEFAULTS = { send: 'show you first', most: { n: 5, per: 'day', first: 20 }, paid: null, never: [], askFirst: [], pick: true, showFirst: ['written answers'] };
 
 const isSite = (s) => /^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(s);
 const hostPart = (s) => s.replace(/^https?:\/\//i, '').replace(/[/?#].*$/, ''); // a site may be written as a link
@@ -44,7 +44,7 @@ function companies(text) {
 }
 const READ = {
   Send: (v) => sendOf(v.toLowerCase()),
-  Most: (v) => { if (/^no number$/i.test(v)) return { most: null }; const m = /^(\d+) (?:a (day|week)|an (hour)|every ([1-9]\d*) (minute|hour|day)s)$/i.exec(v); return m && { most: { n: Number(m[1]), per: (m[2] || m[3] || m[5]).toLowerCase(), ...(Number(m[4]) > 1 ? { every: Number(m[4]) } : {}) } }; },
+  Most: (v) => { if (/^no number$/i.test(v)) return { most: null }; const m = /^(?:(\d+) now, then )?(\d+) (?:a (day|week)|an (hour)|every ([1-9]\d*) (minute|hour|day)s)$/i.exec(v); return m && { most: { n: Number(m[2]), per: (m[3] || m[4] || m[6]).toLowerCase(), ...(Number(m[5]) > 1 ? { every: Number(m[5]) } : {}), ...(m[1] ? { first: Number(m[1]) } : {}) } }; },
   Paid: (v) => ({ paid: /^(free only)?$/i.test(v) ? null : v }), // the person's words on paid work: handed on, never judged here
   Never: (v) => { const never = companies(v); return never && { never }; },
   'Ask first': (v) => { const askFirst = companies(v); return askFirst && { askFirst }; },

@@ -10,7 +10,7 @@ import { changedSince, emailForm, labelKey, makeAnswers, makeForm, readBack, res
 import { contentHash } from './lib/content.mjs';
 import { listOptions } from './lib/boards.mjs';
 import { boardCheck, CLOSED_STOPS, dropEnded, isShut, reopen, setFound, shut } from './lib/results.mjs';
-import { applyingOf, referralOf, blockError, end, holdsOf, look, mayGo, needsYes, OLD_BATCH, oldScore, outdated, periodStart, placesTaken, fillsOnly, settle, takenIn, stageOf, STEP_MS, wantsNow, writeSend, yesNow } from './lib/gates.mjs';
+import { applyingOf, referralOf, blockError, capOf, end, holdsOf, look, mayGo, needsYes, OLD_BATCH, oldScore, outdated, periodStart, placesTaken, fillsOnly, settle, takenIn, stageOf, STEP_MS, wantsNow, writeSend, yesNow } from './lib/gates.mjs';
 import { findCommands } from './lib/find.mjs';
 import { help, noCommand, OPTIONS } from './lib/help.mjs';
 import { moveOlder, oldBatch, oldCopy, olderCommand } from './lib/older.mjs';
@@ -78,7 +78,7 @@ function canGo(state, j, ctx) {
 const ago = (at, now) => { const min = Math.max(0, Math.round((now - Date.parse(at)) / 60000)); return min < 120 ? `${min} min ago` : `${Math.round(min / 60)} h ago`; };
 // What J list and J pick both say: the send mode, the places left and what still waits for a read.
 function around(state, now, { block, log }) {
-  const room = block.ok && block.most ? Math.max(0, block.most.n - takenIn(state, log, block.most, now) - Object.values(state.jobs).filter((j) => j.step && !j.step.checkedAt).length) : null;
+  const room = block.ok && block.most ? Math.max(0, capOf(state, block.most, now) - takenIn(state, log, block.most, now) - Object.values(state.jobs).filter((j) => j.step && !j.step.checkedAt).length) : null;
   const left = unread(state, block);
   return { ...(oldOpen ? { waits: OLD_BATCH } : {}), send: block.ok ? block.send : block.error ? 'stopped: do J older first' : 'stopped: the block cannot be read', ...(room === null ? {} : { room }), ...(left.jobs.length || left.posts.length ? { unread: { jobs: left.jobs.length, posts: left.posts.length } } : {}) };
 }
@@ -272,7 +272,7 @@ const commands = {
       const closest = held.slice(0, 10).map((j) => jobLine(j, `held: ${j.hold}`));
       const waiting = {};
       const rows = [];
-      let links = Math.min(ctx.block.most?.n ?? 10, 20); // the best ones, which the person is shown, carry their link
+      let links = Math.min(ctx.block.most ? capOf(state, ctx.block.most, now) : 10, 20); // the best ones, which the person is shown, carry their link
       for (const j of ranked) {
         const { why } = canGo(state, j, ctx);
         if (why && !j.step) waiting[why] = (waiting[why] || 0) + 1;

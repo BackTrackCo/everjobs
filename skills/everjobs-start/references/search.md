@@ -1,6 +1,6 @@
 # Plan a search
 
-You plan, helpers find and read. Read `J searches` first. A `tell` in it means their first search: hand it to helpers in the background and end the turn with that text as your reply, as it stands.
+You plan, helpers find and read. Read `J searches` first. A `tell` in it means their first search: say that text with every bracket filled from their document, never a bracket itself, and in that same turn hand the search to helpers in the background.
 
 **The aim:** the best fitting jobs of the day are shown that day, from a mix of sources. Read all that was found, also when enough jobs fit, and never drop a found job for its title without a read.
 
