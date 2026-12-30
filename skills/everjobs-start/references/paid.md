@@ -8,8 +8,8 @@ Free sources are enough to work with. The line `Paid` is the person's word, and 
 
 **1. One offer**, before the first search, with the question tool (several answers allowed) or as text when there is none:
 
-> **Paid extras:** The free search reads company job boards and web search. Want me to look in more places? You add money once, 5 USD or more, and nothing renews. Pick none to keep everything free.
-> 1. **More job sources (Recommended):** listings from job platforms, plus new "we're hiring" posts on social sites. I still apply on the company's own site. Most searches cost less than one US cent, so 20 a day come to 2 to 3 USD a month. Postings from companies' own career sites cost about 0.75 USD for 100, so a wide first search can use up a month's amount by itself.
+> **Paid extras:** The free search reads company job boards and web search. Want me to look in more places? You add money once, and nothing renews. Pick none to keep everything free.
+> 1. **More job sources (Recommended):** Listings from LinkedIn, Indeed and other job boards, plus new "we're hiring" posts on X and LinkedIn. I still apply on the company's own site. Most searches cost less than one US cent, so 20 a day come to 2 to 3 USD a month. Postings from companies' own career sites cost about 0.75 USD for 100, so a wide first search can use up a month's amount by itself.
 > 2. **Hiring managers:** who hires at the companies you like, with a message drafted for you to send. 1 to 3 US cents for each company.
 >
 > You can pick more than one, or none. The search starts as soon as you answer.

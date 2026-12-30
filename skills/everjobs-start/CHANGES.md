@@ -16,7 +16,7 @@ When you update:
 
 What is different:
 
-- What you want is one document in your own words. There are no settings cards and no consent card. Lines at its top (how to send, how many, who never, who to ask about) are checked by code before each send.
+- What you want is one document in your own words. There are no settings menus and no consent record: the first setup asks with question cards, and your answers go into the document. Lines at its top (how to send, how many, who never, who to ask about) are checked by code before each send.
 - The first time is four short messages. Then the best jobs are shown and you pick the ones it goes after, unless you ask it to fill or send from the start. The default is 5 jobs a day.
 - Setup asks nothing you already answered, and offers freelance or contract work, off unless you ask for it. The jobs come in one list when the search is done, each with its link and a short reason, and "all" means the jobs you see there.
 - A job you pick is made ready, also one that was set aside, and past your number a day. Sending keeps that number.
