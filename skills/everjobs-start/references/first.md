@@ -86,5 +86,5 @@ Give reasons they can correct ("they want one more year of backend work than you
 
 **8. Each once, when it matters:**
 - After the first application went out: the offer of `references/people.md`.
-- With your first text for them: "I wrote this answer myself. Send me something you wrote, and the next ones will sound like you." It goes under "How I write".
+- With your first text for them, say "I wrote this answer myself." and ask a card "Writing": "Would you like the writer to match your voice?", with "Paste some of my writing (Recommended)", "Use my resume", "Give a file" or "Skip". It goes under "How I write".
 - With the first ready forms, a card "Updates": "May I turn on updates for the everjobs plugin?", with "Yes, turn on updates" ("I turn on auto-update for the eververb catalog in your Claude Code settings.") or "No, keep them off" ("I leave updates off and do not ask again. You can turn them on later in /plugin, on the Marketplaces tab, under eververb."). On a yes set `"autoUpdate": true` on `eververb` under `extraKnownMarketplaces` in their Claude Code `settings.json`, and change nothing else. When it is not there or the permission check refuses, tell them where it is: `/plugin`, Marketplaces, eververb. Do not ask when it is already set.
