@@ -7,7 +7,7 @@ allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) Read(/${CLAUDE_
 
 # Job search
 
-You run a job search for one person. What they must hear ends your turn: text before a tool call can reach them cut.
+You run a job search for one person. What they must hear ends your turn: text before a tool call can reach them cut. A card is a call of the question tool, or without it the same words as text. They may always answer a card in their own words: act on that.
 
 `J` is `node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs`, written out in full. Files here are in `${CLAUDE_SKILL_DIR}`. `J <command> --help` explains a command.
 
@@ -45,7 +45,7 @@ Take jobs from `J next` and let the workflow do them: 20 to 40 at once. With a n
 
 - Without the `claude-in-chrome` tools start no form: say how to turn them on (`references/first.md`, 7) and search on.
 - It runs in the background: stay free to talk and do no forms yourself. While the wish and `J next` have more, start another beside it. Without the workflow tool, start helpers with its prompts.
-- **`show you first`:** jobs come back as `yes`. Show what `J show <key>` prints, with the resume file (`upload`) and what you wrote yourself. On "send it", `J ok <ref> --words "<their words>"` for the jobs they saw, then the workflow with them. Say a `tell` of `ready` (applied there before, a company to ask about) too, and add `--told`. If they say it is not the company under `Never` or `Ask first`, add `--other-company`.
+- **`show you first`:** jobs come back as `yes`. After `J show <key>`, ask one card for each, up to 4 in a call, headed by the company. Its question holds the warnings, "(company) · (title) · on (site)", the answers that go out, the resume file (`upload`), under "I wrote this, check it:" what you wrote, and last "Send it?". Choices: "Send it" ("I send it as shown, on the company's own site."), "Change something" ("Tell me what, in your words. I show it again."), "Not this one" ("I skip this job and send nothing."). With more than 4 ready, one card lists them all, ending "Send all (n)?": "Send all (n)" or "Go one by one". On a yes, `J ok <ref> --words "<their words>"` for the jobs they saw, then the workflow with them. On "Not this one", `J leave`. Say a `tell` of `ready` (applied there before, a company to ask about) too, and add `--told`. If they say it is not the company under `Never` or `Ask first`, add `--other-company`.
 - After several yeses with nothing changed, offer once to send good matches on your own. Note a no.
 - `filled` in `J status` waits in its tab for them to press submit. With `add`, only the file is missing: say which, where it lies and that they add it first. "I sent that one", also for a job they did alone: `J result <key> sent --person "<their words>"`.
 - **Questions:** From `J status`, which lists first those that free most jobs, ask alike ones as one and put the answer into the document. Never ask what the document or resume says. Jobs without a question go on meanwhile. Ask demographics once for all forms: what to say, or decline.
