@@ -59,6 +59,10 @@ export const NOTES = [
   { id: 13, lines: [
     'Once a day I now check that the boards of your saved jobs still list them, and I take a job out if it closed. If you picked it or I asked you about it, I tell you why, and you can ask me to try it anyway.',
   ] },
+  { id: 14, lines: [
+    'With no saved job count, I now bring you 5 jobs at the start and 5 each round, and each search looks as far as it can, however many are waiting. A number you saved, or your choice of no limit, stays in place.',
+    'I no longer stop at a first list for you to pick from. Jobs you did not pick then can come back. Nothing is sent without your yes unless you turned on sending automatically.',
+  ] },
 ];
 export const LATEST_NOTE = NOTES[NOTES.length - 1].id;
 export const NOTES_NEXT = 'Say this list in the chat first, as printed, then run J notes seen.';

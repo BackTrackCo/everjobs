@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { graph } from './graph.mjs';
 import { duplicateWithin } from './dedupe.mjs';
-import { holdsOf } from './store.mjs';
+import { heldByOldPick, holdsOf } from './store.mjs';
 import { verdictStale, wantsForm } from './wants.mjs';
 import { filledCheck, isFillOnly } from './fillonly.mjs';
 import { openUrlOf } from './open.mjs';
@@ -123,14 +123,14 @@ export const hasYes = (state, job) => Boolean(job.sheet) && (state.approvals[job
 export function yesNeeded(state, profile, job, overlay) {
   if (hasYes(state, job) || filledCheck(job) || (profile || {}).applyMode === 'open_only' || referralHeld(job, profile, overlay)) return false;
   if (isFillOnly(job, overlay, profile)) return guardNearMatch(job, overlay);
-  return !sendsAlone(state, profile) || (!verdictStale(job, profile) && needsYes(job, profile, overlay) !== null);
+  return !sendsAlone(state, profile) || heldByOldPick(state, job) || (!verdictStale(job, profile) && needsYes(job, profile, overlay) !== null);
 }
 // Why a form with no yes does not go out on its own now, or null. `taken`: the places of this period's number that are used.
 export function aloneFailure({ job, state, profile, overlay, now, taken }) {
   if (!sendsAlone(state, profile)) return 'no_recorded_yes';
   // Its posting or their words changed, or their old limits are not in the note yet (upkeep.mjs `old_limits`): it is read again first.
   if (profile.unattended || verdictStale(job, profile)) return 'review_due';
-  const why = needsYes(job, profile, overlay);
+  const why = heldByOldPick(state, job) ? 'not_a_send' : needsYes(job, profile, overlay);
   if (why) return why;
   const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
   return limit !== null && taken >= limit ? 'period_max' : null;

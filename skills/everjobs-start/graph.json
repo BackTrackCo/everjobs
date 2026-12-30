@@ -187,7 +187,7 @@
   "prepare": {"setSize": 8},
   "contacts": {"recommended": 5, "larger": 10},
   "search": {
-    "recommended": {"first": 20, "perRound": 5}, "larger": [{"first": 40, "perRound": 10}, {"first": 80, "perRound": 20}],
+    "recommended": {"first": 5, "perRound": 5}, "larger": [{"first": 40, "perRound": 10}, {"first": 80, "perRound": 20}],
     "harness": {"subagentsAtOnce": 20, "note": "a limit of the harness for all subagents of the session together, not a target"}
   },
   "rows": {

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- With no number of your own, you get 5 jobs at the start and 5 each round, and each search looks as far as it can, however many are waiting. The first jobs go on with no stop at a pick, and the report says how many more are saved. Nothing is sent without your yes unless you chose that. A number you saved stays.
 - A list on a form that still holds your typed words, with nothing picked, now reads as empty, so the form is not sent with that list blank.
 - A saved job is closed when its board no longer lists it or its application page says it is closed. Boards are read once a day, when the work list runs, and a board that is down removes nothing. A job that its board lists again comes back when a search or a pasted link finds it there, or the daily read does for one you picked or were asked about. You can also ask for it. The report names one you picked or were asked about, with the reason. A form that is being filled, or may be out, is left alone.
 - Long forms are read whole: a long school list no longer hides the questions after it, and in a city or school box a suggestion gets clicked. When a list does not hold your school, the form's own "Other" or "Not listed" is taken.

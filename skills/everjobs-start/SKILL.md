@@ -41,7 +41,7 @@ Keep preferences and consent in the main conversation. Plan the work and delegat
 
 | When | Guide |
 | --- | --- |
-| `J start status` lists something `missing`, the first pick waits, or the card after it is due | [setup](references/setup.md) |
+| `J start status` lists something `missing`, or the card after the first forms is due | [setup](references/setup.md) |
 | They want to import job skills or notes | [import](references/import.md) |
 | They set or change a preference | [preferences](references/preferences.md) |
 | An output has `ask: "money"` or `moneyAsk`, or they ask about paid extras | [money](references/money.md) |
@@ -61,7 +61,7 @@ On a request or a wake, run `J work --commit`. Add `--unattended` on a wake. Fol
 - Every item ends with its `J` command (`J ops`, `J ingest`, `J leave <key...> --reason <no_match|no_careers_page|sign_in|other_system|not_a_job|duplicate>`), or the watcher shows it again. Have the reader assess every stored job before you skip it, even if the title looks wrong. Rewrite a refused ingest file, never `sed` it. When they want a left or taken out job anyway, `J retry <key>`.
 - **Shown:** `J shown <key>` for what the person saw. If `notify` is set, send PushNotification as given, then `J notify result sent|not_sent|unknown [--reason off|present|none]` (`off`: their pushes are off; `none`: no way to push; `present`: they are at the terminal).
 - **Report:** `J report` is the short one, `--all` the full one. When it prints the update question, `J ask auto-update`, then `J auto-update answer`. When it prints `later`, read [apply](references/apply.md), "Sending automatically", before you ask. `J sent [<key>]` shows what each employer got. A "People hiring" lead they handled: `J leads mark <url> done|not_interested`.
-- **Loop status:** end each round reply with one line that says whether `J watch` runs now and, if not, what it waits for. The setup messages and the pick have no such line.
+- **Loop status:** end each round reply with one line that says whether `J watch` runs now and, if not, what it waits for. The setup messages have no such line.
 - **Pause:** when they say to stop or hold sending, run `J sending pause "<their words>"` at once, also while helpers fill. Each fill stops at its last check, and intro emails stop too; searching and writing go on. Only their word ends it: `J sending resume`.
 
 ## Asking

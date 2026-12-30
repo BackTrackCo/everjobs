@@ -1,6 +1,6 @@
 import { employerName, employerWords } from './employer.mjs';
 import { ruleValue } from './overlay.mjs';
-import { byMarkThenScore, keptLive } from './store.mjs';
+import { byMarkThenScore } from './store.mjs';
 
 // Referrals: the person lists once, at the start, the companies where they can get a referral (a plain question, never a choice). A job
 // at a listed company is not sent, in any apply mode, before the person has had the chance to get it; a company not on the list is never
@@ -47,12 +47,9 @@ export const DEFAULT_DELAY_DAYS = 7;
 export const delayDays = (overlay) => { const v = Number(ruleValue(overlay || { rules: [] }, 'referral_delay_days')); return Number.isFinite(v) && v > 0 ? v : DEFAULT_DELAY_DAYS; };
 
 export const referralListAnswered = (profile) => Boolean(profile && profile.referralList && profile.referralList.answeredAt);
-// The question is the Referrals page of the card after the pick (J ask after-pick, facts.mjs referralPages). It asks about the companies
-// of the jobs being got ready: the kept ones once the pick is answered; with no pick (`--no-pick`, or a person from before the pick),
-// every planned one. No job waits for the answer.
-const unanswered = (profile) => String((profile && profile.applyMode) || '').startsWith('auto') && !referralListAnswered(profile);
-const pickAnswered = (state) => ((state.start || {}).pick || {}).status === 'done';
-export const referralListWaiting = (state, profile) => unanswered(profile) && (!pickAnswered(state) || keptLive(state).length > 0);
+// The question is the Referrals page of the card after the first forms (J ask after-pick, facts.mjs referralPages). It asks about the
+// companies of the jobs being got ready. No job waits for the answer.
+export const referralListWaiting = (state, profile) => String((profile && profile.applyMode) || '').startsWith('auto') && !referralListAnswered(profile);
 export const REFERRAL_LIST_LINE = 'One question is still open: which companies can refer you, or none?';
 
 // The list the model read from the person's own words: [{company, referrer}] with the referrer's name only when they gave one, and []

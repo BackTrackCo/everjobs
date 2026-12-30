@@ -1,11 +1,11 @@
-import { closedLine, notifyLine, plannedJobs, stillLeft, untoldClosed } from './work.mjs';
+import { closedLine, notifyLine, plannedJobs, savedJobs, stillLeft, untoldClosed } from './work.mjs';
 import { filledCheck } from './fillonly.mjs';
 import { dmLink, emailConsentCurrent, handleIn, mailto, due as pendingEmails, emailState } from './email.mjs';
 import { graph } from './graph.mjs';
 import { confirmedEvents } from './events.mjs';
 import { REFERRAL_LIST_LINE, mayBeRecordOf, referralHold, referralListWaiting, referralNote } from './referral.mjs';
 import { watcherStatus } from './lease.mjs';
-import { awaitsKeep, byMarkThenScore, warningsOf } from './store.mjs';
+import { byMarkThenScore, passedCheck, warningsOf } from './store.mjs';
 import { nearHold } from './guards.mjs';
 import { applyPathOf, hasYes, needsYes, parkReasons, parkedNow, referralHeld, stopTold, yesNeeded } from './apply.mjs';
 import { isFillOnly } from './fillonly.mjs';
@@ -59,25 +59,12 @@ export function ruleText(r) {
 const REASON_WORDS = { employer_page: 'employer page', search_due: 'search', post_review: 'post review', review_due: 'review', prepare_due: 'prepare', apply_ready: 'application', contacts_requested: 'contacts request',email_due: 'email batch' };
 export const itemWords = (reason, n) => { const w = REASON_WORDS[reason] || reason.replace(/_due$/, '').replace(/_/g, ' '); return `${n} ${w}${n > 1 ? (/(s|ch|sh|x)$/.test(w) ? 'es' : 's') : ''}`; };
 
-// ---- the first-run pick and the messages after it ----------------------------------------------------------------------------------
-// The pick message, and nothing else: the numbered jobs (no scores), how many more are saved, and the question. `list` is the frozen list
-// (`pick.shown`), so a job that closed since keeps its number and says so; `rest` is the saved jobs. "All" is the list, never a job the
-// person has not seen.
-export function pickMessage(list, rest) {
-  const fits = rest.filter((j) => j.mark === 'fit').length;
-  const maybe = rest.filter((j) => j.mark === 'possible').length;
-  const L = [list.length === 1 ? 'Done. Here is the job I like most for you:' : `Done. Here are the ${list.length} jobs I like most for you:`];
-  list.forEach((j, i) => L.push(`${i + 1}. ${jobLine(j)}`));
-  const saved = [fits ? `${fits} more strong fit${fits === 1 ? '' : 's'}` : '', maybe ? `${maybe} possible one${maybe === 1 ? '' : 's'}` : ''].filter(Boolean);
-  if (saved.length) L.push('', `${saved.join(' and ')} ${fits + maybe === 1 ? 'is' : 'are'} saved. Ask to see them anytime.`);
-  L.push('', list.length === 1 ? 'Should I go after it? Say "yes", or "no".' : `Which ones should I go after? Say "all" for all ${list.length}, or name them.`);
-  return L.join('\n');
-}
+// ---- the replies to the person's answers ----------------------------------------------------------------------------------------
 // Nothing passed the check: say so and suggest one change. What most of the skipped jobs were, and the change, are the agent's to fill
 // from the reasons the check gave (most common first, under the line). While jobs still wait for the check, it says that instead.
 export function nothingFits(state) {
   const waiting = jobsAwaiting(state);
-  if (waiting) return `${waiting} job${waiting === 1 ? '' : 's'} still wait${waiting === 1 ? 's' : ''} for the check, so there is nothing to pick from yet.`;
+  if (waiting) return `${waiting} job${waiting === 1 ? '' : 's'} still wait${waiting === 1 ? 's' : ''} for the check, so there is nothing to show yet.`;
   const counts = {};
   for (const j of Object.values(state.jobs)) if (j.status === 'skipped' && j.skipReason) counts[j.skipReason] = (counts[j.skipReason] || 0) + 1;
   const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 8);
@@ -96,12 +83,11 @@ export function keptState(j, profile = {}) {
 }
 // Companies in words: "Acme", "Acme and Beta", "Acme, Beta and Gamma".
 const names = (xs) => { const c = [...new Set(xs.map((j) => j.company))]; return c.length < 2 ? c.join('') : `${c.slice(0, -1).join(', ')} and ${c[c.length - 1]}`; };
-// The reply to the pick: one line per kept job with its state, any job that could not be kept, and what happens next in this mode.
+// The reply to the jobs they named: one line per kept job with its state, any job that could not be kept, and what happens next in this mode.
 // In an auto mode a kept job that waits for the person's yes (apply.mjs needsYes) is named, so the line promises a send only for the others.
-// When every job the person named has closed, the pick stays open (`open`) and the reply asks for the others.
-export function keptSay(kept, gone, profile = {}, { testForm = false, open = false, overlay = { rules: [] } } = {}) {
+export function keptSay(kept, gone, profile = {}, { testForm = false, overlay = { rules: [] } } = {}) {
   const goneLines = gone.map((j) => `${j.company} has ${j.why === 'closed' ? 'closed' : 'been taken off the list'}${kept.length ? ', so I skipped it' : ''}.`);
-  if (!kept.length) return gone.length ? [...goneLines, ...(open ? ['Want any of the others?'] : [])].join(' ') : "Got it. I won't go after any of these. I'll keep looking and show you new ones.";
+  if (!kept.length) return [...goneLines, 'Want any of the others?'].join(' ');
   const waits = String(profile.applyMode || '').startsWith('auto') ? kept.filter((j) => needsYes(j, profile, overlay)) : [];
   return [
     kept.length === 1 ? "On it. I'm getting this one ready:" : `On it. I'm getting these ${kept.length} ready:`,
@@ -164,7 +150,7 @@ const searchedWhere = (profile) => { const places = placesOf(profile).join(', ')
 // report names them all.
 function toSeeLines(state, profile, since) {
   const applied = importMatcher(state);
-  const all = Object.values(state.jobs).filter((j) => live(j) && j.action && !notForThem(j) && !wantsForm(j, profile) && !j.fillReady && !j.unknownSend && !awaitsKeep(state, j) && !alreadyApplied(state, j) && !applied(j)).sort(byMarkThenScore);
+  const all = Object.values(state.jobs).filter((j) => live(j) && j.action && !notForThem(j) && !wantsForm(j, profile) && !j.fillReady && !j.unknownSend && !alreadyApplied(state, j) && !applied(j)).sort(byMarkThenScore);
   const now = all.filter((j) => !since || !(Date.parse(j.actionAt) < Date.parse(since)));
   const old = all.length - now.length;
   return [
@@ -173,6 +159,7 @@ function toSeeLines(state, profile, since) {
   ];
 }
 
+const linked = (j) => (j.url ? `[${j.title}, ${j.company}](${j.url})` : `${j.title}, ${j.company}`);
 function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   const jobs = Object.values(state.jobs);
   const L = [`# Job Search report, ${new Date(now).toISOString().slice(0, 10)}`, ''];
@@ -184,6 +171,7 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   const fresh = jobs.filter((j) => j.status === 'new' || j.status === 'reviewed').filter((j) => !since || Date.parse(j.firstSeen) >= Date.parse(since));
   const planned = plannedJobs(state, profile, overlay, now);
   const done = jobs.filter((j) => j.status === 'submitted');
+  const justNow = (j) => Boolean(j.send) && (!since || Date.parse(j.send.at) >= Date.parse(since));
   // A job the person applies to themselves: none that went out already or that they applied to before (an import), so one job never shows
   // both here and among the submitted ones.
   const applied = importMatcher(state);
@@ -205,11 +193,14 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   const stateOf = (j) => filledCheck(j) ? 'waiting for you in Chrome' : (j.status === 'apply_ready' ? readyState(j) : j.status === 'prepared' ? (j.awaitingApproval ? 'prepared, needs your answers' : 'prepared') : j.status === 'reviewed' ? again(j) || 'waiting its turn' : j.needsWriting ? 'being prepared: its answers are not written yet' : 'being prepared');
   if (planned.length || done.length) {
     L.push('', `## Planned to apply to (${planned.length + done.length})`);
-    for (const j of planned) L.push(`- ${scoreOf(j)} | ${j.title}, ${j.company}${placeOf(j) ? `, ${placeOf(j)}` : ''}${j.salary ? ` | pay: ${j.salary}` : ''}${warningsOf(j).length ? ` | warnings: ${warningsOf(j).join('; ')}` : ''} | ${stateOf(j)}`);
+    for (const j of planned) L.push(`- ${scoreOf(j)} | ${linked(j)}${placeOf(j) ? `, ${placeOf(j)}` : ''}${j.salary ? ` | pay: ${j.salary}` : ''}${warningsOf(j).length ? ` | warnings: ${warningsOf(j).join('; ')}` : ''} | ${stateOf(j)}${j.fitLine ? `\n  - ${j.fitLine}` : ''}`);
     const justSent = (j) => Boolean(j.send && readRecord(j.send.step)) && (!since || Date.parse(j.send.at) >= Date.parse(since));
     for (const j of done) L.push(`- ${scoreOf(j)} | ${j.title}, ${j.company} | ${sentWords(j)}`, ...(justSent(j) ? mineLines(j) : []));
     if (done.some(justSent)) L.push('', SENT_ALL);
   }
+  // How many more strong jobs are saved than the list brings: a number, no list and no question. Said only when more are saved than brought.
+  const saved = savedJobs(state).filter((j) => j.mark === 'fit' && wantsForm(j, profile) && !planned.some((p) => p.key === j.key)).length;
+  if (saved > planned.length + done.filter(justNow).length) L.push('', `${saved} more strong fit${saved === 1 ? ' is' : 's are'} saved. Ask to see them anytime.`);
   for (const j of untoldClosed(state)) L.push('', closedLine(j));
   const readyYes = jobs.filter((j) => ((j.status === 'apply_ready' && j.sheet) || (j.status === 'prepared' && j.awaitingApproval)) && j.employerPosting && live(j) && wantsForm(j) && yesNeeded(state, profile, j, overlay)).sort(byMarkThenScore);
   L.push(...toSeeLines(state, profile, since));

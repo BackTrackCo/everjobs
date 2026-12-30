@@ -6,14 +6,14 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { graph } from './lib/graph.mjs';
 import { SKILL_DIR, ensureDir, stateDir, writingRulesPath, writingSamplesPath, writingStylePath } from './lib/paths.mjs';
-import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, companyTitleKey, holdsOf, loadState, passedCheck, pickPending, readRev, recordWriting, updateState, view, reopen } from './lib/store.mjs';
+import { applyOp, applyOps, bump, byMarkThenScore, compactState, companyTitleKey, holdsOf, loadState, passedCheck, readRev, recordWriting, updateState, view, reopen } from './lib/store.mjs';
 
 import { addRule, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule } from './lib/overlay.mjs';
 import { READ_POST_MAX, chunkCalls, evenGroups, packGroups } from './lib/postinfo.mjs';
 import { reviewPerson, roleOf, verdictStale, wantsForm, wantsVersion } from './lib/wants.mjs';
 import { guardHits, guardNear, guardOf, nearHold } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
-import { markShown, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickRest, pickShown, gettingReady, checkSet, closeJob, takeOutUnlisted, closedLine, untoldClosed } from './lib/work.mjs';
+import { markShown, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, plannedJobs, checkSet, closeJob, takeOutUnlisted, closedLine, untoldClosed } from './lib/work.mjs';
 import { applyForms, checkJobSheet, otherHolds, prepareInCode, rereadForms, syncReferralState } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
@@ -35,7 +35,7 @@ import { alreadyApplied, authorize, checkFilled, fileStamp, fillAgain, jobOfStep
 import { FORMATS, readSamples, samplePreview } from './lib/samples.mjs';
 import { DEFAULT_RULES, activeDefaults, removeDefault, buildContactMessageRequest, buildIntroRequest, buildLeadIntroRequest, buildReferralRequest, companyContextFor, parseIntroResult, promptExtraTokens, readWritingRules } from './lib/writing.mjs';
 import { pruneResults } from './lib/router.mjs';
-import { OLD_ANSWER, afterCardSay, firstApplicationHosts, keptSay, nothingFits, pickMessage, renderReport } from './lib/report.mjs';
+import { OLD_ANSWER, afterCardSay, firstApplicationHosts, keptSay, nothingFits, renderReport } from './lib/report.mjs';
 import { LATEST_NOTE, notesText } from './lib/notes.mjs';
 import { CHROME_STEPS, LATER_FLOOR, approvedSent, maySubmit, sentToTell, stateLine } from './lib/approval.mjs';
 import { openPage, checkOpenUrl, openUrlOf } from './lib/open.mjs';
@@ -72,7 +72,7 @@ function loopStatus(st, missing = [], now = Date.now()) {
   return { running: false, state: 'stopped', why: ws.why, detail: 'Loop is not running yet (no background watcher active; start J watch in Claude Code, or run manual rounds / set up a recurring schedule).' };
 }
 // The setup task list, named word for word while setup is not finished.
-const SETUP_STEPS = ['Read your resume', 'Your preferences', 'Find your first jobs', 'You pick the jobs'];
+const SETUP_STEPS = ['Read your resume', 'Your preferences', 'Find your first jobs'];
 // The first thing a new person reads.
 const HELLO = "Hi! I find jobs that fit you, and I can fill out or send the applications too. Drop your resume here as a file, or paste the text, and I'll set up your search.";
 // A sheet as a page showed it. `first` keeps the first sheet shown, so a yes to a sheet the person changed since is recorded as changed.
@@ -463,7 +463,7 @@ function dropFeature(s, feature) {
 function setupSay() {
   const st = loadState();
   const profile = readProfile();
-  return qs.planSay({ profile, overlay: loadOverlay(), first: true, pick: Boolean((st.start || {}).pick), testForm: profile.applyMode === 'auto_no_new' && !dryRunDone(st), reminder: qs.rcReminder({ rc: st.rc || 'unknown', pushSent: st.pushSent === true, settings: pushSettings() }) });
+  return qs.planSay({ profile, overlay: loadOverlay(), first: true, testForm: profile.applyMode === 'auto_no_new' && !dryRunDone(st), reminder: qs.rcReminder({ rc: st.rc || 'unknown', pushSent: st.pushSent === true, settings: pushSettings() }) });
 }
 // The payment for the paid extras a pick just turned on: the install or the fund step is printed for the parent. The amount is for `features`; the limits a fresh install sets are Job Search's own,
 // sized for every feature that runs. When it needs a payment, the search goes on with the free sources and the paid ones join once J tenjin
@@ -555,7 +555,7 @@ const SKIPPED_NO_FILL = { error: 'This job was skipped or closed after it was ha
 
 const RULES_COVER_USAGE = 'rules cover --company "<the job\'s company, exactly>" --answer same|other';
 const RULES_ADD_USAGE = 'rules add --from-choice "<the option label the person chose>" --effect e --value v';
-const START_USAGE = 'start status | record --mode m --frequency f --catch-up n --per-round n|none (or --positions n|none|skip, or --no-limit) --where employer|site|ask [--also terms,answers|none] [--no-pick] [--later "<words>"] [--words text] | later done';
+const START_USAGE = 'start status | record --mode m --frequency f --catch-up n --per-round n|none (or --positions n|none|skip, or --no-limit) --where employer|site|ask [--also terms,answers|none] [--later "<words>"] [--words text] | later done';
 const TENJIN_ASK_USAGE = 'tenjin ask-done yes|no --kind runway|limit';
 // What `J <command> --help` prints, and what a bad call of that command prints. A command with no entry has no help text.
 const USAGE = {
@@ -608,7 +608,7 @@ const USAGE = {
   'old-copy': 'old-copy answer yes|no',
   'auto-update': 'auto-update answer yes|no',
   notes: 'notes seen',
-  keep: 'keep <key...> [--ask-first] | --none',
+  keep: 'keep <key...> [--ask-first]',
   notify: 'notify result sent|not_sent|unknown [--reason off|present|none]',
   approve: 'approve <key...> | --all | --no-new',
   sources: 'sources on|off',
@@ -1544,8 +1544,8 @@ const commands = {
       if (!rule) addRule({ effect: 'contact_count', value: flags.count === 'default' ? graph().contacts.recommended : Number(flags.count), words: String(flags.words || (flags.count === 'default' ? `the default: contacts for ${graph().contacts.recommended} jobs` : `contacts for ${flags.count} jobs`)) });
       const cur = loadOverlay().rules.filter((r) => r.effect === 'contact_count').pop();
       const n = cur.value === 'all' ? Infinity : Number(cur.value) || graph().contacts.recommended;
-      const st = loadState(); // a job the first-run pick has not kept gets no contact search
-      keys = Object.values(st.jobs).filter((j) => ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && !awaitsKeep(st, j)).sort(byMarkThenScore).slice(0, n).map((j) => j.key);
+      const st = loadState();
+      keys = Object.values(st.jobs).filter((j) => ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status)).sort(byMarkThenScore).slice(0, n).map((j) => j.key);
     }
     return out(updateState((s) => {
       s.contactsRequested = [...new Set([...(s.contactsRequested || []), ...keys])];
@@ -1556,7 +1556,7 @@ const commands = {
   'write-prompt'([key], flags) {
     // Consent to a style summary never authorizes sharing the actual words. Woken turns can always proceed without them.
     const current = loadState();
-    const review = !pickPending(current) && !['skipped', 'removed'].includes(current.writingSample?.status) && !samplePreview(current).approved;
+    const review = !['skipped', 'removed'].includes(current.writingSample?.status) && !samplePreview(current).approved;
     const askWritingSample = !review ? null : readSamples().trim()
       ? 'In an attended turn only, run J writing sample preview and follow its next. Then run this command again. A woken turn asks nothing.'
       : 'In an attended turn ask once with J ask writing-sample. Run J writing sample add --text|--file <file>|--from-resume (use --format email for outreach) and follow its next, or J writing sample skip. Run this command again. A woken turn asks nothing.';
@@ -1729,18 +1729,8 @@ const commands = {
   report(_, flags) {
     const s = loadState();
     const all = flags.all === true;
-    // While the first-run pick waits for the person, the report is the pick and nothing else rides on it: the jobs, how many more are
-    // saved, and the question, with the keys of the jobs shown, for `J keep`. The list is saved the first time it is shown, so its
-    // numbers stay fixed. Nothing that passed the check: say so and suggest one change. `J report --all` still gives the full report.
-    if (!all && pickPending(s)) {
-      const list = pickShown(s);
-      if (!list.length) return out({ say: nothingFits(s) });
-      updateState((st) => {
-        const pick = st.start.pick;
-        if (!pick.shown) Object.assign(pick, { shown: list.map((j) => j.key), shownAt: new Date().toISOString() });
-      });
-      return out({ say: pickMessage(list, pickRest(s)), keys: list.map((j) => j.key) });
-    }
+    // The first round found no job that passed: say so and suggest one change.
+    if (!all && (s.start || {}).firstAt && !s.lastReportAt && Object.keys(s.jobs).length && !Object.values(s.jobs).some(passedCheck)) return out({ say: nothingFits(s) });
     const money = moneyLines(s, readProfile(), loadOverlay(), Date.now());
     const writerLines = writingLines(s);
     const base = { since: s.lastReportAt, profile: readProfile(), moneyLines: [...money.lines, ...writerLines] };
@@ -1780,16 +1770,15 @@ const commands = {
     // The offer to send on their own, when the person's setup words left room for it: the agent judges from their words and the counts
     // whether the time has come (references/apply.md, "Sending automatically"), until J start later done. Never before 3 applications in a row went out after
     // a yes with nothing changed, never in a woken turn, and never in a turn that asks anything else: the update question, a money line,
-    // an application or a fact waiting for the person, a referral follow-up, the pick or the card after it (asked in this turn, or still
+    // an application or a fact waiting for the person, a referral follow-up, the card after the first forms (asked in this turn, or still
     // to come in this turn), the first form, or the contacts offer just made.
     {
       const laterSaved = (s.start || {}).later;
       const sent = approvedSent(s);
       const profile = readProfile();
       const since = (at) => Boolean(at) && !(s.lastReportAt && at < s.lastReportAt);
-      const pick = (s.start || {}).pick;
       const afterPick = (s.start || {}).afterPick || {};
-      const pickCard = pickPending(s) || since(afterPick.askedAt) || (Boolean(pick) && pick.how !== 'none' && since(pick.doneAt) && !afterPick.saidAt);
+      const pickCard = since(afterPick.askedAt);
       const otherAsk = updateAsk || money.lines.length || testForm || pickCard || readySheets(s, profile).length || openForms(s).length
         || referralWaiting(s, profile, loadOverlay()).due.length || ((s.start || {}).contactsOffer && s.start.contactsOffer.offered && since(s.start.contactsOffer.at));
       if (laterSaved && !laterSaved.doneAt && (profile.applyMode || 'attended') === 'attended' && sent.unchanged >= LATER_FLOOR && attendedTurn(flags) && !otherAsk) {
@@ -2209,7 +2198,7 @@ const commands = {
       // A saved plan is shown once at the start of a session, as information: no question, no wait. The lines come from what setup recorded.
       // Not in the first run: until the first list was shown, the person has just said it, and `J money pick` says it back.
       const unattendedNow = flags.unattended === true || (batch.isActive() && batch.batchMode() === 'unattended');
-      const showPlan = !missing.length && Boolean(st.lastReportAt || ((st.start || {}).pick || {}).shownAt);
+      const showPlan = !missing.length && Boolean(st.lastReportAt);
       const planLines = showPlan ? qs.savedPlanFacts(profile, loadOverlay()) : null;
       const planNext = showPlan
         ? (unattendedNow
@@ -2273,13 +2262,9 @@ const commands = {
     }
     // No answer to where means the employer's site, recorded as the person's own setting.
     const where = flags.where || (profile.apply || {}).where || 'employer';
-    // The referral question is a page of the card after the pick (J ask after-pick), in every apply mode, not asked at setup. `--later` keeps
-    // the person's words about doing more later (for the offer that comes after the first jobs). The first record opens the first-run
-    // pick: the first search stops at the list, and only the jobs the person keeps (`J keep`) are worked on. With --no-pick (they want to
-    // fill or send from the start) there is no pick: the first search is worked on as every later one. "Find the jobs" has none either: the
-    // person gets the whole list.
+    // The referral question is a page of the card after the first forms (J ask after-pick), in every apply mode, not asked at setup. `--later`
+    // keeps the person's words about doing more later (for the offer that comes after the first jobs).
     const first = !(st.start || {}).firstAt && !(st.start || {}).positionsAt;
-    const noPick = flags['no-pick'] === true || mode === 'open_only';
     // The yes to the offer to send on their own (J ask later) turns on the J ask auto card's default answer with it.
     const fromOffer = switching && !first && Boolean((st.start || {}).later && !st.start.later.doneAt);
     const chosen = { applyMode: mode, frequency, frequencySource: 'person', apply: { where, source: 'person' }, ...(also ? { autoAllow: also } : fromOffer ? { autoAllow: AUTO_DEFAULT } : {}) };
@@ -2287,7 +2272,7 @@ const commands = {
     const overlay = loadOverlay();
     let consent = null;
     updateState((s) => {
-      s.start = { ...(s.start || {}), ...(first ? { moneyEligible: true, ...(noPick ? {} : { pick: { status: 'pending', at: now } }) } : {}), ...(mode === 'open_only' && pickPending(s) ? { pick: undefined } : {}), firstAt: (s.start || {}).firstAt || (s.start || {}).positionsAt || now, modeAt: now, frequencyAt: now, positionsAt: now, whereAt: now, ...(flags.later !== undefined ? { later: { words: String(flags.later).trim(), at: now } } : {}) };
+      s.start = { ...(s.start || {}), ...(first ? { moneyEligible: true } : {}), firstAt: (s.start || {}).firstAt || (s.start || {}).positionsAt || now, modeAt: now, frequencyAt: now, positionsAt: now, whereAt: now, ...(flags.later !== undefined ? { later: { words: String(flags.later).trim(), at: now } } : {}) };
       if (!switching) return;
       recordConsent(s, profile, Date.now());
       (s.consentLog ||= []).push({ at: now, what: 'unattended consent recorded (Send automatically)' });
@@ -2309,12 +2294,12 @@ const commands = {
     // What the person reads after setup, or after a later change: what everjobs understood, in their words. Setup's own comes with the last
     // answer, the money choice (`J money pick`), where it is said. The yes to the offer to send on their own gets the way's own line.
     const testForm = auto && !dryRunDone(stAfter);
-    const say = first ? (hasChoice(stAfter) ? setupSay() : null) : fromOffer ? MODES.auto.back({ pick: null, testForm, allow: nextProfile.autoAllow }) : qs.planSay({ profile: nextProfile, overlay, testForm });
+    const say = first ? (hasChoice(stAfter) ? setupSay() : null) : fromOffer ? MODES.auto.back({ testForm, allow: nextProfile.autoAllow }) : qs.planSay({ profile: nextProfile, overlay, testForm });
     // An auto mode whose consent is off (taken back) sends nothing on its own until the rules are shown back.
     const rulesBack = auto && !consentNow.ok ? ', then show back what sending automatically does for a clear yes, then J consent record unattended (references/apply.md, "Sending automatically"): nothing goes out on its own until then' : '';
     const next = (first
       ? `Do not stop after recording start choices: ${say ? 'say the `say` text as printed' : 'make the money choice (J ask money), then say the `say` of J money pick as printed'}${rulesBack}, run the first search and J report, and start J watch last (or state manual / schedule loop status in Codex).`
-      : `The change is saved. Say the \`say\` line${rulesBack}.`) + (first && noPick ? " There is no pick: mark the task 'You pick the jobs' done." : '');
+      : `The change is saved. Say the \`say\` line${rulesBack}.`);
     return out({ ...budgetNote(), recorded: { mode, frequency, positions, where, ...(nextProfile.freelance !== undefined ? { freelance: nextProfile.freelance } : {}), ...(auto ? { also: nextProfile.autoAllow || [] } : {}) }, ...(consent ? { consent } : {}), ...(say ? { say } : {}), loop, next, note: !auto ? 'no consent is needed for this mode' : consentNow.ok ? 'sending automatically is on: the first form it fills on its own waits for the person\'s yes unless 3 applications they okayed already went out (J ask dryrun)' : `sending automatically is off until the rules are shown back and J consent record unattended (${consentNow.reason})` });
   },
   // The payload for Claude Code's question tool, so the questions are asked as choices, never as a list in prose.
@@ -2348,15 +2333,15 @@ const commands = {
       if (kind === 'after-pick' && flags.done === true) {
         // The card was answered: one line on what happens to each job now. Said once, and only after a card was asked.
         const after = (st.start || {}).afterPick || {};
-        if (!after.askedAt || after.saidAt) return out({ say: null, next: 'nothing to say: no card after the pick waits for its answer' });
-        const ready = gettingReady(st, profile, overlay);
+        if (!after.askedAt || after.saidAt) return out({ say: null, next: 'nothing to say: no card after the first forms waits for its answer' });
+        const ready = plannedJobs(st, profile, overlay);
         const waits = new Set(openForms(st).map((f) => f.key));
         const say = afterCardSay(profile, overlay, ready, waits);
         updateState((s) => { s.start.afterPick = { ...after, saidAt: new Date().toISOString() }; });
         return out({ say, next: 'say the say line as printed' });
       }
       const forms = openForms(st);
-      const ready = kind === 'after-pick' ? gettingReady(st, profile, overlay) : [];
+      const ready = kind === 'after-pick' ? plannedJobs(st, profile, overlay) : [];
       const companies = [...new Set(ready.map((j) => j.company).filter(Boolean))];
       const cards = kind === 'after-pick' && !referralListAnswered(profile) ? referralCards(companies, { sends: !['fill_only', 'open_only'].includes(profile.applyMode) }) : [];
       if (kind === 'after-pick' && (forms.length || cards.length)) updateState((s) => { s.start = { ...(s.start || {}), afterPick: { askedAt: new Date().toISOString() } }; });
@@ -2369,7 +2354,7 @@ const commands = {
     }
     if (kind === 'referral') {
       // Only the follow-up for a referral that is due ("Is your referral at <company> in?"): the list itself is the Referrals page of the
-      // card after the pick (J ask after-pick). Nobody is asked in a turn the watcher woke: the jobs hold and one push says how many
+      // card after the first forms (J ask after-pick). Nobody is asked in a turn the watcher woke: the jobs hold and one push says how many
       // follow-ups are due.
       const profile = readProfile();
       const rw = referralWaiting(loadState(), profile, loadOverlay());
@@ -2601,7 +2586,7 @@ const commands = {
     if (sub === 'list' || !sub) return out({ events: confirmedEvents(loadState()).map((x) => ({ id: x.event.id, name: x.event.name, start: x.event.start, place: x.event.place, company: x.matches[0].company, url: x.event.url })) });
     return out({ error: USAGE.events }, 2);
   },
-  // The person's referral list, kept in the profile by company: set once from their answer on the card after the pick, changed only
+  // The person's referral list, kept in the profile by company: set once from their answer on the card after the first forms, changed only
   // from their own message. The skill never reads LinkedIn connections and never contacts the referrer.
   referral([sub, id, ...rest], flags) {
     const profile = readProfile();
@@ -2638,7 +2623,7 @@ const commands = {
         }
         p.referralList = { answeredAt: nowIso, words };
       });
-      // On the card after the pick, its closing line (J ask after-pick --done) says what waits: no second message.
+      // On the card after the first forms, its closing line (J ask after-pick --done) says what waits: no second message.
       const onCard = Boolean(((loadState().start || {}).afterPick || {}).askedAt) && !loadState().start.afterPick.saidAt;
       return out({ saved: true, companies: parsed, next: onCard ? 'record the card\'s other pages, then run J ask after-pick --done and say its say line' : parsed.length ? 'read the list back in one line and say they can add or remove a company any time' : 'say in one line that no company is listed, so nothing waits for a referral' });
     }
@@ -3005,35 +2990,28 @@ const commands = {
     if (sub !== 'seen') return out({ error: USAGE.notes }, 2);
     return out(updateState((s) => { s.notesSeen = LATEST_NOTE; delete s.upkeepSaid; return { seen: LATEST_NOTE }; }));
   },
-  // The person's answer to the first-run pick: the keys of the jobs they mean, read from their words (J report gives every key the pick
-  // counts), or none (--none). Only the kept jobs are worked on. A job that closed since is left out and named; the others are kept.
-  // `--ask-first`: they want to see these forms before they go out.
+  // The jobs the person named to go after: the keys of the jobs they mean, read from their words. A job that closed since is left out and
+  // named; the others are kept. `--ask-first`: they want to see these forms before they go out.
   keep(keys, flags) {
-    const none = flags.none === true;
-    if (Boolean(keys.length) === none || ![undefined, true].includes(flags['ask-first'])) return out({ error: USAGE.keep }, 2);
+    if (!keys.length || ![undefined, true].includes(flags['ask-first'])) return out({ error: USAGE.keep }, 2);
     const profile = readProfile();
     const r = updateState((s) => {
-      const res = keepJobs(s, { keys: keys.map(String), none, askFirst: flags['ask-first'] === true });
+      const res = keepJobs(s, { keys: keys.map(String), askFirst: flags['ask-first'] === true });
       if (res.refused) return res;
       return { ...res, kept: res.kept.map((k) => s.jobs[k.key]) };
     });
-    if (r.refused) return out({ refused: r.refused, next: 'pass the keys J report gave for the jobs the person named; ask once if it is unclear' }, 4);
+    if (r.refused) return out({ refused: r.refused, next: 'pass the keys of the jobs the person named; ask once if it is unclear' }, 4);
     const overlay = loadOverlay();
     const testForm = String(profile.applyMode || '').startsWith('auto') && !dryRunDone(loadState());
-    // Every job they named closed since: nothing was kept, so the pick stays open and the reply asks for the others.
-    const open = Boolean(r.pick && r.pick.status === 'pending');
     return out({
       kept: r.kept.map((j) => ({ key: j.key, company: j.company, title: j.title })),
       ...(r.gone.length ? { gone: r.gone } : {}),
-      ...(r.pick ? { pick: r.pick } : {}),
-      say: keptSay(r.kept, r.gone, profile, { testForm, open, overlay }),
-      next: open
-        ? 'say the say line as printed. The pick stays open: record their next answer with J keep.'
-        : r.kept.length && profile.applyMode === 'open_only'
+      say: keptSay(r.kept, r.gone, profile, { testForm, overlay }),
+      next: !r.kept.length
+        ? 'say the say line as printed.'
+        : profile.applyMode === 'open_only'
           ? 'say the say line as printed, then run J work and open the pages it lists as open_ready.'
-        : r.kept.length
-          ? "say the say line as printed and mark the task 'You pick the jobs' done. Then run J work --commit: the kept jobs are prepared from it. Once their forms are read, run J ask after-pick for the one card of this moment."
-          : "say the say line as printed and mark the task 'You pick the jobs' done.",
+          : 'say the say line as printed. Then run J work --commit: the kept jobs are prepared from it.',
     });
   },
   // Items shown to the person in a reply: they leave the notify set until their version changes.

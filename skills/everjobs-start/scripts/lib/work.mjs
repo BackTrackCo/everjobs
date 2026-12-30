@@ -1,6 +1,6 @@
 import { graph } from './graph.mjs';
 import { filledCheck } from './fillonly.mjs';
-import { updateState, loadState, byMarkThenScore, awaitsKeep, bump, companyTitleKey, keptLive, markOf, passedCheck, pickLapsed, pickPending } from './store.mjs';
+import { updateState, loadState, byMarkThenScore, bump, companyTitleKey, markOf, passedCheck } from './store.mjs';
 import { loadOverlay, ruleValue } from './overlay.mjs';
 import { frequencyOf, periodStart, searchIsDue } from './schedule.mjs';
 import { applyLinkOf, lookupDue, questionsUrl } from './platforms.mjs';
@@ -214,8 +214,7 @@ export function waitsForPerson(state, profile, item, overlay = { rules: [] }) {
 // positions rule (all of them when there is no limit), and only the ones whose form the person's words ask for. A job they picked is always in.
 // `periodSetOf` ranks once for every job of one state; the ranking is made only when a job asks.
 export function periodSetOf(state, profile, overlay, now = Date.now()) {
-  // A job that waits for the person's keep (the first-run pick) is not in it, so it takes none of the period's room.
-  const wanted = (j) => !awaitsKeep(state, j) && (wantsForm(j, profile) || j.kept);
+  const wanted = (j) => wantsForm(j, profile) || j.kept;
   const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
   if (limit === null) return wanted;
   let ranked = null;
@@ -228,9 +227,8 @@ export function periodSetOf(state, profile, overlay, now = Date.now()) {
 const PLAN_STATES = ['reviewed', 'shortlisted', 'prepared', 'apply_ready'];
 export function plannedJobs(state, profile, overlay, now = Date.now()) {
   // (a job that matches an import holds no slot)
-  // A job the person applies to on a job site is planned too: its page is opened with the prepared answers. A job that waits for the
-  // person's keep (the first-run pick) is not planned, so it holds no slot and nothing prepares it.
-  const ok = (j) => !awaitsKeep(state, j) && ((applyLinkOf(j) && !j.marketplace && !lookupDue(j)) || ((j.siteLinks || []).length && applyPathOf(j, profile) === 'site')) && !j.left && wantsForm(j, profile);
+  // A job the person applies to on a job site is planned too: its page is opened with the prepared answers.
+  const ok = (j) => ((applyLinkOf(j) && !j.marketplace && !lookupDue(j)) || ((j.siteLinks || []).length && applyPathOf(j, profile) === 'site')) && !j.left && wantsForm(j, profile);
   const applied = importMatcher(state);
   const all = Object.values(state.jobs).filter((j) => PLAN_STATES.includes(j.status) && ok(j) && !applied(j)).sort(byMarkThenScore);
   const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
@@ -252,16 +250,15 @@ export function plannedJobs(state, profile, overlay, now = Date.now()) {
 // list, score or formula closes a job. A form that is being filled, is filled, or may be out is never touched, nor a page the person
 // was sent to.
 const formMayBeOut = (job, now) => Boolean(job.fillReady || job.mayAt || job.unknownSend || job.submitNow || job.siteShownAt || job.openedAt || inFlight(job, now));
-// The saved jobs whose boards are read: those that can be used now, those in an open first-run pick, and each closed one that the
+// The saved jobs whose boards are read: those that can be used now, and each closed one that the
 // person picked or was asked about, so that it comes back when its board lists it again.
 export function checkSet(state, profile, overlay, now = Date.now()) {
   const today = periodStart(now);
   const applied = importMatcher(state);
-  const usable = Object.values(state.jobs).filter((j) => PLAN_STATES.includes(j.status) && !j.left && !awaitsKeep(state, j) && !notForThem(j) && !applied(j)).sort(byMarkThenScore);
+  const usable = Object.values(state.jobs).filter((j) => PLAN_STATES.includes(j.status) && !j.left && !notForThem(j) && !applied(j)).sort(byMarkThenScore);
   const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
   const reviewed = usable.filter((j) => j.status === 'reviewed');
-  const inPick = pickPending(state) ? pickShown(state).filter((j) => PLAN_STATES.includes(j.status)) : [];
-  const set = new Set([...usable.filter((j) => j.status !== 'reviewed'), ...(limit === null ? reviewed : reviewed.slice(0, limit)), ...plannedJobs(state, profile, overlay, now), ...inPick]);
+  const set = new Set([...usable.filter((j) => j.status !== 'reviewed'), ...(limit === null ? reviewed : reviewed.slice(0, limit)), ...plannedJobs(state, profile, overlay, now)]);
   const back = Object.values(state.jobs).filter((j) => (j.closed || {}).asked);
   return [...[...set].filter((j) => !formMayBeOut(j, now) && !(Date.parse(j.firstSeen) >= today)), ...back];
 }
@@ -291,39 +288,21 @@ export function takeOutUnlisted(state, now = Date.now()) {
 export const untoldClosed = (state) => Object.values(state.jobs).filter((j) => (j.closed || {}).asked && !j.closed.told);
 export const closedLine = (j) => `I took out ${j.title} at ${j.company}, which you ${j.closed.asked}: ${j.closed.why}. Say "try it anyway" to keep it.`;
 
-// ---- the first-run pick ----------------------------------------------------------------------------------------------------------
-// The jobs the pick can show: passed the check and reviewed, not left, not one the person already applied to (an import), best first
-// (fit before possible), and one job once: the same company and title found under a second link is the same job.
-export const PICK_SIZE = 6;
-export function pickList(state, n = PICK_SIZE) {
+// ---- the saved jobs ----------------------------------------------------------------------------------------------------------------
+// The jobs that passed the check and are reviewed, not left, not one the person already applied to (an import), best first (fit before
+// possible), and one job once: the same company and title found under a second link is the same job.
+export function savedJobs(state) {
   const applied = importMatcher(state);
   const seen = new Set();
   return Object.values(state.jobs)
     .filter((j) => j.status === 'reviewed' && passedCheck(j) && !notForThem(j) && !j.left && !applied(j))
     .sort((a, b) => byMarkThenScore(a, b) || Number(Boolean(b.employerPosting)) - Number(Boolean(a.employerPosting)))
-    .filter((j) => { const k = companyTitleKey(j); if (seen.has(k)) return false; seen.add(k); return true; })
-    .slice(0, n);
+    .filter((j) => { const k = companyTitleKey(j); if (seen.has(k)) return false; seen.add(k); return true; });
 }
-// The list the person answers: the one the first report showed (`pick.shown`, saved once), so "1, 4 and 5" always names the same jobs,
-// whatever a later check changes. Before it was shown, the list as it is now.
-export const pickShown = (state) => {
-  const shown = ((state.start || {}).pick || {}).shown;
-  return shown ? shown.map((k) => state.jobs[k]).filter(Boolean) : pickList(state);
-};
-// The saved jobs that the list does not show, one per company and title.
-export const pickRest = (state) => { const seen = new Set(pickShown(state).map(companyTitleKey)); return pickList(state, Infinity).filter((j) => !seen.has(companyTitleKey(j))); };
-// The push once the pick is shown, for a person who stepped away (the push itself is not sent to a person at the terminal).
-export const pickPush = (n) => `${n} job${n === 1 ? '' : 's'} found. Pick the ${n === 1 ? 'one' : 'ones'} you want.`;
-// The pick's end: `how` is picked, none (the person's answer) or no_answer (it lapsed: shown, then a new period began).
-export function endPick(state, how, now = Date.now()) {
-  Object.assign(state.start.pick, { status: 'done', doneAt: new Date(now).toISOString(), how });
-}
-// `J keep <key...> | --none`: the person's answer to the pick, or later one more job kept. The model reads their words ("all", "the first
-// 3", "all but Acme") and passes the keys of the jobs they mean. Their pick stands, also for a job the check dropped or the model left. One
-// that closed since (or that they applied to themselves) cannot be kept: it is left out and named in `gone`. While the pick is pending an answer that keeps a job, or --none, ends it. An unknown key
-// lands nothing.
-export function keepJobs(state, { keys = [], none = false, askFirst = false } = {}, now = Date.now()) {
-  const pick = (state.start || {}).pick;
+// `J keep <key...>`: the person names jobs to go after. The model reads their words ("all", "the first 3", "all but Acme") and passes the
+// keys of the jobs they mean. Their choice stands, also for a job the check dropped or the model left. One that closed since (or that they
+// applied to themselves) cannot be kept: it is left out and named in `gone`. An unknown key lands nothing.
+export function keepJobs(state, { keys = [], askFirst = false } = {}, now = Date.now()) {
   const missing = keys.find((k) => !state.jobs[k]);
   if (missing !== undefined) return { refused: `There is no job with the key ${missing}.` };
   const chosen = keys.map((k) => state.jobs[k]);
@@ -338,17 +317,9 @@ export function keepJobs(state, { keys = [], none = false, askFirst = false } = 
     Object.assign(j, { kept: true, keptAt: at, ...(askFirst ? { askFirst } : {}) });
     bump(j); // the person's answer is news about the job: its work comes due
   }
-  if (pickPending(state) && (none || kept.length)) endPick(state, none ? 'none' : 'picked', now);
   const brief = (j) => ({ key: j.key, company: j.company, title: j.title });
-  return { kept: kept.map(brief), gone: gone.map((j) => ({ ...brief(j), why: j.status === 'closed' ? 'closed' : 'skipped' })), ...(pick ? { pick: { status: pick.status, how: pick.how || null } } : {}) };
+  return { kept: kept.map(brief), gone: gone.map((j) => ({ ...brief(j), why: j.status === 'closed' ? 'closed' : 'skipped' })) };
 }
-// The jobs being got ready, for the card after the pick: the kept ones once the pick is answered, else (no pick) the planned ones.
-export function gettingReady(state, profile, overlay, now = Date.now()) {
-  const pick = (state.start || {}).pick;
-  if (pick && pick.status === 'done') return keptLive(state).sort(byMarkThenScore);
-  return plannedJobs(state, profile, overlay, now);
-}
-
 // The one Tenjin line left: an outdated Tenjin stops the paid features the person picked, so it says so once. A person without Tenjin gets
 // no line about it (the paid extras card is the only time money comes up).
 // The line is recorded in `state.money.hints` when a command prints it (`out` in jobs.mjs), so it shows once; within one command it is
@@ -411,15 +382,12 @@ function jobItems(state, overlay, now, profile) {
     }
     // A job ranked before marks existed, and one whose posting or the person's words changed after its review, is read once more.
     if (['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && ((typeof j.fit === 'number' && !j.mark) || reviewStale(j) || wantsStale(j, wv))) { add(j, 'review_due'); items[items.length - 1].places = placesOf(profile); }
-    // A job that waits for the person's keep (the first-run pick) gets its check and nothing more: no page opens, no employer page
-    // lookup and no job-site step until they keep it.
-    const waits = awaitsKeep(state, j);
     // A page the skill opens for the person: "Find the jobs" (open_only), and the fallback in every stronger mode for a job it must not
     // or cannot fill (a deny-listed host, a login, a bot check). Pages open only in an attended turn.
     const openUrl = openUrlOf(j, profile);
     // Their words no longer ask for its form (they only want to see it now): what is ready stays, and nothing more is done with it.
     const toApply = wantsForm(j, profile);
-    if (openUrl && (toApply || j.kept) && !waits && !j.openedAt && ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status)) {
+    if (openUrl && (toApply || j.kept) && !j.openedAt && ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status)) {
       if (!verdictStale(j, profile, wv)) items.push({ key: j.key, reason: 'open_ready', title: j.title, company: j.company, url: openUrl, gate: GATES.open_ready });
       continue;
     }
@@ -444,7 +412,7 @@ function jobItems(state, overlay, now, profile) {
       continue;
     }
     // A job the person applies to on a job site: open its page and show the prepared answers, then ask once whether they applied.
-    if (!waits && (j.siteLinks || []).length && applyPathOf(j, profile) === 'site' && ['reviewed', 'shortlisted', 'prepared', 'apply_ready', 'submitted'].includes(j.status)) {
+    if ((j.siteLinks || []).length && applyPathOf(j, profile) === 'site' && ['reviewed', 'shortlisted', 'prepared', 'apply_ready', 'submitted'].includes(j.status)) {
       if (j.status === 'submitted') { /* applied: nothing more */ }
       else if (toApply && !j.siteShownAt && (j.sheet || !j.employerPosting)) { add(j, 'site_ready'); continue; }
       else if (j.siteShownAt && j.siteAskedV !== itemVersion(j)) { add(j, 'site_applied'); continue; }
@@ -504,8 +472,7 @@ function workItems(state, overlay, now, profile, opts) {
   inventory.push(...jobs.inventory);
   { const rw = referralWaiting(state, profile, overlay, now);
     for (const g of rw.due) items.push({ key: `referral:${g.id}`, reason: 'referral_pending', title: `Referral at ${g.company}`, company: g.company, gate: GATES.referral_pending, rv: `due:${(profile.referrals[g.id] || {}).pendingAt || ''}` });
-    // The referral question is a page of the card after the first-run pick: until the person kept their jobs, nothing is sent anyway.
-    if (referralListWaiting(state, profile) && !pickPending(state)) items.push({ key: 'referral:list', reason: 'referral_list', title: 'Which companies can you get a referral at?', company: '', gate: GATES.referral_list, rv: 'list' }); }
+    if (referralListWaiting(state, profile)) items.push({ key: 'referral:list', reason: 'referral_list', title: 'Which companies can you get a referral at?', company: '', gate: GATES.referral_list, rv: 'list' }); }
   { const cand = candidateEvents(state);
     const pages = pendingEventPages(state);
     if (profile.events === true && (eventsDue(state, profile, now) || cand.length || pages.length)) items.push({ key: 'events', reason: 'events_due', title: 'Events by your target companies', company: '', gate: GATES.events_due, rv: `${(state.events || {}).lastAt || 'new'}:${cand.map((c) => c.event.id).sort().join(',').length}:${cand.length}:${pages.length}:${periodStart(now, `every_${graph().events.recheckDays * 1440}m`)}`, candidates: cand.map((c) => ({ id: c.event.id, name: c.event.name, url: c.event.url, start: c.event.start, place: c.event.place, organizers: c.event.organizers, companies: c.matches.map((m) => m.company), quote: c.event.quote || null })), ...(pages.length ? { pages } : {}) }); }
@@ -609,9 +576,7 @@ export function waitingSetRaw(state) {
     else if (j.parked && stopTold(j) && !(j.parked.reasons.length === 1 && j.parked.reasons[0] === 'needs_facts' && forms.some((f) => f.key === j.key))) w[`park:${j.key}`] = `${j.parked.key}|${j.parked.reasons.join(',')}|${j.company}`;
     else if (j.status === 'apply_ready' && j.employerPosting && wantsForm(j) && yesNeeded(state, profile, j, overlay)) w[`yes:${j.key}`] = `${j.hash}|${j.sheet && j.sheet.hash}|${j.company}`; // a corrected sheet needs a new yes: a new push
   }
-  { const rw = referralWaiting(state, profile, overlay, Date.now()); if (rw.due.length) w[`referral:due:${rw.due.length}`] = sha(canonical(rw.due.map((g) => g.id))).slice(0, 10); if (referralListWaiting(state, profile) && !pickPending(state)) w['referral:list'] = 'list'; }
-  // The pick, once shown (J report), waits for the person: one push, which nothing else rides on.
-  { const pick = (state.start || {}).pick; if (pickPending(state) && pick.shown && pick.shown.length) w[`pick:${pick.shown.length}`] = pick.shownAt; }
+  { const rw = referralWaiting(state, profile, overlay, Date.now()); if (rw.due.length) w[`referral:due:${rw.due.length}`] = sha(canonical(rw.due.map((g) => g.id))).slice(0, 10); if (referralListWaiting(state, profile)) w['referral:list'] = 'list'; }
   { const n = unseenEvents(state).length; if (n) w[`events:${n}`] = sha(canonical(unseenEvents(state).map((x) => x.event.id).sort())).slice(0, 10); }
   const mail = pendingEmails(state, profile);
   if (mail.length) w[`email:${mail.length}`] = sha(canonical(mail.map((c) => c.id))).slice(0, 10);
@@ -641,9 +606,6 @@ export function notifyLine(state, overlay, now = Date.now()) {
     const inQuiet = a <= b ? h >= a && h < b : h >= a || h < b;
     if (inQuiet) return { line: null, quiet: true, next: state.notified }; // keep unnotified, so it pushes after quiet hours
   }
-  // The pick's push is the whole line: nothing rides on it. What else is new stays unnotified for the next push.
-  const pickKey = fresh.find((k) => k.startsWith('pick:'));
-  if (pickKey) return { line: pickPush(Number(pickKey.slice(5))), next: { ...state.notified, [pickKey]: w[pickKey] } };
   const yes = fresh.filter((k) => k.startsWith('yes:')).length;
   // Verification can interrupt a fill or follow a possible send. Give the person one prompt either way.
   const codes = [];
@@ -704,7 +666,7 @@ export function weeklyContacts(state, overlay, now = Date.now()) {
   const n = rule?.value === 'all' ? Infinity : Number(rule?.value) || graph().contacts.recommended;
   const asked = new Set(state.contactsRequested || []);
   const keys = Object.values(state.jobs)
-    .filter((j) => ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && !notForThem(j) && !asked.has(j.key) && !j.contactsSearched && !(state.contacts[j.key] || []).length && !awaitsKeep(state, j))
+    .filter((j) => ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && !notForThem(j) && !asked.has(j.key) && !j.contactsSearched && !(state.contacts[j.key] || []).length)
     .sort(byMarkThenScore).slice(0, n).map((j) => j.key);
   if (!keys.length) return [];
   state.contactsRequested = [...asked, ...keys];
@@ -755,9 +717,6 @@ export function workList({ now = Date.now(), commit = false, unattended = false,
       for (const k of Object.keys(state.leftItems || {})) if (!itemStillLeft(state, k, profile, now)) delete state.leftItems[k];
       for (const k of wl.bring) state.jobs[k].broughtAt = new Date(now).toISOString(); // brought for the person's yes
       claimItems(state, wl.items, now); // handed to the model: in flight, so the watcher does not wake it for them
-      // The first-run pick the person saw and did not answer ends when the next period's search is handed out: its jobs stay out unless
-      // kept, and the jobs this search finds go on as for anyone.
-      if (pickLapsed(state, profile, now) && wl.items.some((i) => i.reason === 'search_due')) endPick(state, 'no_answer', now);
     }
     return wl;
   };
