@@ -332,6 +332,12 @@ test('a pick hands out in its own order, one job for each company, and the list 
   assert.match(h.must('list').jobs[1], /\| can go, handed out 3 h ago \| b$/);
   for (const bad of [{}, { go: 'a' }, { first: ['a'] }, { hold: ['a'] }]) assert.equal(h.j('pick', h.file(bad)).why, 'usage', JSON.stringify(bad));
 });
+test('the best lines of J list carry their link, up to the number a day, and a sent job takes none of those places', () => {
+  const h = scored({ was: send(99), a: send(90), b: send(80), c: send(70) }, { most: '2 a day' });
+  h.must('result', 'was', 'sent', '--person', 'I applied');
+  const linked = h.must('list').jobs.filter((l) => l.includes('https://')).map(keyOf);
+  assert.deepEqual(linked, ['a', 'b']);
+});
 test('J list keeps each job that was found, with its stage: a job that waits for a read, one to show, one to skip and a sent one', () => {
   const h = scored({ go: send(60), see: { fit: 75, action: 'show' }, no: { fit: 20, mark: 'no', action: 'skip' }, was: send(99) });
   h.must('result', 'was', 'sent', '--person', 'I applied');
@@ -417,7 +423,7 @@ test('J list shows each job that can go, inside one output, and hands out nothin
   assert.ok(Buffer.byteLength(JSON.stringify(r, null, 1)) < 28000);
   assert.equal(r.jobs.length + r.more, 300 - 10);
   assert.equal(r.jobs.filter((l) => l.includes('One Company')).length, 3);
-  assert.match(r.jobs[0], /^99 \| One Company \| Engineer .* \| unnamed client \| can go \| job-0$/);
+  assert.match(r.jobs[0], /^99 \| One Company \| Engineer .* \| unnamed client \| https:\/\/jobs\.example\.invalid\/0 \| can go \| job-0$/);
   assert.equal(r.jobs.some((l) => /\| job-5$/.test(l)), false);
   assert.deepEqual([r.held.count, r.held.jobs.length, r.waiting.held], [30, 10, 30]);
   const all = pick(h, { go: Array.from({ length: 250 }, (_, i) => `job-${i + 40}`) });

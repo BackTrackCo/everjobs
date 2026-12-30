@@ -62,7 +62,7 @@ const refOf = (j) => (j.answers ? `${j.key}#${j.answers.hash}` : null);
 const line = (j) => ({ key: j.key, company: short(j.company), title: short(j.title), ...(j.place ? { place: j.place } : {}), ...(j.fit === undefined ? {} : { fit: j.fit }), ...(j.line ? { why: j.line } : {}) });
 const byFit = (a, b) => (b.fit ?? -1) - (a.fit ?? -1);
 // One job as a line. The key is last and is never cut.
-const jobLine = (j, note) => [j.fit ?? '-', short(j.company), short(j.title), j.place, j.salary, j.line, ...new Set([...(j.warnings || []), ...holdsOf(j)]), note, j.key].filter((x) => x !== undefined && x !== null && x !== '').join(' | ');
+const jobLine = (j, note, url) => [j.fit ?? '-', short(j.company), short(j.title), j.place, j.salary, j.line, ...new Set([...(j.warnings || []), ...holdsOf(j)]), url, note, j.key].filter((x) => x !== undefined && x !== null && x !== '').join(' | ');
 const WAITS = { referral: 'waits for a referral', you_apply: 'they apply on the job site' };
 // Can a helper get anywhere with this job now? `need` is its next step, else `why` is its stage or what else is in the way. No gate.
 function canGo(state, j, ctx) {
@@ -272,13 +272,14 @@ const commands = {
       const closest = held.slice(0, 10).map((j) => jobLine(j, `held: ${j.hold}`));
       const waiting = {};
       const rows = [];
+      let links = Math.min(ctx.block.most?.n ?? 10, 20); // the best ones, which the person is shown, carry their link
       for (const j of ranked) {
         const { why } = canGo(state, j, ctx);
         if (why && !j.step) waiting[why] = (waiting[why] || 0) + 1;
         if ((o.mark !== undefined && j.mark !== o.mark) || (from !== null && !(Date.parse(j.firstSeen) >= from)) || (o.stage !== undefined && stageOf(state, j, ctx) !== o.stage)) continue;
         if (!other && held.indexOf(j) >= 0 && held.indexOf(j) < closest.length) continue; // printed under `held`
         const stage = j.step ? 'in work' : !why ? 'can go' : why === 'held' ? `held: ${j.hold}` : why;
-        rows.push({ first: !why || Boolean(j.step), text: jobLine(j, j.givenAt && !why ? `${stage}, handed out ${ago(j.givenAt, now)}` : stage) });
+        rows.push({ first: !why || Boolean(j.step), text: jobLine(j, j.givenAt && !why ? `${stage}, handed out ${ago(j.givenAt, now)}` : stage, !j.end && !j.stop && why !== 'held' && links-- > 0 ? j.url : undefined) });
       }
       // The room goes first to the jobs that can go or are in work, so that old ones never push them out. The print stays by score.
       let size = Buffer.byteLength(JSON.stringify(closest)) + Buffer.byteLength(JSON.stringify(closed));
