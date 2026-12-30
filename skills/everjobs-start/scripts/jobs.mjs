@@ -272,24 +272,28 @@ const commands = {
       const closest = held.slice(0, 10).map((j) => jobLine(j, `held: ${j.hold}`));
       const waiting = {};
       const rows = [];
-      let links = ctx.block.most ? Math.max(6, capOf(state, ctx.block.most, now)) : 10; // those a list shows carry their link: the number a day, and the first list takes 6 on any day
       for (const j of ranked) {
         const { why } = canGo(state, j, ctx);
         if (why && !j.step) waiting[why] = (waiting[why] || 0) + 1;
         if ((o.mark !== undefined && j.mark !== o.mark) || (from !== null && !(Date.parse(j.firstSeen) >= from)) || (o.stage !== undefined && stageOf(state, j, ctx) !== o.stage)) continue;
         if (!other && held.indexOf(j) >= 0 && held.indexOf(j) < closest.length) continue; // printed under `held`
         const stage = j.step ? 'in work' : !why ? 'can go' : why === 'held' ? `held: ${j.hold}` : why;
-        rows.push({ first: !why || Boolean(j.step), text: jobLine(j, j.givenAt && !why ? `${stage}, handed out ${ago(j.givenAt, now)}` : stage, !j.end && !j.stop && why !== 'held' && links-- > 0 ? j.url : undefined) });
+        const note = j.givenAt && !why ? `${stage}, handed out ${ago(j.givenAt, now)}` : stage;
+        rows.push({ first: !why || Boolean(j.step), url: !j.end && !j.stop && why !== 'held' ? j.url : undefined, say: (url) => jobLine(j, note, url) });
       }
       // The room goes first to the jobs that can go or are in work, so that old ones never push them out. The print stays by score.
       let size = Buffer.byteLength(JSON.stringify(closest)) + Buffer.byteLength(JSON.stringify(closed));
       const kept = new Set();
+      // Every row carries its link when the whole list still fits. Else the best ones do: the number a day, and the first list takes 6 on any day.
+      const all = rows.reduce((n, r) => n + Buffer.byteLength(JSON.stringify(r.say(r.url))) + 4, size) <= MANY;
+      let links = ctx.block.most ? Math.max(6, capOf(state, ctx.block.most, now)) : 10;
+      for (const r of rows) { r.text = r.say(all || (r.url && links-- > 0) ? r.url : undefined); r.cut = Boolean(r.url) && !r.text.includes(r.url); }
       for (const r of [...rows.filter((x) => x.first), ...rows.filter((x) => !x.first)]) {
         size += Buffer.byteLength(JSON.stringify(r.text)) + 4;
         if (size > MANY) break;
         kept.add(r);
       }
-      return { ok: true, ...around(state, now, ctx), jobs: rows.filter((r) => kept.has(r)).map((r) => r.text), more: rows.length - kept.size, waiting, held: { count: held.length, jobs: closest }, ...(closed.length ? { closed, back: 'J ok <key> --again --words "<their words>" keeps one' } : {}) };
+      return { ok: true, ...around(state, now, ctx), jobs: rows.filter((r) => kept.has(r)).map((r) => r.text), ...(rows.some((r) => r.cut && kept.has(r)) ? { links: 'Some rows leave out their link to save room: J list <key> prints it.' } : {}), more: rows.length - kept.size, waiting, held: { count: held.length, jobs: closest }, ...(closed.length ? { closed, back: 'J ok <key> --again --words "<their words>" keeps one' } : {}) };
     });
   },
 

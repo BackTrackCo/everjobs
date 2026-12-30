@@ -332,20 +332,25 @@ test('a pick hands out in its own order, one job for each company, and the list 
   assert.match(h.must('list').jobs[1], /\| can go, handed out 3 h ago \| b$/);
   for (const bad of [{}, { go: 'a' }, { first: ['a'] }, { hold: ['a'] }]) assert.equal(h.j('pick', h.file(bad)).why, 'usage', JSON.stringify(bad));
 });
-test('the best lines of J list carry their link, up to the number a day, and a sent job takes none of those places', () => {
+test('every row of J list carries its link, and a list too long for one output says which command prints the rest', () => {
   const h = scored(Object.fromEntries([['was', send(99)], ...'abcdefghijklmnopqrstuv'.split('').map((k, i) => [k, send(90 - i)])]), { most: '8 a day' });
   h.must('result', 'was', 'sent', '--person', 'I applied');
-  assert.deepEqual(h.must('list').jobs.filter((l) => l.includes('https://')).map(keyOf), [...'abcdefgh']);
+  const linked = () => h.must('list').jobs.filter((l) => l.includes('https://')).map(keyOf);
+  assert.deepEqual([linked(), h.must('list').links], [[...'abcdefghijklmnopqrstuv'], undefined]); // past the number a day too, and not the sent one
+  h.must('add', h.file(Array.from({ length: 300 }, (_, i) => ({ key: `old-${i}`, company: `Old ${i}`, title: `Engineer ${'x'.repeat(150)}`, url: `https://jobs.example.invalid/o/${i}`, desc: 'Go.' }))));
+  assert.deepEqual(linked(), [...'abcdefgh']); // then the best ones only, and a sent job takes none of those places
+  assert.match(h.must('list').links, /J list <key>/);
+  assert.equal(listed(h, 'v').url, h.show('v').url);
   h.write(doc({ most: '30 a day' }));
-  assert.equal(h.must('list').jobs.filter((l) => l.includes('https://')).length, 22); // no lower limit of the code's own
+  assert.equal(linked().length, 30); // no lower limit of the code's own
 });
-test('a first list that is shown a day late links all 6 that it can show, and each can be picked', () => {
+test('a first list that is shown a day late links every row, and each can be picked', () => {
   const h = scored(Object.fromEntries('abcdefg'.split('').map((k, i) => [k, { fit: 90 - i, action: 'show' }])), { most: '20 now, then 5 a day' });
   h.change((s) => { for (const j of Object.values(s.jobs)) j.addedAt = j.firstSeen = new Date(Date.now() - 86400e3).toISOString(); });
   const list = h.must('list');
   assert.equal(list.room, 5); // the number of a later day
   const linked = list.jobs.filter((l) => l.includes('https://')).map(keyOf);
-  assert.deepEqual(linked, [...'abcdef']);
+  assert.deepEqual(linked, [...'abcdefg']); // the seventh too, past the 6 and the number of the day
   assert.deepEqual(pick(h, { asked: linked }).jobs.map((j) => j.key), linked);
 });
 test('J list keeps each job that was found, with its stage: a job that waits for a read, one to show, one to skip and a sent one', () => {
