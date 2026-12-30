@@ -23,7 +23,7 @@ The task list is `J start status` `steps`, word for word (never write the steps 
 
 ## The first list
 
-There is no stop for a pick: the first jobs go on as in any round. Give the jobs of `J report` as one numbered list, each with its link and its reason, then its line about saved jobs, when it has one, in one line.
+There is no stop for a pick: the first jobs go on as in any round. The list is the jobs the short `J report` names: give only those as one numbered list, each with its link and its reason, then its line about saved jobs, when it has one, in one line. The saved jobs are listed only when the person asks.
 
 - When it starts with "I found no good fits yet", fill its `<...>` from the reasons listed under it: what most skipped jobs were, and the one change that would find more. On a yes, save the change.
 - When they name jobs to go after, read what they meant and run `J keep <key...>`, with `--ask-first` when they want to see it before it goes out. "All" means the jobs on the list.
