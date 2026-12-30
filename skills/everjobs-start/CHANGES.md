@@ -27,6 +27,7 @@ What is different:
 - A second resume can serve one kind of job, and a form that asks for a cover letter file gets one.
 - The paid writer is gone. Text samples go into your document as examples of how you write.
 - Forms are answered from everything you said, in your document and your resume. You are asked only what they don't settle. Correct what you said, and every form that is not sent yet gets the new answer first.
+- A list on a form that still holds your typed words, with nothing picked, now reads as empty, so the form is not sent with that list blank.
 - Long forms are read whole: a long school list no longer hides the questions after it. When a list does not hold your school, the form's own "Other" or "Not listed" is taken.
 - A saved job is closed when its board no longer lists it or its application page says it is closed. Boards are read once a day, before jobs are listed, and a board that is down removes nothing. A job that its board lists again comes back when a search or a pasted link finds it there, or the daily read does for one you picked or were asked about. You can also ask for it. The report names one you picked or were asked about, with the reason. A form that is being filled, or may be out, is left alone.
 - A form that is read again keeps the choices of a list it did not open again, so you are not asked for the same agreement twice.
