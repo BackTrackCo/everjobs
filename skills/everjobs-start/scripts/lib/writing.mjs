@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { byId } from './fields.mjs';
-import { ACK_KINDS, AI_USE, FACT_KEYS, KINDS, WANTED_PAY, ackOf, factsOf, heardPhrase, isFile, optionOf, placeText, referrerOf } from './sheet.mjs';
+import { ACK_KINDS, AI_USE, FACT_KEYS, KINDS, WANTED_PAY, factsOf, heardPhrase, isFile, optionOf, placeText, referrerOf } from './sheet.mjs';
 import { answerFor, takes } from './answers.mjs';
 import { eeoTextOf } from './profile.mjs';
 import { writingRulesPath } from './paths.mjs';
@@ -152,8 +152,7 @@ export function readForm(questions, given) {
     const e = mine[q.id];
     if (!e || typeof e !== 'object') { out.form[q.id] = {}; continue; } // left out
     const agree = optionOf(q, e.agree);
-    const { answer, ...named } = entryOf(e);
-    const is = named.is === AI_USE && !ackOf({ ...q, agree }) ? null : named.is; // a question about AI, not a box
+    const { is, answer } = entryOf(e);
     const w = { ...(is ? { is } : {}), ...(e.from === 'ask' || answer ? { from: 'ask' } : {}), ...(agree ? { agree } : {}), ...(is === WANTED_PAY && typeof e.why === 'string' && e.why.trim() ? { why: e.why.trim() } : {}) };
     out.form[q.id] = w;
     if (!answer || e.from === 'ask' || NAMED_ONLY.includes(is)) continue;

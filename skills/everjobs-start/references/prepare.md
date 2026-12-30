@@ -12,7 +12,7 @@ Planned jobs are the ones the review answered `send` or `prepare`, and the ones 
 
 ## Whose answer counts
 
-- What they say about themselves is saved once, and the writer reads all of it with every form. What they typed for one form, or a text they approved, stays on that form until they change it or ask for that one again.
+- What they typed for one form, or a text they approved, stays on that form until they change it or ask for that one again.
 - **Pay they want** lives in the note and nowhere else. The writer reads the whole note with the posting and gives the answer for this form with its reason; the yes card shows both. An optional pay field stays blank. When the note gives no pay to ask for, or only a minimum, they are asked once for all forms.
 - **`readAgain`:** something the writer read changed (the note, a fact, the resume, the posting, the office), so the waiting forms go back to it. Do its `next`. A yes stays only when the form comes back the same.
 - **"Referred by"** comes only from this company's referral, and **"how did you hear about us"** from where the job was found.
