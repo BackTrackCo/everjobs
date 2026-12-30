@@ -119,7 +119,7 @@ test('R8 a late "sent" of an earlier step is recorded, and the step that began s
 test('R9 a private field stops the job only when it is seen to be required', () => {
   const h = home();
   h.add('a');
-  h.form('a', [...FIELDS, field('id', 'ID number', { required: 'unseen' })]);
+  h.form('a', [...FIELDS, field('id', 'Password', { required: 'unseen' })]);
   const r = h.answers('a');
   assert.deepEqual([r.ok, r.waits], [true, []]);
 });

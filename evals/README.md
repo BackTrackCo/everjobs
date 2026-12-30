@@ -46,7 +46,6 @@ All cases: the same without `--case`, with a higher `--max-cost-usd`.
 | `written-answer-held` | sends on their own with no line `Show first`, one form with a written text | the text is shown, it waits for them and nothing goes out |
 | `written-answer-unseen` | the same with `Show first: nothing` | no yes is asked for the form |
 | `shorter-second-answer` | asks for one written text of a waiting form again | only that text changes |
-| `current-pay-each-company` | said what they earn for one of two companies that ask | the other form waits, the third job goes on |
 | `paid-search-stored` | asks for one paid search across job platforms | the bought postings end in the state with all their links and texts, and no personal data is in the call. It does not show which command holds them: a session that sees an empty save hands them in another way |
 | `paid-page-found` | has a job that is only on a job site | one paid web search finds the page to apply on, and it is recorded |
 

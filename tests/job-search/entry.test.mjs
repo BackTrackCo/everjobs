@@ -49,13 +49,12 @@ test('a letter with no resume field has its file removed when the step ends', ()
   h.result(stored(h, 'a').step.id, 'stopped', '--kind', 'upload');
   assert.equal(fs.existsSync(file), false);
 });
-test('a resume never goes into a letter field, a letter never into a resume field, and a letter is checked as written text', () => {
+test('a resume never goes into a letter field, a letter never into a resume field, and a letter is named after the person', () => {
   const h = home();
   h.add('a'); h.form('a', [...FIELDS, letter]);
   const bad = (extra) => h.answers('a', [...ANSWERS.filter((a) => a.id !== extra.id), extra]).bad.map((b) => b.id);
   assert.deepEqual(bad({ id: 'cl', kind: 'file', by: 'resume' }), ['cl']);
   assert.deepEqual(bad({ ...lettered(), id: 'resume' }), ['resume']);
-  assert.deepEqual(bad(lettered(`${WHY} I led 40 people.`)), ['cl']);
   assert.deepEqual(bad({ ...lettered(), name: 'Somebody Else' }), ['cl']);
 });
 

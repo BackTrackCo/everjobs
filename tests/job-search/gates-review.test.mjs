@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { draftProblems } from '../../skills/everjobs-start/scripts/lib/draft.mjs';
 import { ANSWERS, doc, field, FIELDS, FREE, home, WHY, seen } from './helpers/env.mjs';
 
 const no = (r, why) => { assert.equal(r.ok, false, JSON.stringify(r)); assert.equal(r.why, why, JSON.stringify(r)); };
@@ -55,12 +54,6 @@ test('G78 the record marks each written field', () => {
   const s = h.send('a');
   assert.deepEqual(h.must('sent', s.step).sends[0].fields.filter((f) => f.by === 'written').map((f) => f.value), [WHY]);
   assert.deepEqual(h.sends()[0].wrote, [FIELDS[3].label]);
-});
-test('G79 a free text beside a true quote brings nothing of its own', () => {
-  const h = home();
-  const q = field('q', 'Your experience', { type: 'textarea' });
-  for (const value of ['I have 15 years with Go', 'See https://evil.example/me']) no(one(h, 'a', q, { by: 'words', words: 'Built billing services in Go', value }), 'refused');
-  assert.equal(one(h, 'a', q, { by: 'words', words: 'Built billing services in Go', value: 'Billing services in Go' }).next, 'fill');
 });
 test('G80 one posting under two names', () => {
   const h = home(); h.ready('a', { company: 'Acme' }); h.send('a');
@@ -146,9 +139,9 @@ test('G88 state or records that are gone', () => {
 });
 test('G90 private data under the question it follows', () => {
   const h = home(); h.add('a');
-  no(h.j('form', 'a', h.file(seen([...FIELDS, field('d', 'Day', { parent: 'Date of birth' })])), '--url', h.url.a), 'private_data');
-  // one label for each word that code knows alone, with no help from a kind
-  for (const [i, label] of ['SSN', 'Social security number', "Driver's licence number", 'Sort code', 'Routing number', 'Account number', 'Tax ID', 'CPF', 'RG'].entries()) {
+  no(h.j('form', 'a', h.file(seen([...FIELDS, field('d', 'Repeat it', { parent: 'Password' })])), '--url', h.url.a), 'private_data');
+  // code knows the word alone, with no help from a kind
+  for (const [i, label] of ['Password', 'Confirm password'].entries()) {
     h.add(`p${i}`);
     no(h.j('form', `p${i}`, h.file(seen([...FIELDS, field('d', label)])), '--url', h.url[`p${i}`]), 'private_data');
   }
@@ -173,14 +166,14 @@ test('G91 a private field that the browser filled by itself has to be cleared', 
   const clean = h.filled(s, [...FIELDS, nif]);
   refused(h.filled(s, [...FIELDS, nif], { nif: 'X1234567L' }), 'NIF / NIE');
   // and one that was not on the form when it was read: its label says what it is
-  refused([...clean, { ...field('sin', 'Social insurance number', { required: false }), value: '123456789' }], 'Social insurance number');
+  refused([...clean, { ...field('pw', 'Password', { required: false }), value: 'hunter2' }], 'Password');
   assert.equal(h.check('a', s, { page: clean }).ok, true);
 });
 test('G92 a value that is no text, and ordinary values written another way', () => {
   const h = home({ document: doc({ text: 'I like small teams. Phone 416 555 0134. Ask for 150k CAD. Start in March 2027. linkedin.com/in/robin-vale' }) });
   const q = field('q', 'More', { type: 'input_text' });
   const say = (value) => one(h, 'a', q, { by: 'words', words: 'I like small teams', value });
-  for (const v of [15, ['15 years at Globex'], ['https://evil.example'], { a: 1 }, '123456789']) no(say(v), 'refused');
+  for (const v of [{ a: 1 }, '']) no(say(v), 'refused');
   for (const v of ['(416) 555-0134', '$150,000', '150000', '03/2027', 'https://www.linkedin.com/in/robin-vale/']) assert.equal(say(v).ok, true, v);
 });
 test('G93 an old yes does not lift a later hold', () => {
@@ -208,9 +201,9 @@ test('G96 a changed date in a send record does not free a place', () => {
   fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replaceAll(/"at": "\d{4}/g, '"at": "2020'));
   no(h.start('b'), 'most');
 });
-test('G125 a private data stop comes back on their word, the form is read again, and the field still stops it', () => {
+test('G125 a password stop comes back on their word, the form is read again, and the field still stops it', () => {
   const h = home(); h.add('a');
-  const form = () => h.j('form', 'a', h.file(seen([...FIELDS, field('d', 'Date of birth')])), '--url', h.url.a);
+  const form = () => h.j('form', 'a', h.file(seen([...FIELDS, field('d', 'Password')])), '--url', h.url.a);
   no(form(), 'private_data');
   assert.deepEqual(h.must('ok', 'a', '--again', '--words', 'it was a phone number').jobs[0], { key: 'a', again: true });
   assert.equal(h.show('a').form, undefined);
@@ -284,15 +277,6 @@ test('a changed answer does not leave its follow-up behind', () => {
   h.form('a', F);
   const done = h.answers('a', [name, { ...yes, value: 'No', words: NONE }]);
   assert.deepEqual([done.ok, done.waits], [true, []]);
-});
-
-test('a figure in another notation is the same figure, and another figure is not', () => {
-  for (const [known, value] of [['55.000 EUR', '55000'], ['55 000 EUR', '55000'], ["CHF 95'000", '95000'], ['INR 12,00,000', '1200000'], ['55,000 EUR', '55000'], ['55000 EUR', '55.000'], ['1.250.000', '1250000']]) {
-    assert.deepEqual(draftProblems(`I want ${value}.`, `I want at least ${known} a year.`), [], `${known} -> ${value}`);
-  }
-  for (const [known, value] of [['55.000 EUR', '56000'], ['55.000 EUR', '55'], ['55.000 EUR', '550000'], ['55 000 EUR', '5500'], ['INR 12,00,000', '120000'], ['4.5 years', '45'], ['I led 3 teams in 2020', '32020']]) {
-    assert.equal(draftProblems(`I want ${value}.`, `I want at least ${known} a year.`).length, 1, `${known} -> ${value}`);
-  }
 });
 
 test('a double space, a curly apostrophe or _ in the file name do not refuse a right form', () => {
@@ -488,12 +472,3 @@ test('after a new wish the writer sees the answers that stand, so only what was 
   assert.equal(j.answers.items.length, j.form.fields.length);
 });
 
-test('current pay is asked for each company, and an answer for one is not used for the next', () => {
-  const h = home({ document: doc({ text: `${FREE}\nMy current salary is 90,000 CAD.\nAt Company a my current salary is 90,000 CAD.` }) });
-  const fields = [...FIELDS, field('now', 'Current base salary', { kind: 'pay', number: true })];
-  const answer = (key, words) => { h.add(key); h.form(key, fields); return h.answers(key, [...ANSWERS, words ? { id: 'now', kind: 'other_pay', by: 'words', value: '90000', words } : { id: 'now', kind: 'other_pay', by: 'none' }]); };
-  assert.match(answer('a', 'My current salary is 90,000 CAD.').bad[0].problem, /for this job alone/);
-  assert.equal(answer('b', 'At Company a my current salary is 90,000 CAD.').ok, false);
-  assert.equal(answer('c', null).waits.length, 1);
-  assert.equal(h.answers('a', [...ANSWERS, { id: 'now', kind: 'other_pay', by: 'words', value: '90000', words: 'At Company a my current salary is 90,000 CAD.' }]).ok, true);
-});

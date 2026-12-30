@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { hashOf, home, readOr, Refused, resumeText, sha } from './store.mjs';
 import { flat, hasWords } from './block.mjs';
-import { draftProblems } from './draft.mjs';
 import { isNever, isPage, hostsOf, postingOf, companyKey } from './sites.mjs';
 
 // What a field is, the strictest first. The reader and the writer both name it, and the stricter name counts. `by` lists what may answer it.
@@ -13,7 +12,6 @@ const KINDS = {
   legal: ['agree', 'decline', 'words', 'today', 'none'],
   demographic: ['words', 'today', 'none'],
   work_right: ['words', 'none'],
-  other_pay: ['words', 'none'],
   pay: ['words', 'none'],
   attest: ['agree', 'words', 'today', 'none'],
   file: ['resume', 'letter', 'none'],
@@ -21,12 +19,11 @@ const KINDS = {
   open: ['words', 'found', 'written', 'none'],
 };
 const ORDER = Object.keys(KINDS);
-const GUARDED = ['private', 'ai_use', 'legal', 'demographic', 'work_right', 'other_pay', 'pay'];
+const GUARDED = ['private', 'ai_use', 'legal', 'demographic', 'work_right', 'pay'];
 // These hold only on the person's own document: no resume says them.
-const OWN_WORDS = ['ai_use', 'legal', 'demographic', 'other_pay', 'pay'];
-const isPay = (kind) => kind === 'pay' || kind === 'other_pay';
-// This word pattern only ever stops: ID numbers, birth dates, bank details and passwords.
-const PRIVATE = /\b(ssn|social security|social insurance|national insurance|sort code|national id|government id|passport|driver'?s? licen[cs]e|date of birth|birth ?date|birthday|\bdob\b|bank (account|name|details?|information)|routing number|account number|iban|password|tax id)\b|\bid number\b|\bid card\b|(?<![\p{L}\p{N}])(cpf|rg)(?![\p{L}\p{N}])/iu;
+const OWN_WORDS = ['ai_use', 'legal', 'demographic', 'pay'];
+// A password is never filled. This only ever stops.
+const PRIVATE = /\bpassword\b/i;
 
 export const labelKey = (s) => String(s ?? '').normalize('NFKC').toLowerCase().replace(/\((?:required|optional)\)|\*/g, ' ').replace(/\s+/g, ' ').trim().replace(/[\s?!.:;,]+$/g, '');
 // The page script gives a long text in pieces of 1,000 characters and a long list in groups of 100.
@@ -65,7 +62,7 @@ export function makeForm(job, url, list) {
     const kind = PRIVATE.test(asked(f)) || PRIVATE.test(f.label) ? 'private' : kindIn([f.kind, file && 'file', (job.named || {})[asked(f)]]);
     // What a box stands for is kept in full: the person must be able to see later what was agreed to in their name.
     if ((isBox(f) || ['legal', 'attest'].includes(kind)) && !f.text) throw new Refused('text_not_given', 'Give `text`: all the words on the page that this box or agreement stands for, not only its label.', { label: f.label });
-    if (![true, false, isPay(kind) && !f.options.length && !isBox(f) ? null : undefined].includes(f.number)) throw new Refused('number_not_said', 'Set `number`: true when this field takes an amount or a count, false when it takes words.', { label: f.label });
+    if (![true, false, kind === 'pay' && !f.options.length && !isBox(f) ? null : undefined].includes(f.number)) throw new Refused('number_not_said', 'Set `number`: true when this field takes an amount or a count, false when it takes words.', { label: f.label });
     return { id, label: f.label, ...(f.text ? { text: f.text } : {}), ...(f.number === undefined ? {} : { number: f.number }), ...(f.parent ? { parent: String(f.parent) } : {}), nth: f.nth, required: f.required, type: f.type || 'input_text', options: f.options, ...(f.maxLength ? { maxLength: f.maxLength } : {}), ...(kind ? { kind } : {}) };
   });
   return { url, hosts: hostsOf(url), fields, hash: hashOf([url, fields]) }; // the yes of the person covers the page too
@@ -82,9 +79,6 @@ export function emailForm(job, to) {
 const blank = (v) => v === '' || v === false || (Array.isArray(v) && !v.length);
 const DATE = /^(\d{4}-\d\d-\d\d|\d\d?[/.-]\d\d?[/.-]\d{4}|\d\d?\/\d{4})$/;
 const MONEY = /\p{Sc} ?\d|\b[A-Z]{3} ?\d|\d ?(?:\p{Sc}|[A-Z]{3}\b|k\b)|\d[\d,. ]{3,}/u;
-const AMOUNT = /^(?:[A-Z]{3} )?[^\p{L}]*\d[^\p{L}]*(?:k\b[^\p{L}]*)?(?:\p{L}+[^\p{L}\d]*){0,4}$/u; // "179,000 USD a year", not a sentence
-const COUNTS = 'zero one two three four five six seven eight nine ten eleven twelve'.split(' ');
-const counts = (s) => s.replace(/\p{L}+/gu, (w) => { const n = COUNTS.indexOf(w.toLowerCase()); return n < 0 ? w : n; }); // "five years" says 5
 const isBox = (f) => /check|bool/i.test(f.type);
 // One answer: `by` says where it comes from, and code looks for that. It never judges what an answer means.
 // These only stop a file in the wrong field. Which field is which the writer says.
@@ -109,8 +103,7 @@ function answerOne(f, a, text) {
     const letter = String(a.value ?? '').trim(), name = flat(a.name);
     if (!letter) return { bad: 'the value is empty' };
     if (!name || ![text.resume, text.document].some((t) => hasWords(t, name))) return { bad: 'name is the name of the person, as the resume or the document has it: the file is named after it' };
-    const wrong = draftProblems(letter, `${text.document}\n${text.resume}`);
-    return wrong.length ? { bad: wrong.join('; ') } : { item: { ...base, value: '<letter>', letter, name, ...(a.gap ? { gap: String(a.gap) } : {}) } };
+    return { item: { ...base, value: '<letter>', letter, name, ...(a.gap ? { gap: String(a.gap) } : {}) } };
   }
   // Employers would get the plain text file, so it goes up only by the person's words for it.
   if (by === 'resume' && kind === 'file' && text.onlyText) return hasWords(text.document, a.words) ? { item: { ...base, value: '<resume>', words: String(a.words), in: 'document' } } : { bad: 'their resume on file is only a text file. Quote in words where the document says that it may go to employers, else use none and ask for the PDF or Word file' };
@@ -125,27 +118,17 @@ function answerOne(f, a, text) {
   if (![].concat(value).every((v) => ['string', 'number', 'boolean'].includes(typeof v))) return { bad: 'a value is a text, true, or a list of options' };
   if (['legal', 'attest'].includes(kind) && !f.text) return { again: { [asked(f)]: kind }, bad: 'nobody gave the full text that this stands for. The form has to be read again (J form) with its `text`' };
   // A rule of the person ("the middle of the range") is worked out before it goes into a field that takes a number.
-  const number = !f.options.length && !isBox(f) && (f.number ?? isPay(kind));
+  const number = !f.options.length && !isBox(f) && (f.number ?? kind === 'pay');
   if (number && !/\d/.test([].concat(value).join(' '))) return { bad: 'this field takes a number: work it out from the person\'s words, or use none and ask' };
   if (by === 'written' && f.options.length) return { bad: 'a choice is not an open question: quote the words that decide it, or use none' };
   if (by === 'decline' && f.required === false) return { bad: 'an optional box stays empty (none)' };
   if (by === 'decline' && !f.options.length) return { bad: 'decline takes the form\'s own option for it' };
-  if (by === 'written') {
-    const wrong = draftProblems(String(value), `${text.document}\n${text.resume}`);
-    if (wrong.length) return { bad: wrong.join('; ') };
-  }
   // Pay by a rule: `posting` quotes the figures of the posting that the number was worked out from.
   const worked = kind === 'pay' && by === 'words' && a.posting !== undefined;
   if (worked && !(MONEY.test(a.posting) && hasWords(flat(text.posting), a.posting))) return { bad: 'posting quotes the words of the posting that hold its pay figures' };
-  // Current or past pay, or whether a range suits them: asked for each job, so the words that answer it name the company of this one.
-  if (kind === 'other_pay' && by === 'words' && !forThisOne()) return { bad: 'this pay question is answered for this job alone: quote words that they gave for it, which name the company, else use none and ask' };
   if (quoted) {
     const places = by === 'found' ? ['found'] : OWN_WORDS.includes(kind) ? ['document'] : ['document', 'resume'];
     if (!places.some((p) => hasWords(text[p], a.words))) return { bad: `these words are not in the ${by === 'found' ? 'record of where this job was found' : places.join(' or the ')}: ${JSON.stringify(a.words ?? null)}` };
-    // A free text beside a quote still brings no figure, address or link of its own. A plain date may be written the way the box takes it.
-    const plain = [].concat(value).join(' ');
-    const wrong = f.options.length || value === true || DATE.test(plain) ? [] : draftProblems(plain, `${text.document}\n${text.resume}\n${by === 'found' ? text.found : ''}${number ? counts(`\n${text.document}\n${text.resume}`) : ''}`).filter((p) => !(worked && AMOUNT.test(plain) && p.startsWith('the number ')));
-    if (wrong.length) return { bad: wrong.join('; ') };
   }
   return fits(f, value) || { item: { ...base, value, ...(quoted && !f.options.length && typeof value === 'string' && !(by === 'found' ? [text.found] : kind === 'open' ? [text.document] : [text.document, text.resume]).some((t) => hasWords(t, value)) ? { own: true } : {}), ...(worked ? { posting: String(a.posting) } : {}), ...(quoted ? { words: String(a.words), in: by === 'found' ? 'found' : hasWords(text.document, a.words) ? 'document' : 'resume' } : {}), ...(by === 'written' && a.gap ? { gap: String(a.gap) } : {}) } };
 }
