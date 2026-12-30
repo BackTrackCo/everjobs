@@ -90,11 +90,13 @@
   };
   // A list that the page draws itself: its options come only when it opens, and what stands in it may be a choice, a prompt or typed words.
   const drawn = (c) => c.matches('[role=combobox]') && !c.matches('select');
+  // Words in a list that still stands open are typed, not picked: the page drops them when the focus leaves.
+  const typed = (c) => c.getAttribute('aria-expanded') === 'true' && Boolean(c.value);
   const shows = (c) => {
     let n = c;
     while (n.parentElement !== document.body && n.parentElement.children.length === 1) n = n.parentElement;
     const beside = [...n.parentElement.children].filter((s) => s !== n && !s.matches('label') && !s.querySelector(CONTROL));
-    return clean([c.value || '', ...beside.map(text)].join(' '));
+    return clean([typed(c) ? '' : c.value || '', ...beside.map(text)].join(' '));
   };
   // What the form holds now: an empty box is '', no pick is [] or false. No value when it cannot be read from the
   // control (a password is never read, a file input or a list the page draws itself says only what it `shows`).
@@ -108,7 +110,7 @@
       const chosen = [...c.selectedOptions].filter((o) => o.value !== '').map((o) => clean(o.textContent));
       return c.multiple ? chosen : chosen[0] ?? '';
     }
-    if (drawn(c)) return undefined;
+    if (drawn(c)) return typed(c) && !shows(c) ? '' : undefined; // nothing picked stands beside the typed words
     return pieces(c.matches('input, textarea') ? c.value : c.innerText.trim());
   };
   const read = [...groups.values()].map((members) => {
