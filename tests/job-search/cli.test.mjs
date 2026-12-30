@@ -57,14 +57,10 @@ test('sheet build, check and approve through the CLI, then apply next in an open
   runJobs(home, ['batch', 'close']);
 });
 
-test('the report renders from state: new jobs by fit, held sources, rules, contacts offer', () => {
+test('the report renders from state: held sources, rules', () => {
   const s = store.emptyState();
-  const a = mkJob({ fit: 90, fitLine: 'great fit', title: 'Staff Engineer' });
-  const b = mkJob({ fit: 50, title: 'Engineer', company: 'Globex' });
-  s.jobs = { [a.key]: a, [b.key]: b };
   s.held = [{ reason: 'source_empty', detail: 'Figma: rate limited (429)' }];
   const text = report.renderReport(s, { rules: [{ id: 'r1', effect: 'period_max', value: 5, words: 'at most 5 a day', date: '2026-11-23' }], lessons: [] });
-  assert.ok(text.indexOf('Staff Engineer') < text.indexOf('Globex'));
   assert.match(text, /Figma: rate limited/);
   assert.match(text, /"at most 5 a day"/);
 });
@@ -128,7 +124,7 @@ test('a help call on any command prints usage and changes nothing', () => {
 
 test('a form read again keeps the options of a list that was not opened again, so an agreement stays given', () => {
   const dir = tmpHome();
-  const j = mkJob({ status: 'prepared', company: 'Initrode' });
+  const j = mkJob({ status: 'prepared', company: 'Initrode', form: { privacy: { is: 'legal' } } });
   store.updateState((s) => { s.jobs = { [j.key]: j }; });
   const build = (extra) => runJobs(dir, ['sheet', 'build', j.key, '--questions', '-'], { input: JSON.stringify([{ id: 'privacy', label: 'I agree to the Privacy Policy', required: true, type: 'multi_value_single_select', ...extra }]) });
   assert.equal(build({ options: ['I agree'] }).code, 0);

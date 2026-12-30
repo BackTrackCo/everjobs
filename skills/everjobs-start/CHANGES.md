@@ -18,7 +18,10 @@
 - Two changes to your profile at the same moment are both kept: a fact you give while your resume link loads is no longer lost.
 - Ask for "6 jobs for now" and only this round changes: later rounds keep your number, or the usual 5.
 - With no saved number, the first round takes up to 20 jobs and each round after it up to 5 (not 24 and 8), and hiring managers start at the 5 best jobs each week (not 8). The setup choices are 20 and 5, 40 and 10, and 80 and 20. A saved number stays. Applications still go in sets of 8.
-- While you wait for a search, see good matches with their links as each group of jobs is checked, before the full list.
+- Setup starts with your resume, with no checks before it, and asks nothing you already answered. The jobs come in one list when the search is done, each with its link and a short reason, and "all" means the jobs you see there. The others stay saved: ask to see them on any later day, also the ones it dropped, and pick any of them.
+- What you say once is used on every form, also the ones that already wait: a visa, moving, a start date, your words for voluntary demographic questions. You get the whole question with every choice, and only when what you said does not settle it.
+- No question or answer on a form is blocked for its words. A form that needs your driver's license, birth date or an ID number asks you like any other question.
+- Setup offers freelance and contract work, off unless you ask for it, and no question about it comes later. Ask for it at any time.
 - A form that is filled, or that stopped for you (a login, a missing fact), no longer uses up a place in the next rounds, so new forms keep being prepared, and sending automatically keeps going until your number is sent.
 - The watcher no longer wakes your session every 20 minutes for the same unchanged work.
 - A hiring post is no longer dropped for its words: "my DMs are open" or "for hire" in a real job offer hid it from you. One post missed in a review no longer sends the whole batch back.
@@ -27,7 +30,6 @@
 - Both writers use the same five removable defaults and guidance for each type of writing. The bundled rewriting guide and separate style summary call are gone.
 - Letters can end on the contribution. Outreach makes one simple request. Project stories stop at the result, and technical answers focus on one example and how you checked it.
 - Review the actual words a writer can see before sharing any sample, including one saved in a previous version.
-- Check generated answers and messages for unsupported figures and copied passages.
 - Read every filled form back in its own tab before it is sent. A required field that is still blank stops the send, and so does a page that is not this job's own posting.
 - Keep a record of each application that went out: every field with its source, the file, the letter and the employer's confirmation. An application with an unknown outcome is said as unknown and never sent again on its own. "Pause" stops all sending, intro emails too.
 - Take your yes only for forms that were on a card: "send all" covers the cards shown so far, not the rest.

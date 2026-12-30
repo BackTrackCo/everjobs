@@ -140,7 +140,7 @@ export function aloneFailure({ job, state, profile, overlay, now, taken }) {
 // Pure. ctx: {state, profile, overlay, now, batchOpen}. A job is handed out only in an open batch.
 // Returns {handout} or {refused} plus the jobs that must wait, each with its reason. A reason in STOPS is stored on the job as its stop
 // (`J apply next`); every other one ends by itself or with the person's yes.
-export const STOPS = ['open_only_mode', 'site_path', 'where_needs_answer', 'no_apply_link', 'platform_url', 'host_not_allowed', 'eeo_missing', 'needs_resume_file', 'applied_to_company_title_within_90_days', 'already_applied', 'company_excluded', 'referral_pending'];
+export const STOPS = ['open_only_mode', 'site_path', 'where_needs_answer', 'no_apply_link', 'platform_url', 'host_not_allowed', 'needs_resume_file', 'applied_to_company_title_within_90_days', 'already_applied', 'company_excluded', 'referral_pending'];
 // A handed-out job counts as in flight for 20 minutes (a little longer than the slowest browser step) until it is submitted,
 // filled, stopped or withdrawn. `all` hands out the whole set, one job per company board: two jobs on the same board wait for each
 // other, so no company sees many forms at once from one browser; each job keeps its own claim, its own `J may-submit` check and its own stops.
@@ -258,7 +258,6 @@ export function jobFailure({ job, state, profile, overlay, now }) {
   if (parkedNow(job, profile, overlay)) return 'parked';
   if (job.noChromeTools) return 'no_chrome_tools';
   if (!job.sheet || !job.sheet.passed) return 'sheet_not_checked';
-  if (job.sheet.eeoMissing) return 'eeo_missing';
   // A resume given as text only has no file: a form that requires one holds this job, which asks once for the file.
   if ((job.sheet.fields || []).some((f) => f.tag === 'upload') && profile.resumeSource && !(resumeSourceFor(job, profile) && fs.existsSync(resumeSourceFor(job, profile)))) return 'needs_resume_file';
   if (duplicateWithin(state, job, now, graph().unattendedWindow.duplicateDays)) return 'applied_to_company_title_within_90_days';

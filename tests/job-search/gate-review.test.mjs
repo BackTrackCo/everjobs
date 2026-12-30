@@ -16,6 +16,8 @@ const empty = { rules: [], lessons: [] };
 const EEO = 'Decline every voluntary demographic question (test placeholder).';
 const ep = (n) => ({ url: `https://jobs.site${n}.test/acme/jobs/${n}`, system: 'employer_site', token: null, jobId: null, source: 'careers_page', confidence: 'confirmed' });
 const job = (n, over = {}) => mkJob({ key: `https://jobs.site${n}.test/acme/jobs/${n}`, status: 'apply_ready', company: `Co${n}`, title: 'Software Engineer', city: 'Berlin', fit: 90, action: 'send', verifiedAt: new Date().toISOString(), employerPosting: ep(n), sheet: { hash: `h${n}`, passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }] }, ...over });
+const EMAIL = { questions: [{ label: 'Email', required: true, type: 'input_text' }] };
+const EMAIL_FACT = { facts: { email: 'a@b.test' } };
 const NO_REFERRAL = { referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } };
 const profileOf = (extra = {}) => ({ eeoText: EEO, applyMode: 'auto_no_new', places: ['Berlin'], ...NO_REFERRAL, ...extra });
 const setProfile = (p) => J('profile', 'set', JSON.stringify(p));
@@ -58,15 +60,15 @@ test('1: a form with no yes passes may-submit only through the checks of sending
 });
 
 test('1: sending automatically never agrees to terms a live check adds: the job holds for the person, and may-submit refuses', () => {
-  const a = job(3);
-  reset([a], profileOf());
+  const a = job(3, EMAIL);
+  reset([a], profileOf(EMAIL_FACT));
   J('consent', 'record', 'unattended');
   testFormSeen(store);
   J('batch', 'open', '--unattended');
   assert.equal(J('apply', 'next', '--unattended').json.handout.submit, true);
   store.updateState((s) => { s.approvals[a.key] = { sheetHash: 'h3' }; }); // a yes for the sheet before the live check
   const PRIVACY = 'I have read and agree to the Privacy Notice';
-  const live = [{ label: 'Email', required: true, type: 'input_text' }, { label: PRIVACY, required: true, type: 'multi_value_single_select', options: ['I agree'] }];
+  const live = [{ label: 'Email', required: true, type: 'input_text' }, { label: PRIVACY, required: true, type: 'multi_value_single_select', options: ['I agree'], kind: 'legal' }];
   const c = J('sheet', 'check', a.key, '--live', JSON.stringify(live));
   assert.equal(c.json.ok, false);
   assert.equal(c.json.held, 'needs_facts', 'the terms are the person\'s own yes');
@@ -76,8 +78,8 @@ test('1: sending automatically never agrees to terms a live check adds: the job 
 });
 
 test('1: with the terms permission, sending automatically agrees to terms a live check adds: the handout moves to the checked sheet', () => {
-  const a = job(4);
-  reset([a], profileOf({ autoAllow: ['terms'] }));
+  const a = job(4, EMAIL);
+  reset([a], profileOf({ autoAllow: ['terms'], ...EMAIL_FACT }));
   J('consent', 'record', 'unattended');
   testFormSeen(store);
   J('batch', 'open', '--unattended');
@@ -252,7 +254,7 @@ test('15: an unattended batch refuses every command that records a yes or loosen
   const a = job(18);
   reset([a], profileOf());
   J('batch', 'open', '--unattended');
-  for (const c of [['approve', a.key], ['approve', '--all'], ['approve', a.key, '--facts', '{"x":"y"}'], ['facts', 'answer', 'fact:current_company', 'Acme'], ['ask', 'approval', '--key', a.key], ['fillonly', a.key, 'off'], ['unpark', a.key], ['chrome', 'set', 'on'], ['sheet', 'build', a.key, '--questions', 'x'], ['eeo', 'set', 'x'], ['eeo', 'skip'], ['agree', a.key, 'label'], ['resume', 'set', '--text'], ['ops', JSON.stringify([{ op: 'approve', key: a.key, sheetHash: 'h18' }])]]) assert.equal(J(...c).code, 4, c.join(' '));
+  for (const c of [['approve', a.key], ['approve', '--all'], ['fact', 'set', 'current_company', 'Acme'], ['answer', 'add', '--key', a.key, '--label', 'x', '--value', 'y'], ['ask', 'approval', '--key', a.key], ['fillonly', a.key, 'off'], ['unpark', a.key], ['chrome', 'set', 'on'], ['sheet', 'build', a.key, '--questions', 'x'], ['eeo', 'set', 'x'], ['agree', a.key, 'label'], ['resume', 'set', '--text'], ['ops', JSON.stringify([{ op: 'approve', key: a.key, sheetHash: 'h18' }])]]) assert.equal(J(...c).code, 4, c.join(' '));
   assert.equal(store.loadState().approvals[a.key], undefined);
   assert.equal(J('sheet', 'check', a.key).code, 0, 'the checks the round needs still run');
   J('batch', 'close');

@@ -12,12 +12,11 @@ export const ensureUploads = () => {
 };
 
 // A resume file for one job, made by the person's own tailoring skill: copied under the original's name into a folder of its own for
-// that job, so two jobs never share a name. Only a document file of a sensible size, never a key, an env file or a password store.
+// that job, so two jobs never share a name. Only a document file of a sensible size.
 const RESUME_EXT = /\.(pdf|docx?|odt|rtf|txt)$/i;
-const SECRET_NAME = /(^|[\\/])(\.env[^\\/]*|[^\\/]*\.(pem|key|p12|pfx|kdbx|keychain)|id_(rsa|ed25519|ecdsa)[^\\/]*|credentials[^\\/]*|[^\\/]*(password|secret|token)[^\\/]*)$/i;
 export function copyJobResume(src, key) {
   if (!src || !fs.existsSync(src) || !fs.statSync(src).isFile()) return { ok: false, why: 'the file is missing' };
-  if (!RESUME_EXT.test(src) || SECRET_NAME.test(src)) return { ok: false, why: 'a job resume is a pdf, doc, docx, odt, rtf or txt file, never a key, env or password file' };
+  if (!RESUME_EXT.test(src)) return { ok: false, why: 'a job resume is a pdf, doc, docx, odt, rtf or txt file' };
   if (fs.statSync(src).size > 10 * 1024 * 1024) return { ok: false, why: 'the file is over 10 MB' };
   const dir = path.join(ensureUploads(), 'jobs', crypto.createHash('sha256').update(String(key)).digest('hex').slice(0, 12));
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });

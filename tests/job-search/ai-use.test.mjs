@@ -27,7 +27,7 @@ const FORM = [peloton, airbnb, sierra, twilio];
 
 // The writer's reading of each box: Peloton's and Airbnb's say the person did not use AI; Sierra's is an attestation, Twilio's a legal term.
 const READING = { [PELOTON]: 'ai_use', [AIRBNB]: 'ai_use', [SIERRA]: 'attest', [TWILIO]: 'legal' };
-const writerMap = (qs = FORM) => ({ ...formRead(), ...Object.fromEntries(qs.map((q) => [store.normLabel(q.label), { is: READING[q.label], from: 'ask' }])) });
+const writerMap = (qs = FORM) => ({ ...formRead(), ...Object.fromEntries(qs.map((q) => [store.normLabel(q.label), { is: READING[q.label], ...(q.options?.includes('Yes') ? { agree: 'Yes' } : {}) }])) });
 const profile = { resumePath: '/r.pdf', places: ['Berlin'], facts: { first_name: 'Ada', last_name: 'Lovelace', email: 'ada@example.com' } };
 const terms = { ...profile, applyMode: 'auto_no_new', autoAllow: ['terms'] };
 const attended = { ...profile, applyMode: 'attended' };
@@ -104,7 +104,7 @@ test('a pick from the AI use card saves the choice the person picked: a value th
 test('the live read\'s ai_use reading outlasts a rebuild: the pick, a rule for another company, and a later read that names no kind or calls the box legal keep the form\'s own "No"', () => {
   const key = 'https://boards.greenhouse.io/peloton/jobs/8399937';
   // a sheet prepared before ai_use, which read Peloton's box as a legal term: the terms setting ticked it "Yes"
-  const old = mkJob({ key, company: 'Peloton', status: 'apply_ready', questions: [peloton], form: { ...formRead(), [store.normLabel(PELOTON)]: { is: 'legal', from: 'ask' } } });
+  const old = mkJob({ key, company: 'Peloton', status: 'apply_ready', questions: [peloton], form: { ...formRead(), [store.normLabel(PELOTON)]: { is: 'legal', agree: 'Yes' } } });
   const seed = () => reset([{ ...old, sheet: { ...s.buildSheet({ job: old, questions: [peloton], profile: terms, overlay: NONE }), passed: true } }], terms);
   const asAi = file('live-peloton-ai.json', [{ ...peloton, kind: 'ai_use' }]);
   const box = () => rows(store.loadState().jobs[key].sheet.fields);
@@ -126,10 +126,11 @@ test('the live read\'s ai_use reading outlasts a rebuild: the pick, a rule for a
   // a box the posting does not list: the first read calls it legal, the next ai_use; the Globex rule rebuilds the sheet, which keeps the
   // box, and the read after calls it legal again, or names no kind
   const bare = mkJob({ key, company: 'Peloton', status: 'apply_ready', questions: [] });
-  const laterRead = [{ ...peloton, kind: 'legal' }, peloton].map((again) => {
+  const named = { ...peloton, kind: 'legal', agree: 'Yes' };
+  const laterRead = [named, peloton].map((again) => {
     reset([{ ...bare, sheet: { ...s.buildSheet({ job: bare, questions: [], profile: terms, overlay: NONE }), passed: true } }], terms);
     assert.equal(J('rules', 'add', '--effect', 'ai_use', '--value', 'never', '--words', 'never say I did not use AI').code, 0);
-    assert.equal(J('sheet', 'check', key, '--live', file('live-peloton-legal.json', [{ ...peloton, kind: 'legal' }])).code, 0);
+    assert.equal(J('sheet', 'check', key, '--live', file('live-peloton-legal.json', [named])).code, 0);
     assert.equal(J('sheet', 'check', key, '--live', asAi).code, 0);
     assert.equal(J('rules', 'add', '--effect', 'fill_only', '--value', 'Globex', '--words', 'I submit Globex myself').code, 0);
     const r = J('sheet', 'check', key, '--live', file('live-peloton-again.json', [again]));

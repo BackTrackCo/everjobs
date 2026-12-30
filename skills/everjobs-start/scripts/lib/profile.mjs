@@ -34,9 +34,11 @@ export const placesOf = (profile = {}) => (Array.isArray(profile.places) ? profi
 // Whether the person takes remote jobs: `search.remote` as setup saves it (true takes remote jobs too, false is in person or hybrid only),
 // null when not said. Every reader takes it from here. An older profile kept it in a top-level `remote`; this reads it as the same choice.
 export const remoteOf = (profile = {}) => { const s = (profile.search || {}).remote; return typeof s === 'boolean' ? s : typeof profile.remote === 'boolean' ? profile.remote : null; };
+// Whether the search takes freelance and contract work, as the lines to the person say it; nothing while it is off, the default.
+export const freelanceWords = (profile = {}) => ({ only: ' (freelance and contract only)', also: ' (including freelance and contract work)' }[profile.freelance] || '');
 
-// The voluntary demographic answers (gender, race or ethnicity, veteran status, disability) are the person's own text, never a
-// choice: `eeoText`.
+// The voluntary demographic answers (gender, race or ethnicity, veteran status, disability), in the person's own words. They stand apart from the
+// facts, so only the writer of a form reads them, never the review of a job.
 export const eeoTextOf = (p) => (p && typeof p === 'object' && typeof p.eeoText === 'string' && p.eeoText.trim() ? p.eeoText.trim() : null);
 
 // A field from an older version: upkeep (lib/upkeep.mjs) converts or removes it, and `J profile` refuses a write that saves it again.
@@ -59,7 +61,7 @@ export const oldFieldError = (list) => {
 };
 
 // Every field the skill reads or writes. A save that adds any other name would look saved while nothing reads it, so it is refused.
-const FIELDS = ['places', 'remote', 'search', 'facts', 'frequency', 'frequencySource', 'freelance', 'events', 'hn', 'yc', 'includeOld', 'updates', 'windowDays', 'sweepHour', 'applyMode', 'autoAllow', 'apply', 'emailMinScore', 'referrals', 'referralList', 'eeoText', 'eeoSkipped', 'resumeText', 'resumePath', 'resumeUploadPath', 'resumeUrl', 'resumeSource', 'resumeNeedsText', 'resumeThin', 'resumeHistory', ...Object.keys(OLD_FIELDS)];
+const FIELDS = ['places', 'remote', 'search', 'facts', 'frequency', 'frequencySource', 'freelance', 'events', 'hn', 'yc', 'includeOld', 'updates', 'windowDays', 'sweepHour', 'applyMode', 'autoAllow', 'apply', 'emailMinScore', 'referrals', 'referralList', 'eeoText', 'resumeText', 'resumePath', 'resumeUploadPath', 'resumeUrl', 'resumeSource', 'resumeNeedsText', 'resumeThin', 'resumeHistory', ...Object.keys(OLD_FIELDS)];
 const SEARCH_FIELDS = ['role', 'roleWords', 'variants', 'ycRole', 'remote', 'sources', 'place']; // place: an older profile's one city (placesOf)
 
 export function validateProfile(p) {
@@ -94,7 +96,6 @@ export function validateProfile(p) {
     }
   }
   if (has('facts')) need(p.facts && typeof p.facts === 'object' && !Array.isArray(p.facts) && Object.values(p.facts).every((v) => ['string', 'number', 'boolean'].includes(typeof v)), 'facts must be an object of text, number or true/false values');
-  if (has('eeoSkipped')) need(strList(p.eeoSkipped), 'eeoSkipped must be a list of field labels the person skipped');
   if (has('eeoText')) need(isStr(p.eeoText), 'eeoText must be the person\'s own text');
   if (has('emailMinScore')) need(num(p.emailMinScore) && p.emailMinScore >= 0 && p.emailMinScore <= 100, 'emailMinScore must be a number from 0 to 100');
   return bad;

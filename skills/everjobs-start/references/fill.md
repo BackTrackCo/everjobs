@@ -10,17 +10,17 @@ Your task holds one of these. Pass lists on stdin (`-`).
 
 Read the page (`get_page_text`). Then run the whole text of `read-form.js` (next to this file), word for word, with `javascript_tool`. Run no other script on the page, not even one that only reads: to look at one field, use `read_page`. Hand in its `fields` as they are, without controls that are no part of the application, such as the site's search box. Code joins a text in pieces and options in groups. When the numbers `n` ("3/27") show a gap, run it again. A list marked `many` is too long to send: leave its `options` out.
 
-The script does not see everything. Use `read_page` for a dropdown that loads its options when opened, the parts of a date and a form in a frame from another site, `get_page_text` for a text that is cut or shows `[BLOCKED` or `[TRUNCATED`, and a screenshot for the star beside a label. Never guess: leave out an `id` the page does not have, and leave out `required` when you could not see whether the field is marked. If you cannot read the whole form, stop with `--kind no_apply`.
+The script does not see everything. Use `read_page` for a dropdown that loads its options when opened, the parts of a date and a form in a frame from another site, `get_page_text` for a text that is cut or shows `[BLOCKED` or `[TRUNCATED`, and a screenshot for the star beside a label. Never guess: leave out an `id` the page does not have, and leave out `required` when you could not see whether the field is marked (`false` on a voluntary demographic question). If you cannot read the whole form, stop with `--kind no_apply`.
 
 The script never gives these. Before you hand a list in, add them yourself where they fit:
 - `parent`: the question it follows up on ("If yes, please explain").
 - `"type":"date","parts":[{"name":"Month","options":[…]},{"name":"Year","options":[…]}]` in place of the separate controls of one date.
 - `kind`:
   - `phone_country`: a separate list of countries beside a phone number, often called "Country", with entries like "Canada +1". Never the box for the number itself.
-  - `pay`: any question about pay.
   - `ai_use`: a box that says the person did not use AI, or attests to how they used it. It wins over the next two.
   - `attest`: a statement that the information is true, or is the person's own.
   - `legal`: any other agreement, consent or policy, a background check and an AI use policy too.
+- `agree`, on one of the last three with two options: the option that agrees.
 
 ## First read (a `prepare_due` item)
 
@@ -28,7 +28,7 @@ Open `url` in a new tab and check that it is this job and still open. If it send
 
 ## Fill
 
-1. **Check the live form.** Open `url` in a new tab, never one that is already open (other helpers work beside you). Read the form, add the `kind`s and run `J sheet check <key> --live - --step <step> --tab <tab id>`. Unless it prints `ok: true`, fill nothing and return what it printed. If it prints `alsoFill`, fill those fields too and use its `sheetHash` from then on.
+1. **Check the live form.** Open `url` in a new tab, never one that is already open (other helpers work beside you). Read the form, add the `kind`s and run `J sheet check <key> --live - --step <step> --tab <tab id>`. With `reworded`, do its `next`. Otherwise, unless it prints `ok: true`, fill nothing and return what it printed. If it prints `alsoFill`, fill those fields too and use its `sheetHash` from then on.
 2. **Fill** exactly the handout's `fields`, each in the control with its `id`; with no `id` on the page, the one with its question, below the question in `after`. Write a value the way the box takes it. In a list with `drawn` or `many`, or a box that suggests while you type (a city, a school), typed words are no answer: click it, type the first words of the answer, and click the option that means the same (a plain `select` takes `form_input`). In any list, pick the option that says what the answer says to that question. For a name that is not listed, the form's own "Other" or "Not listed" is the answer. Pick the number's country for a phone. Leave every other field empty, and clear what the site put there.
 3. **The file**, for a field whose value is `<resume>`: run `J uploads stage <key>`, give `file_upload` exactly the path it prints in the field's own file box (never an "Autofill from resume" box: it can change other answers), then run `J uploads unstage <key>` at once, also when the upload failed. No path: stop with `--kind upload_blocked`.
 4. **Check your work.** Nobody checks the values after you. Run the whole script again and compare every field with its answer. The site may write a value its own way ("$150,000" for 150000). Put right what means something else, such as another amount or cut text. If you cannot, stop with `--kind fill_problem` and name the field.

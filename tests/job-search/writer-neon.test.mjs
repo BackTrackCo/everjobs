@@ -69,19 +69,19 @@ test('approved examples and profile facts reach both routes unchanged, and neith
   } finally { J('writing', 'sample', 'remove'); }
 });
 
-test('a fabricated metric goes back to the person on both routes without losing a valid answer or hiding paid spend', async () => {
+test('a text longer than the form takes goes back to the person on both routes without losing a valid answer or hiding paid spend', async () => {
   for (const writer of ['opus', 'neon']) {
     const first = await fresh('ready', writer === 'neon' ? ['writing'] : []);
     const second = await round(2);
     const prompt = J('write-prompt', '--round').json;
     const field = 'Why this team?';
     const file = path.join(home, 'two-results.json');
-    fs.writeFileSync(file, JSON.stringify(writerSays({ [first.key]: { [field]: [null, 'I cut processing costs by 83%.'] }, [second.key]: { [field]: [null, 'I built an import preview.'] } })));
+    fs.writeFileSync(file, JSON.stringify(writerSays({ [first.key]: { [field]: [null, 'x'.repeat(5000)] }, [second.key]: { [field]: [null, 'I built an import preview.'] } })));
     const flags = ['--part-id', writer === 'neon' ? prompt.parts[0].id : prompt.id, ...(writer === 'neon' ? ['--spent', '180000'] : [])];
     const result = J('write-result', '--round', '--result', file, '--writer', writer, ...flags);
     assert.equal(result.code, 0, result.stdout);
     assert.equal(result.json.rejectedDrafts[0].job, first.key);
-    assert.match(result.json.rejectedDrafts[0].problems[0], /number or unit/);
+    assert.match(result.json.rejectedDrafts[0].takes, /at most \d+ characters/);
     const state = store.loadState();
     assert.deepEqual(state.jobs[first.key].form[idOf(state.jobs[first.key], field)], { from: 'ask' });
     assert.equal(state.jobs[first.key].sheet.passed, false);

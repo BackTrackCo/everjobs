@@ -41,7 +41,6 @@ test('both modes: each common check holds the job', () => {
     ['no_apply_link', { employerPosting: null }],
     ['sheet_not_checked', { sheet: { hash: 'sh1', passed: false } }],
     ['sheet_not_checked', { sheet: null }],
-    ['eeo_missing', { sheet: { hash: 'sh1', passed: true, eeoMissing: true } }],
     ['parked', { parked: { key: 'k', reasons: ['captcha'] } }],
   ];
   for (const [reason, over] of cases) {
@@ -50,10 +49,6 @@ test('both modes: each common check holds the job', () => {
     s.approvals[j.key] = { sheetHash: 'sh1' };
     assert.equal(run(s).queue[0].reason, reason, reason);
   }
-  const j = ready();
-  const s = stateWith(j);
-  s.approvals[j.key] = { sheetHash: 'sh1' };
-  assert.equal(ap.jobFailure({ job: { ...j, sheet: { ...j.sheet, eeoMissing: true } }, state: s, profile: profile(), overlay: empty(), now: NOW }), 'eeo_missing');
 });
 
 test('both modes: no second application to the same company and title within 90 days', () => {
