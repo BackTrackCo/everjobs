@@ -31,8 +31,7 @@ const namedBy = (code) => ['long', 'short'].map((style) => new Intl.DisplayNames
   .map((name) => new RegExp(`(?<!\\p{L})${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\p{L})`, name.length > 2 ? 'iu' : 'u'));
 
 // ---- which rows the box takes ----------------------------------------------------------------------------------------------------
-// A row is {title, location, country, remote}. Returns a function of a row: 'yes', 'no', or 'no_country' for a remote row
-// with no country code and no place word in it: counted, never stored.
+// A row is {title, location, country, remote}. Returns a function of a row: does the box take it.
 export function rowRule(w) {
   const listed = new Set(w.country || []);
   const names = new Set([...listed].flatMap(countryNames));
@@ -40,7 +39,7 @@ export function rowRule(w) {
   // the listed countries that the place words name: every row filed under one of them is in a wanted place
   const whole = new Set([...listed].filter((c) => countryNames(c).some((n) => w.place.includes(n))));
   return (row) => {
-    if (!titleHas(row.title, w.title)) return 'no';
+    if (!titleHas(row.title, w.title)) return false;
     const remote = row.remote === true || /remote/i.test(row.location);
     const hay = (w.country ? row.location : `${row.location} ${row.country}`).toLowerCase();
     const placed = w.place.some((p) => hay.includes(p));
@@ -54,8 +53,8 @@ export function rowRule(w) {
       // a remote row that carries another country's code and names a listed country in its place ("Remote - US or Canada")
       takes ||= !here && Boolean(row.country) && remote && row.remote !== false && (w.remote || anywhere) && inText.some((re) => re.test(row.location));
     }
-    if (remote && !row.country && !placed && (takes || w.remote || anywhere)) return 'no_country';
-    return takes ? 'yes' : 'no';
+    // a remote row with no country code can be open anywhere: the review reads where from its text
+    return takes || (w.remote && remote && !row.country);
   };
 }
 
@@ -132,21 +131,18 @@ async function copyRows(host, version, { fetch, now, stats }) {
   }
 }
 
-// The rows of a system's copy that the box takes, and how many remote rows with no country it left out.
+// The rows of a system's copy that the box takes.
 function selectRows(host, rule) {
   const rows = [];
-  let noCountry = 0;
   let head = null;
   for (const b of blocksOf(copyFile(host))) {
     if (!head) { head = b; continue; }
     for (let i = 0; i < b.n.length; i++) {
       const row = { title: b.title[i], location: b.location[i], country: b.country[i], remote: b.remote[i], posted: b.posted[i] };
-      const verdict = rule(row);
-      if (verdict === 'yes') rows.push({ ...row, host, n: b.n[i] });
-      else if (verdict === 'no_country') noCountry++;
+      if (rule(row)) rows.push({ ...row, host, n: b.n[i] });
     }
   }
-  return { rows, noCountry, etag: head.etag };
+  return { rows, etag: head.etag };
 }
 
 // The manifest, fetched at most once a day, the last good one kept.
@@ -255,7 +251,7 @@ export async function runFileSweep({ words, state, profile, overlay, fetch, now 
   const w = parseWords(words);
   const notes = [];
   const stats = { bytes: 0 };
-  const out = { source: FILE_SOURCE, systems: 0, rows: 0, remoteNoCountry: 0 };
+  const out = { source: FILE_SOURCE, systems: 0, rows: 0 };
   const done = () => ({ ...out, megabytes: Math.round(stats.bytes / 1e5) / 10, ...(notes.length ? { notes } : {}) });
   if (!zstd) { notes.push(NO_ZSTD); return done(); }
   const manifest = await loadManifest({ fetch, now, notes });
@@ -275,7 +271,6 @@ export async function runFileSweep({ words, state, profile, overlay, fetch, now 
       const s = selectRows(host, rule);
       out.systems++;
       out.rows += s.rows.length;
-      out.remoteNoCountry += s.noCountry;
       if (s.rows.length) selected.set(host, s);
       if (manifest.stale && manifest.stale[host]) notes.push(`the daily file of ${host} is from ${manifest.stale[host]}: the dataset says it is not fresh`);
     } catch (e) {
