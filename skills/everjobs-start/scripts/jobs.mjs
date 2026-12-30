@@ -252,9 +252,16 @@ const commands = {
     const jobs = [];
     const max = o.count === undefined ? 30 : Number(o.count);
     if (!Number.isInteger(max) || max < 1) throw usage('--count is a whole number.');
-    const closed = [];
-    for (const j of o._.map((k) => jobOf(state, k))) { if (isShut(j)) closed.push(j); else j.kept = true; } // a job that they pick gets a form, and J status shows it
-    const skipped = closed.length ? { closed: closed.map((j) => ({ ...line(j), why: j.stop.words })), say: `${closed.map((j) => `I skipped ${short(j.title)} at ${short(j.company)}, which is closed: ${j.stop.words}.`).join(' ')} Say "try it anyway" to keep one (J ok <key> --again).` } : {};
+    const closed = [], applied = [];
+    // Their pick stands, also for a job that the check dropped or that was set aside: only a closed job and one already applied to are refused.
+    for (const j of o._.map((k) => jobOf(state, k))) { if (isShut(j)) closed.push(j); else if (j.end && ['sent', 'unknown'].includes(j.end.outcome)) applied.push(j); else { j.kept = true; delete j.left; } }
+    const named = (j) => `I skipped ${short(j.title)} at ${short(j.company)}`;
+    const says = [
+      ...closed.map((j) => `${named(j)}, which is closed: ${j.stop.words}.`),
+      ...(closed.length ? ['Say "try it anyway" to keep one (J ok <key> --again).'] : []),
+      ...applied.map((j) => `${named(j)}: ${j.end.outcome === 'sent' ? 'you applied already' : 'nobody can tell if an application went out already'}.`),
+    ];
+    const skipped = { ...(closed.length ? { closed: closed.map((j) => ({ ...line(j), why: j.stop.words })) } : {}), ...(applied.length ? { applied: applied.map(line) } : {}), ...(says.length ? { say: says.join(' ') } : {}) };
     // A print is no try: a job keeps its place until something is recorded for it, as a session prints more than it works on.
     for (const j of Object.values(state.jobs).filter((x) => x.fit !== undefined && (x.mark !== 'no' || wantsForm(x))).sort(byFit)) {
       const need = stageOf(state, j, ctx);
@@ -267,7 +274,7 @@ const commands = {
       else if (need === 'form' && /^http:/i.test((j.form || {}).url || j.url)) wait('its link is not https'); // J form takes no such page
       else if (taken.has(companyKey(j))) wait('one form at a time for a company');
       else if (jobs.length >= max) wait('more');
-      else { taken.add(companyKey(j)); jobs.push({ ...line(j), url: (j.form || {}).url || j.url, ...(j.form && j.form.email ? { email: j.form.email } : {}), need, ...(block.ok && fillsOnly(j, block) ? { fillOnly: true } : {}), ...(j.form?.tab ? { tab: j.form.tab } : {}), ...(j.back ? { note: `${j.back.kind}: ${j.back.words}` } : {}) }); }
+      else { taken.add(companyKey(j)); jobs.push({ ...line(j), url: (j.form || {}).url || j.url, ...(j.form && j.form.email ? { email: j.form.email } : {}), need, ...(j.kept ? { picked: true } : {}), ...(block.ok && fillsOnly(j, block) ? { fillOnly: true } : {}), ...(j.form?.tab ? { tab: j.form.tab } : {}), ...(j.back ? { note: `${j.back.kind}: ${j.back.words}` } : {}) }); }
     }
     const room = block.ok && block.most ? Math.max(0, block.most.n - takenIn(state, log, block.most, now) - out.filter((j) => !j.step.checkedAt).length) : null;
     const left = unread(state, block);

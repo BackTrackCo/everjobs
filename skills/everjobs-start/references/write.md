@@ -4,7 +4,7 @@ You write every answer for these jobs, as the person would. `J show <key> --to-w
 
 For each job:
 
-**1. Does it still fit?** Their words may be newer than the pick. Where they rule the job out ("only remote"), run `J leave <key> --why "<their words>"` and go on. Where they want to see such a job first, add `--show-first "<their exact words in the document>"` in step 3.
+**1. Does it still fit?** Their words may be newer than the pick. Where they rule the job out ("only remote"), run `J leave <key> --why "<their words>"` and go on. A job with `kept` they picked themselves: it stays. Where they want to see such a job first, add `--show-first "<their exact words in the document>"` in step 3.
 
 **2. Answer every field.** With `before` in `J show --to-write` (the form waited before the update), give each question that it names the same value. With `added` in `form`, answer only the fields that it names. With `answers` in the job (answered before), hand each entry in again as it stands. Change a value only when they asked for it or the document or the form now says otherwise, and write again only a text that they asked for. One entry each: `{"id", "kind", "by", "words", "value"}`.
 - `"by": "words"` with `"kind": "fact"`, or with one of the kinds below: a fact. `words` is an exact quote from the document or the resume that says it. `value` goes on the form, and may be the option that means the same. Quote enough that a stranger would agree. Years with a tool, degrees, titles, dates: only as the quote says.

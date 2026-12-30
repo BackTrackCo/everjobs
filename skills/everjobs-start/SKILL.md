@@ -40,7 +40,7 @@ When `J status` shows `older`, do `references/older.md` first: nothing is sent o
 
 ## Applying
 
-Take jobs from `J next` and let the workflow do them: 20 to 40 at once. With a number in `Most`, get the best ones ready, up to `room`. Forms that wait for a yes count toward it. Do not wait for `unread` jobs to be read first (`references/search.md`, 4). Pass the text of `workflows/apply.js` as `script`, with `args`: `{"skillDir": "<real path of this folder>", "jobs": [<the entries of J next>]}`.
+Take jobs from `J next` and let the workflow do them: 20 to 40 at once. With a number in `Most`, get the best ones ready, up to `room`. Forms that wait for a yes count toward it. A job that they picked (`picked` in `J next`) is made ready also past `room`. Do not wait for `unread` jobs to be read first (`references/search.md`, 4). Pass the text of `workflows/apply.js` as `script`, with `args`: `{"skillDir": "<real path of this folder>", "jobs": [<the entries of J next>]}`.
 
 - Without the `claude-in-chrome` tools start no form: say how to turn them on (`references/first.md`, 7) and search on.
 - It runs in the background: stay free to talk and do no forms yourself. While the wish and `J next` have more, start another beside it. Without the workflow tool, start helpers with its prompts.
