@@ -50,7 +50,7 @@ import { frequencyOf, intervalWords, parseInterval, periodStart } from './lib/sc
 import { ingest, joinLeads, leadKey } from './lib/ingest.mjs';
 import { addAndStore, boardsOf, persistBox, readBoardFacts, runBoxSweep } from './lib/boardsearch.mjs';
 import { dropPages, runFileSweep } from './lib/filejobs.mjs';
-import { mergeJobs } from './lib/dedupe.mjs';
+import { mergeJobs, maybeSame } from './lib/dedupe.mjs';
 import { candidateEvents, clearEventPages, confirmedEvents, dedupeEvents, eventsDue, eventsRouteDue, filterEvents, matchTargets, pendingEventPages, planTargets, runEvents, saveEvents, windowDays } from './lib/events.mjs';
 import { MESSAGE_MAX, bestJobAt, delayDays, followUpQuestion, mayBeRecordOf, messageOf, referralEntry, referralKey, referralListAnswered, referralListOf, referralNote, referralWaiting } from './lib/referral.mjs';
 import { openCount, openForms, referralCards } from './lib/facts.mjs';
@@ -873,7 +873,7 @@ const commands = {
     // rev: the version of the text and the wants written; the rank sends it back, so the review counts for what it read
     // a posting past READ_POST_MAX is read on its first READ_POST_MAX characters and says so; the state keeps all of it
     const st2 = loadState();
-    const jobs = keys.map((k) => { const v = reviewView(st2.jobs[k]); return { ...v, text: wrapText(v.text.slice(0, READ_POST_MAX)), ...(v.text.length > READ_POST_MAX ? { textCutAt: READ_POST_MAX, textChars: v.text.length } : {}), rev: readRev(st2.jobs[k].hash, wv) }; });
+    const jobs = keys.map((k) => { const v = reviewView(st2.jobs[k]); return { ...v, ...maybeSame(st2, st2.jobs[k]), text: wrapText(v.text.slice(0, READ_POST_MAX)), ...(v.text.length > READ_POST_MAX ? { textCutAt: READ_POST_MAX, textChars: v.text.length } : {}), rev: readRev(st2.jobs[k].hash, wv) }; });
     const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'job-search-review-')), 'review.json');
     const body = JSON.stringify({ read: REVIEW_READ, ...head, jobs }, null, 2);
     fs.writeFileSync(file, body);

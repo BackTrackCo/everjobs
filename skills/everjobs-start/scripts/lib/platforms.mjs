@@ -39,6 +39,8 @@ export const isYc = (url) => {
   const h = hostOf(url);
   return Boolean(h && (/(^|\.)ycombinator\.com$/.test(h) || /(^|\.)workatastartup\.com$/.test(h)));
 };
+// The job id of a LinkedIn listing link (linkedin.com/jobs/view/<words->id), or null.
+export const listingId = (url) => (/(^|\.)linkedin\.com$/.test(hostOf(url) || '') ? (/\/jobs\/view\/(?:[^/?#]*-)?(\d+)/.exec(String(url)) || [])[1] || null : null);
 // The job sites: the never-automated sites where a job can be applied to. A job's link on one is shown and opened in the
 // person's own browser for them; the skill does nothing on the page. One link per site, in the order the job's links came
 // (the site it was found on first).

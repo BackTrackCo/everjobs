@@ -16,12 +16,12 @@ const sumTenths = (...needs) => needs.reduce((n, k) => n + tenths(price(k)), 0);
 
 // A paid search is one call of one tool (the board search, the job listing search, X posts or LinkedIn posts), so it costs between the
 // cheapest and the dearest of these. The parent decides how many run: code adds no count and no budget.
-const SEARCH_NEEDS = ['board_search', 'job_postings', 'job_posts_x', 'job_posts_linkedin'];
+const SEARCH_NEEDS = ['board_search', 'job_postings', 'job_posts_x', 'job_posts_linkedin', 'job_listings_linkedin'];
 export const searchRange = () => [Math.min(...SEARCH_NEEDS.map(price)), Math.max(...SEARCH_NEEDS.map(price))];
 export const searchText = () => { const [lo, hi] = searchRange(); return lo === hi ? fmt(lo) : `${fmt(lo)} to ${fmt(hi)}`; };
 // What the paid searches of the history cost, from the prices in graph.json (a tool id has its price key).
 const TOOL_PRICE = { 'exa-search': 'board_search', 'openwebninja-jsearch': 'job_postings', 'anyapi-x-search': 'job_posts_x', 'anyapi-linkedin-search-posts': 'job_posts_linkedin', 'anyapi-upwork-jobs': 'freelance_jobs' };
-export const toolCents = (tool) => price(TOOL_PRICE[tool] || 'board_search');
+export const toolCents = (tool) => price(TOOL_PRICE[tool] || graph().rows.tools[tool]?.priceKey || 'board_search');
 export const searchCostCents = (entries = []) => entries.reduce((n, e) => n + (e.paid ? tenths(toolCents(e.tool)) : 0), 0) / 10;
 export const contactsCents = () => price('people_search');
 export const contactsWithLookupCents = () => (tenths(price('people_search')) + tenths(price('company_lookup'))) / 10;

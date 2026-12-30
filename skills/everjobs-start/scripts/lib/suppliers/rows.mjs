@@ -65,3 +65,28 @@ export const linkedinPosts = {
   RECORDED: false,
   mapper: (f) => ({ query: need(f, 'anyapi-linkedin-search-posts'), ...tool('anyapi-linkedin-search-posts').fixed, datePosted: (f.days || 30) <= 1 ? 'last-day' : (f.days || 30) <= 7 ? 'last-week' : 'last-month' }),
 };
+
+// The LinkedIn job search and the read of one of its postings. The tool ids and the catalog's input names are data (graph.json
+// `rows.linkedinJobs`). The answer's field names are in reads.json. No seller is named: the router's catalog decides which one answers.
+const LINKEDIN = graph().rows.linkedinJobs;
+export const linkedinJobs = {
+  HOST: null,
+  ANY_HOST: true,
+  KIND: 'job_listings_linkedin',
+  TOOL: LINKEDIN.search,
+  RECORDED: false,
+  NO_CACHE: true,
+  mapper: (f) => {
+    const n = LINKEDIN.inputs;
+    return { [n.query]: need(f, LINKEDIN.search), ...tool(LINKEDIN.search).fixed, ...(f.location ? { [n.location]: f.location } : {}), ...(f.remote === true ? { [n.remote]: true } : {}), ...(f.days ? { [n.days]: f.days } : {}) };
+  },
+};
+export const linkedinPosting = {
+  HOST: null,
+  ANY_HOST: true,
+  KIND: 'linkedin_posting',
+  TOOL: LINKEDIN.posting,
+  RECORDED: false,
+  NO_CACHE: true,
+  mapper: (f) => { if (!f.jobId) throw new Error('the job has no listing id'); return { [LINKEDIN.inputs.jobId]: String(f.jobId) }; },
+};

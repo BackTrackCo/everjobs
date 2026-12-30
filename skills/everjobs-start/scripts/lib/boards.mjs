@@ -199,7 +199,7 @@ export function splitPlace(loc) {
   const [city = '', region = ''] = first.split(',').map((s) => s.trim());
   return { city, region };
 }
-const isRemote = (...xs) => xs.some((x) => /remote/i.test(String(x || '')));
+export const isRemote = (...xs) => xs.some((x) => /remote/i.test(String(x || '')));
 
 // Greenhouse gives its pay box as data when asked (`pay_transparency=true`): `pay_input_ranges`, each with `min_cents`, `max_cents`,
 // `currency_type` and a `title`. The unit is only in the title: an hour ("Hourly Base Pay Range:"), else a year ("Annual Salary:",

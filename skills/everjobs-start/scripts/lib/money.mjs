@@ -360,7 +360,7 @@ export function moneyLines(state, profile, overlay, now = Date.now()) {
 }
 
 // ---- a paid call, for the measured figure ----------------------------------------------------------------------------------
-const SEARCH_KINDS = ['board_search', 'job_postings', 'job_posts_x', 'job_posts_linkedin']; // these are kept in the search history
+const SEARCH_KINDS = ['board_search', 'job_postings', 'job_posts_x', 'job_posts_linkedin', 'job_listings_linkedin']; // these are kept in the search history
 export function recordPaidCall(state, need, now = Date.now()) {
   const e = graph().prices.needs[need];
   if (!e || SEARCH_KINDS.includes(need)) return;

@@ -25,6 +25,44 @@ export function sharedLink(state, base) {
   for (const a of state.applications || []) if (a.source === 'import' && baseOf(a.key) === base && a.companyKey) imports.add(a.companyKey);
   return jobs.size > 1 || imports.size > 1;
 }
+// The jobs that could be this one, for the model that judges it: this only lists, it never merges, drops or blocks. Listed are saved jobs
+// stored before it (so two copies never list each other) and past applications with the same title, a company name with the same first
+// word, or the same opening text. The strongest likeness comes first: there a near title (one holds the other) counts beside the name.
+const OPENING = 500;
+const SAME_SHOWN = 6;
+const first = (company) => normLabel(company).split(' ')[0];
+const opening = (desc) => { const t = String(desc || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); return t.length < 200 ? null : t.slice(0, OPENING); };
+const near = (a, b) => Boolean(a && b) && (` ${a} `.includes(` ${b} `) || ` ${b} `.includes(` ${a} `));
+export function maybeSame(state, job) {
+  const title = normLabel(job.title);
+  const name = first(job.company);
+  const text = opening(job.desc);
+  const found = [];
+  const add = (other, desc, applied, entry) => {
+    const sameText = Boolean(text) && opening(desc) === text;
+    const sameName = Boolean(name) && first(other.company) === name;
+    const theirs = normLabel(other.title);
+    const sameTitle = Boolean(title) && title === theirs;
+    if (sameText || sameName || sameTitle) found.push({ rank: sameText ? 0 : sameName && near(title, theirs) ? 1 : sameTitle ? 2 : 3, applied, entry });
+  };
+  const applied = new Set();
+  for (const a of state.applications || []) {
+    if (a.key === job.key) continue;
+    applied.add(a.key);
+    const j = state.jobs[a.key];
+    const [company, role] = String(a.companyKey || '').split('|');
+    const other = j || { company, title: role };
+    add(other, j?.desc, 1, { company: other.company, title: other.title, ...(j ? { place: placeText(j) } : {}), date: String(a.at || '').slice(0, 10), status: 'applied' });
+  }
+  for (const [key, j] of Object.entries(state.jobs || {})) {
+    if (key === job.key) break;
+    if (!applied.has(key)) add(j, j.desc, 0, { company: j.company, title: j.title, place: placeText(j), date: String(j.posted || j.firstSeen || '').slice(0, 10), status: j.status });
+  }
+  found.sort((a, b) => a.rank - b.rank || b.applied - a.applied || String(b.entry.date).localeCompare(String(a.entry.date)));
+  if (!found.length) return {};
+  return { maybeSame: found.slice(0, SAME_SHOWN).map((f) => f.entry), ...(found.length > SAME_SHOWN ? { maybeSameMore: found.length - SAME_SHOWN } : {}) };
+}
+const placeText = (j) => j.rawLocation || [j.city, j.region, j.country].filter(Boolean).join(', ') || (j.remote ? 'Remote' : '');
 // The import entry (never the skill's own applications) that matches a job, or null. The company and title always match; the link matches
 // for a proven posting (by the posting it names), and for a link no other role shares.
 export function importedMatch(state, job) {

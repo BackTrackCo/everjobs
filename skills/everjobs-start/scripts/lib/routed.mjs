@@ -1,10 +1,11 @@
 import { graph } from './graph.mjs';
 import { RouterClient, RouterError, runNeed, runRound, withRouterLock } from './router.mjs';
 import { ingest } from './ingest.mjs';
+import { maybeSame } from './dedupe.mjs';
 import { loadState, updateState } from './store.mjs';
 import { loadOverlay } from './overlay.mjs';
 import { recordPaidCall, sourcesOff } from './money.mjs';
-import { isNeverAutomated, lookupDue } from './platforms.mjs';
+import { isNeverAutomated, lookupDue, listingId } from './platforms.mjs';
 import { companyNames, nameMatches, websiteOf } from './company.mjs';
 import { employerName } from './employer.mjs';
 import { bigEmployerMatch, isSmall } from './warmpath.mjs';
@@ -60,8 +61,13 @@ export async function routeRead({ key, profile, fetch, client = new RouterClient
   if ((j.routedTried || {}).posting_read) return { spent: false, why: 'the paid read was done for this job already' };
   if (!readDue(j)) return { spent: false, why: 'the slice read this posting: no paid read is due for it' };
   const read = graph().rows.postingRead;
-  const need = { kind: read.kind, tool: read.tool, text: null, fields: { jobKey: key, url: j.url }, query: null, jobKey: key };
-  const [r] = await runRound([need], { client });
+  // A LinkedIn listing is read by the catalog's posting tool, never by the page reader. A job of another source that has only a listing
+  // link keeps the page read while the catalog has no posting tool (nothing was sent, so nothing was paid).
+  const listing = j.listingId || listingId(j.url);
+  const page = { kind: read.kind, tool: read.tool, text: null, fields: { jobKey: key, url: j.url }, query: null, jobKey: key };
+  const posting = { ...page, kind: 'linkedin_posting', tool: graph().rows.linkedinJobs.posting, fields: { jobKey: key, jobId: listing } };
+  let [r] = await runRound([listing ? posting : page], { client });
+  if (listing && !j.listingId && !r.ok && r.prePay && !['tenjin_missing', 'wallet_unavailable', 'router_busy'].includes(r.status)) [r] = await runRound([page], { client });
   const paid = paidOf(r);
   if (paid) updateState((s) => { if (s.jobs[key]) (s.jobs[key].routedTried ||= {}).posting_read = true; });
   if (!r.ok) return { spent: paid, why: 'the paid read gave no posting text' };
@@ -69,7 +75,9 @@ export async function routeRead({ key, profile, fetch, client = new RouterClient
   await ingest({ obj: r.ingest, state: loadState(), profile, overlay: loadOverlay(), fetch, now: Date.now() });
   // The reader judges from the text this prints, so its answer for a job handed out by `J review show` belongs to the new text.
   updateState((s) => { const k = s.jobs[key]; if (k && k.reviewRead && k.reviewRead.hash === before) k.reviewRead.hash = k.hash; });
-  return { spent: true, text: loadState().jobs[key].desc };
+  // the text can show a copy that the title and company did not (the same ad under another name), so the list is given again with it
+  const after = loadState();
+  return { spent: true, text: after.jobs[key].desc, ...maybeSame(after, after.jobs[key]) };
 }
 
 // One paid web search (`exa-search`) for the page where one job can be applied to, for the lookup subagent that found none free. Once for a
