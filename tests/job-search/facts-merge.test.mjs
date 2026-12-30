@@ -108,6 +108,8 @@ test('other words on the same control: the reader of the page says whether it st
   assert.deepEqual(check(a, { label: 'Do you need sponsorship?' }).json.reworded, [{ id: 'card-7', before: ASKED, now: 'Do you need sponsorship?' }]);
   assert.equal(check(a, { label: ASKED }).code, 0, 'the same question: its answer stays');
   assert.equal(value(a, ASKED), 'No');
+  const again = (more) => J('sheet', 'build', a.key, '--questions', JSON.stringify([q('First Name'), q('Last Name'), q('Email'), sel('Do you need sponsorship?', ['Yes', 'No'], { id: 'card-7', ...more })]));
+  assert.deepEqual([again().json.reworded.length, value(a, ASKED)], [1, 'No'], 'a form that is read again asks the same way, and nothing is lost');
   const other = check(a, { label: 'Are you over 18?', new: true });
   assert.deepEqual([other.code, other.json.readAgain, open()], [4, [a.key], []], 'another question: the writer reads it');
   round({ 'Are you over 18?': 'Yes' });

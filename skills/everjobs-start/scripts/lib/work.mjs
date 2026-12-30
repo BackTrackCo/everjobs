@@ -1,6 +1,6 @@
 import { graph } from './graph.mjs';
 import { filledCheck } from './fillonly.mjs';
-import { updateState, loadState, byMarkThenScore, awaitsKeep, bump, companyTitleKey, keptLive, passedCheck, pickLapsed, pickPending } from './store.mjs';
+import { updateState, loadState, byMarkThenScore, awaitsKeep, bump, companyTitleKey, keptLive, markOf, passedCheck, pickLapsed, pickPending } from './store.mjs';
 import { loadOverlay, ruleValue } from './overlay.mjs';
 import { frequencyOf, periodStart, searchIsDue } from './schedule.mjs';
 import { applyLinkOf, lookupDue, questionsUrl } from './platforms.mjs';
@@ -38,7 +38,7 @@ export const GATES = {
   review_due: 'The posting or the person\'s wants changed after this job was judged. Judge it again: `J work --commit --groups`, then the printed `calls` (references/search.md, "Helpers").',
   post_review: 'Hiring posts that nobody has sorted yet. Helpers do it: start the printed `calls` (references/search.md, "Helpers").',
   contacts_requested: 'Find people to write to, each with a source link (references/contacts.md). Nobody found: `J leave contacts:<key> --reason none_found`.',
-  prepare_due: 'The sheet needs its fields matched or a text written, or its questions read in the browser first (Lever, Ashby and other sites): references/prepare.md. One writer call for the round: first hand in every writer part that is still out, then `J write-prompt --round`, then `J write-result --round`. Facts only from the profile.',
+  prepare_due: 'The sheet needs its fields matched or a text written, or its questions read in the browser first (Lever, Ashby and other sites): references/prepare.md. One writer call for the round: first hand in every writer part that is still out, then `J write-prompt --round`, then `J write-result --round`.',
   site_ready: 'The person applies on a job site: `J site show <key>` in an attended turn (references/apply.md, "When the person sends it themselves"). Never read, fetch, fill or click anything on the site.',
   open_ready: 'Open the page for the person: `J open <key...>`, attended turns only. When it has a sheet, show the answers as text (references/apply.md, "When the person sends it themselves"). Nothing is filled or submitted; the outcome is their word (`J submitted <key>`).',
   site_applied: 'A job-site page was opened: ask once, `J ask applied --key <key>`, then `J site applied <key> yes|not_yet`, or to skip the job `J approve <key> --withdraw --skip "<reason>"`. Applied is recorded only on the person\'s word.',
@@ -211,7 +211,7 @@ export function waitsForPerson(state, profile, item, overlay = { rules: [] }) {
 }
 
 // Work on a job's employer posting is worth doing only for the jobs this period can use: ranked best fit first within the
-// positions rule (all of them when there is no limit), and only the ones whose form the person's words ask for.
+// positions rule (all of them when there is no limit), and only the ones whose form the person's words ask for. A job they picked is always in.
 // `periodSetOf` ranks once for every job of one state; the ranking is made only when a job asks.
 export function periodSetOf(state, profile, overlay, now = Date.now()) {
   // A job that waits for the person's keep (the first-run pick) is not in it, so it takes none of the period's room.
@@ -219,12 +219,12 @@ export function periodSetOf(state, profile, overlay, now = Date.now()) {
   const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
   if (limit === null) return wanted;
   let ranked = null;
-  return (j) => wanted(j) && (ranked ||= new Set(Object.values(state.jobs).filter((x) => x.status === 'reviewed' && !x.employerPosting && wanted(x)).sort(byMarkThenScore).slice(0, limit).map((x) => x.key))).has(j.key);
+  return (j) => wanted(j) && (j.kept || (ranked ||= new Set(Object.values(state.jobs).filter((x) => x.status === 'reviewed' && !x.employerPosting && wanted(x)).sort(byMarkThenScore).slice(0, limit).map((x) => x.key))).has(j.key));
 }
 
 // The jobs the skill plans to apply to: a link off the deny list that needs no lookup, a form the person's words ask for,
 // best fit first, within this period's most (the forms begun before take their places first; the rest of the room goes to
-// reviewed jobs by rank). No limit means every one that fits. These are prepared with no question and no shortlist step.
+// reviewed jobs by rank, those the person picked first and all of them). No limit means every one that fits. These are prepared with no question and no shortlist step.
 const PLAN_STATES = ['reviewed', 'shortlisted', 'prepared', 'apply_ready'];
 export function plannedJobs(state, profile, overlay, now = Date.now()) {
   // (a job that matches an import holds no slot)
@@ -242,7 +242,9 @@ export function plannedJobs(state, profile, overlay, now = Date.now()) {
   const start = periodStart(now, frequencyOf(profile));
   const left = (j) => (profile.applyMode === 'auto_no_new' ? withPerson(state, j, profile, overlay) : Boolean(j.fillReady) || parkedNow(j, profile, overlay));
   const taken = started.filter((j) => Date.parse(j.statusAt) >= start || !left(j)).length;
-  return [...started, ...all.filter((j) => !began(j)).slice(0, Math.max(0, limit - taken))];
+  const next = all.filter((j) => !began(j));
+  const picked = next.filter((j) => j.kept);
+  return [...started, ...picked, ...next.filter((j) => !j.kept).slice(0, Math.max(0, limit - taken - picked.length))];
 }
 
 // ---- a saved job that closed ----------------------------------------------------------------------------------------------------
@@ -317,19 +319,21 @@ export function endPick(state, how, now = Date.now()) {
   Object.assign(state.start.pick, { status: 'done', doneAt: new Date(now).toISOString(), how });
 }
 // `J keep <key...> | --none`: the person's answer to the pick, or later one more job kept. The model reads their words ("all", "the first
-// 3", "all but Acme") and passes the keys of the jobs they mean. A job that closed since (or that they applied to themselves) cannot be
-// kept: it is left out and named in `gone`. While the pick is pending an answer that keeps a job, or --none, ends it. An unknown key
+// 3", "all but Acme") and passes the keys of the jobs they mean. Their pick stands, also for a job the check dropped or the model left. One
+// that closed since (or that they applied to themselves) cannot be kept: it is left out and named in `gone`. While the pick is pending an answer that keeps a job, or --none, ends it. An unknown key
 // lands nothing.
 export function keepJobs(state, { keys = [], none = false, askFirst = false } = {}, now = Date.now()) {
   const pick = (state.start || {}).pick;
   const missing = keys.find((k) => !state.jobs[k]);
   if (missing !== undefined) return { refused: `There is no job with the key ${missing}.` };
   const chosen = keys.map((k) => state.jobs[k]);
-  const gone = chosen.filter((j) => !passedCheck(j));
-  const kept = chosen.filter((j) => passedCheck(j));
+  const gone = chosen.filter((j) => j.status === 'closed' || j.appliedImport);
+  const kept = chosen.filter((j) => !gone.includes(j));
   const at = new Date(now).toISOString();
   for (const j of kept) {
     if (askFirst) delete state.approvals[j.key]; // "let me see it first" takes a yes back
+    j.left = null;
+    if (!passedCheck(j)) Object.assign(j, { status: 'reviewed', statusAt: at, mark: markOf(j.fit), skipReason: null });
     if (j.kept && (j.askFirst || !askFirst)) continue;
     Object.assign(j, { kept: true, keptAt: at, ...(askFirst ? { askFirst } : {}) });
     bump(j); // the person's answer is news about the job: its work comes due
@@ -525,7 +529,7 @@ function workItems(state, overlay, now, profile, opts) {
 }
 
 // Positions per period, best fit first; the rest stay ranked for the next period, none dropped. What the person is shown (a sheet for their
-// yes, a page to open) counts when it is brought, and one already brought stays. A form that goes out on its own is not shown, so
+// yes, a page to open) counts when it is brought, and one already brought stays. A job they picked is always brought. A form that goes out on its own is not shown, so
 // only what the period may still send limits it.
 const BRING = ['apply_ready', 'site_ready', 'open_ready'];
 // The places left in this period under the positions rule, or null with no limit: each job brought in it (by the work list or an
@@ -542,7 +546,8 @@ function periodSplit(state, items, profile, overlay, now) {
   const shown = ranked(items.filter((i) => BRING.includes(i.reason) && !alone(i) && !state.jobs[i.key].broughtAt));
   const own = ranked(items.filter((i) => alone(i) && !inFlight(state.jobs[i.key], now))); // a form that runs has its place already
   const room = periodRoom(state, profile, overlay, now) ?? Infinity;
-  return { bring: shown.slice(0, room).map((j) => j.key), held: [...shown.slice(room), ...own.slice(sendRoom(state, profile, overlay, now))].map((j) => j.key) };
+  const fits = (j, i) => j.kept || i < room;
+  return { bring: shown.filter(fits).map((j) => j.key), held: [...shown.filter((j, i) => !fits(j, i)), ...own.slice(sendRoom(state, profile, overlay, now))].map((j) => j.key) };
 }
 
 export function buildWorkList(state, overlay, now = Date.now(), profile = {}, opts = {}) {

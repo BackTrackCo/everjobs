@@ -5,31 +5,10 @@ tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const sheet = byLabelSheet(await import(`${S}sheet.mjs`));
 const store = await import(`${S}store.mjs`);
-const prep = await import(`${S}prepare.mjs`);
 const { readForm } = await import(`${S}writing.mjs`);
 const { partsProblems } = await import(`${S}parts.mjs`);
 const profile = { facts: { first_name: 'Ada', email: 'ada@example.test', phone: '+15550100', linkedin: 'https://www.linkedin.com/in/ada-example', school: 'Example University', location: 'Toronto' }, eeoText: 'Decline every voluntary demographic question (test placeholder).', resumeText: 'Ada builds compilers.' };
 const text = (label, extra = {}) => ({ label, required: true, type: 'input_text', ...extra });
-
-// The labels a word list used to fill with the person's own facts.
-const TRAPS = [text('Referrer\'s email'), text('Emergency contact phone'), text('Hiring manager\'s LinkedIn'), text('What school district do you live in?'), { label: 'Are you willing to relocate to our New York location?', required: true, type: 'multi_value_single_select', options: ['Yes', 'No'] }];
-const values = (sh) => sh.fields.map((f) => f.value);
-
-test('no label is filled by its words: an unmapped field waits for the writer, then is asked, never filled with the person\'s facts', () => {
-  const preparing = sheet.buildSheet({ job: mkJob({ status: 'shortlisted', form: {} }), questions: TRAPS, profile });
-  assert.deepEqual(preparing.fields, []);
-  assert.deepEqual(preparing.unmapped.map((u) => u.label), TRAPS.map((q) => q.label));
-  assert.match(sheet.checkSheet(preparing).problems.join(' '), /wait for the writer/);
-  // the writer read them as questions about someone else, or not about a stored fact, and could not answer
-  const none = Object.fromEntries(TRAPS.map((q) => [store.normLabel(q.label), { from: 'ask' }]));
-  const mapped = sheet.buildSheet({ job: mkJob({ status: 'prepared', form: none }), questions: TRAPS, profile });
-  for (const v of ['ada@example.test', '+15550100', 'https://www.linkedin.com/in/ada-example', 'Example University', 'Toronto']) assert.ok(!values(mapped).includes(v), v);
-  assert.deepEqual([mapped.unanswered.filter((u) => u.ask).map((u) => u.label), prep.needsWriter(mapped)], [TRAPS.map((q) => q.label), false], 'asked, not sent round again');
-  // a field that came up after the form was prepared goes back to the writer too, before anyone is asked
-  const late = sheet.buildSheet({ job: mkJob({ status: 'prepared', form: {} }), questions: [...TRAPS, text('Twitter handle', { required: false })], profile });
-  assert.deepEqual(late.fields, []);
-  assert.deepEqual([late.unanswered, late.unmapped.length, late.readAgain], [[], TRAPS.length + 1, true]);
-});
 
 test('a mapped fact key fills the exact stored value; a key the profile lacks, or a value that is not one of the options, is asked', () => {
   const qs = [text('Legal first name'), text('Contact email'), text('Notice period'), { label: 'Do you live in Toronto?', required: true, type: 'multi_value_single_select', options: ['Yes', 'No'] }];

@@ -10,7 +10,7 @@ Your task holds one of these. Pass lists on stdin (`-`).
 
 Read the page (`get_page_text`). Then run the whole text of `read-form.js` (next to this file), word for word, with `javascript_tool`. Run no other script on the page, not even one that only reads: to look at one field, use `read_page`. Hand in its `fields` as they are, without controls that are no part of the application, such as the site's search box. Code joins a text in pieces and options in groups. When the numbers `n` ("3/27") show a gap, run it again. A list marked `many` is too long to send: leave its `options` out.
 
-The script does not see everything. Use `read_page` for a dropdown that loads its options when opened, the parts of a date and a form in a frame from another site, `get_page_text` for a text that is cut or shows `[BLOCKED` or `[TRUNCATED`, and a screenshot for the star beside a label. Never guess: leave out an `id` the page does not have, and leave out `required` when you could not see whether the field is marked. If you cannot read the whole form, stop with `--kind no_apply`.
+The script does not see everything. Use `read_page` for a dropdown that loads its options when opened, the parts of a date and a form in a frame from another site, `get_page_text` for a text that is cut or shows `[BLOCKED` or `[TRUNCATED`, and a screenshot for the star beside a label. Never guess: leave out an `id` the page does not have, and leave out `required` when you could not see whether the field is marked (`false` on a voluntary demographic question). If you cannot read the whole form, stop with `--kind no_apply`.
 
 The script never gives these. Before you hand a list in, add them yourself where they fit:
 - `parent`: the question it follows up on ("If yes, please explain").
@@ -21,7 +21,6 @@ The script never gives these. Before you hand a list in, add them yourself where
   - `attest`: a statement that the information is true, or is the person's own.
   - `legal`: any other agreement, consent or policy, a background check and an AI use policy too.
 - `agree`, on one of the last three with two options: the option that agrees.
-- `"required": false`: a voluntary demographic question (gender, race, veteran status, disability) with no mark that you can see.
 
 ## First read (a `prepare_due` item)
 

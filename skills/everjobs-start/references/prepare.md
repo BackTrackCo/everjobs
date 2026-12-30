@@ -7,10 +7,8 @@ Planned jobs are the ones the review answered `send` or `prepare`, and the ones 
 ## Steps
 
 1. **The questions.** Code reads Greenhouse forms and builds their sheets. For any other form without a sheet, give the browser helper gate 8's task and the printed `prepare_due` item. It reads the form and builds the sheet.
-2. **The sheet.** Leave terms and AI use for the person's own answers.
-3. **The writer.** One call for the whole round: `J write-prompt --round`, then hand in its answer as `next` says. It gets each form as it stands, keeps what is filled, and gives every other field an answer from their words, its own text, or a question for them. Code saves that.
-4. **What is still open.** `J ask facts`, then do its `next`: what neither the resume, what they said nor the writer could settle.
-5. **The check.** `J sheet check <key>`. Build again first if something changed.
+2. **The writer.** One call for the whole round: `J write-prompt --round`, then hand in its answer as `next` says.
+3. **What is still open.** `J ask facts`, then do its `next`.
 
 ## Whose answer counts
 

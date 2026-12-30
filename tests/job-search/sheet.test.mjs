@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { byLabelSheet, fixture, formRead, mkJob, tmpHome, withFieldIds } from './helpers/env.mjs';
 tmpHome();
-const { buildRoundRequest, readForm } = await import('../../skills/everjobs-start/scripts/lib/writing.mjs');
+const { readForm } = await import('../../skills/everjobs-start/scripts/lib/writing.mjs');
 const { normLabel } = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const { labelKey } = await import('../../skills/everjobs-start/scripts/lib/fields.mjs');
 const s = byLabelSheet(await import('../../skills/everjobs-start/scripts/lib/sheet.mjs'));
@@ -54,17 +54,6 @@ test('the words of a question or an answer decide nothing: what the writer settl
   assert.deepEqual([refused, build({ status: 'prepared', form }).fields.map((f) => [f.label, f.value, f.tag])], [[], LABELS.map((l) => [l, text, 'new_writing'])]);
   const open = build({ status: 'prepared', form: readForm(qs, {}).form });
   assert.deepEqual([open.fields, open.unanswered.map((u) => [u.label, u.ask])], [[], LABELS.map((l) => [l, true])]);
-});
-
-test('a voluntary question is a field like any other: the writer reads what the person said about it, a changed answer sends the form back, and what they never said is asked', () => {
-  const required = questions().map((q) => (/^(Gender|Veteran Status)$/.test(q.label) ? { ...q, required: true } : q));
-  const said = { ...profile, eeoText: 'Gender: Female (test placeholder)' };
-  const job = mkJobM({ status: 'prepared', readFrom: s.restsOn(mkJobM(), said) });
-  const prompt = (p) => buildRoundRequest({ sheets: [{ job, fields: required }], profile: p, rulesText: '' }).prompt;
-  assert.ok(prompt(said).includes('Gender: Female (test placeholder)'));
-  assert.deepEqual([s.formStale(job, said), s.formStale(job, { ...said, eeoText: 'Gender: decline' })], [false, true]);
-  const open = s.buildSheet({ job: mkJobM({ status: 'prepared', form: { ...READ, gender: { from: 'ask' } } }), questions: required, profile: said, drafts: d('Fine.') });
-  assert.deepEqual([open.unanswered.map((u) => u.label), open.fields.find((f) => f.label === 'Veteran Status').value], [['Gender'], 'I am not a protected veteran']);
 });
 
 test('a changed live form stops on a new required field; a new optional field stays empty', () => {

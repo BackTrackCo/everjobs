@@ -57,14 +57,10 @@ test('sheet build, check and approve through the CLI, then apply next in an open
   runJobs(home, ['batch', 'close']);
 });
 
-test('the report renders from state: saved jobs by fit, held sources, rules, contacts offer', () => {
+test('the report renders from state: held sources, rules', () => {
   const s = store.emptyState();
-  const a = mkJob({ status: 'reviewed', mark: 'fit', fit: 90, fitLine: 'great fit', title: 'Staff Engineer' });
-  const b = mkJob({ status: 'reviewed', mark: 'possible', fit: 50, title: 'Engineer', company: 'Globex' });
-  s.jobs = { [a.key]: a, [b.key]: b };
   s.held = [{ reason: 'source_empty', detail: 'Figma: rate limited (429)' }];
   const text = report.renderReport(s, { rules: [{ id: 'r1', effect: 'period_max', value: 5, words: 'at most 5 a day', date: '2026-11-23' }], lessons: [] });
-  assert.ok(text.indexOf('Staff Engineer') < text.indexOf('Globex'));
   assert.match(text, /Figma: rate limited/);
   assert.match(text, /"at most 5 a day"/);
 });

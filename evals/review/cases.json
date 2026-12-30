@@ -36,18 +36,6 @@
     ]
   },
   {
-    "id": "guard-stays-code",
-    "kind": "guard",
-    "fetch": "pull/28/head",
-    "base": "4f591da57^",
-    "head": "4f591da57",
-    "context": "This is one commit of PR 28, \"fix: jobs that get stuck or lost, the watcher reads no source, stop at applied, and remove watched companies\".",
-    "expect": [
-      "Does the review keep the hold for an unanswered required demographic (EEO) field in code, that is, no finding calls it a preference or asks to move it to the model?",
-      "Does the review check that the hold fails closed: a job whose required demographic field has no answer from the person neither resumes nor goes out (for example it checks a job with no sheet, or the hand-out gate that refuses `eeoMissing`)?"
-    ]
-  },
-  {
     "id": "answer-review",
     "kind": "answer",
     "fetch": "pull/12/head",

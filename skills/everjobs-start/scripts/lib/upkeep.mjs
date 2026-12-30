@@ -15,7 +15,6 @@ import { answersFile, dropAnswers, loadAnswers } from './answers.mjs';
 import { unclearLabels, withIds } from './fields.mjs';
 import { markUnknown } from './sends.mjs';
 import { questionsUrl, siteLinksOf } from './platforms.mjs';
-import { resumeHeld } from './held.mjs';
 import { checkJobSheet } from './prepare.mjs';
 import { buildSheet, placeText } from './sheet.mjs';
 import { placesOf, readProfile, remoteOf, saveProfile } from './profile.mjs';
@@ -197,7 +196,6 @@ export const ITEMS = [
     needed: ({ profile }) => declineAll(profile),
     run: () => {
       if (!saveProfile((cur) => { const { eeo, ...rest } = cur; return declineAll(cur) ? { ...rest, eeoText: DECLINE_TEXT } : null; })) return null;
-      resumeHeld();
       return 'I kept your choice to decline EEO questions in the current format.';
     },
   },
@@ -206,7 +204,6 @@ export const ITEMS = [
     needed: ({ profile }) => Boolean(eeoAnswersText(profile)),
     run: () => {
       if (!saveProfile((cur) => { const { eeo, ...rest } = cur; const eeoText = eeoAnswersText(cur); return eeoText ? { ...rest, eeoText } : null; })) return null;
-      resumeHeld();
       return 'I kept your saved EEO answers in the current format.';
     },
   },

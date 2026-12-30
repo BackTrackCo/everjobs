@@ -214,7 +214,7 @@ const FORM_RULE = `forms: fill out each form for the person. A field with "fille
 - "wrote": you composed the text.
 - "ask": what they said does not settle it, or they never said it. Leave the answer out: code asks the person. A voluntary question about who they are, their health or their background is settled only by their own words about it.
 is:
-- ${FACT_KEYS.join(', ')}: the field asks for this fact about the person themselves. When the profile has the fact and the field has no options, "is" alone is enough: code copies it.
+- ${FACT_KEYS.join(', ')}: the field asks for this fact about the person themselves.
 - "referral": who referred them (referrer has it). "heard_about": where they heard of the job (heardFrom has it). Both are on file, so they count as "said".
 - "wanted_pay": the pay the person wants in this job, and no other question about pay.
 - "resume": an upload or a field that takes the resume itself.
@@ -226,7 +226,7 @@ resume, ai_use, attest and legal take "is" alone: code or the person settles the
 // Pay on a form: the writer reads the note and the posting and picks the answer.
 const PAY_RULE = `Pay: an optional wanted_pay field stays blank, so "is" is enough. For a required one, read the whole note (below) and the posting with its posted pay, and give the answer that this person would want on this form, for this job's office: digits only in a number field, a number in full (150000). Add "why": a few plain words that tell the person where the number comes from, and its currency.
 - Their own words come first. When they say nothing else, give the higher of their number (the top one, when they give a range) and the middle of the range posted for this office, never above its top or below its low end, also when the posting gives only one of the two ("starting at", "up to"). With no posted pay, give their number.
-- Never tell an employer their minimum, unless they say to. A number that says which jobs to show, or when to send, is not the pay to ask for.
+- A number that says which jobs to show, or when to send, is not the pay to ask for.
 - Do not convert anything: a currency, a period, or base pay to total pay.
 - When the person must settle this one form, it is "ask", with "why" in a few plain words (this job lists pay for two places). That is when they said to ask them first (for this job, or for any), when the number, the currency or the office is really unclear, when the field wants another currency, period or kind of pay than theirs, or when the posted pay stops under their firm minimum.
 - When the note gives no pay to ask for, or only a minimum, or nobody can tell its currency, it is "ask" with no "why". The person is then asked once, for every form.`;

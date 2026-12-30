@@ -59,7 +59,6 @@ import { printedResults, recoverPaid, runPaid, validatePaidFile } from './lib/pa
 import { givenResumeText, personalOf, takeResumeFacts as personalTake } from './lib/personal.mjs';
 import { autoUpdateAnswer, autoUpdateAsk, formsFromBefore, oldCopyAnswer, stampChanged, updateBlock, upkeep, upkeepAttended } from './lib/upkeep.mjs';
 import { dropSearch, endRound, finishSearch, lastRoundAt, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
-import { resumeHeld } from './lib/held.mjs';
 import { handover } from './lib/handover.mjs';
 import { instructionsOf, passCall } from './lib/updates.mjs';
 import { DEFAULT_BUDGET_MS, cleanWords, hnOff, runHn } from './lib/hn.mjs';
@@ -388,7 +387,12 @@ function releaseStage(key) {
 
 const PAY_IN_NOTE = 'the pay the person wants lives in the note, in their words: J prefs set --wants <changed|same> --file <file>. A pay for one job only: J answer add --key <job> --label <the question> --value V';
 const READ_NEXT = 'the writer reads these forms again. First hand in every writer part that is still out, since a new prompt orders its forms again. Then run J write-prompt --round and follow its next';
-const REWORDED = 'these controls have other words than on the sheet. Where `now` asks the same as `before`, give the field `before` as its label. Where it asks something else, add "new": true to it. Then run this check again';
+const REWORDED = 'these controls have other words than on the sheet. Where `now` asks the same as `before`, give the field `before` as its label. Where it asks something else, add "new": true to it. Then run this again';
+// The same control with other words: the reader of the page says whether it still asks the same.
+const otherWords = (list, known) => {
+  const changed = withIds(list || [], known).filter((f) => !f.new).map((f) => [f, known.find((x) => x.id === f.id)]).filter(([f, was]) => reworded(f, was));
+  return changed.length ? { ok: false, reworded: changed.map(([f, was]) => ({ id: f.id, before: was.label, now: f.label })), next: REWORDED } : null;
+};
 const NO_PAY = `a form needs the pay they want, and the note gives none, or only a minimum, or no clear currency. When only the currency is missing, put its code beside their words in the note (J prefs set --wants same --file <file>). Else the person answers once (J ask facts), and with nobody there the form waits`;
 const FACTS_NEXT = 'fill in what you already know from the person, and ask them only the rest, in your own words. Save what they say once, as what it means for every form: J fact set <name> "<what they said>" (work_status for a visa or sponsorship; the pay they want goes in the note, demographic answers in J eeo add). Then do its next, so the writer fills every form from it, and run J ask facts again. An answer for one form only: J answer add --key <key> --label <id> --value <answer>, with a JSON list for a question with `several` and [{"name","value"}] for one with `parts`';
 const YES_NEXT = 'these jobs have the person\'s yes and have not gone out. Take back each one their new words rule out: J approve <key> --withdraw --skip "<reason>". Ask only when it is unclear';
@@ -735,7 +739,7 @@ const commands = {
       let prev;
       const next = saveProfile((cur) => { prev = cur; return Object.fromEntries(Object.entries({ ...cur, ...given }).filter(([k]) => !gone.includes(k))); });
       if (ackFlip(prev, next)) updateState((s) => refreshSheets(s, readProfile(), null, { always: true }));
-      return out({ saved: Object.keys(next), resumed: resumeHeld() });
+      return out({ saved: Object.keys(next), resumed: updateState((s) => syncReferralState(s, readProfile()).unparked) });
     }
     return out({ error: USAGE.profile }, 2);
   },
@@ -1005,13 +1009,15 @@ const commands = {
             else job.employerPosting = { url, system: 'employer_site', token: null, jobId: null, source: 'browser', checkedAt: new Date().toISOString() };
           }
         }
-        // A field read before keeps its id, so its answers stay with it, unless other words stand there now. A list the page draws itself, or
-        // one too long to hand on, comes without its options on a later read: the ones read before stay.
+        // A field read before keeps its id, so its answers stay with it. A list the page draws itself, or one too long to hand on, comes
+        // without its options on a later read: the ones read before stay.
         const before = fieldsOf(job);
-        const questions = withIds(read, before).map((q) => {
-          const was = before.find((f) => f.id === q.id);
-          if (reworded(q, was)) { forget(job, q.id); return q; }
-          return (q.drawn || q.many) && !q.options?.length && was?.options?.length ? { ...q, options: was.options } : q;
+        const other = otherWords(read, before);
+        if (other) return other;
+        const questions = withIds(read, before).map(({ new: asksElse, ...q }) => {
+          if (asksElse) { forget(job, q.id); return q; }
+          const was = (q.drawn || q.many) && !q.options?.length && before.find((f) => f.id === q.id);
+          return was?.options?.length ? { ...q, options: was.options } : q;
         });
         const sheet = buildSheet({ job, questions, profile, answers: loadAnswers().entries });
         job.questions = questions;
@@ -1040,10 +1046,8 @@ const commands = {
         // saved answers, the resume or drafted writing). One without is asked in the session first, and the job waits as needs_facts
         // with no fill; in a turn the watcher wakes nobody is asked: the job holds with one notification. The person may be on the
         // phone and cannot fill anything in Chrome.
-        // The same control with other words: the reader of the page says whether it still asks the same.
-        const known = fieldsOf(job);
-        const changed = withIds(live || [], known).filter((f) => !f.new).map((f) => [f, known.find((x) => x.id === f.id)]).filter(([f, was]) => reworded(f, was));
-        if (changed.length) return { ok: false, reworded: changed.map(([f, was]) => ({ id: f.id, before: was.label, now: f.label })), next: REWORDED };
+        const other = otherWords(live, fieldsOf(job));
+        if (other) return other;
         const before = job.sheet.hash;
         const had = new Map((job.sheet.fields || []).map((f) => [f.id, f.value]));
         if (live) completeFromLive(job, live, profile, loadAnswers().entries, loadOverlay());
@@ -1062,7 +1066,7 @@ const commands = {
           park(job, [...otherHolds(job), 'needs_facts']);
           job.awaitingApproval = false;
           const asks = unattendedTurn ? null : qs.approvalQuestions(job, 'employer', { chromeOff: s.chrome === 'off', near: nearHold(job, loadOverlay()) });
-          return { ...r, held: 'needs_facts', ...(asks ? { ask: asks, next: `do what \`ask\` says next, then check it again; nothing is filled before the sheet is complete` } : { next: NOBODY_ASKED }) };
+          return { ...r, held: 'needs_facts', ...(asks ? { ask: asks, next: 'do what `ask` says next; nothing is filled before the sheet is complete' } : { next: NOBODY_ASKED }) };
         }
         // A live field the sheet answers itself (an agreement the person agreed to) joins the
         // sheet and changes its hash. The handout moves to the checked sheet, so the browser fills those fields too and the last check
@@ -1726,7 +1730,7 @@ const commands = {
     const s = loadState();
     const all = flags.all === true;
     // While the first-run pick waits for the person, the report is the pick and nothing else rides on it: the jobs, how many more are
-    // saved, and the question, with the keys for `J keep`: the jobs shown, and apart from them the saved ones. The list is saved the first time it is shown, so its
+    // saved, and the question, with the keys of the jobs shown, for `J keep`. The list is saved the first time it is shown, so its
     // numbers stay fixed. Nothing that passed the check: say so and suggest one change. `J report --all` still gives the full report.
     if (!all && pickPending(s)) {
       const list = pickShown(s);
@@ -1735,8 +1739,7 @@ const commands = {
         const pick = st.start.pick;
         if (!pick.shown) Object.assign(pick, { shown: list.map((j) => j.key), shownAt: new Date().toISOString() });
       });
-      const rest = pickRest(s);
-      return out({ say: pickMessage(list, rest), keys: list.map((j) => j.key), saved: rest.map((j) => j.key) });
+      return out({ say: pickMessage(list, pickRest(s)), keys: list.map((j) => j.key) });
     }
     const money = moneyLines(s, readProfile(), loadOverlay(), Date.now());
     const writerLines = writingLines(s);
@@ -2091,7 +2094,7 @@ const commands = {
       const given = (s.approvals || {})[key];
       if (given && (!job.sheet || given.sheetHash !== job.sheet.hash)) delete s.approvals[key];
       bump(job);
-      return { [flags.decline === true ? 'declined' : 'acknowledged']: field.label, next: `check the sheet against the live form again: J sheet check ${key} --live <file>` };
+      return { [flags.decline === true ? 'declined' : 'acknowledged']: field.label };
     }));
   },
   fill([sub, step], flags) {
@@ -2734,9 +2737,8 @@ const commands = {
       return { ...cur, facts };
     });
     const again = formsAgain();
-    const resumed = resumeHeld();
     updateState((s) => refreshSheets(s, readProfile(), null, { always: true })); // a form that waits holds the old value
-    return out({ saved: name, resumed, ...again });
+    return out({ saved: name, ...again });
   },
   // The watcher: a background command that exits when work is due. It takes no word.
   async watch([sub]) {

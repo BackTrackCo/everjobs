@@ -2,12 +2,12 @@
 name: everjobs-start
 description: >-
   Use this skill for any job hunt (plus optional freelance/contract discovery): finding fitting jobs, rerunning for only the new postings, finding a hiring manager or company events, and applying via Claude in Chrome, attended or unattended. Reads company boards, Hacker News, freelance boards and the web. Do not use it for a cover letter, resume tailoring, interview prep or a job offer alone.
-allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) Read(/${CLAUDE_SKILL_DIR}/**) Read(//**/job-search-write-*/prompt.txt) Workflow TaskCreate TaskUpdate TodoWrite PushNotification mcp__claude-in-chrome__*
+allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) Read(/${CLAUDE_SKILL_DIR}/**) Read(//**/job-search-write-*/prompt.txt) Read(~/.tenjin-skills/**) Workflow TaskCreate TaskUpdate TodoWrite PushNotification mcp__claude-in-chrome__*
 ---
 
 # Job Search
 
-`J` = `node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs` (write it out in full, never a variable). Every `J` command prints JSON. Never read or edit `~/.tenjin-skills/` directly. Write temp JSON/reply files to OS temp dir, never the repo.
+`J` = `node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs` (write it out in full, never a variable). Every `J` command prints JSON. Every saved job is in `~/.tenjin-skills/job-search/state.json`, under `jobs`. Change what is in `~/.tenjin-skills/` only through `J`. Write temp JSON/reply files to OS temp dir, never the repo.
 
 Use the person's current preferences to find jobs and act only within their permission. Follow `next`, `then` and `record` from `J` within the limits below. A suggested command never grants permission. Relay `say` verbatim.
 
@@ -60,7 +60,7 @@ On a request or a wake, run `J work --commit`. Add `--unattended` on a wake. Fol
 
 - Every item ends with its `J` command (`J ops`, `J ingest`, `J leave <key...> --reason <no_match|no_careers_page|sign_in|other_system|not_a_job|duplicate>`), or the watcher shows it again. Have the reader assess every stored job before you skip it, even if the title looks wrong. Rewrite a refused ingest file, never `sed` it. When they want a left or taken out job anyway, `J retry <key>`.
 - **Shown:** `J shown <key>` for what the person saw. If `notify` is set, send PushNotification as given, then `J notify result sent|not_sent|unknown [--reason off|present|none]` (`off`: their pushes are off; `none`: no way to push; `present`: they are at the terminal).
-- **Report:** `J report` is the short one, `--all` the full one, with every saved job and its key. When it prints the update question, `J ask auto-update`, then `J auto-update answer`. When it prints `later`, read [apply](references/apply.md), "Sending automatically", before you ask. `J sent [<key>]` shows what each employer got. A "People hiring" lead they handled: `J leads mark <url> done|not_interested`.
+- **Report:** `J report` is the short one, `--all` the full one. When it prints the update question, `J ask auto-update`, then `J auto-update answer`. When it prints `later`, read [apply](references/apply.md), "Sending automatically", before you ask. `J sent [<key>]` shows what each employer got. A "People hiring" lead they handled: `J leads mark <url> done|not_interested`.
 - **Loop status:** end each round reply with one line that says whether `J watch` runs now and, if not, what it waits for. The setup messages and the pick have no such line.
 - **Pause:** when they say to stop or hold sending, run `J sending pause "<their words>"` at once, also while helpers fill. Each fill stops at its last check, and intro emails stop too; searching and writing go on. Only their word ends it: `J sending resume`.
 
@@ -68,9 +68,8 @@ On a request or a wake, run `J work --commit`. Add `--unattended` on a wake. Fol
 
 - For choices, pass the questions from `J ask <kind>` unchanged to AskUserQuestion. Only the import offer, rule clarifications and open form questions need custom questions. Group 1 to 4 related questions, each with 2 to 4 short options and a description per option. Put the default first with "(Recommended)". The tool provides free text.
 - Ask for names, numbers, locations and pay in plain text.
-- Ask for missing facts separately from approval.
 - In unattended runs, hold the job, notify the person and ask when they return.
 
 ## Data
 
-Job Search saves data in `~/.tenjin-skills/`. The router receives LinkedIn links, past employers and candidate profiles. With offers on, Tenjin also receives the current prompt or task and up to six prior messages when routing across Claude Code chats on this computer. Searches send terms, companies and location. Writing sends the resume, profile facts, job and contact data, answers, rules and approved excerpts to the writer model, and your whole note about the search with every form. Applications go to employers. Email sends from your Gmail. Remote Control syncs transcripts.
+Job Search saves data in `~/.tenjin-skills/`. The router receives LinkedIn links, past employers and candidate profiles. With offers on, Tenjin also receives the current prompt or task and up to six prior messages when routing across Claude Code chats on this computer. Searches send terms, companies and location. Writing sends the resume, profile facts, job and contact data, answers, rules and approved excerpts to the writer model, and your whole note about the search and what you said for voluntary demographic questions with every form. Applications go to employers. Email sends from your Gmail. Remote Control syncs transcripts.

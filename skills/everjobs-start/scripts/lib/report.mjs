@@ -1,4 +1,4 @@
-import { closedLine, notifyLine, pickList, plannedJobs, stillLeft, untoldClosed } from './work.mjs';
+import { closedLine, notifyLine, plannedJobs, stillLeft, untoldClosed } from './work.mjs';
 import { filledCheck } from './fillonly.mjs';
 import { dmLink, emailConsentCurrent, handleIn, mailto, due as pendingEmails, emailState } from './email.mjs';
 import { graph } from './graph.mjs';
@@ -126,7 +126,7 @@ export function afterCardSay(profile, overlay, jobs, waitingFacts = new Set()) {
   if (factWait.length) L.push(`${names(factWait)} wait${factWait.length === 1 ? 's' : ''} for an answer you left for later. Tell me anytime.`);
   return L.join(' ');
 }
-export const ALL_LINE = 'That is the short report. `J report --all`, or ask for the full report, shows everything else.';
+export const ALL_LINE = 'That is the short report. Ask for the full report, or to see any saved job.';
 const placeOf = (j) => j.office || [j.city, j.region].filter(Boolean).join(', ') || (j.remote ? 'remote' : '');
 const holdWords = (j, reasons) => j.parked?.codePending
   ? `${UNKNOWN_WORDS}. ${filledCheck(j).error}`
@@ -160,13 +160,11 @@ const ACK_WORD = { legal: 'terms', ai_use: 'AI use' };
 const yesLines = (j) => ((j.sheet && j.sheet.fields) || []).flatMap((f) => (f.tag === 'new_writing' || f.src === 'said' ? [`  - ${f.src === 'said' ? 'from what you told me' : 'new answer'}, "${f.label}": ${String(f.value).replace(/\n/g, ' ')}`] : f.tag === 'ack' ? [`  - ${ACK_WORD[f.src] || 'attestation'}, "${f.label}": ${f.value === 'checked' ? 'ticked' : f.value}`] : []));
 // Where the search looked, after its role: the places and the remote choice as setup saves them (" in Berlin, Munich and remote", ", remote").
 const searchedWhere = (profile) => { const places = placesOf(profile).join(', '); const remote = remoteOf(profile) === true; return places ? ` in ${places}${remote ? ' and remote' : ''}` : remote ? ', remote' : ''; };
-// The jobs the person's words ask only to see.
-function toSee(state, profile) {
+// The jobs the person's words ask only to see, each once with its reason and its link. The ones an earlier report named are counted; the full
+// report names them all.
+function toSeeLines(state, profile, since) {
   const applied = importMatcher(state);
-  return Object.values(state.jobs).filter((j) => live(j) && j.action && !notForThem(j) && !wantsForm(j, profile) && !j.fillReady && !j.unknownSend && !awaitsKeep(state, j) && !alreadyApplied(state, j) && !applied(j)).sort(byMarkThenScore);
-}
-// Each once with its reason and its link. The ones an earlier report named are counted; the full report names them all.
-function toSeeLines(all, profile, since) {
+  const all = Object.values(state.jobs).filter((j) => live(j) && j.action && !notForThem(j) && !wantsForm(j, profile) && !j.fillReady && !j.unknownSend && !awaitsKeep(state, j) && !alreadyApplied(state, j) && !applied(j)).sort(byMarkThenScore);
   const now = all.filter((j) => !since || !(Date.parse(j.actionAt) < Date.parse(since)));
   const old = all.length - now.length;
   return [
@@ -214,7 +212,7 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   }
   for (const j of untoldClosed(state)) L.push('', closedLine(j));
   const readyYes = jobs.filter((j) => ((j.status === 'apply_ready' && j.sheet) || (j.status === 'prepared' && j.awaitingApproval)) && j.employerPosting && live(j) && wantsForm(j) && yesNeeded(state, profile, j, overlay)).sort(byMarkThenScore);
-  L.push(...toSeeLines(toSee(state, profile), profile, since));
+  L.push(...toSeeLines(state, profile, since));
   if (readyYes.length) {
     L.push('', `## Need your yes (${readyYes.length})`);
     for (const j of readyYes) {
@@ -273,10 +271,6 @@ export function firstApplicationHosts(state) {
 export function renderReport(state, overlay, { since = null, now = Date.now(), profile = {}, short = false, moneyLines: moneyText = [] } = {}) {
   if (short) return renderShort(state, overlay, { since, now, profile: profile || {}, moneyText });
   const jobs = Object.values(state.jobs);
-  const see = toSee(state, profile || {});
-  const ay = jobs.filter((j) => !j.employerPosting && (j.marketplace || (j.lookup && j.lookup.done === 'none')) && !notForThem(j) && !['skipped', 'closed'].includes(j.status));
-  // Every job that fits and nobody has started on, whenever it was found, each by its key (for `J keep`).
-  const saved = pickList(state, Infinity).filter((j) => !see.includes(j) && !ay.includes(j));
   const L = [];
   L.push(`# Job Search report, ${new Date(now).toISOString().slice(0, 10)}`);
   L.push('');
@@ -288,12 +282,10 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
     const words = (sr.roleWords || []).length ? ` (${sr.roleWords.join(', ')})` : '';
     L.push(`Searched for ${sr.role}${words}${searchedWhere(profile)}${freelanceWords(profile)}, from ${src('role') === 'resume' ? 'your resume' : 'what you told me'}; tell me to change it.`, '');
   }
-  L.push(`## Saved, not started (${saved.length})`);
-  for (const j of saved) L.push(`- ${scoreOf(j)} | ${j.title}, ${j.company}, ${placeOf(j)}${j.salary ? ` | pay: ${j.salary}` : ''}${j.fitLine ? ` | ${j.fitLine}` : ''}${warningsOf(j).length ? ` | warnings: ${warningsOf(j).join('; ')}` : ''} | ${j.key}`);
   const okEp = (j) => Boolean(j.employerPosting);
   const ready = jobs.filter((j) => ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && okEp(j));
   const waiting = jobs.filter((j) => j.status === 'new');
-  L.push('', `${ready.length} reviewed job${ready.length === 1 ? ' has' : 's have'} an apply page ready (${[...new Set(ready.map((j) => j.board).filter(Boolean))].join(', ') || 'no board yet'}); ${waiting.length} new job${waiting.length === 1 ? ' still waits' : 's still wait'} for review.`);
+  L.push(`${ready.length} reviewed job${ready.length === 1 ? ' has' : 's have'} an apply page ready (${[...new Set(ready.map((j) => j.board).filter(Boolean))].join(', ') || 'no board yet'}); ${waiting.length} new job${waiting.length === 1 ? ' still waits' : 's still wait'} for review.`);
   const codeDrops = state.lastIngestDrops || [];
   if (codeDrops.length) {
     L.push('', `## Dropped by code (${codeDrops.length})`);
@@ -317,6 +309,7 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
   const found = jobs.filter((j) => j.employerPosting && j.employerPosting.source !== 'apply_link');
   L.push('', `## Apply pages found (${found.length})`);
   for (const j of found) L.push(`- ${j.title}, ${j.company}: ${j.employerPosting.url} (${j.employerPosting.source})`);
+  const ay = jobs.filter((j) => !j.employerPosting && (j.marketplace || (j.lookup && j.lookup.done === 'none')) && !notForThem(j) && !['skipped', 'closed'].includes(j.status));
   L.push('', `## Apply yourself (${ay.length})`);
   for (const j of ay) {
     const links = (j.applyLinks || [j.url]).filter((u) => typeof u === 'string');
@@ -331,7 +324,7 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
   const shut = jobs.filter((x) => x.closed && !(x.closed.asked && !x.closed.told));
   if (shut.length) L.push('', `## Closed (${shut.length})`, ...shut.slice(-40).map((x) => `- ${x.title}, ${x.company}: ${x.closed.why}`));
   const readyYes = jobs.filter((j) => j.status === 'apply_ready' && j.sheet && j.employerPosting && live(j) && wantsForm(j) && yesNeeded(state, profile, j, overlay)).sort(byMarkThenScore);
-  L.push(...toSeeLines(see, profile || {}, null));
+  L.push(...toSeeLines(state, profile || {}, null));
   if (readyYes.length) {
     L.push('', `## Ready for your yes (${readyYes.length})`);
     for (const j of readyYes) {
