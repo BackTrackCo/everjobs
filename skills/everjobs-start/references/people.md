@@ -6,7 +6,7 @@ Finding people and events starts with their word. Offer both once, in one line, 
 
 It is read, scored and held like any job.
 
-- **It gives an email address:** `J form <key> --email <address>`, `J answers`, `J start`, `J check`, then their own mail tool, once, with the text as it was checked and no attachment, then `J result`. Show it first, unless they said that emails go out on your own too. With no mail tool, they send it: give them the text and address.
+- **It gives an email address:** `J form <key> --email <address>`, `J answers`, `J start`, `J check`, then their own mail tool, once, with the text as it was checked and no attachment, then `J result`. Show the drafts first, unless they said that emails go out on your own too: a card "Emails", several answers allowed, "Tick the drafts to send from your mail; the rest are not sent.", each choice an address and its subject (one draft: add "None of these"). With `Send: on my own`, ask once a card "Email": "How should intro emails to published addresses go out?", with "Ask me each batch (Recommended)" or "Send without asking, within my rules" (`Send: on my own, emails too`). With no mail tool, they send it: give them the text and address.
 - **It asks for a message:** write it, show it with the post's link, and they send it. "I sent it": `J result <key> sent --person "<their words>"`. You never open or sign in to a social site.
 
 ## Who hires
