@@ -433,7 +433,7 @@ function wider(block, was) {
   if (was.pick && !block.pick) out.push('Their pick from the first list still waits, and the line "First list: you pick" is missing.');
   const { most } = block;
   // Neither a faster rate nor a bigger lot at once.
-  if (was.most && (!most || most.n > was.most.n || rate(most) > rate(was.most))) add('Most', most ? perText(most) : 'no number', perText(was.most));
+  if (was.most && (!most || Math.max(most.n, most.first || 0) > was.most.n || rate(most) > rate(was.most))) add('Most', most ? perText(most) : 'no number', perText(was.most));
   const text = sources().document.toLowerCase();
   const unsaid = list(was.limits).filter((x) => !text.includes(x.toLowerCase()));
   if (unsaid.length && ['on my own', 'paused'].includes(block.send)) out.push(`The words below the block do not say their own limits for sending alone: ${unsaid.join(', ')}.`);

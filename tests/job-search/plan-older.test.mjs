@@ -118,7 +118,7 @@ test('with no older setup, J older says so and writes nothing', () => {
 const NAMED = { profile: { ...PROFILE, unattended: { excludeCompanies: ['Salt and Pine, Inc.'] }, referrals: { globex: { company: 'Globex', status: 'pending' } } }, rules: [{ effect: 'exclude_company', value: { name: 'Initech', domains: ['initech.com'] }, words: 'w' }] };
 const NEVER = 'Initech (initech.com), Salt & Pine Inc';
 const CASES = [
-  ['sent alone before', {}, [{ send: 'show you first' }, { send: 'you press submit' }, { send: 'paused' }, { most: '1 a day' }, { most: '1 a week' }], { Send: [{ send: 'on my own, emails too' }], Most: [{ most: 'no number' }, { most: '6 a day' }, { most: '1 an hour' }, { most: '6 a week' }, { most: '35 a week' }] }],
+  ['sent alone before', {}, [{ send: 'show you first' }, { send: 'you press submit' }, { send: 'paused' }, { most: '1 a day' }, { most: '1 a week' }], { Send: [{ send: 'on my own, emails too' }], Most: [{ most: 'no number' }, { most: '6 a day' }, { most: '1 an hour' }, { most: '6 a week' }, { most: '35 a week' }, { most: '20 now, then 5 a day' }] }],
   ['show you first', { profile: { ...PROFILE, applyMode: 'attended' } }, [{ send: 'show you first' }], { Send: [{ send: 'on my own' }] }],
   ['you press submit', { profile: { ...PROFILE, applyMode: 'fill_only' } }, [{ send: 'you press submit' }, { send: 'paused' }], { Send: [{ send: 'show you first' }, { send: 'on my own' }] }],
   ['paused', { st: state({ sendPause: { at: AT } }) }, [{ send: 'paused' }], { Send: [{ send: 'you press submit' }, { send: 'show you first' }] }],

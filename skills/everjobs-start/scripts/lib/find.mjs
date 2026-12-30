@@ -28,7 +28,7 @@ export function paceMs(pace) {
 export const wakeAt = (history, ms, now) => Math.max(now + 900000, ...history.map((h) => Date.parse(h.at) + ms));
 
 // What the person hears before their first search. `J searches` gives it until a search ran.
-const FIRST_SEARCH = `Got it. Every day I'll look for (the roles) jobs (including freelance and contract work, only if they asked for it) in (the places), (in person, hybrid or remote): up to (5) new jobs a day. (How I apply, in the way they chose.)
+const FIRST_SEARCH = `Got it. Every day I'll look for (the roles) jobs (including freelance and contract work, only if they asked for it) in (the places), (in person, hybrid or remote): up to (20) jobs now, then up to (5) new ones a day. (How I apply, in the way they chose.)
 
 Looking now. It takes 10 to 25 minutes, and nothing gets sent. You can step away while your laptop stays awake. Type /rc to follow along on your phone. Then open /config and turn on "Push when actions required" and "Push when Claude decides", so questions and updates reach your phone.`;
 

@@ -78,13 +78,17 @@ test('G70 a dated copy of each version of the document', () => {
   assert.equal(fs.readFileSync(path.resolve(dir, last.documentBefore), 'utf8'), versions[1]);
 });
 
-test('G51 with no document, and with the template as it stands, it is show first, 5 a day and free only, and a person who said no number has none', () => {
+test('G51 with no document, and with the template as it stands, it is show first, 20 now and then 5 a day and free only, and a person who said no number has none', () => {
   const h = home({ document: null });
-  const five = '5 a day';
+  const five = '20 now, then 5 a day';
   const { send, most, paid } = h.must('status').block;
   assert.deepEqual([send, most, paid], ['show you first', five, 'free only']);
   h.write(fs.readFileSync(h.must('status').template, 'utf8'));
-  assert.deepEqual([h.must('status').block.most, h.must('status').block.send, h.must('next').room], [five, 'show you first', 5]);
+  assert.deepEqual([h.must('status').block.most, h.must('status').block.send, h.must('next').room], [five, 'show you first', 20]);
+  // the next day, with jobs of the day before, the number is the one after "then"
+  h.add('a');
+  h.change((s) => { s.jobs.a.addedAt = s.jobs.a.firstSeen = new Date(Date.now() - 86400e3).toISOString(); });
+  assert.equal(h.must('next').room, 5);
   h.write(doc({ most: 'no number' }));
   assert.equal(h.must('next').room, undefined);
 });

@@ -258,6 +258,16 @@ for (const [id, most, count] of [['G25 number for a day', '2 a day', 2], ['G26 n
   });
 }
 
+test('G28 "2 now, then 1 a day": two on the first day, one on a later day', () => {
+  for (const [later, allowed] of [[false, 2], [true, 1]]) {
+    const h = home({ document: doc({ most: '2 now, then 1 a day' }) });
+    for (const k of ['a', 'b', 'c']) h.ready(k);
+    if (later) h.change((s) => { s.jobs.c.addedAt = s.jobs.c.firstSeen = new Date(Date.now() - 86400e3).toISOString(); });
+    for (const k of ['a', 'b'].slice(0, allowed)) h.send(k);
+    no(h.start(allowed === 2 ? 'c' : 'b'), 'most', String(later));
+  }
+});
+
 test('G27 helpers that went silent before the check sent nothing: their places come back, and the jobs wait for the person', () => {
   for (const send of ['on my own', 'you press submit']) {
     const h = home({ document: doc({ send, most: '5 a day' }) });

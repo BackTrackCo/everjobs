@@ -6,7 +6,7 @@ Before the first search come four short messages, each answered before the next.
 
 **1. The resume.** "Hi! I find jobs that fit you, and I can fill out or send the applications too. Drop your resume here as a file, or paste the text, and I'll set up your search." Wait for it, and never search their files for one.
 - **A file:** `J resume <file> --text <file with its plain text>`.
-- **Pasted text:** save it as a `.txt` file. It serves the search. A form that needs a file waits for the PDF or Word file, or for their words that employers may get this plain text file, which go into the document. Ask for the file once only, under the first list ("resume file" stands in the line "Not asked yet" until then).
+- **Pasted text:** save it as a `.txt` file. It serves the search. A form that needs a file waits for the PDF or Word file, or for their words that employers may get this plain text file, which go into the document.
 - **A link to a page or PDF:** read it and save the text or file.
 - **A LinkedIn link:** you never open LinkedIn. With money in `eververb balance`, find a tool that reads a public profile (`references/paid.md`, 4), name its price and read it once on their yes. Until then the link is in no file, and the yes adds nothing to `Paid`. Its text serves as pasted text. With no money, offer nothing to buy or install: ask for the file or the text (LinkedIn can save a profile as a PDF).
 - **A second resume for one kind of job:** save it with `--for "<that kind>"`, and write into the document, in their words, which jobs get it.
@@ -41,29 +41,29 @@ From a skill that they bring over, read only what they named, never a key, a pas
 >
 > By default:
 > - For the first search, I'll just show you the best jobs. You pick, and I get going on the ones you keep. Once I have enough info, I'll do 3.
-> - I'll look every day: up to 5 new jobs a day.
+> - I'll look every day: up to 20 jobs now, then up to 5 new ones a day.
 >
 > Please let me know what you prefer and if you like to change any default behavior
 
 Without the `claude-in-chrome` tools add: "Claude in Chrome is off in this session; filling and sending need it." A number that they pick is their own sentence about sending. A mix is fine. No clear answer means the default. For way 4 see 6.
 
-**4. The paid extras, then the search.** Write the document from the `template`, with their words in "What fits me" and "Answers I give". Then the offer of `references/paid.md`, 1. After the answer run `J searches`, start the search with helpers in the background, and end the turn with its `tell` as your reply, with nothing run after it. In the `tell`, the last part of the first lines is the one for their way, word for word:
+**4. The paid extras, then the search.** Write the document from the `template`, with their words in "What fits me" and "Answers I give". Then the offer of `references/paid.md`, 1. After the answer run `J searches`, say its `tell`, and in that same turn start the search with helpers in the background. In the `tell`, the last part of the first lines is the one for their way, word for word:
 - 1: "I'll find jobs and show them to you, and I won't bring up applying again. Just ask when you want me to."
 - 2: "I'll fill each form in your browser on the company's own site and stop before submit. You check it and press submit."
 - 3: "I'll fill each one in, show you, and send it after your yes, on the company's own site."
 - 4: "I'll skip the pick and send every job that fits what you told me on my own", then what their answer to the card of 6 allows. With nothing ticked: " and tick the legal checkboxes for you. I can send answers that come from what you told me, like pay, visa or relocation, without asking again. If one is unclear, I'll hold that application and keep going. Texts I write, like \"Why us?\", wait for your approval." Else say what they ticked in the same manner.
 
-When you are not the largest model that `/model` offers, add under it once that the largest one plans and writes better.
+This needs the largest model that `/model` offers, at medium effort or more. Below that, say so once, under it (`/model`).
 
-**5. The first list.** No job from the first list is prepared, filled or sent until the person picks, and code holds that while the document has the line `First list`. When the search is done and read, show the best in one list, up to their number:
+**5. The first list.** No job from the first list is prepared, filled or sent until the person picks, and code holds that while the document has the line `First list`. When the search is done and read, show the best in one list, up to 6:
 
-> Done. Here are the (5) jobs I like most for you:
+> Done. Here are the (6) jobs I like most for you:
 > 1. [(company), (title)](its link) · (place) · (pay)
 >    - (why it fits)
 >
 > (4 more strong fits and 9 possible ones) are saved. Ask to see them anytime.
 >
-> Which ones should I go after? Say "all" for all (5), or name them.
+> Which ones should I go after? Say "all" for all (6), or name them.
 
 With one job the first line is "Done. Here is the job I like most for you:" and the last one 'Should I go after it? Say "yes", or "no".'
 
@@ -71,11 +71,10 @@ With one job the first line is "Done. Here is the job I like most for you:" and 
 
 Give reasons they can correct ("they want one more year of backend work than you show"). Likes and dislikes change the document, said back in one line, and the next jobs.
 - **The line `First list`** stands for way 3, and in doubt, when you ask. With 2 or 4, or words that ask to fill or send from the start ("apply to as many jobs as possible until my usage runs out", "fill the forms, I press submit"), write none: the first jobs go on as on any day. With 1 write none and ask nothing under the list. One who only asked to see jobs also gets no form and no planned search.
-- **Their answer ends it**, or the next day without one. First `J leave <key> ... --why "not picked from the first list"` for the others that you showed (they stay saved), then, after a pick, `J next <key> ...` with the picked ones, which gives those alone while the line is in, and only then take the line out.
-- **After a pick** start no other form that day unless they ask for more. After "none" start none, and reply "Got it. I won't go after any of these. I'll keep looking and show you new ones." With no answer, new jobs go on as their words say. One wanted after all: `J leave <key> --back`, then `J next <key>`.
+- **Their answer ends it**, or the next search that is due without one. First `J leave <key> ... --why "not picked from the first list"` for the other fits read by then, shown or saved (they stay saved), then, after a pick, `J next <key> ...` with the picked ones, which gives those alone while the line is in, and only then take the line out.
+- After "none" start none, and reply "Got it. I won't go after any of these. I'll keep looking and show you new ones." With no answer, new jobs go on as their words say. One wanted after all: `J leave <key> --back`, then `J next <key>`.
 - **"Just apply to all of them, and keep going"** is also about sending: set the lines by it (6).
 - **Who can refer them,** only while it stands in "Not asked yet" (else they were asked before): ask it right after their pick, also when no form can start yet, and before any form of those jobs starts. With no pick, ask it once the first list is shown, never before there are companies to name. Take it out as you ask, with a card, several answers allowed. Header "Referrals", question "Can you get a referral at any of these? A referral often helps most. I'll wait for it before I send that one. Or type the companies, with who can refer you." (where they press submit or only see jobs, "I'll note it next to that job." in place of the second sentence). The choices are up to 3 of those companies, each with "Someone at (company) can refer you.", and "None of them" with "No referral at these companies." More companies go on more pages, up to 4 in one call. Each company they name goes into `Ask first` as `Acme (referral: <who>, pending)` (`references/people.md`, "A referral"). No form waits for the answer.
-- **The resume file,** when it is still open: ask for it once, under this list.
 - **The reply to their pick** ends the turn, after the forms are started when they can be: "On it. I'm getting these (3) ready:" ("On it. I'm getting this one ready:" for one), then one line for each, "(company): reading the form" (or "finding the company's own page", "opening its page for you"), then "I'll show you each one before I send it." (or "I'll fill each one in your browser and stop before submit.", "I'll open each one's page for you, and you apply there.", as their way is). A company whose referral they wait for gets "(company) waits for your referral: tell me when you have been referred, or say \"send it without\"."
 - **What the first forms still need** (`J status`): ask it with cards, up to 4 questions in one call, where the form gives options, and in plain words where the answer is typed, such as a place, pay or a date.
 - **Nothing fits:** "I found no good fits yet. Most of what I saw was (what most of the skipped jobs were). Want me to (one change that would find more)?"
