@@ -4,7 +4,7 @@ You write every answer for these jobs, as the person would. `J show <key> --to-w
 
 For each job:
 
-**1. Does it still fit?** Their words may be newer than the pick. Where they rule the job out ("only remote"), run `J leave <key> --why "<their words>"` and go on. Where they want to see such a job first, add `--show-first "<their exact words in the document>"` in step 3.
+**1. Does it still fit?** Their words may be newer than the pick. Where they rule the job out ("only remote"), run `J leave <key> --why "<their words>"` and go on. A job with `kept` they picked themselves: it stays. Where they want to see such a job first, add `--show-first "<their exact words in the document>"` in step 3.
 
 **2. Answer every field.** With `before` in `J show --to-write` (the form waited before the update), give each question that it names the same value. With `added` in `form`, answer only the fields that it names. With `answers` in the job (answered before), hand each entry in again as it stands. Change a value only when they asked for it or the document or the form now says otherwise, and write again only a text that they asked for. One entry each: `{"id", "kind", "by", "words", "value"}`.
 - `"by": "words"` with `"kind": "fact"`, or with one of the kinds below: a fact. `words` is an exact quote from the document or the resume that says it. `value` goes on the form, and may be the option that means the same. Quote enough that a stranger would agree. Years with a tool, degrees, titles, dates: only as the quote says.
@@ -17,11 +17,11 @@ For each job:
 - `"by": "today"`: the date beside a signature or a statement.
 - `"by": "none"`: an optional field with nothing to say. Also a required one that nothing answers, or a list with no true option (`back` of the job can name one): add `"ask"`, a plain question to the person that makes sense for every form ("Do you need a visa to work in Canada?").
 
-Name the `kind` when a field is `ai_use`, `legal`, `demographic`, `work_right`, `pay`, `other_pay` or `attest`, also when the reader missed it:
+Name the `kind` when a field is `ai_use`, `legal`, `demographic`, `work_right`, `pay` or `attest`, also when the reader missed it:
 - **"I did not use AI"** is often untrue here. Only the document's own words answer it.
 - **Legal** is what they agree to on this form. Whether another agreement binds them (a non-compete, an earlier employer) is a `fact`. Only the document's words answer legal boxes. When they allow required terms, agree to those that the form requires, never to one that they declined. No such words: `none`, and the job waits. Leave every optional one empty, marketing too.
 - **Demographic:** only from the document's words, an answer or "decline these". No such words: `none`. Never decline on your own.
-- **Right to work, visa:** for this job's country, and a quote about another does not answer it.
+- **Right to work, visa:** for this job's country, from what they said and what follows from it.
 - **How they heard about the job:** from their words for this job, else from `found`: the option that says the same, or the form's "Other". Never one that says something else, never a guess. No option fits, or neither words nor `found`: `none` and ask.
 - **Who referred them:** only from the person's words for this job.
 - **Pay:** an optional field stays empty (`none`), unless their words say to fill it for this company. A required one, also one about their minimum, gets the first of these that fits:
@@ -31,7 +31,7 @@ Name the `kind` when a field is `ai_use`, `legal`, `demographic`, `work_right`, 
 
   **Their lowest pay** ("at least 28,000", "not below") says which jobs fit. It is not the pay to ask for, wherever it stands, and no employer hears it unless the document says to. With only that, the `ask` is "Some forms require a pay. What should I ask for: the middle of the posted range, or a number? And what where no range is posted?"
 
-  **Theirs for each job** (`"kind": "other_pay"`): what they earn now or earned before, and whether a stated range suits them. `by` `words` only with a quote that names this company, else `none` with `ask`.
+  **Any other question about pay** (what they earn or earned, whether a stated range suits them) is a `fact`: from their words, else `none` and ask. Never from the pay they want.
 
 **3. Hand in:** `J answers <key> - --wishes <the value from J show --to-write> --place "<the one place you answered for>"`, all fields as a JSON array on stdin. Answer a job with an `office` for that place. `bad` names what to fix. At `read_again`, go on with the next job, and read the document again if their words changed.
 

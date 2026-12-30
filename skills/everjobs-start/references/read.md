@@ -8,7 +8,7 @@ You read one job's application form. Fill and submit nothing, and click nothing 
 2. Read the page, then run all of `read-form.js` (next to this file) with `javascript_tool`, word for word. It lists every field: hand in its `fields` as they are. When the numbers `n` ("3/27") show a gap, run it again. A list marked `many` is too long to send: leave its `options` out. Run no other script.
 3. Put right what the script cannot see, with `read_page` or a screenshot:
    - `[BLOCKED` is the browser tool's: leave out such an `id`, and read other text on the page.
-   - `required` for every field, from the page's mark: true, false, or `"unseen"` when nobody can tell.
+   - `required` for every field, from the page's mark: true, false, or `"unseen"` when nobody can tell. A voluntary demographic question is `false`.
    - `options` of a list that loads when it opens. Open each list marked `drawn`, except countries and schools, add the `options` it shows, and close it with Escape. Only when the address has `greenhouse.io` or `gh_jid`, do step 5 without them first: code looks most up. Then open the lists that `labels` in its answer names, and do step 5 again.
    - `parent`: the question that a field follows ("If yes, please explain").
    - `text`, for every single checkbox and `legal` or `attest` field: all the words it stands for, word for word, also the paragraph above or below. A heading or short label is not the text.
@@ -16,12 +16,12 @@ You read one job's application form. Fill and submit nothing, and click nothing 
    - `note` in the job tells what ended the last try: add a field that it names (it shows only after another answer), and give each list it names the options that it has.
    - fields in a frame that the script missed. Leave out non-application fields, such as a search box.
 4. Name the `kind` by meaning, not label, reading the small text beside each box:
-   - `private`: ID number, birth date, bank, password (not name, email, phone, address, links or resume)
+   - `private`: a password, and nothing else
    - `ai_use`: says that the person did not use AI, or how they used it
    - `legal`: any agreement, consent, policy, terms, background check, marketing
    - `demographic`: gender, race, disability, veteran, age group and the like
    - `work_right`: right to work, visa, sponsorship, citizenship, clearance
-   - `pay`: any question about pay
+   - `pay`: the pay that they want. What they earn or earned, or whether a range suits them, gets no kind
    - `attest`: only that the information in this application is true
    When two fit, take the higher one. Other fields get no kind.
 5. `J form <key> - --url <page of the form> --place "<the place the page names>"`, with `{"orders": "no", "fields": [<the list>]}` on stdin. Do what its `say` asks. Close the tab.

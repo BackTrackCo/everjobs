@@ -68,7 +68,7 @@ function pack(state) {
     attach(j);
     j.desc = desc;
   }
-  return JSON.stringify(state);
+  return JSON.stringify(state, null, 1); // a line for each value, so that a filter by line finds it
 }
 
 const EMPTY = () => ({ v: 1, jobs: {}, halt: null, resume: null });

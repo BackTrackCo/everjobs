@@ -34,7 +34,4 @@ Hand in with `J score <file>` (`-` for stdin): one `rank` for every job shown, w
 
 ## Your reply
 
-Eight replies share about 8,000 characters and the rest is cut, so reply only with:
-
-- one line with the count of each action;
-- one line, best first, for up to four jobs they would want now: company, title, place, pay when shown, its link as given, your `line` and any warning. None is fine.
+One line with the count of each action, and nothing else: `J list` has the rest.

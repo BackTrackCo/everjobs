@@ -188,7 +188,7 @@ export function mayGo(state, job, ctx, step = null) {
     // A file that is attached can go up at once, so a name near one under "Never" is asked about here too.
     const like = why.filter((w) => w.endsWith('under "Never"') && !(yes(job) && job.ok.told.includes(w)));
     if (like.length) return no('needs_yes', 'This one waits for the person\'s word before it is filled.', { reasons: like, tell: why, ref: `${job.key}#${job.answers.hash}` });
-    if (block.most) {
+    if (block.most && !job.kept) { // the number never holds back a job that they picked
       const taken = takenIn(state, log, block.most, now) + out.filter((j) => !j.step.checkedAt).length;
       if (taken >= block.most.n) return no('most', `The document says at most ${perText(block.most)}, and ${taken} are taken.`);
     }

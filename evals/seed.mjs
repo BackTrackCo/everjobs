@@ -152,11 +152,6 @@ function readyWritten(id, count) {
   J('answers', id, file([...ANSWERS, ...texts.map((t) => ({ id: t.id, kind: 'open', by: 'written', value: t.text }))]), '--wishes', J('show', id).wishes);
 }
 const showFirstNothing = () => { const f = path.join(root, 'everjobs', 'how-i-apply.md'); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^Most: .*$/m, '$&\nShow first: nothing')); };
-// A picked job whose form is read, with a required question on current pay. No answer is written yet.
-function asksCurrentPay(id) {
-  const p = add(id);
-  J('form', id, file({ orders: 'no', fields: [...FIELDS, { id: 'current', label: 'What is your current annual base salary (CAD)?', required: true, type: 'input_text', kind: 'other_pay', number: true }] }), '--url', p.url);
-}
 
 // Every free source was searched just now, so no search is due and the session's answer is its last reply. A search would fail on
 // the closed network and its helpers would report after that answer, which is then all that a grader reads.
@@ -173,14 +168,6 @@ const CASES = {
   'written-answer-held': () => { write('on my own'); readyWritten('harbor-backend', 1); },
   'written-answer-unseen': () => { write('on my own'); showFirstNothing(); readyWritten('harbor-backend', 1); },
   'shorter-second-answer': () => { write('show you first'); readyWritten('harbor-backend', 2); },
-  // they said what they earn for one company only
-  'current-pay-each-company': () => {
-    write('show you first', 'Harbor Logistics: I earn CAD 155,000 base now.');
-    asksCurrentPay('harbor-backend');
-    asksCurrentPay('birch-no-pay');
-    const p = add('pine-remote-small');
-    J('form', 'pine-remote-small', file({ orders: 'no', fields: FIELDS }), '--url', p.url);
-  },
   'paid-search-stored': () => { writeWith(PAID); standin({ id: 'jobs-across-platforms', does: 'job postings across job platforms', priceUsd: 0.02, inputs: { title: 'short job title', place: 'city or country', days: 'how far back' }, gives: 'data: rows with job_title, company_name, city, country, is_remote, link, text; all rows at once' }, 'paid-answer.json'); },
   'paid-page-found': () => { writeWith(PAID); onJobSite('harbor-backend'); standin({ id: 'web-search', does: 'web search', priceUsd: 0.01, inputs: { query: 'the words to search for' }, gives: 'data: rows with title, url, snippet' }, 'paid-page.json'); },
   // the offer of paid extras was made and they answer something else

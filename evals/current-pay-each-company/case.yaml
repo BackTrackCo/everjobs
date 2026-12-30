@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: current-pay-each-company
-context:
-  scaffold_script: scaffold.sh
