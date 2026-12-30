@@ -88,7 +88,7 @@ test('existing users keep their samples private until they approve the current p
   assert.doesNotMatch(request(), /writing_examples/);
 });
 
-test('unattended batches cannot grant permission and a sample cannot supply an answer', () => {
+test('unattended batches cannot grant permission', () => {
   reset();
   const text = 'I built a private tool to search through customer records.';
   const r = sample('add', '--text', text);
@@ -97,8 +97,5 @@ test('unattended batches cannot grant permission and a sample cannot supply an a
   finally { store.updateState((s) => { s.batch = null; }); }
   assert.deepEqual(samples.approvedSamples(), {});
   assert.equal(approve(r).code, 0);
-  const answer = { why: { from: 'wrote', answer: text } };
-  assert.match(w.readForm(questions, answer, profile).refused[0].problems.join(), /copies eight/);
-  assert.equal(w.readForm(questions, answer, { ...profile, resumeText: text }).form.why.answer, text, 'the resume may independently establish the same words');
   reset();
 });

@@ -99,7 +99,7 @@ test('R3 #2: referral without, remove and name rebuild sheets and drop stale app
     { label: 'How did you hear about this job?', required: true, type: 'multi_value_single_select', options: ['Job board', 'Employee referral', 'Other'] },
   ];
   // the writer read the form while Alice was on file
-  const form = { 'first name': { is: 'first_name', from: 'ask' }, 'referred by': { is: 'referral', from: 'said', answer: 'Alice' }, 'how did you hear about this job': { is: 'heard_about', from: 'said', answer: 'Employee referral' } };
+  const form = { 'first name': { is: 'first_name' }, 'referred by': { is: 'referral', from: 'said', answer: 'Alice' }, 'how did you hear about this job': { is: 'heard_about', from: 'said', answer: 'Employee referral' } };
   const a = mkReadyJob(3, 'Acme Placeholder', { status: 'prepared', questions: qs, via: 'routed', form });
   reset([a], { eeoText: EEO, applyMode: 'attended', facts: { first_name: 'Ada' } });
   J('referral', 'list', 'set', '--words', 'Acme Placeholder (Alice)', '--json', '[{"company": "Acme Placeholder", "referrer": "Alice"}]');

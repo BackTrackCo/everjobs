@@ -25,8 +25,8 @@ export const BATCH_DENIED = [
 ];
 // Also refused while an unattended batch is open: nobody is there to say yes, so nothing may record one or loosen a stop.
 export const UNATTENDED_DENIED = [
-  ['approve', null], ['ask', 'approval'], ['writing', 'sample'], ['facts', null], ['referral', null], ['fillonly', null], ['unpark', null], ['chrome', 'set'],
-  ['import', null], ['resume', 'job'], ['sheet', 'build'], ['eeo', 'set'], ['eeo', 'add'], ['eeo', 'skip'], ['eeo', 'answer'], ['agree', null], ['resume', 'set'], ['sending', 'resume'],
+  ['approve', null], ['ask', 'approval'], ['writing', 'sample'], ['referral', null], ['fillonly', null], ['unpark', null], ['chrome', 'set'],
+  ['import', null], ['resume', 'job'], ['sheet', 'build'], ['eeo', 'set'], ['eeo', 'add'], ['agree', null], ['resume', 'set'], ['sending', 'resume'],
 ];
 // A take-back (`approve --withdraw`, also with `--skip`) only holds a job or takes it out: it records no yes. An unattended round lets it
 // through, so the person can stop a form until its last submit check.

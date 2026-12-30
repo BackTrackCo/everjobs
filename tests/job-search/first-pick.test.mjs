@@ -13,6 +13,7 @@ const prep = await import(`${S}prepare.mjs`);
 const work = await import(`${S}work.mjs`);
 const report = await import(`${S}report.mjs`);
 const { wantsVersion } = await import(`${S}wants.mjs`);
+const { readProfile: profileNow } = await import(`${S}profile.mjs`);
 
 const J = (...a) => runJobs(home, a, { offline: true });
 const dir = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search');
@@ -39,7 +40,7 @@ const worked = () => Object.values(store.loadState().jobs).filter((j) => !['new'
 const listed = (out) => out.split('\n').filter((l) => /^\d+\. /.test(l));
 
 test('while the pick waits nothing is prepared, and the report is the pick alone: the jobs, how many more are saved, the question', async () => {
-  const jobs = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => checked(n, n === 8 ? { mark: 'possible', fitLine: 'pay unclear' } : {}));
+  const jobs = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => checked(n, n === 8 ? { mark: 'possible', fitLine: 'pay unclear' } : n === 1 ? { salary: '$150,000 - $180,000', fitLine: 'Go, 5 years' } : {}));
   const profile = fresh(jobs);
   assert.deepEqual(work.plannedJobs(store.loadState(), profile, empty), []);
   await prep.prepareInCode({ fetch: null, profile });
@@ -47,10 +48,11 @@ test('while the pick waits nothing is prepared, and the report is the pick alone
   assert.deepEqual(worked(), [], 'neither the watcher\'s prepare pass nor J work prepares a job');
   assert.throws(() => store.applyOps([{ op: 'transition', key: key(1), to: 'shortlisted' }]), /keep/);
   const { say: out, keys } = J('report').json;
-  assert.deepEqual(listed(out).map((l) => l.split(',')[0]), ['1. Co1', '2. Co2', '3. Co3', '4. Co4', '5. Co5', '6. Co6'], 'best first, six');
+  assert.deepEqual(listed(out).map((l) => l.split(',')[0]), ['1. [Co1', '2. [Co2', '3. [Co3', '4. [Co4', '5. [Co5', '6. [Co6'], 'best first, six');
+  assert.ok(out.includes(`1. [Co1, Engineer 1](${key(1)}) · Berlin · $150K–$180K\n   - Go, 5 years\n2. `), `the link, the place, the pay and the reason: ${out}`);
   assert.match(out, /^1 more strong fit and 1 possible one are saved\./m, 'the rest are counted, not listed');
-  assert.match(out, /Say "all" for all 8,/);
-  assert.deepEqual(keys, jobs.map((j) => j.key), '"all" names as many jobs as the keys the model can pass: the six shown, then the saved ones');
+  assert.match(out, /Say "all" for all 6,/);
+  assert.deepEqual(keys, jobs.slice(0, 6).map((j) => j.key), '"all" is the six shown');
   assert.doesNotMatch(out, /Contacts:|referral|Tenjin|Loop:|Job Search report/, 'nothing else rides on the pick');
 });
 
@@ -78,6 +80,19 @@ test('when every job the person named has closed, nothing is kept: the pick stay
   assert.equal(J('keep', key(1)).json.pick.status, 'done', 'the next answer ends it');
 });
 
+test('a job they name later is worked on, also one the check dropped, one left alone, and more than the number for a round', () => {
+  const later = Array.from({ length: 14 }, (_, i) => key(i + 2));
+  fresh(Array.from({ length: 16 }, (_, i) => checked(i + 1, i === 15 ? { status: 'skipped', mark: null, fit: 20, skipReason: 'too senior' } : {})));
+  J('keep', key(1));
+  store.updateState((s) => { s.jobs[key(2)].left = work.leaveRecord(s.jobs[key(2)], 'no_match', profileNow()); s.start.firstAt = '2026-12-02T00:00:00Z'; });
+  const planned = () => work.plannedJobs(store.loadState(), profileNow(), empty).map((j) => j.key).sort();
+  const kept = J('keep', ...later, key(16)).json;
+  assert.deepEqual([kept.kept.length, kept.gone], [15, undefined]);
+  assert.deepEqual(planned(), [key(1), ...later, key(16)].sort());
+  store.updateState((s) => { for (const j of Object.values(s.jobs)) Object.assign(j, { status: 'apply_ready', sheet: { hash: 'h', fields: [] } }); });
+  assert.equal(work.buildWorkList(store.loadState(), empty, Date.now(), profileNow()).heldForPeriod, 0, 'each comes for their yes in this round');
+});
+
 // Kept jobs whose forms were read: prepared, with these questions on their forms.
 function keptAndRead(questions) {
   for (const [n, extra] of Object.entries(questions)) {
@@ -89,7 +104,7 @@ function keptAndRead(questions) {
   }
 }
 
-test('the card after the pick: referrals for the kept companies only, a question two jobs ask once, at most 4 pages a card', () => {
+test('after the pick: the referral card for the kept companies only, and what their forms still have open', () => {
   fresh([checked(1), checked(2), checked(3), checked(4)]);
   J('report');
   J('keep', key(1), key(2), key(3));
@@ -98,12 +113,7 @@ test('the card after the pick: referrals for the kept companies only, a question
   const r = J('ask', 'after-pick');
   assert.equal(r.code, 0, r.stdout);
   const pages = r.json.cards.flatMap((c) => c.questions);
-  assert.deepEqual(r.json.cards.map((c) => c.questions.length), [4, 1], 'a card holds 4: the rest come in a second card');
-  assert.equal(pages[0].header, 'Referrals');
-  assert.equal(pages[0].multiSelect, true);
-  assert.deepEqual(pages[0].options.map((o) => o.label), ['Co1', 'Co2', 'Co3', 'None of them'], 'only the kept companies');
-  const startPage = pages.find((q) => q.header === 'Start date');
-  assert.match(startPage.question, /Co2 and Co3 ask\./, 'asked once, naming both jobs');
-  assert.equal(pages.filter((q) => q.header === 'Start date').length, 1);
+  assert.deepEqual(pages.map((p) => [p.multiSelect, p.options.map((o) => o.label)]), [[true, ['Co1', 'Co2', 'Co3', 'None of them']]], 'only the kept companies');
+  assert.deepEqual(r.json.forms.map((f) => [f.key, f.open.length]), [[key(2), 2], [key(3), 3]]);
   assert.equal(J('ask', 'after-pick', '--unattended').json.asked, false, 'a woken turn asks nothing');
 });

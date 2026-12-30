@@ -162,17 +162,15 @@ test('a pay in the note with no currency goes to the main session first, also wh
   assert.deepEqual(jobs.map((j) => jobNow(j).parked), [null, null]);
 });
 
-test('the reader picks another office: the form starts over, the writer reads what the person answered on other forms, and an old yes does not count', () => {
+test('the reader picks another office: the form starts over, and an old yes does not count', () => {
   const work = { id: 'work', label: 'Are you authorized to work in the office\'s country?', required: true, type: 'multi_value_single_select', options: ['Yes', 'No'] };
   const own = { id: 'why', label: 'When can you start?', required: true, type: 'input_text' };
   const a = jobAt(1, 'Toronto 150000 CAD, New York 200000 USD', { city: 'Toronto, New York', office: 'Toronto', questions: [{ ...FIELD }, work, own] });
   put(a);
-  fs.writeFileSync(path.join(path.dirname(profileFile), 'answers.json'), JSON.stringify({ entries: [{ q: 'when can you start', answer: 'May', how: 'typed', type: 'input_text', source: a.key }] }));
   const write = (pay, right) => {
     J('work');
     const prompt = writerReads(J('write-prompt', '--round').json);
-    assert.match(prompt, /"question":"when can you start","answer":"May"/);
-    const r = J('write-result', '--round', '--result', save('round.json', writerSays({ [a.key]: { pay, work: ['work', right], why: ['start_date', 'May'] } })), ...partId(home));
+    const r = J('write-result', '--round', '--result', save('round.json', writerSays({ [a.key]: { pay, work: { from: 'said', answer: right }, why: ['start_date', 'May'] } })), ...partId(home));
     assert.equal(r.code, 0, r.stdout);
     return prompt;
   };
@@ -199,8 +197,8 @@ test('the reader picks another office: the form starts over, the writer reads wh
   assert.deepEqual([values(), jobNow(a).needsWriting], [{}, true]);
   write(['wanted_pay', null, 'this job lists pay for two places'], 'No');
   assert.deepEqual([values(), jobNow(a).sheet.unanswered.map((u) => u.id)], [{ work: 'No', why: 'May' }, ['pay']]);
-  const [id] = J('ask', 'facts').json.cards[0].ids;
-  assert.equal(J('facts', 'answer', id, '215000 USD').code, 0);
+  const [{ id }] = J('ask', 'facts').json.forms[0].open;
+  assert.equal(J('answer', 'add', '--key', a.key, '--label', id, '--value', '215000 USD').code, 0);
   J('work');
   assert.deepEqual([values(), jobNow(a).sheet.unanswered], [{ pay: '215000 USD', work: 'No', why: 'May' }, []]);
 });
@@ -211,7 +209,7 @@ test('another office: no answer about the old one stays on the form, the person\
   for (const [inTab, next] of [[false, 'New York'], [false, null], [true, 'New York']]) { // `null`: the posting names only one place now
     const a = jobAt(1, null, { city: 'Toronto, New York', office: undefined, questions: [range, why] });
     put(a);
-    const write = (text) => { J('work'); writerReads(J('write-prompt', '--round').json); assert.equal(J('write-result', '--round', '--result', save('round.json', writerSays({ [a.key]: { range: ['other_pay'], why: [null, text] } })), ...partId(home)).code, 0); };
+    const write = (text) => { J('work'); writerReads(J('write-prompt', '--round').json); assert.equal(J('write-result', '--round', '--result', save('round.json', writerSays({ [a.key]: { range: { from: 'ask' }, why: [null, text] } })), ...partId(home)).code, 0); };
     let edits = 0;
     const pick = (office) => { J('profile', 'set', JSON.stringify({ search: { role: 'engineer', roleWords: [`word ${edits++}`] } })); const { rev } = J('review', 'show', a.key).json.jobs[0]; assert.equal(J('ops', JSON.stringify([{ op: 'rank', key: a.key, rev, fit: 90, action: 'send', office, line: 'fits' }])).code, 0); J('work'); };
     const values = () => jobNow(a).sheet.fields.map((f) => f.value);
@@ -265,8 +263,7 @@ test('what the note does not settle is asked for that job, and the answer stays 
   round(() => ['wanted_pay', null, 'this form asks for pay in USD and you gave yours in CAD']);
   assert.deepEqual([a, b].map((j) => jobNow(j).parked.reasons), [['needs_facts'], ['needs_facts']], 'with nobody there the jobs wait');
   J('profile', 'set', '{"applyMode":"attended"}');
-  const r = J('ask', 'approval', '--key', a.key).json;
-  assert.match(JSON.stringify(r), /asks for pay in USD and you gave yours in CAD/);
+  assert.deepEqual(J('ask', 'facts').json.forms.flatMap((f) => f.open.map((x) => x.about)), Array(2).fill('this form asks for pay in USD and you gave yours in CAD'));
   J('answer', 'add', '--key', a.key, '--label', 'pay', '--value', '120000 USD');
   assert.equal(paid(a), '120000 USD');
   assert.equal(paid(b), undefined, 'the other form still waits');
@@ -280,8 +277,4 @@ test('what the note does not settle is asked for that job, and the answer stays 
   assert.equal(sent.code, 0, sent.stdout);
   J('batch', 'close');
   assert.equal(J('fact', 'set', 'salary_expectation', '120000 USD').code, 2);
-  // current or past pay is the person's to say, for one job
-  const past = jobAt(3, null, { questions: [{ id: 'pay', label: 'Current base salary', required: true, type: 'input_text' }], form: { pay: { is: 'other_pay', from: 'ask' } }});
-  const sheet = sheets.buildSheet({ job: past, questions: past.questions, profile: {}, answers: [] });
-  assert.deepEqual([sheet.fields, sheet.unanswered.map((u) => u.ask)], [[], [true]]);
 });

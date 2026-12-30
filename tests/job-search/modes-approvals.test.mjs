@@ -41,7 +41,7 @@ test('the approval page sends, changes or skips that one job; J approve --fill-o
   assert.equal(s.jobs[a.key].fillOnly, true);
   assert.equal(s.jobs[b.key].fillOnly, undefined, 'other jobs are unchanged');
   J('ask', 'approval', '--key', b.key);
-  assert.match(J('approve', b.key).json.state, /^Submitted: none\. Applying next: Co2\.$/);
+  assert.match(J('approve', b.key).json.state, /^Applying next: Co2\.$/);
   const c = ready(3); const d = ready(4);
   store.updateState((st) => { st.jobs[c.key] = c; st.jobs[d.key] = d; });
   J('ask', 'approve');
@@ -61,7 +61,7 @@ test('"Approve all listed" covers exactly the forms the report asks about: in Se
   assert.match(report, /Need your yes \(2\)/);
   assert.match(report, /I like compilers\./);
   assert.match(report, /Co13, Software Engineer \(agency: you want to look at it first\)/);
-  assert.match(report, /For you to look at \(1\)\n- Co14, Software Engineer · Berlin: Hamburg: you only want to see it \| https/);
+  assert.match(report, /For you to look at \(1\)\n- \[Co14, Software Engineer\]\(https.*\) · Berlin\n   - Hamburg: you only want to see it\n/);
   assert.deepEqual(J('ask', 'approve').json.pages.map((p) => p.key).sort(), [drafted.key, first.key].sort());
   assert.equal(J('approve', '--all').code, 0);
   assert.deepEqual(Object.keys(store.loadState().approvals).sort(), [drafted.key, first.key].sort());

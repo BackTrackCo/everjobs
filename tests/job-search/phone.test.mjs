@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { mkJob, partId, runJobs, tmpHome, handOut, byLabelSheet, withFieldIds, stepOf, writerSays } from './helpers/env.mjs';
+import { byLabelSheet, formRead, handOut, mkJob, partId, readFromNow, runJobs, stepOf, tmpHome, withFieldIds, writerSays } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -24,43 +24,46 @@ const reset = (profile = {}) => {
   store.updateState((s) => { Object.assign(s, store.emptyState()); });
   J('profile', 'set', JSON.stringify({ ...PROFILE, ...profile }));
 };
-const withSheet = (questions, mode = null) => {
-  const job = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/9', status: 'prepared', company: 'Acme', questions });
+// `kinds`: what the writer called a question, where it is an agreement
+const withSheet = (questions, kinds = {}) => {
+  const job = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/9', status: 'prepared', company: 'Acme', questions, form: { ...formRead(), ...formRead(Object.fromEntries(Object.entries(kinds).map(([label, is]) => [label, { is, agree: 'Yes' }]))) } });
   store.updateState((s) => { s.jobs[job.key] = job; });
   return job;
 };
 const build = (job, qfile) => J('sheet', 'build', job.key, '--questions', qfile);
 const Q = (label, extra = {}) => ({ label, required: true, type: 'input_text', options: [], maxLength: null, ...extra });
 
-test('a required field with no answer is asked first and the job waits as needs_facts with no fill; unattended nobody is asked', () => {
+test('a required field that only the live page has goes to the writer; what it leaves open is asked and the job waits as needs_facts with no fill; unattended nobody is asked', () => {
   reset({ places: ['Berlin'] });
   const job = withSheet([Q('Email'), Q('First name')]);
   build(job, file([Q('Email'), Q('First name')]));
   const live = [Q('Email'), Q('First name'), Q('Earliest start date'), Q('Work authorization', { type: 'multi_value_single_select', options: ['Yes', 'No'] })];
-  const r = J('sheet', 'check', job.key, '--live', file(live));
+  const check = (...more) => J('sheet', 'check', job.key, '--live', file(live), ...more);
+  const first = check();
+  assert.deepEqual([first.code, first.json.readAgain, first.json.ask], [4, [job.key], undefined], first.stdout);
+  const work = store.loadState().jobs[job.key].questions.find((q) => q.label === 'Work authorization').id;
+  const writer = (entry) => { J('write-prompt', '--round'); assert.equal(J('write-result', '--round', '--result', file(writerSays({ [job.key]: { email: ['email'], [id('First name')]: ['first_name'], [work]: entry } })), ...partId(home)).code, 0); };
+  writer({ from: 'ask' });
+  const r = check();
   assert.equal(r.code, 4, r.stdout);
   assert.equal(r.json.held, 'needs_facts');
   assert.equal(store.loadState().jobs[job.key].parked.reasons[0], 'needs_facts');
-  assert.deepEqual(r.json.ask.plain.map((p) => p.label), ['Earliest start date'], 'a typed answer is a plain question');
-  assert.deepEqual(r.json.ask.questions[0].options.map((o) => o.label), ['Yes', 'No', 'Skip this job'], 'a fixed answer uses the form\'s own options');
-  assert.ok(r.json.next.includes(`J answer add --key ${job.key}`), 'an answer with no job fills nothing by itself');
+  assert.match(r.json.ask.next, /J ask facts/);
+  const open = () => J('ask', 'facts').json.forms[0].open.map((x) => [x.question, x.options]);
+  assert.deepEqual([open(), open()], Array(2).fill([['Earliest start date', undefined], ['Work authorization', ['Yes', 'No']]]), 'also when they are asked again');
   // unattended: nobody is asked
-  const u = J('sheet', 'check', job.key, '--live', file(live), '--unattended');
+  const u = check('--unattended');
   assert.equal(u.json.ask, undefined);
   assert.match(u.json.next, /nobody is asked/);
-  // an answer brought in for every job fills nothing here; the other question's answer does not let it through
-  J('answer', 'add', '--label', 'Work authorization', '--value', 'No');
   // the answer is saved, the sheet rebuilt from the live form and the check passes
   J('answer', 'add', '--key', job.key, '--label', 'Earliest start date', '--value', 'Next month');
   assert.equal(build(job, file(live)).code, 0);
   assert.deepEqual(store.loadState().jobs[job.key].sheet.unanswered.map((u) => u.label), ['Work authorization']);
   // the right to work: the writer answers it from their words
+  readFromNow(store, job);
   J('fact', 'set', 'work_status', 'I can work in Germany.');
-  const { questions } = store.loadState().jobs[job.key];
-  const work = questions.find((q) => q.label === 'Work authorization').id;
-  J('write-prompt', '--round');
-  assert.equal(J('write-result', '--round', '--result', file(writerSays({ [job.key]: { email: ['email'], [id('First name')]: ['first_name'], [work]: ['work', 'Yes'] } })), ...partId(home)).code, 0);
-  const ok = J('sheet', 'check', job.key, '--live', file(live));
+  writer({ from: 'said', answer: 'Yes' });
+  const ok = check();
   assert.equal(ok.code, 0, ok.stdout);
   assert.equal(store.loadState().jobs[job.key].parked, null);
 });
@@ -68,7 +71,8 @@ test('a required field with no answer is asked first and the job waits as needs_
 test('a legal acknowledgment is asked before the fill and the fill ticks it; an attestation is covered by the approval, but asked in fill-only', () => {
   reset();
   const live = [Q('Email'), Q('I agree to the arbitration agreement', { type: 'checkbox' }), Q('I confirm the information is accurate and complete', { type: 'checkbox' })];
-  const job = withSheet(live);
+  const kinds = { 'I agree to the arbitration agreement': 'legal', 'I confirm the information is accurate and complete': 'attest' };
+  const job = withSheet(live, kinds);
   build(job, file(live));
   const r = J('sheet', 'check', job.key, '--live', file(live));
   assert.equal(r.code, 4);
@@ -84,7 +88,7 @@ test('a legal acknowledgment is asked before the fill and the fill ticks it; an 
   assert.deepEqual(fields.filter((f) => f.tag === 'ack').map((f) => f.value), ['checked', 'checked'], 'the fill ticks both');
   // fill-only: the attestation is asked with the acknowledgments
   reset({ applyMode: 'fill_only' });
-  const job2 = withSheet(live);
+  const job2 = withSheet(live, kinds);
   build(job2, file(live));
   J('agree', job2.key, 'I agree to the arbitration agreement');
   build(job2, file(live));
@@ -105,7 +109,7 @@ test('a consent question shows the whole terms and offers the form\'s own declin
   reset();
   const OPT_YES_NO = 'Do you consent to receive marketing emails about future roles?';
   const live = [Q('Email'), Q(STRIPE_REC, { type: 'multi_value_single_select', options: ['Yes', 'No'] }), Q(OKTA_DATA, { required: false, type: 'multi_value_multi_select', options: ['Yes'] }), Q(OPT_YES_NO, { required: false, type: 'multi_value_single_select', options: ['Yes', 'No'] })];
-  const job = withSheet(live);
+  const job = withSheet(live, { [STRIPE_REC]: 'legal', [OKTA_DATA]: 'legal', [OPT_YES_NO]: 'legal' });
   build(job, file(live));
   const r = J('sheet', 'check', job.key, '--live', file(live));
   assert.equal(r.code, 4, r.stdout);
@@ -127,7 +131,7 @@ test('a consent question shows the whole terms and offers the form\'s own declin
   assert.equal(fields.find((f) => f.label === STRIPE_REC).value, 'No', 'the required consent takes the form\'s No, and the job goes on');
   // A required consent with no decline option (a checkbox) is never left empty: a decline keeps it asked.
   const must = [Q('Email'), Q('I agree to the arbitration agreement', { type: 'checkbox' })];
-  const job2 = withSheet(must);
+  const job2 = withSheet(must, { 'I agree to the arbitration agreement': 'legal' });
   assert.equal(J('agree', job2.key, 'I agree to the arbitration agreement', '--decline').code, 0);
   build(job2, file(must));
   assert.deepEqual(store.loadState().jobs[job2.key].sheet.unanswered.map((u) => u.label), ['I agree to the arbitration agreement'], 'the sheet itself still lacks it');
@@ -138,7 +142,7 @@ test('a consent question shows the whole terms and offers the form\'s own declin
 test('a changed consent choice rebuilds the sheet at once, so the yes given to the old sheet no longer lets Chrome submit', () => {
   reset();
   const live = [Q('Email'), Q(STRIPE_REC, { type: 'multi_value_single_select', options: ['Yes', 'No'] })];
-  const job = withSheet(live);
+  const job = withSheet(live, { [STRIPE_REC]: 'legal' });
   build(job, file(live));
   assert.equal(J('agree', job.key, STRIPE_REC).code, 0);
   build(job, file(live));

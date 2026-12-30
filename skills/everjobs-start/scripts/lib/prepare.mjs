@@ -11,9 +11,9 @@ import { nextSet } from './sets.mjs';
 
 // The sheet check, shared by `J sheet check` and the prepare step: a passing sheet moves a prepared job to apply_ready; a
 // failing one parks the job with the reason and the names of what is missing.
-export const SHEET_HOLDS = ['needs_facts', 'unknown_field', 'forbidden_field', 'ai_use_never', 'same_label', 'form_changed', 'eeo_missing', 'needs_resume_file'];
+export const SHEET_HOLDS = ['needs_facts', 'unknown_field', 'forbidden_field', 'ai_use_never', 'same_label', 'form_changed', 'needs_resume_file'];
 // The holds the sheet did not cause (a login, an assessment or a bot check from `J stop`, a referral): a new sheet keeps them.
-const otherHolds = (job) => (job.parked ? job.parked.reasons.filter((x) => !SHEET_HOLDS.includes(x)) : []);
+export const otherHolds = (job) => (job.parked ? job.parked.reasons.filter((x) => !SHEET_HOLDS.includes(x)) : []);
 // Lifts the holds the sheet caused; the others stay as they are.
 const liftSheetHolds = (job) => {
   const kept = otherHolds(job);
@@ -45,17 +45,16 @@ export function checkJobSheet(job, live = null, profile = {}) {
     // Two fields with one name that the page does not tell apart: no answer helps, so the form holds before anything is asked.
     const facts = job.sheet.unanswered.filter((u) => u.factKey || u.ack || u.ask).map((u) => u.factKey || (u.ack ? `ack:${u.ack}` : u.label));
     job.missingFacts = [...new Set(facts)];
-    // Attended ("Fill and send after your yes"): a missing fact is asked inside the approval itself, so the job is not parked: it waits
-    // prepared, and `J approve <key> --facts` saves the answers, completes the sheet and records the yes. An auto mode holds
-    // the job as needs_facts.
+    // Attended ("Fill and send after your yes"): a missing fact is asked before the approval (J ask facts), so the job is not parked: it
+    // waits prepared. An auto mode holds the job as needs_facts.
     const attended = !profile.applyMode || ['attended', 'fill_only', 'open_only'].includes(profile.applyMode);
-    if (attended && !unclear.length && facts.length && facts.length === job.sheet.unanswered.length && !job.sheet.eeoMissing && !job.sheet.forbidden.length && !(job.sheet.aiUseNever || []).length) {
+    if (attended && !unclear.length && facts.length && facts.length === job.sheet.unanswered.length && !job.sheet.forbidden.length && !(job.sheet.aiUseNever || []).length) {
       job.awaitingApproval = true;
       liftSheetHolds(job);
       return r;
     }
     job.awaitingApproval = false;
-    park(job, [...otherHolds(job), unclear.length ? 'same_label' : (job.sheet.aiUseNever || []).length ? 'ai_use_never' : job.sheet.eeoMissing ? 'eeo_missing' : facts.length && facts.length === job.sheet.unanswered.length ? 'needs_facts' : job.sheet.unanswered.length || (job.sheet.unmapped || []).length ? 'unknown_field' : job.sheet.forbidden.length ? 'forbidden_field' : 'form_changed']);
+    park(job, [...otherHolds(job), unclear.length ? 'same_label' : (job.sheet.aiUseNever || []).length ? 'ai_use_never' : facts.length && facts.length === job.sheet.unanswered.length ? 'needs_facts' : job.sheet.unanswered.length || (job.sheet.unmapped || []).length ? 'unknown_field' : job.sheet.forbidden.length ? 'forbidden_field' : 'form_changed']);
   }
   return r;
 }
@@ -71,7 +70,7 @@ export function rereadForms(state, profile, { notSent = [] } = {}) {
     if (!['prepared', 'apply_ready'].includes(j.status) || j.mayAt || (j.fillReady && !notSent.includes(j.key)) || !j.sheet || !j.questions) continue;
     const sheet = buildSheet({ job: j, questions: j.questions, profile, answers });
     if (!sheet.readAgain) {
-      if (formStale(j, profile, answers)) j.readFrom = restsOn(j, profile, answers); // every answer on it is the person's own: nothing to read again
+      if (formStale(j, profile)) j.readFrom = restsOn(j, profile); // every answer on it is the person's own: nothing to read again
       continue;
     }
     j.sheet = { ...sheet, passed: false };
@@ -147,8 +146,8 @@ export function applyForms(state, forms, profile, asked) {
     const j = state.jobs[key];
     if (!forms[key] || !j || j.status !== 'shortlisted' || !j.questions) continue;
     const ids = new Set(fields.map((f) => f.id));
-    const r = readForm(j.questions.filter((q) => ids.has(q.id)), forms[key], profile);
-    j.form = { ...formNow(j, profile, answers), ...r.form };
+    const r = readForm(j.questions.filter((q) => ids.has(q.id)), forms[key]);
+    j.form = { ...formNow(j, profile), ...r.form };
     j.readFrom = saw;
     for (const k of ['fieldMap', 'drafts', 'mappedAt']) delete j[k]; // how a version before `form` kept it
     res.written++;

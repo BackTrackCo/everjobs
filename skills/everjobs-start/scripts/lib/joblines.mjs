@@ -1,5 +1,4 @@
-// One job as one short line for a message to the person: "Company, Title · Place · Pay". The first report's pick lists the jobs this
-// way.
+// One job in a list for the person: the company and title with the link, the place and the pay, and the reason on its own line below.
 
 // A yearly pay range in US dollars, euros or pounds, as "$200K–$320K". Anything else (one amount, an hourly or monthly pay, another
 // currency, more than two amounts) is null and the line leaves pay out: a short pay that is wrong is worse than none.
@@ -22,4 +21,8 @@ const placeShort = (j) => {
   return at ? `${at} or remote` : 'Remote';
 };
 
-export const jobLine = (j) => [`${j.company}, ${j.title}`, placeShort(j), payShort(j.salary)].filter(Boolean).join(' · ');
+export const jobLine = (j) => {
+  const name = `${j.company}, ${j.title}`;
+  const facts = [j.url ? `[${name}](${j.url})` : name, placeShort(j), payShort(j.salary), j.status === 'closed' ? 'closed now' : ''].filter(Boolean).join(' · ');
+  return j.fitLine ? `${facts}\n   - ${j.fitLine}` : facts;
+};
