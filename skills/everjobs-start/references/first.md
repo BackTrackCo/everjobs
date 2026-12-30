@@ -47,7 +47,7 @@ From a skill that they bring over, read only what they named, never a key, a pas
 
 Without the `claude-in-chrome` tools add: "Claude in Chrome is off in this session; filling and sending need it." A number that they pick is their own sentence about sending. A mix is fine. No clear answer means the default. For way 4 see 6.
 
-**4. The paid extras, then the search.** Write the document from the `template`, with their words in "What fits me" and "Answers I give". Then the offer of `references/paid.md`, 1. After the answer run `J searches`, say its `tell`, and in that same turn start the search with helpers in the background. In the `tell`, the last part of the first lines is the one for their way, word for word:
+**4. The paid extras, then the search.** Never in the same turn as message 3: only after their answer to it. Write the document from the `template`, with their words in "What fits me" and "Answers I give". Then the offer of `references/paid.md`, 1. After the answer run `J searches`, say its `tell`, and in that same turn start the search with helpers in the background. In the `tell`, put the line for their way, word for word, in place of "Applications go out the way you chose.":
 - 1: "I'll find jobs and show them to you, and I won't bring up applying again. Just ask when you want me to."
 - 2: "I'll fill each form in your browser on the company's own site and stop before submit. You check it and press submit."
 - 3: "I'll fill each one in, show you, and send it after your yes, on the company's own site."

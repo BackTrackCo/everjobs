@@ -6,7 +6,7 @@ Free sources are enough to work with. The line `Paid` is the person's word, and 
 - **An amount:** ask for none, but put one they name into `Paid` in their words. Before paid work, and for what was spent, run `eververb usage --since <first day of their day, week or month> --json` (all chats on this computer, no routing fees). Start nothing that would pass the amount, and give each helper its share.
 - **To change EverVerb's limits, when they ask:** `eververb config set sessionBudget <USD>` for one day, `eververb config set maxAutoSpend <USD>` for one call. Both hold in all their chats: say so. Never change them unasked or by editing a file.
 
-**1. One offer**, before the first search, with the question tool (several answers allowed) or as text when there is none:
+**1. One offer**, after their answer on the ways and before the first search, with the question tool (several answers allowed) or as text when there is none:
 
 > **Paid extras:** The free search reads company job boards and web search. Want me to look in more places? You add money once, and nothing renews. Pick none to keep everything free.
 > 1. **More job sources (Recommended):** Listings from LinkedIn, Indeed and other job boards, plus new "we're hiring" posts on X and LinkedIn. I still apply on the company's own site. Most searches cost less than one US cent, so 20 a day come to 2 to 3 USD a month. Postings from companies' own career sites cost about 0.75 USD for 100, so a wide first search can use up a month's amount by itself.
