@@ -77,7 +77,6 @@ export function emailForm(job, to) {
 }
 
 const blank = (v) => v === '' || v === false || (Array.isArray(v) && !v.length);
-const DATE = /^(\d{4}-\d\d-\d\d|\d\d?[/.-]\d\d?[/.-]\d{4}|\d\d?\/\d{4})$/;
 const MONEY = /\p{Sc} ?\d|\b[A-Z]{3} ?\d|\d ?(?:\p{Sc}|[A-Z]{3}\b|k\b)|\d[\d,. ]{3,}/u;
 const isBox = (f) => /check|bool/i.test(f.type);
 // One answer: `by` says where it comes from, and code looks for that. It never judges what an answer means.
