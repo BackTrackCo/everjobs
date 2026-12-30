@@ -160,6 +160,8 @@ export async function planIngest({ obj: given, state, profile, overlay, fetch, n
   if (obj && obj.need === 'post_review') obj.need = 'hn_hiring_posts'; // the name of the step is read as the need of its file
   // the query of a file is what code knows: a field that the writer left out is filled (the role, no place, not remote, no date)
   if (obj && typeof obj === 'object' && ['hn_hiring_posts', 'job_postings', 'web_search'].includes(obj.need)) obj.query = { role: ((profile.search || {}).role) || 'jobs', place: '', remote: false, since: null, ...(obj.query && typeof obj.query === 'object' ? obj.query : {}) };
+  // a model may write null for the place of a search that named none: that is the same as a place left out
+  if (obj && obj.query && obj.query.place === null) obj.query = { ...obj.query, place: '' };
   // a model may write null for a remote flag that it does not know: that is false (the check reads the place text)
   if (obj && Array.isArray(obj.postings)) for (const p of obj.postings) if (p && p.remote === null) p.remote = false;
   // a model may write "" for a date that it does not know: that is null
