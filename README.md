@@ -26,7 +26,7 @@ What you want is kept in one document, in your own words. Change it in chat at a
 
 > Look for remote backend roles in Canada. Skip management positions. Show me up to five new matches a day and ask before applying.
 
-The default is 5 jobs a day. When you run `/everjobs-start` again and your last search is old, it searches again. To have everjobs search while you're away, tell it when: it sets up a wake on your computer, such as a scheduled task, and tells you how to stop it, or that it can't. To fill or submit forms, enable Claude in Chrome and keep Chrome open.
+The default is 5 jobs a day. While a session is open it searches each day, and when you run `/everjobs-start` again and your last search is old, it searches again. Say "only when I ask" or another pace to change that. To have it search while no session is open, tell it when: it sets up a wake on your computer, such as a scheduled task, and tells you how to stop it, or that it can't. To fill or submit forms, enable Claude in Chrome and keep Chrome open.
 
 ## What you can do
 

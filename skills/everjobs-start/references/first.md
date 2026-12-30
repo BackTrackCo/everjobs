@@ -41,7 +41,7 @@ From a skill that they bring over, read only what they named, never a key, a pas
 >
 > By default:
 > - For the first search, I'll just show you the best jobs. You pick, and I get going on the ones you keep. Once I have enough info, I'll do 3.
-> - I'll look every day that you open this: up to 5 new jobs a day. If you want me to also look while you're away, tell me when.
+> - I'll look every day: up to 5 new jobs a day.
 >
 > Please let me know what you prefer and if you like to change any default behavior
 

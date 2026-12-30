@@ -21,7 +21,7 @@ What is different:
 - Setup asks nothing you already answered, and offers freelance or contract work, off unless you ask for it. The jobs come in one list when the search is done, each with its link and a short reason, and "all" means the jobs you see there.
 - A job you pick is made ready, also one that was set aside, and past your number a day. Sending keeps that number.
 - No question or answer on a form is blocked for its words. A form that needs your driver's license, birth date or an ID number asks you like any other question. A password is never filled.
-- To search while you are away, tell it when, and it sets up a scheduled search on your computer.
+- It searches each day while a session is open, unless you say otherwise, such as "only when I ask" or "every 2 hours". To search while no session is open, tell it when, and it sets up a scheduled search on your computer.
 - A form is checked before and after it is filled, and each send keeps a record of what went out.
 - Paid sources are offered once, and EverVerb's own spending limits hold for them. What you paid for before stays on. A LinkedIn profile link can be read as your resume, after your yes to its price.
 - A second resume can serve one kind of job, and a form that asks for a cover letter file gets one.
