@@ -1,5 +1,6 @@
-// The hiring systems beyond Greenhouse, Lever and Ashby: one file in this folder for each. A system is added by adding its file and
-// removed by deleting it, so nothing else names it. Each file's default export is:
+// The hiring systems beyond Greenhouse, Lever and Ashby, from the files of this folder. A system that answers with its whole board in one
+// read is one entry in sites.mjs. A system that needs more has its own file. A file's default export is one system or a list of them,
+// and each system has:
 //   name        the id in a board ("name:token")
 //   hosts       exact hosts its reads go to, if it has one host for all companies
 //   allows(u)   true for the one address shape that the scripts may read (the network door asks, see net.mjs)
@@ -9,11 +10,12 @@
 //   normalize(json, entry, helpers) the jobs as boards.mjs stores them, or null when the answer has another shape
 //   read(entry, get, helpers) only for a system whose board is more than one JSON read
 //   rowToken(url), ownPage(ep, page) only for a system whose career sites can be on an employer's own host
-// A file here imports only ../systemkit.mjs: what it needs of boards.mjs comes in `helpers`.
+// A file here imports only ../systemkit.mjs: what it needs of boards.mjs comes in `helpers`. SYSTEMS is in the order of the names.
 import fs from 'node:fs';
 
 const files = fs.readdirSync(new URL('.', import.meta.url)).filter((f) => f.endsWith('.mjs') && f !== 'index.mjs').sort();
-export const SYSTEMS = await Promise.all(files.map(async (f) => (await import(new URL(f, import.meta.url))).default));
+const found = await Promise.all(files.map(async (f) => (await import(new URL(f, import.meta.url))).default));
+export const SYSTEMS = found.flat().sort((a, b) => a.name.localeCompare(b.name));
 export const SYSTEM_NAMES = SYSTEMS.map((s) => s.name);
 export const systemOf = (name) => SYSTEMS.find((s) => s.name === name) || null;
 
