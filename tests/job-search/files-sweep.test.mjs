@@ -12,12 +12,12 @@ const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const jobsCli = await import('../../skills/everjobs-start/scripts/jobs.mjs');
 const { runFileSweep, rowRule, fileSystems } = await import('../../skills/everjobs-start/scripts/lib/filejobs.mjs');
 const { jobMatches, parseWords, wordsKey } = await import('../../skills/everjobs-start/scripts/lib/boardsearch.mjs');
-const { NO_ZSTD, hasZstd } = await import('../../skills/everjobs-start/scripts/lib/jobindex.mjs');
+const { NO_ZSTD, hasZstd, openJobFile } = await import('../../skills/everjobs-start/scripts/lib/jobindex.mjs');
 const { mergeJobs, maybeSame } = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
 const { jobLine } = await import('../../skills/everjobs-start/scripts/lib/joblines.mjs');
 const { heardPhrase } = await import('../../skills/everjobs-start/scripts/lib/sheet.mjs');
 const { searchFacts } = await import('../../skills/everjobs-start/scripts/lib/searchstate.mjs');
-const { parquetMetadataAsync } = await import('../../skills/everjobs-start/scripts/lib/vendor/hyparquet/index.js');
+const { parquetMetadataAsync, parquetReadObjects } = await import('../../skills/everjobs-start/scripts/lib/vendor/hyparquet/index.js');
 
 const IDX = path.join(FIX, 'boards-index');
 const NOW = Date.parse('2026-12-01T10:00:00Z');
@@ -221,6 +221,21 @@ test('text words read the whole text, and no text is read for a posting that the
   assert.equal(third.added, 0);
   assert.ok(known.calls.length > 0, 'the links of the new box are read');
   assert.ok(!known.calls.some(touchesText), 'and no text');
+});
+
+test('rows are read the same as the whole column gives them, and a page is read once', async () => {
+  // workday keeps description and url in a dictionary, greenhouse keeps them plain; each made file has one page for a row group
+  for (const host of ['workday', 'greenhouse']) {
+    reset();
+    const file = await openJobFile(host, { fetch: world() });
+    const columns = ['description', 'url', 'is_remote'];
+    const buf = fs.readFileSync(path.join(IDX, `${host}.uncompressed.parquet`));
+    const whole = await parquetReadObjects({ file: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length), columns });
+    const numbers = whole.map((_, n) => n).reverse();
+    const got = await file.readRows(numbers, columns);
+    assert.deepEqual(numbers.map((n) => got.get(n)), numbers.map((n) => ({ ...whole[n] })), host);
+    assert.equal(file.stats.reads, file.groups.length, host);
+  }
 });
 
 test('a second sweep of the day asks for nothing, and a file is fetched again only when it changed', async () => {

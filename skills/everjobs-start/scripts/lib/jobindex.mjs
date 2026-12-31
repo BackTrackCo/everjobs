@@ -96,7 +96,7 @@ export async function readManifest({ fetch = globalThis.fetch } = {}) {
 export async function openJobFile(host, { fetch = globalThis.fetch, footerFetch = FOOTER_FETCH } = {}) {
   if (!SYSTEM.test(host)) throw new Error(`not a system name: ${host}`);
   const { parquetMetadataAsync, parquetReadObjects, cachedAsyncBuffer } = await import('./vendor/hyparquet/index.js');
-  const stats = { bytes: 0, requests: 0 };
+  const stats = { bytes: 0, requests: 0, reads: 0 };
   const remote = await remoteFile(`${INDEX_BASE}/${host}/jobs.parquet`, fetch, stats);
   const file = cachedAsyncBuffer(remote, { minSize: 0 });
   const metadata = await parquetMetadataAsync(file, { initialFetchSize: footerFetch });
@@ -104,7 +104,7 @@ export async function openJobFile(host, { fetch = globalThis.fetch, footerFetch 
   let start = 0;
   const groups = metadata.row_groups.map((g) => { const rows = Number(g.num_rows); const out = { start, rows }; start += rows; return out; });
   const whole = compressors();
-  const read = (columns, rowStart, rowEnd) => parquetReadObjects({ file, metadata, columns, rowStart, rowEnd, useOffsetIndex: true, compressors: whole });
+  const read = (columns, rowStart, rowEnd, onPage) => { stats.reads++; return parquetReadObjects({ file, metadata, columns, rowStart, rowEnd, onPage, useOffsetIndex: true, compressors: whole }); };
   return {
     etag: remote.etag,
     stats,
@@ -112,11 +112,16 @@ export async function openJobFile(host, { fetch = globalThis.fetch, footerFetch 
     missing: (columns) => columns.filter((c) => !schema.has(c)),
     // every row of one row group, the columns asked for
     readGroup: (i, columns) => read(columns, groups[i].start, groups[i].start + groups[i].rows),
-    // Map of row number to {column: value} for the rows given.
+    // Map of row number to {column: value} for the rows given. A page is unpacked once: every row we want from it is taken then.
     async readRows(numbers, columns) {
-      const out = new Map();
-      const have = columns.filter((c) => schema.has(c));
-      for (const n of numbers) out.set(n, (await read(have, n, n + 1))[0]);
+      const out = new Map(numbers.map((n) => [n, {}]));
+      const keep = ({ pathInSchema: [c], columnData, rowStart, rowEnd }) => {
+        for (const n of numbers) if (n >= rowStart && n < rowEnd) out.get(n)[c] = columnData[n - rowStart];
+      };
+      for (const n of numbers) {
+        const left = columns.filter((c) => schema.has(c) && !(c in out.get(n)));
+        if (left.length) await read(left, n, n + 1, keep);
+      }
       return out;
     },
   };
