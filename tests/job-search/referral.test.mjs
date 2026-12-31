@@ -82,7 +82,7 @@ test('a listed company holds its jobs in every mode: no handout, no submit, no a
   assert.deepEqual(list.inventory.filter((i) => i.key === a.key).map((i) => i.waits), ['referral_pending']);
   assert.ok(!(`yes:${a.key}` in work.waitingSetRaw(store.loadState())), 'no push says it waits for a yes');
   const report = J('report').stdout;
-  assert.match(report, /Acme Placeholder\]\([^)]*\), Berlin \| waiting for your referral/);
+  assert.match(report, /Acme Placeholder, Berlin \| waiting for your referral/);
   assert.doesNotMatch(report, /Need your yes/);
   store.updateState((s) => { s.approvals[a.key] = { sheetHash: 'h4', at: new Date().toISOString() }; s.jobs[a.key].sheet = { hash: 'h4', passed: true, fields: [], unanswered: [], forbidden: [], eeoMissing: false }; handOut(s, a.key); });
   J('batch', 'open');

@@ -1,8 +1,8 @@
 # The first run
 
-Goal: from a resume to a first list of jobs. Ask only what the next step needs; the rest comes when it matters. Never ask what the resume or a reply already answers: leave that question out. Do not stop halfway.
+Goal: from a resume to a first list of jobs the person picks from. Ask only what the next step needs; the rest comes when it matters. Never ask what the resume or a reply already answers: leave that question out. Do not stop halfway.
 
-The task list is `J start status` `steps`, word for word (never write the steps as text). Mark each one when it ends: "Read your resume" after `J resume set`, "Your preferences" after `J start record`, "Find your first jobs" after the first `J report`.
+The task list is `J start status` `steps`, word for word (never write the steps as text). Mark each one when it ends: "Read your resume" after `J resume set`, "Your preferences" after `J start record`, "Find your first jobs" after the first `J report`, "You pick the jobs" after `J keep` (with `--no-pick`, right after `J start record`).
 
 ## In order
 
@@ -17,17 +17,19 @@ The task list is `J start status` `steps`, word for word (never write the steps 
 4. **The quick questions.** `J ask plan`. Say its `first` as one plain message, with what you read from the resume in place of the `<...>` line, and wait. Save each part of the answer in its place ([preferences.md](preferences.md)): the cities, remote, their visa words, freelance or contract work if they want it, the companies to skip, and the first note, from the resume and their words. Ask and say nothing between the two messages: step 7 says it all back.
 5. **How it works for them.** Its `second`, as printed, asks how much to do for them. Run `record` with the mode their answer means (`modes`; a number names one) and their words. A yes or no clear answer is the default, `attended`. A different schedule, amount or place to apply goes in the same record (preferences.md, "How you work for them"). Add:
    - `--later "<their words>"` when their words leave room for more later: a yes to the default does. Not when they want only the search, or say no.
-   - To send automatically from the start, `J ask auto` first, then `--mode auto_no_new --also <its value>` ([apply.md](apply.md), "Sending automatically").
+   - `--no-pick` only when they want to fill or send from the very start.
+   - To send automatically from the start, `J ask auto` first, then `--mode auto_no_new --also <its value> --no-pick` ([apply.md](apply.md), "Sending automatically").
 6. **The money choice.** [money.md](money.md), "The card at setup".
-7. **Say it back and search.** Say the `say` of `J money pick`. Then the first round (`J work --commit`, [search.md](search.md)) and `J report`, in this same session. `J watch` last.
+7. **Say it back and search.** Say the `say` of `J money pick`. Then the first round (`J work --commit`, [search.md](search.md)), then the pick, in this same session. `J watch` last.
 
-## The first list
+## The pick
 
-There is no stop for a pick: the first jobs go on as in any round. The list is the jobs the short `J report` names: give only those as one numbered list, each with its link and its reason, then its line about saved jobs, when it has one, in one line. The saved jobs are listed only when the person asks.
+Until they pick, no job from the first list is prepared, filled or sent. Jobs found later follow the apply mode. With `--no-pick` or `open_only` there is no pick, and the first jobs go on as in any round.
 
-- When it starts with "I found no good fits yet", fill its `<...>` from the reasons listed under it: what most skipped jobs were, and the one change that would find more. On a yes, save the change.
-- When they name jobs to go after, read what they meant and run `J keep <key...>`, with `--ask-first` when they want to see it before it goes out. "All" means the jobs on the list.
+- `J report` gives only the pick while it waits: a `say` with the numbered jobs, and their `keys` in that order. Say it with nothing before or after it. The numbers stay fixed once shown.
+- When it starts with "I found no good fits yet", fill its `<...>` from the reasons listed under it: what most skipped jobs were, and the one change that would find more. On a yes, save the change; the pick then waits for the jobs of the next search.
+- Read what they meant and run `J keep <key...>`, with `--ask-first` when they want to see it before it goes out, or `J keep --none`. A job they ask for later is kept by its key too.
 
-## The card after the first forms
+## The card after the pick
 
-Once the forms of the first jobs are read, run `J ask after-pick`: who can refer them, then the missing form answers. Do what its `next` says. On a wake, ask nothing: the jobs wait, and one push tells them.
+Once the forms of the kept jobs are read (with `--no-pick`, of the first jobs), run `J ask after-pick`: who can refer them, then the missing form answers. Do what its `next` says. On a wake, ask nothing: the jobs wait, and one push tells them.

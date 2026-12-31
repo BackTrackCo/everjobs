@@ -136,7 +136,7 @@ export function planQuestion({ overlay = { rules: [] }, chromeOff = false } = {}
 ${Object.entries(PLAN_MODES).map(([mode, line]) => (mode === PLAN_DEFAULTS.mode ? `${line} (default)` : line)).join('\n')}
 
 By default:
-- I'll do ${Object.keys(PLAN_MODES).indexOf(PLAN_DEFAULTS.mode) + 1}.
+- For the first search, I'll just show you the best jobs. You pick, and I get going on the ones you keep. Once I have enough info, I'll do ${Object.keys(PLAN_MODES).indexOf(PLAN_DEFAULTS.mode) + 1}.
 - I'll look ${everyWords(PLAN_DEFAULTS.frequency)}: ${countWords(rule, PLAN_DEFAULTS.frequency, { jobs: true })}.
 
 Please let me know what you prefer and if you like to change any default behavior`;
@@ -144,7 +144,7 @@ Please let me know what you prefer and if you like to change any default behavio
     first: FIRST_MESSAGE,
     second: chromeOff ? `${second}\n\nClaude in Chrome is off in this session; filling and sending need it.` : second,
     modes: PLAN_MODES,
-    record: `J start record --mode <mode> --frequency ${PLAN_DEFAULTS.frequency} --where ${PLAN_DEFAULTS.where} [--also <the J ask auto value, with auto_no_new>] [--later "<when to offer more, in their words>"] --words "<their words>"`,
+    record: `J start record --mode <mode> --frequency ${PLAN_DEFAULTS.frequency} --where ${PLAN_DEFAULTS.where} [--also <the J ask auto value, with auto_no_new>] [--no-pick] [--later "<when to offer more, in their words>"] --words "<their words>"`,
     next: PLAN_NEXT,
   };
 }
@@ -170,12 +170,13 @@ export function savedPlanFacts(profile = {}, overlay = { rules: [] }) {
   ];
 }
 // The message said after setup, and the line after a later change: what everjobs understood, so a wrong guess shows before the search. The
-// roles, the places, in person, hybrid or remote, how many jobs, how it applies and where. `testForm` is true while no dry run is confirmed. The first
+// roles, the places, in person, hybrid or remote, how many jobs, how it applies and where. `pick` is true when setup ends at a pick,
+// false when the person skipped it (`--no-pick`), null on a later change; `testForm` is true while no dry run is confirmed. The first
 // record adds the searching line and the phone tip (`reminder`, from rcReminder: none when Remote Control is on or a push was sent).
 export const listWords = (xs, and = 'and') => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${and} ${xs[xs.length - 1]}`);
 const WHERE_SAY = { site: ' For a job on a job site, I give you the answers to apply there.', ask: ' When a job is also on a job site, I ask you where to apply.' };
 export const SEARCHING_LINE = 'Looking now. It takes 10 to 25 minutes, and nothing gets sent. You can step away while your laptop stays awake.';
-export function planSay({ profile = {}, overlay = { rules: [] }, testForm = false, first = false, reminder = null } = {}) {
+export function planSay({ profile = {}, overlay = { rules: [] }, pick = null, testForm = false, first = false, reminder = null } = {}) {
   const s = profile.search || {};
   const frequency = profile.frequency || PLAN_DEFAULTS.frequency;
   const where = (profile.apply || {}).where || PLAN_DEFAULTS.where;
@@ -186,7 +187,7 @@ export function planSay({ profile = {}, overlay = { rules: [] }, testForm = fals
   const when = everyWords(frequency);
   const more = (intervalMsOf(frequency) || 0) < intervalMsOf('daily') ? ' More checks use more of your Claude usage.' : '';
   const mode = modeKey(profile.applyMode);
-  const how = MODES[mode].back({ ownSite: where === 'employer', testForm, allow: profile.autoAllow || [] }) + (mode === 'open_only' ? '' : WHERE_SAY[where] || '');
+  const how = MODES[mode].back({ ownSite: where === 'employer', pick, testForm, allow: profile.autoAllow || [] }) + (mode === 'open_only' ? '' : WHERE_SAY[where] || '');
   const line = `Got it. ${when[0].toUpperCase()}${when.slice(1)} I'll look for ${what}: ${countWords(positionsRuleOf(overlay), frequency)}.${more} ${how}`;
   return first ? `${line}\n\n${SEARCHING_LINE}${reminder ? ` ${reminder}` : ''}` : line;
 }
@@ -577,7 +578,7 @@ export function testFormQuestion(job, { chromeOff = false } = {}) {
 export const NAMES_OTHER = /\b(under|through|via|in|use|choose|pick|select|type|write|enter)\s+(?:\w+\s+){0,3}["']?Other["']?\b|\bOther:|\bor\s+["']?Other["']?\s*[.?]|\bOther\s+(?:option|field)\b/i;
 // A question whose answer only the person knows (a fact, the terms, a referral), and Positions, whose first option is the default, mark no option.
 const NO_MARKER = new Set(['Missing fact', 'Terms', 'AI use', 'Referral', 'Positions', 'Excerpts']);
-// `marker: false` for a card of the person's own answers (the card after the first forms, missing form answers): the likely answer comes first
+// `marker: false` for a card of the person's own answers (the card after the pick, missing form answers): the likely answer comes first
 // with no marker, because only the person knows the answer.
 export function validateAsk(p, { marker = true, own = true } = {}) {
   const bad = [];

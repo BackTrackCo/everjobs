@@ -59,7 +59,6 @@ export const NOTES = [
   ] },
   { id: 14, lines: [
     'With no saved job count, I now bring you 5 jobs at the start and 5 each round, and each search looks as far as it can, however many are waiting. A number you saved, or your choice of no limit, stays in place.',
-    'I no longer stop at a first list for you to pick from. Jobs you did not pick then can come back. Nothing is sent without your yes unless you turned on sending automatically.',
   ] },
 ];
 export const LATEST_NOTE = NOTES[NOTES.length - 1].id;

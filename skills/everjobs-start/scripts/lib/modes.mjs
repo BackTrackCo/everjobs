@@ -1,8 +1,9 @@
 // The four ways the skill applies, each described once. The setup message, the question that changes it, the saved plan and the line
 // said back after setup read these. `name` labels the option in the question; `say(allow)` finishes "I ..." and lists the way in the setup
-// message; `back` is how the line said back after setup tells the person what happens next; `kept` ends the reply to the jobs they named ("On it.
+// message; `back` is how the line said back after setup tells the person what happens next; `kept` ends the reply to the pick ("On it.
 // I'm getting these 3 ready: ..."). `ownSite` is true when they apply on the
-// employer's own site; `testForm` is true while no test form (dry run) is confirmed; `allow` is what sending automatically may also do (below).
+// employer's own site; `pick` is true when setup ends at a pick, false when they skipped it (`J start record --no-pick`) and null on a
+// later change; `testForm` is true while no test form (dry run) is confirmed; `allow` is what sending automatically may also do (below).
 const OWN_SITE = ", on the company's own site";
 // What sending automatically may also do without showing the person first, as they answered `J ask auto` (`profile.autoAllow`): 'terms'
 // ticks the legal checkboxes a form requires (privacy notices, terms, arbitration), 'answers' sends the answers it writes to new questions: the
@@ -50,7 +51,7 @@ export const MODES = {
   auto: {
     name: 'Send automatically',
     say: (allow) => { if (!allow) return ALONE; const p = permits(allow); return `${ALONE}${p.also}. ${p.rest}`; },
-    back: ({ testForm, allow }) => { const p = permits(allow); return `I'll ${ALONE}${p.also}. ${p.rest}${testForm ? " Before the first one goes out, I'll show you one filled form so you can see how I answer." : ''}`; },
+    back: ({ pick, testForm, allow }) => { const p = permits(allow); return `${pick === true ? "After you pick, I'll" : pick === false ? "I'll skip the pick and" : "I'll"} ${pick === true ? ALONE.replace('job', 'job you keep') : ALONE}${p.also}. ${p.rest}${testForm ? " Before the first one goes out, I'll show you one filled form so you can see how I answer." : ''}`; },
     // `waits` names the kept jobs that wait for the person's yes ("Acme and Beta"), `all` is true when every kept job does. The send it
     // promises names what the permissions leave to the person, as `back` does.
     kept: ({ testForm, waits = '', all = false, allow = [] }) => {

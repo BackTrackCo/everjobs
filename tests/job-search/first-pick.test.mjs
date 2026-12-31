@@ -4,13 +4,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
-// The first round: it goes on with no stop at a pick, and one card after the first forms asks for the referrals and the missing form
-// answers of those jobs.
+// The first-run pick and the card after it: the first search stops at a list, only the jobs the person keeps are worked on, and one
+// card then asks for the referrals and the missing form answers of those jobs.
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
+const prep = await import(`${S}prepare.mjs`);
 const work = await import(`${S}work.mjs`);
-const { loadOverlay } = await import(`${S}overlay.mjs`);
+const report = await import(`${S}report.mjs`);
 const { wantsVersion } = await import(`${S}wants.mjs`);
 const { readProfile: profileNow } = await import(`${S}profile.mjs`);
 
@@ -24,7 +25,7 @@ const key = (n) => `https://boards.greenhouse.io/acme/jobs/${n}`;
 // A job the first search found and the check kept: reviewed, with an exact employer posting, ready to be prepared in code.
 const checked = (n, over = {}) => mkJob({ key: key(n), status: 'reviewed', mark: 'fit', fit: 90 - n, company: `Co${n}`, title: `Engineer ${n}`, questions: plain, layoffCheckedAt: '2026-12-01T00:00:00Z', checkedAt: '2026-12-01T00:00:00Z', ...over });
 
-// A new person after `J start record`.
+// A new person: the first `J start record` opens the pick (none with `--no-pick`).
 function fresh(jobs = [], { profile = PROFILE, record = [] } = {}) {
   for (const f of ['rules.json', 'profile.json', 'answers.json']) fs.rmSync(path.join(dir(), f), { force: true });
   store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; });
@@ -34,42 +35,49 @@ function fresh(jobs = [], { profile = PROFILE, record = [] } = {}) {
   store.updateState((s) => { for (const j of Object.values(s.jobs)) if (j.action) j.wantsFor = wantsVersion(profileNow()); });
   return profile;
 }
+const status = (n) => store.loadState().jobs[key(n)].status;
+const worked = () => Object.values(store.loadState().jobs).filter((j) => !['new', 'reviewed', 'closed', 'skipped'].includes(j.status)).map((j) => j.key).sort();
+const listed = (out) => out.split('\n').filter((l) => /^\d+\. /.test(l));
 
-test('a new person with no number: no stop at a pick, five jobs prepared and listed with link and reason, the rest counted, nothing sent with no yes', () => {
-  const profile = fresh(Array.from({ length: 16 }, (_, i) => checked(i + 1, i === 0 ? { salary: '$150,000 - $180,000', fitLine: 'Go, 5 years' } : {})));
-  const s = store.loadState();
-  assert.equal(s.start.pick, undefined);
-  assert.equal(work.plannedJobs(s, profile, empty).length, 5);
-  const out = J('report').stdout;
-  assert.ok(out.includes(`[Engineer 1, Co1](${key(1)})`) && out.includes('Go, 5 years'), out);
-  assert.match(out, /^11 more strong fits are saved\./m);
-  assert.equal(Object.keys(store.loadState().approvals).length, 0);
+test('while the pick waits nothing is prepared, and the report is the pick alone: the jobs, how many more are saved, the question', async () => {
+  const jobs = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => checked(n, n === 8 ? { mark: 'possible', fitLine: 'pay unclear' } : n === 1 ? { salary: '$150,000 - $180,000', fitLine: 'Go, 5 years' } : {}));
+  const profile = fresh(jobs);
+  assert.deepEqual(work.plannedJobs(store.loadState(), profile, empty), []);
+  await prep.prepareInCode({ fetch: null, profile });
+  assert.equal(J('work', '--commit').code, 0);
+  assert.deepEqual(worked(), [], 'neither the watcher\'s prepare pass nor J work prepares a job');
+  assert.throws(() => store.applyOps([{ op: 'transition', key: key(1), to: 'shortlisted' }]), /keep/);
+  const { say: out, keys } = J('report').json;
+  assert.deepEqual(listed(out).map((l) => l.split(',')[0]), ['1. [Co1', '2. [Co2', '3. [Co3', '4. [Co4', '5. [Co5', '6. [Co6'], 'best first, six');
+  assert.ok(out.includes(`1. [Co1, Engineer 1](${key(1)}) · Berlin · $150K–$180K\n   - Go, 5 years\n2. `), `the link, the place, the pay and the reason: ${out}`);
+  assert.match(out, /^1 more strong fit and 1 possible one are saved\./m, 'the rest are counted, not listed');
+  assert.match(out, /Say "all" for all 6,/);
+  assert.deepEqual(keys, jobs.slice(0, 6).map((j) => j.key), '"all" is the six shown');
+  assert.doesNotMatch(out, /Contacts:|referral|Tenjin|Loop:|Job Search report/, 'nothing else rides on the pick');
 });
 
-test('a number they gave stays theirs, a larger first round too', () => {
-  const profile = fresh(Array.from({ length: 30 }, (_, i) => checked(i + 1)), { record: ['--catch-up', '20', '--per-round', '5'] });
-  assert.equal(work.plannedJobs(store.loadState(), profile, loadOverlay()).length, 20);
+test('the numbers stay fixed: a better job checked after the list was shown does not move them, and "1 and 3" keeps those two', () => {
+  const profile = fresh([checked(1), checked(2), checked(3)]);
+  const first = listed(J('report').json.say);
+  store.updateState((s) => { s.jobs[key(0)] = checked(0, { fit: 99, checkedAt: new Date(Date.now() + 1000).toISOString() }); });
+  assert.deepEqual(listed(J('report').json.say), first, 'the same list, in the same order');
+  const r = J('keep', key(1), key(3));
+  assert.equal(r.code, 0, r.stdout);
+  assert.deepEqual(r.json.kept.map((k) => k.key), [key(1), key(3)]);
+  assert.deepEqual(r.json.pick, { status: 'done', how: 'picked' });
+  assert.deepEqual(work.plannedJobs(store.loadState(), profile, empty).map((j) => j.key).sort(), [key(0), key(1), key(3)].sort(), 'the kept jobs, and the job checked after the pick, as for anyone');
+  assert.equal(J('keep', '9').code, 4, 'a number is not a key: it lands nothing');
 });
 
-test('a job an older version held at its first list is not sent on its own before the update note was shown', async () => {
-  const ap = await import(`${S}apply.mjs`);
-  const profile = { ...PROFILE, applyMode: 'auto_no_new' };
-  const job = checked(1, { status: 'apply_ready', action: 'send', wantsFor: wantsVersion(profile), sheet: { hash: 'h', fields: [] } });
-  const state = { ...store.emptyState(), jobs: { [job.key]: job }, start: { pick: { status: 'done', shownAt: '2026-12-02T00:00:00Z', how: 'none' } }, notesSeen: 13 };
-  ap.recordConsent(state, profile, Date.now());
-  assert.equal(ap.yesNeeded(state, profile, job, empty), true);
-  state.notesSeen = 14;
-  assert.equal(ap.yesNeeded(state, profile, job, empty), false);
-});
-
-test('when every job the person named has closed, nothing is kept and the reply asks for the others', () => {
-  fresh([checked(1), checked(2)]);
+test('when every job the person named has closed, nothing is kept: the pick stays open and the reply asks for the others', () => {
+  fresh([checked(1), checked(2), checked(3)]);
+  J('report');
   store.updateState((s) => { s.jobs[key(2)].status = 'closed'; });
   const r = J('keep', key(2));
   assert.equal(r.code, 0, r.stdout);
-  assert.deepEqual(r.json.kept, []);
-  assert.equal(r.json.gone[0].why, 'closed');
-  assert.equal(J('keep', '9').code, 4, 'a number is not a key: it lands nothing');
+  assert.deepEqual(r.json.pick, { status: 'pending', how: null });
+  assert.doesNotMatch(r.json.next, /done/, 'the task stays open with the pick');
+  assert.equal(J('keep', key(1)).json.pick.status, 'done', 'the next answer ends it');
 });
 
 test('a job they name later is worked on, also one the check dropped, one left alone, and more than the number for a round', () => {
@@ -85,7 +93,7 @@ test('a job they name later is worked on, also one the check dropped, one left a
   assert.equal(work.buildWorkList(store.loadState(), empty, Date.now(), profileNow()).heldForPeriod, 0, 'each comes for their yes in this round');
 });
 
-// Jobs whose forms were read: prepared, with these questions on their forms.
+// Kept jobs whose forms were read: prepared, with these questions on their forms.
 function keptAndRead(questions) {
   for (const [n, extra] of Object.entries(questions)) {
     store.updateState((s) => { s.jobs[key(n)].status = 'prepared'; });
@@ -96,14 +104,16 @@ function keptAndRead(questions) {
   }
 }
 
-test('the card after the first forms: the referral card for those companies, and what their forms still have open', () => {
-  fresh([checked(1), checked(2), checked(3)]);
+test('after the pick: the referral card for the kept companies only, and what their forms still have open', () => {
+  fresh([checked(1), checked(2), checked(3), checked(4)]);
+  J('report');
+  J('keep', key(1), key(2), key(3));
   const start = { label: 'When can you start?', required: true, type: 'input_text' };
   keptAndRead({ 1: [], 2: [start, { label: 'School', required: true, type: 'input_text' }], 3: [start, { label: 'Notice period', required: true, type: 'input_text' }, { label: 'Current company', required: true, type: 'input_text' }] });
   const r = J('ask', 'after-pick');
   assert.equal(r.code, 0, r.stdout);
   const pages = r.json.cards.flatMap((c) => c.questions);
-  assert.deepEqual(pages.map((p) => [p.multiSelect, p.options.map((o) => o.label)]), [[true, ['Co1', 'Co2', 'Co3', 'None of them']]], 'the companies of the jobs being got ready');
+  assert.deepEqual(pages.map((p) => [p.multiSelect, p.options.map((o) => o.label)]), [[true, ['Co1', 'Co2', 'Co3', 'None of them']]], 'only the kept companies');
   assert.deepEqual(r.json.forms.map((f) => [f.key, f.open.length]), [[key(2), 2], [key(3), 3]]);
   assert.equal(J('ask', 'after-pick', '--unattended').json.asked, false, 'a woken turn asks nothing');
 });

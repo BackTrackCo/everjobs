@@ -385,9 +385,9 @@ test('a person who only wants to find jobs gets the list with links, and a picke
   assert.deepEqual([items(), job(fresh.key).status, job(fresh.key).sheet], [['open_ready'], 'reviewed', undefined]);
 });
 
-test('the first search of a person who only wants to find jobs ends with the whole list, and a job they applied to themselves is recorded', () => {
+test('the first search of a person who only wants to find jobs ends with the whole list, not with a pick, and a job they applied to themselves is recorded', () => {
   const j = start('Backend roles.', {}, { search: PROFILE.search, places: PROFILE.places });
-  assert.equal(J('start', 'record', '--mode', 'open_only').code, 0);
+  assert.match(J('start', 'record', '--mode', 'open_only').json.next, /There is no pick/);
   say('Backend roles in Toronto.');
   assert.equal(answer(j.key, show(j.key), { action: 'show', line: 'Go, Toronto' }).code, 0);
   assert.match(J('report').stdout, /For you to look at \(1\)\n- \[.*\]\(https.*\n   - Go, Toronto\n/);
@@ -396,7 +396,7 @@ test('the first search of a person who only wants to find jobs ends with the who
   for (const full of [[], ['--all']]) assert.doesNotMatch(J('report', ...full).stdout, /still in your list|- Go, Toronto/);
 });
 
-test('a job their words now refuse is in no saved list, and brings no paid contact search and no email; a job that is only shown takes no place of a form', async () => {
+test('a job their words now refuse is in no pick, and brings no paid contact search and no email; a job that is only shown takes no place of a form', async () => {
   const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
   const sets = await import('../../skills/everjobs-start/scripts/lib/sets.mjs');
   const { candidates } = await import('../../skills/everjobs-start/scripts/lib/email.mjs');
@@ -406,7 +406,7 @@ test('a job their words now refuse is in no saved list, and brings no paid conta
     const [slot, found] = [sets.holdsSlot(s, j, PROFILE), work.weeklyContacts(s, { rules: [], lessons: [] }).length];
     s.contacts[j.key] = [{ name: 'Lee', channel: 'email', email: 'lee@acme.test', emailFromPost: true, intro: { channel: 'email', subject: 's', text: 't' } }];
     j.status = 'reviewed';
-    return [slot, found, candidates(s).length, work.savedJobs(s).length];
+    return [slot, found, candidates(s).length, work.pickList(s).length];
   };
   assert.deepEqual([picked('send'), picked('show'), picked('skip')], [[true, 1, 1, 1], [false, 1, 1, 1], [false, 0, 0, 0]]);
 });

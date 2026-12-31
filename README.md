@@ -21,7 +21,7 @@ claude plugin install everjobs --marketplace BackTrackCo/eververb
 1. Open a new Claude Code session and run `/everjobs-start`. If another command uses that name, run `/everjobs:everjobs-start`.
 2. Drop in your resume file or paste the text. Tell everjobs where you want to work, where you need sponsorship, and what to prioritize or skip.
 3. Choose how often to search, how to apply and whether to use any [paid extras](#what-you-can-do).
-4. See the first matches in the same session: by default 5, each with its link and the reason it fits. Nothing is sent without your yes unless you choose that.
+4. Review the first matches in the same session. By default, you pick which jobs to pursue before everjobs fills any forms.
 
 You can change your preferences in chat at any time.
 
