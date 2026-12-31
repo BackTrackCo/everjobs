@@ -152,12 +152,16 @@ export const itemStillLeft = (state, key, profile, now) => Boolean(state.leftIte
 // still open when its claim times out gets a version change, so it wakes the model once. An apply loop refreshes its claims.
 export const CLAIM_MS = 20 * 60000;
 const ckey = (i) => `${i.key}|${i.reason}`;
+// A claim names the session that took it, so that a second session is not handed the same search while the claim lives.
+const sessionId = () => process.env.CLAUDE_CODE_SESSION_ID;
+const takenElsewhere = (state, item, now) => claimActive(state, item, now) && (state.claims[ckey(item)].by ?? sessionId()) !== sessionId();
+export const SEARCH_TAKEN = 'Another session does the search now: do nothing for the search, and go on with your other work.';
 export const claimActive = (state, item, now = Date.now()) => {
   const c = (state.claims || {})[ckey(item)];
   return Boolean(c && now - Date.parse(c.at) < CLAIM_MS);
 };
 export function claimItems(state, items, now = Date.now()) {
-  for (const i of items) if (!i.waitsForPerson) (state.claims ||= {})[ckey(i)] = { at: new Date(now).toISOString() };
+  for (const i of items) if (!i.waitsForPerson) (state.claims ||= {})[ckey(i)] = { at: new Date(now).toISOString(), by: sessionId() };
   // the claim of the plan item gives the period of the round that follows
   if (items.some((i) => i.reason === 'search_due' && i.title === 'Plan the search round')) { const se = (state.search ||= {}); const lastEnd = Math.max(0, ...((se.rounds || []).map((r) => Date.parse(r.at)))); if (!se.planClaimAt || Date.parse(se.planClaimAt) <= lastEnd) se.planClaimAt = new Date(now).toISOString(); } // the first claim after the last round stays until the round ends
 }
@@ -180,6 +184,11 @@ export function settleClaims(state, items, now = Date.now()) {
 }
 // A round is open while any claimed item has not been handled: the session starts the watcher last, after it.
 export const roundOpen = (state, now = Date.now()) => Object.values(state.claims || {}).some((c) => now - Date.parse(c.at) < CLAIM_MS);
+// The search round's own commands keep its claim alive, as an apply loop does with its claims: a session that died stops doing so.
+export function refreshSearchClaim(state, now = Date.now()) {
+  const c = (state.claims || {})['search|search_due'];
+  if (c && c.by && c.by === sessionId()) c.at = new Date(now).toISOString();
+}
 export function releaseClaims(state, match) {
   for (const k of Object.keys(state.claims || {})) if (match(k.split('|')[0], k.split('|')[1])) delete state.claims[k];
 }
@@ -751,6 +760,8 @@ export function workList({ now = Date.now(), commit = false, unattended = false,
     wl.notifyQuiet = Boolean(n.quiet);
     if (notes) { wl.notes = notes; wl.notesNext = NOTES_NEXT; }
     if (commit) {
+      const k = wl.items.findIndex((i) => i.reason === 'search_due' && takenElsewhere(state, i, now));
+      if (k >= 0) { wl.items.splice(k, 1); wl.searchTaken = SEARCH_TAKEN; }
       state.notified = n.next;
       for (const j of Object.values(state.jobs)) if (j.left && !stillLeft(j, profile)) j.left = null; // news came: due again
       for (const k of Object.keys(state.leftItems || {})) if (!itemStillLeft(state, k, profile, now)) delete state.leftItems[k];

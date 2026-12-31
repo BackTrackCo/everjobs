@@ -65,3 +65,48 @@ test('an employer page is looked up only for the jobs this period can use: best 
   store.updateState((s) => { jobs.forEach((j, i) => { s.jobs[j.key].action = ['show', 'skip', 'prepare', 'prepare'][i]; }); });
   assert.deepEqual(lookups(2), ['Co3', 'Co4'], 'a job they only want to see gets no lookup and takes no room');
 });
+
+// Two chats on one computer, a session id each, and one search due (the daily task runs while a chat is open).
+const asSession = (id, args) => {
+  process.env.CLAUDE_CODE_SESSION_ID = id;
+  return runJobs(home, args, { offline: true }).json;
+};
+const searchDue = () => {
+  reset();
+  runJobs(home, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer' }, places: ['Berlin'] })]);
+  runJobs(home, ['start', 'record', '--mode', 'attended', '--frequency', 'daily']);
+};
+const handedOut = (o) => o.items.filter((i) => i.reason === 'search_due').length;
+const ageClaim = (ms) => store.updateState((s) => { const c = s.claims['search|search_due']; c.at = new Date(Date.parse(c.at) - ms).toISOString(); });
+
+test('one due search is handed to one session: a second one is told that another does it', () => {
+  searchDue();
+  const first = asSession('a', ['work', '--commit']);
+  const second = asSession('b', ['work', '--commit', '--unattended']);
+  assert.equal(handedOut(first) + handedOut(second), 1);
+  assert.equal(second.searchTaken, work.SEARCH_TAKEN);
+  assert.equal(handedOut(asSession('b', ['work', '--commit'])), 0, 'asking again takes nothing over');
+  assert.equal(handedOut(asSession('a', ['work', '--commit'])), 1, 'the session that has the search still gets it');
+});
+
+test('a search whose session died is handed out again; one that still runs its search commands keeps it', () => {
+  searchDue();
+  asSession('a', ['work', '--commit']);
+  ageClaim(work.CLAIM_MS - 60000);
+  asSession('a', ['search', 'facts']); // the round goes on
+  ageClaim(work.CLAIM_MS - 60000);
+  assert.equal(handedOut(asSession('b', ['work', '--commit'])), 0, 'still taken, past the limit counted from the handout');
+  ageClaim(work.CLAIM_MS); // no command of the round since: the session is gone
+  assert.equal(handedOut(asSession('b', ['work', '--commit'])), 1);
+  delete process.env.CLAUDE_CODE_SESSION_ID;
+});
+
+test('web results handed in during a round leave the search taken', () => {
+  searchDue();
+  asSession('a', ['work', '--commit']);
+  const file = path.join(home, 'results.json');
+  fs.writeFileSync(file, JSON.stringify({ need: 'web_search', results: [] }));
+  assert.equal(asSession('a', ['ingest', file, '--slice', 'first queries']).error, undefined);
+  assert.ok(store.loadState().claims['search|search_due']);
+  delete process.env.CLAUDE_CODE_SESSION_ID;
+});

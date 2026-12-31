@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A search that one open chat is doing is no longer handed to a second one.
 - Ask for a daily search with no chat open: in the Claude desktop app, Claude can set a scheduled task for it, on your yes. It runs while the app is open and your computer is awake, and a missed time gets one catch-up run.
 - With paid sources on, a job search can also search LinkedIn, about 0.3¢ a search, when the router has that search. When the free search for an employer's page finds none, the posting is asked for its apply link, about 0.3¢. A LinkedIn listing is read by the posting tool, and by the page reader only while the router does not offer it. The month estimate counts the added searches, and an older setup is told once. The review lists saved jobs and past applications that could be the same job.
 - The search of company boards also reads Teamtailor, Workable, Recruitee and Pinpoint.
