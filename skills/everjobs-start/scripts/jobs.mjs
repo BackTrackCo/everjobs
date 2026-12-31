@@ -2155,13 +2155,15 @@ const commands = {
         return out({ error: `the file is not JSON (${e.message}): rewrite it` }, 2);
       }
       const v = validatePaidFile(raw, personalOf(profile));
+      const limitCents = flags['limit-cents'] === undefined ? null : Number(flags['limit-cents']);
+      if (limitCents !== null && !(flags['limit-cents'] !== true && limitCents >= 0)) return out({ error: 'no search was run: --limit-cents is what this file may cost, in cents. Nothing was paid.' }, 2);
       if (v.faults) return out({ error: `no search was run: ${v.faults.join('; ')}. Nothing was paid: rewrite the file.` }, 2);
       // A paid answer that an earlier call kept and never ingested (killed between the answer and the ingest, or a state lock timeout) is
       // ingested first. It pays nothing, so it runs before the gate. This is the one place a paid search starts.
       const recovered = await recoverPaid({ profile, fetch: globalThis.fetch });
       const gate = tenjinReady();
       if (gate) return out({ ...gate, ...(recovered.length ? { recovered } : {}) }, 4);
-      const results = await runPaid({ entries: v.entries, profile, fetch: globalThis.fetch });
+      const results = await runPaid({ entries: v.entries, profile, fetch: globalThis.fetch, limitCents });
       const approval = results.some((r) => r.status === 'needs_approval');
       // Counts, not lists: up to 8 entries of about 200 postings each would pass the output limit of a Bash call, and the finder reads no key from it
       // (the jobs are in the state). The status fields come first.

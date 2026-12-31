@@ -70,9 +70,9 @@ export const linkedinPosts = {
 // The answers' field names are in reads.json. The router's row fixes what names a seller, and its tool id names none.
 const listingSearch = (id, mapper) => ({ HOST: null, ANY_HOST: true, KIND: 'job_listings_linkedin', TOOL: id, RECORDED: false, NO_CACHE: true, mapper });
 
-// 10 postings a page and no date filter: reader.mjs drops a row older than the search's look-back.
+// Code runs these as the twin of a planned job search (paid.mjs). The first page only: 10 postings and no date filter: reader.mjs drops a row older than the search's look-back.
 export const linkedinSearch = listingSearch('linkedin-job-search', (f) => ({
-  input: { queryParams: { q: need(f, 'linkedin-job-search'), ...(f.location ? { location: f.location } : {}), ...(f.remote === true ? { remote: 'remote' } : {}), ...(f.page > 1 ? { page: f.page } : {}) } },
+  input: { queryParams: { q: need(f, 'linkedin-job-search'), ...(f.location ? { location: f.location } : {}), ...(f.remote === true ? { remote: 'remote' } : {}) } },
 }));
 
 // Run once when the first search fails. It has a date filter and pages by a cursor, so it gives its first page.

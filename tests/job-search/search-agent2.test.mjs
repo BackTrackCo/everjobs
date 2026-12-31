@@ -46,7 +46,7 @@ test('after a needs_approval the rest of the file is not sent; a 429 after a pay
   reset();
   const f = fake({ answers: [jsearchSpec('00000000-0000-4000-8000-000000000101'), { status: 'needs_approval', reason: 'the limit of the person is reached' }] });
   const res = await paid.runPaid({ entries: E([entry('openwebninja-jsearch', 'a jobs'), entry('openwebninja-jsearch', 'b jobs'), entry('exa-search', 'c')]), profile, fetch: fakeFetch({}), client: client(f), now: NOW });
-  assert.deepEqual(res.map((r) => r.status), ['needs_approval', 'not_run', 'not_run']);
+  assert.deepEqual(res.map((r) => r.status), ['needs_approval', 'not_run', 'not_run', 'not_run', 'not_run']); // the two twins too
   assert.equal(f.calls().length, 2, 'one spec and one run, nothing more');
   reset();
   const paid429 = { status: 'failed', reason: 'the provider answered 429: too many requests; the signed payment already left the wallet', settlement: 'unknown' };
