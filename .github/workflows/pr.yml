@@ -29,3 +29,6 @@ jobs:
       - name: Validate the plugin manifest
         if: matrix.node == 24
         run: npx -y @anthropic-ai/claude-code@2.1.345 plugin validate .
+      - name: Test the progress line
+        if: matrix.node == 24
+        run: npx -y @anthropic-ai/claude-code@2.1.345 plugin test .

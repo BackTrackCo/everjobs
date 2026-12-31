@@ -34,6 +34,46 @@ test('attended: a yes names this job and this sheet; a changed sheet needs a new
   assert.equal(run(s).queue[0].reason, 'no_recorded_yes');
 });
 
+test('the progress line: the jobs of the open batch and where each stands, and nothing is written', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const fs = await import('node:fs');
+  const jobs = ['sent', 'unknown', 'submit', 'approve', 'question', 'stopped', 'open', 'before'].map((name) => ready({ key: name }));
+  const s = stateWith(...jobs);
+  for (const j of jobs) handOut(s, j.key);
+  s.handouts.at(-1).at = '2026-01-01T00:00:00.000Z'; // handed out before this batch
+  Object.assign(s.jobs.sent, { status: 'submitted' });
+  s.jobs.unknown.parked = { reasons: ['sent_unknown'] };
+  s.jobs.submit.fillReady = { at: 'x' };
+  s.jobs.approve.awaitingApproval = true;
+  s.jobs.question.parked = { reasons: ['unknown_field'] };
+  s.jobs.stopped.parked = { reasons: ['login'] };
+  const at = new Date().toISOString();
+  s.batch = { mode: 'attended', openedAt: new Date(Date.now() - 60000).toISOString(), touchedAt: at };
+  store.updateState((st) => Object.assign(st, s));
+  const script = new URL('../../skills/everjobs-start/scripts/progress.mjs', import.meta.url).pathname;
+  const file = store.stateFile(), before = fs.readFileSync(file, 'utf8');
+  const read = () => JSON.parse(execFileSync(process.execPath, [script], { encoding: 'utf8' }));
+  assert.deepEqual(read(), { batch: true, jobs: jobs.slice(0, -1).map((j) => ({ key: j.key, stage: j.key })) });
+  assert.equal(fs.readFileSync(file, 'utf8'), before);
+  // A job the batch has not handed out yet is one of its jobs too: its board is busy, or `apply next` has not run again.
+  const board = (n) => `https://boards.greenhouse.io/one/jobs/${n}`;
+  const [first, second] = [1, 2].map((n) => ready({ key: board(n) }));
+  store.updateState((st) => {
+    Object.assign(st.jobs, { [first.key]: first, [second.key]: second });
+    for (const j of [first, second]) st.approvals[j.key] = { sheetHash: 'sh1' };
+    st.jobs[first.key].inFlight = { step: 's', at };
+    handOut(st, first.key);
+  });
+  assert.deepEqual(read().jobs.slice(-2), [{ key: first.key, stage: 'open' }, { key: second.key, stage: 'open' }]);
+  store.updateState((st) => { st.stops = [{ kind: 'captcha', url: second.key, at }]; }); // a bot check pauses the site: the job still waits
+  assert.equal(read().jobs.at(-1).key, second.key);
+  // A helper that stopped at a sign-in wall leaves no park: the job waits for a look for another page, and is no longer open.
+  store.updateState((st) => { Object.assign(st.jobs[first.key], { inFlight: null, sheet: null, status: 'shortlisted' }); });
+  assert.equal(read().jobs.find((j) => j.key === first.key).stage, 'stopped');
+  store.updateState((st) => { st.batch = null; });
+  assert.deepEqual(read(), { batch: false, jobs: [] });
+});
+
 test('both modes: each common check holds the job', () => {
   const cases = [
     ['platform_url', { employerPosting: { url: 'https://www.linkedin.com/jobs/view/1', system: 'employer_site', token: null, jobId: null, source: 'careers_page', confidence: 'confirmed' } }],
