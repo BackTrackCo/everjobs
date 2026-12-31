@@ -105,10 +105,11 @@ export function jobMatches(job, w) {
 export function rowMatches(row, w) {
   if (row.stale || !titleHas(row.title, w.title)) return false;
   const isRemote = row.remote === true || /remote/i.test(row.location);
-  if (!w.place.length) return w.remote ? isRemote : true;
+  const country = () => onlyCountry({ rawLocation: row.location }, w);
+  if (!w.place.length) return !w.remote || isRemote || country();
   const hay = `${row.location} ${row.country}`.toLowerCase();
   if (w.place.some((p) => hay.includes(p))) return true;
-  return w.remote && isRemote;
+  return (w.remote && isRemote) || country();
 }
 
 // The demo and non-job boards (isFakeBoard, isFakeJob) live in sweep.mjs.

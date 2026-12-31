@@ -98,6 +98,10 @@ test('rows of the file pick the boards: title word, place word, remote, a stale 
   assert.ok(remote.boards.has('greenhouse:us:remoteco'), 'a remote row counts when remote is allowed');
   assert.ok(!sel.boards.has('greenhouse:us:remoteco'));
   assert.ok(![...remote.boards.keys()].includes('greenhouse:us:oldco'), 'a stale row never selects a board');
+  // a row whose place is only a listed country selects its board, as `jobMatches` keeps its job
+  const box = bs.parseWords({ title: ['designer'], place: ['austin'], country: ['US'] });
+  const row = (location) => ({ title: 'Product Designer', location, country: 'US', remote: null });
+  assert.deepEqual(['United States', 'US', 'Boston, US'].map((l) => bs.rowMatches(row(l), box)), [true, true, false]);
 });
 
 test('a sweep keeps only jobs that match, counts each board, and stores each job from its own board', async () => {
