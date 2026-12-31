@@ -73,7 +73,7 @@ const listingSearch = (id, mapper) => ({ HOST: null, ANY_HOST: true, KIND: 'job_
 // The smallest of the tool's posting-age values that covers the look-back; none for a longer one.
 const windowOf = (values, days) => (values.find(([most]) => days <= most) || [])[1] || null;
 
-// Code runs these as the twin of a planned job search (paid.mjs). The first page only: 10 postings, most with their text.
+// A search of LinkedIn's job listings. The first page only: 10 postings, most with their text.
 const DATE_POSTED = [[1, 'today'], [3, '3days'], [7, 'week'], [31, 'month']];
 export const linkedinSearch = listingSearch('linkedin-job-search', (f) => ({
   query: need(f, 'linkedin-job-search'),

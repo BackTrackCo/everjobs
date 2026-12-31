@@ -57,7 +57,7 @@ import { openCount, openForms, referralCards } from './lib/facts.mjs';
 import { changeProfile, eeoTextOf, oldFieldError, oldFields, placesOf, readProfile, saveProfile } from './lib/profile.mjs';
 import { AUTO_ALLOW, AUTO_DEFAULT, MODES, allows } from './lib/modes.mjs';
 import { routeContacts, routeEvents, routePage, routeRead, routeWarmPaths } from './lib/routed.mjs';
-import { printedResults, recoverPaid, runPaid, validatePaidFile, waitingSearches } from './lib/paid.mjs';
+import { printedResults, recoverPaid, runPaid, validatePaidFile } from './lib/paid.mjs';
 import { givenResumeText, personalOf, takeResumeFacts as personalTake } from './lib/personal.mjs';
 import { autoUpdateAnswer, autoUpdateAsk, formsFromBefore, oldCopyAnswer, stampChanged, updateBlock, upkeep, upkeepAttended } from './lib/upkeep.mjs';
 import { dropSearch, endRound, finishSearch, lastRoundAt, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
@@ -2155,15 +2155,13 @@ const commands = {
         return out({ error: `the file is not JSON (${e.message}): rewrite it` }, 2);
       }
       const v = validatePaidFile(raw, personalOf(profile));
-      const limitCents = flags['limit-cents'] === undefined ? null : Number(flags['limit-cents']);
-      if (limitCents !== null && !(flags['limit-cents'] !== true && limitCents >= 0)) return out({ error: 'no search was run: --limit-cents is what the paid searches of the whole round may cost, in cents. Nothing was paid.' }, 2);
       if (v.faults) return out({ error: `no search was run: ${v.faults.join('; ')}. Nothing was paid: rewrite the file.` }, 2);
       // A paid answer that an earlier call kept and never ingested (killed between the answer and the ingest, or a state lock timeout) is
       // ingested first. It pays nothing, so it runs before the gate. This is the one place a paid search starts.
       const recovered = await recoverPaid({ profile, fetch: globalThis.fetch });
       const gate = tenjinReady();
       if (gate) return out({ ...gate, ...(recovered.length ? { recovered } : {}) }, 4);
-      const results = await runPaid({ entries: v.entries, profile, fetch: globalThis.fetch, limitCents });
+      const results = await runPaid({ entries: v.entries, profile, fetch: globalThis.fetch });
       const approval = results.some((r) => r.status === 'needs_approval');
       // Counts, not lists: up to 8 entries of about 200 postings each would pass the output limit of a Bash call, and the finder reads no key from it
       // (the jobs are in the state). The status fields come first.
@@ -2175,14 +2173,6 @@ const commands = {
       if (flags.waves !== undefined && !/^\d+$/.test(String(flags.waves))) return out({ error: '--waves is a whole number' }, 2);
       // The search clock moves only when a search ran since the last round: later searches look back to it, so a round that ended with none
       // must not hide the days that nobody searched.
-      // the LinkedIn searches that waited under a spend limit run now, when every paid file of the round has run
-      const waited = waitingSearches();
-      const gate = waited.length ? tenjinReady() : null;
-      const linkedin = waited.length && !gate ? printedResults(await runPaid({ entries: [], waited, profile, fetch: globalThis.fetch })) : null;
-      const approval = linkedin?.some((x) => x.status === 'needs_approval');
-      if (approval && waitingSearches().length) return out({ linkedin, next: 'a LinkedIn search needs the person\'s approval: it was not sent, and the round is still open. Say so in the report and send no other paid search before the person answers. After their answer, yes or no, run J search round --done again: after a yes it is sent, and if it still needs an approval then it is dropped and the round closes' }, 4);
-      if (linkedin?.some((x) => x.new > 0)) return out({ linkedin, next: 'these LinkedIn searches ran in what the spend limit left. The round is still open: judge the new jobs (J work --commit --groups), then run J search round --done again' });
-      const unrun = approval ? 'A LinkedIn search that waited needed an approval a second time. It did not run and is dropped with this round.' : gate ? `${waited.length} LinkedIn search(es) that waited did not run, because ${gate.tenjin === 'sources_off' ? 'paid sources are off' : `paid searches cannot run now (${gate.tenjin})`}. They are dropped with this round.` : null;
       dropPages(); // the daily file pages only save a download between the sweeps of one round
       const r = updateState((st) => {
         const last = lastRoundAt(st) || 0;
@@ -2191,7 +2181,7 @@ const commands = {
         if (ran) st.routed = { ...(st.routed || {}), lastSearchAt: e.at };
         return e;
       });
-      return out({ round: r, ...(linkedin ? { linkedin } : {}), ...(unrun ? { unrun } : {}), next: 'the plan item for this period is closed; the history keeps what ran' });
+      return out({ round: r, next: 'the plan item for this period is closed; the history keeps what ran' });
     }
     if (sub === 'input') {
       // the full stored input of a search, so that a repeat is exact

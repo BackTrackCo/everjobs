@@ -48,25 +48,9 @@ export function endRound(state, { waves = null, now = Date.now(), frequency = 'd
   const period = periodStart(claim > prevEnd ? claim : now, frequency);
   const r = { at: new Date(now).toISOString(), period: new Date(period).toISOString(), ...(Number.isInteger(waves) && waves >= 0 ? { waves } : {}), searches: se.history.length };
   se.rounds.push(r);
-  delete se.open; // the limit, what was spent and any search that still waits end with the round
   // a held line of a paid search ends with a later round: it is named in the report of its own period only
   state.held = (state.held || []).filter((h) => !(h.search && h.at && Date.parse(h.at) < period));
   return r;
-}
-// The open round's paid calls, in `search.open`: {spent, limit?, waiting?}. It begins with the round's first paid search file and ends only
-// when the round closes, so a limit holds past midnight. A call takes its room as it is sent, in one state change; an unpaid one gives it back.
-export const openRound = (state) => (searchOf(state).open ||= { spent: 0 });
-const tenths = (cents) => Math.max(0, Math.round(cents * 10) / 10);
-export function takeRoom(state, cents) {
-  const open = searchOf(state).open;
-  if (!open) return true;
-  if (open.limit !== undefined && open.spent + cents > open.limit + 1e-6) return false;
-  open.spent = tenths(open.spent + cents);
-  return true;
-}
-export function giveRoom(state, cents) {
-  const open = searchOf(state).open;
-  if (open) open.spent = tenths(open.spent - cents);
 }
 export const roundOfPeriod = (state, start) => searchOf(state).rounds.find((r) => Date.parse(r.period || r.at) === start) || null;
 // Takes back the entry of a search that was refused before it stored anything.
@@ -142,7 +126,7 @@ const short = (v, n = 110) => { const t = typeof v === 'string' ? v : JSON.strin
 const inputText = (h) => {
   const i = h.input || {};
   if (h.kind === 'sweep' || h.kind === 'files') return short({ ...(i.only ? { only: i.only } : {}), title: (i.words || {}).title, place: (i.words || {}).place, remote: (i.words || {}).remote, ...((i.words || {}).country ? { country: i.words.country } : {}) });
-  if (h.kind === 'paid') return short(`${i.tool}: ${i.query}${i.host ? ` @ ${[].concat(i.host).join(',')}` : ''}${i.country ? ` (${i.country})` : ''}${h.twinOf ? ` (ran by itself beside ${h.twinOf})` : ''}`);
+  if (h.kind === 'paid') return short(`${i.tool}: ${i.query}${i.host ? ` @ ${[].concat(i.host).join(',')}` : ''}${i.country ? ` (${i.country})` : ''}`);
   if (h.kind === 'web') return short(i.slice || '');
   if (h.kind === 'hn') return short(i.words || []);
   return short(i);
@@ -179,7 +163,7 @@ export function searchFacts(state, profile, overlay, now) {
     person: { role: s.role || null, roleWords: s.roleWords || [], places: placesOf(profile), remote: remoteOf(profile) === true, freelance: profile.freelance || 'off' },
     need: { ...need, need: Number.isFinite(need.need) ? need.need : null, ...(need.sizeFrom === 'all' ? { until: 'new searches find nothing new (references/search.md)' } : {}), period: { start: new Date(start).toISOString(), frequency: freq }, rule: 'the number for the period (or the recommended size when the person set none, or no number at all for "As many as possible"), less the jobs on hand' },
     counts: { jobsSeen: jobs.length, fit: jobs.filter((j) => live(j) && j.mark === 'fit').length, possible: jobs.filter((j) => live(j) && j.mark === 'possible').length, awaitingCheck: awaitingCheck(state) },
-    paid: { tools: Object.entries(tools).filter(([, t]) => !t.byCode).map(([id, t]) => ({ id, kind: t.kind, ...(id === 'exa-search' ? { host: `a host name, a list, or "boards" for the Greenhouse, Lever and Ashby hosts` } : {}),  })), spentThisPeriod: { searches: entries.filter((h) => h.paid && Date.parse(h.at) >= start).length, cents: searchCostCents(entries.filter((h) => Date.parse(h.at) >= start)) }, price: Object.fromEntries(Object.keys(tools).filter((id) => !tools[id].byCode).map((id) => [id, `${toolCents(id)}¢`])) },
+    paid: { tools: Object.entries(tools).filter(([, t]) => !t.secondOnly).map(([id, t]) => ({ id, kind: t.kind, ...(id === 'exa-search' ? { host: `a host name, a list, or "boards" for the Greenhouse, Lever and Ashby hosts` } : {})})), spentThisPeriod: { searches: entries.filter((h) => h.paid && Date.parse(h.at) >= start).length, cents: searchCostCents(entries.filter((h) => Date.parse(h.at) >= start)) }, price: Object.fromEntries(Object.keys(tools).filter((id) => !tools[id].secondOnly).map((id) => [id, `${toolCents(id)}¢`])) },
     free: { boards: se.boards.length, sweepLimit: sweepLimit(), hn: { off: hnOff(profile), lastAt: (state.hn || {}).lastAt || null, remaining: (state.hn || {}).remaining || 0, waiting: (state.posts || []).filter((p) => p.source === 'hn' && p.status === 'new').length }, yc: { off: ycOff(profile), lastAt: (state.yc || {}).lastAt || null, remaining: (state.yc || {}).remaining || 0 } },
     sources: { hn: sources('hn'), yc: sources('yc') },
     harness: graph().search.harness,

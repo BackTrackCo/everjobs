@@ -46,15 +46,14 @@ test('after a needs_approval the rest of the file is not sent; a 429 after a pay
   reset();
   const f = fake({ answers: [jsearchSpec('00000000-0000-4000-8000-000000000101'), { status: 'needs_approval', reason: 'the limit of the person is reached' }] });
   const res = await paid.runPaid({ entries: E([entry('openwebninja-jsearch', 'a jobs'), entry('openwebninja-jsearch', 'b jobs'), entry('exa-search', 'c')]), profile, fetch: fakeFetch({}), client: client(f), now: NOW });
-  assert.deepEqual(res.map((r) => r.status), ['needs_approval', 'not_run', 'not_run', 'not_run', 'not_run']); // the two twins too
+  assert.deepEqual(res.map((r) => r.status), ['needs_approval', 'not_run', 'not_run']);
   assert.equal(f.calls().length, 2, 'one spec and one run, nothing more');
   reset();
   const paid429 = { status: 'failed', reason: 'the provider answered 429: too many requests; the signed payment already left the wallet', settlement: 'unknown' };
   const g = fake({ answers: [jsearchSpec('00000000-0000-4000-8000-000000000102'), paid429, jsearchSpec('00000000-0000-4000-8000-000000000103'), jsearchRun()] });
   const [r] = await paid.runPaid({ entries: E([entry('openwebninja-jsearch', 'a jobs')]), profile, fetch: fakeFetch({}), client: client(g), now: NOW });
   assert.equal(r.status, 'held');
-  assert.equal(g.calls().filter((c) => c.id === '00000000-0000-4000-8000-000000000102').length, 1, 'no second payment');
-  assert.equal(g.calls().filter((c) => c.tool === 'openwebninja-jsearch').length, 1, 'the search is not asked for again: the call that follows is its LinkedIn twin');
+  assert.equal(g.calls().filter((c) => c.id).length, 1, 'no second payment');
 });
 
 test('a state write that fails after a payment: the answer is ingested one time, the side file is cleared, and the next run ingests nothing and keeps `new`', async () => {

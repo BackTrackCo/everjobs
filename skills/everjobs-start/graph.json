@@ -174,12 +174,12 @@
     "boardHosts": ["jobs.ashbyhq.com", "job-boards.greenhouse.io", "boards.greenhouse.io", "jobs.lever.co"],
     "tools": {
       "exa-search": {"kind": "web_search", "fixed": {"type": "lite", "numResults": 10}, "maxHosts": 20, "maxQuery": 400},
-      "openwebninja-jsearch": {"twin": "linkedin-job-search","kind": "job_postings", "fixed": {"num_pages": 20}, "maxQuery": 300},
+      "openwebninja-jsearch": {"kind": "job_postings", "fixed": {"num_pages": 20}, "maxQuery": 300},
       "anyapi-x-search": {"kind": "job_posts_x", "fixed": {"queryType": "Latest"}, "maxQuery": 500},
       "anyapi-linkedin-search-posts": {"kind": "job_posts_linkedin", "fixed": {}, "maxQuery": 300, "emptyOn404": true},
       "anyapi-upwork-jobs": {"kind": "freelance_jobs", "fixed": {"sort": "newest", "preferQuality": "best_quality", "limit": 25}, "maxQuery": 100},
-      "linkedin-job-search": {"kind": "job_listings_linkedin", "fixed": {}, "maxQuery": 200, "priceKey": "job_listings_linkedin", "second": "linkedin-job-index-search", "byCode": true},
-      "linkedin-job-index-search": {"kind": "job_listings_linkedin", "fixed": {"limit": 25}, "maxQuery": 200, "priceKey": "job_listings_linkedin_index", "byCode": true}
+      "linkedin-job-search": {"kind": "job_listings_linkedin", "fixed": {}, "maxQuery": 200, "priceKey": "job_listings_linkedin", "second": "linkedin-job-index-search", "takes": ["location"]},
+      "linkedin-job-index-search": {"kind": "job_listings_linkedin", "fixed": {"limit": 25}, "maxQuery": 200, "priceKey": "job_listings_linkedin_index", "secondOnly": true, "takes": ["location"]}
     },
     "listingRead": {"tool": "linkedin-job-posting", "kind": "linkedin_posting", "priceNeed": "listing_read"},
     "postingRead": {"tool": "exa-contents", "kind": "posting_read", "fixed": {"text": true}, "warning": "posting not read"}
@@ -289,9 +289,9 @@
         "allPerRound": 20,
         "basis": "measured: 12 searches for a need of 50 and 9 for a need of 10"
       },
-      "linkedinTwinShare": {
+      "linkedinShare": {
         "value": 0.52,
-        "basis": "measured: a LinkedIn search ran beside 43 of 81 and 44 of 85 planned paid searches, in plans for six invented people"
+        "basis": "job searches were 43 of 81 and 44 of 85 planned paid searches in plans for six invented people, and a LinkedIn search goes beside each"
       },
       "applicationPageShare": {
         "value": 0.3,

@@ -69,12 +69,11 @@ test('J search paid runs each allowed search by tool id, one process, ingests wh
   const f = fake({ answers: [jsearchSpec('00000000-0000-4000-8000-0000000000a1'), jsearchRun()] });
   const v = paid.validatePaidFile([{ tool: 'openwebninja-jsearch', input: { query: 'backend engineer jobs in toronto', days: 3 } }]);
   const res = await paid.runPaid({ entries: v.entries, profile, fetch: fakeFetch({}), client: client(f), now: NOW });
-  // its LinkedIn twin follows it: the fake router has no answer for that one, so nothing is paid for it
-  assert.ok(res.slice(1).every((r) => r.twinOf === 's1' && r.status === 'not_run' && !r.paid), JSON.stringify(res));
+  assert.equal(res.length, 1);
   assert.deepEqual([res[0].status, res[0].search, res[0].tool], ['ok', 's1', 'openwebninja-jsearch']);
   assert.ok(res[0].found > 0 && res[0].new > 0, JSON.stringify(res[0]));
   assert.equal(res[0].cost, 'provider price 0.003 USD');
-  assert.deepEqual(f.calls().filter((c) => c.tool)[0], { tool: 'openwebninja-jsearch' }, 'called by tool id, with no {query}');
+  assert.deepEqual(f.calls().filter((c) => c.tool), [{ tool: 'openwebninja-jsearch' }], 'called by tool id, with no {query}');
   const st = store.loadState();
   assert.deepEqual([st.search.history[0].id, st.search.history[0].kind, st.search.history[0].status, st.search.history[0].paid], ['s1', 'paid', 'ok', true]);
   const found = Object.values(st.jobs);
@@ -116,8 +115,7 @@ test('a paid failure after the payment is held with its reason and the next sear
   const f = fake({ answers: [jsearchSpec('00000000-0000-4000-8000-0000000000c1'), jsearchRun(), jsearchSpec('00000000-0000-4000-8000-0000000000c2'), { status: 'failed', reason: 'upstream answered http 502', cost: ['provider price 0.003 USD'] }] });
   const v = paid.validatePaidFile([{ tool: 'openwebninja-jsearch', input: { query: 'backend engineer jobs in toronto' } }, { tool: 'openwebninja-jsearch', input: { query: 'backend engineer jobs in ottawa' } }]);
   const res = await paid.runPaid({ entries: v.entries, profile, fetch: fakeFetch({}), client: client(f), now: NOW });
-  assert.deepEqual(res.filter((r) => !r.twinOf).map((r) => r.status), ['ok', 'held']);
-  assert.ok(res.filter((r) => r.twinOf).every((r) => r.status === 'not_run' && !r.paid));
+  assert.deepEqual(res.map((r) => r.status), ['ok', 'held']);
   assert.match(res[1].reason, /502/);
   assert.ok(store.loadState().held.some((h) => /paid search s2: failed/.test(h.detail) && h.search === 's2'), 'the held line names its search id');
   assert.equal(store.loadState().search.history[1].paid, true, 'a payment was sent, so the search counts as paid');

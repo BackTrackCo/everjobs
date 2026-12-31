@@ -31,7 +31,7 @@ export const outdatedLine = (version) => `Your Tenjin${version ? ` (${version})`
 // and date. It is an estimate, and `{cents, parts}` says what each part is. The count of positions for a round is read by
 // `periodLimit`, as the search reads it; this function adds no rule of its own about it.
 const model = () => graph().prices.month;
-// The LinkedIn search is not one the parent plans: code runs it beside each planned job search (paid.mjs), so it is counted on top.
+// The parent plans a LinkedIn search beside each job search (references/search.md), so it is counted on top of the other searches.
 const PLANNED_NEEDS = SEARCH_NEEDS.filter((k) => k !== 'job_listings_linkedin');
 const searchAvgCents = () => PLANNED_NEEDS.reduce((n, k) => n + price(k), 0) / PLANNED_NEEDS.length;
 const searchesFor = (jobs) => {
@@ -42,7 +42,7 @@ const roundCents = (jobs) => {
   const m = model();
   const searches = searchesFor(jobs);
   const forJobs = jobs === null ? m.allJobsPerDay.value : jobs;
-  const searchCents = searches * (searchAvgCents() + m.linkedinTwinShare.value * price('job_listings_linkedin'));
+  const searchCents = searches * (searchAvgCents() + m.linkedinShare.value * price('job_listings_linkedin'));
   // The apply link call before a page search (routed.mjs routePage) is a fallback for some listings only, so the month does not count it.
   return { searches, searchCents, pageCents: forJobs * (m.applicationPageShare.value * price('page_search') + m.postingReadShare.value * price('posting_read')), jobs: forJobs };
 };
