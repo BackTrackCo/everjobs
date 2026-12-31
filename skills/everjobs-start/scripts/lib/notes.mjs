@@ -61,6 +61,9 @@ export const NOTES = [
     'With paid job sources on, a round now also searches LinkedIn, for about 2¢ more. When the free search for an employer\'s page finds none, I may ask the posting for its apply link, about 0.3¢ a job.',
     'The free search now downloads much more, often 200 to 400 MB on a new day and over 1 GB the first time with wide search words, so mind a phone hotspot.',
   ] },
+  { id: 15, lines: [
+    'With no saved job count, I now bring you 5 jobs at the start and 5 each round. At the start you pick from the first list. A full search runs each round, however many jobs are waiting. A number you saved, or your choice of no limit, stays in place.',
+  ] },
 ];
 export const LATEST_NOTE = NOTES[NOTES.length - 1].id;
 export const NOTES_NEXT = 'Say this list in the chat first, as printed, then run J notes seen.';

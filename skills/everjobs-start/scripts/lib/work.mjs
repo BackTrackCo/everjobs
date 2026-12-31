@@ -9,7 +9,7 @@ import { openUrlOf } from './open.mjs';
 import { outdatedLine } from './prices.mjs';
 import { importMatcher, reviewStale, sha } from './dedupe.mjs';
 import { notForThem, verdictStale, wantsForm, wantsStale, wantsVersion } from './wants.mjs';
-import { needOf, roundOfPeriod } from './searchstate.mjs';
+import { roundOfPeriod } from './searchstate.mjs';
 import { canonical } from './overlay.mjs';
 import { cleanupStale, isActive, batchMode } from './batch.mjs';
 import { packGroups, postFacts, postTextOf } from './postinfo.mjs';
@@ -294,7 +294,7 @@ export const closedLine = (j) => `I took out ${j.title} at ${j.company}, which y
 // ---- the first-run pick ----------------------------------------------------------------------------------------------------------
 // The jobs the pick can show: passed the check and reviewed, not left, not one the person already applied to (an import), best first
 // (fit before possible), and one job once: the same company and title found under a second link is the same job.
-export const PICK_SIZE = 6;
+export const PICK_SIZE = 5;
 export function pickList(state, n = PICK_SIZE) {
   const applied = importMatcher(state);
   const seen = new Set();
@@ -476,14 +476,13 @@ function workItems(state, overlay, now, profile, opts) {
   if (startAtOf(state) && !itemStillLeft(state, 'search', profile, now)) {
     const base = { key: 'search', reason: 'search_due', company: '', hint: tenjinHint(state, 'daily_search'), askTenjin: setupDue(state, { attended: opts.unattended !== true }), routed };
     // A round is offered once in each period of the search frequency, whatever is on hand.
-    const need = needOf(state, profile, overlay, now);
     const start = periodStart(now, frequencyOf(profile));
     const open = !roundOfPeriod(state, start);
     if (routed) {
       // With Tenjin you plan the round (`J search facts`).
       const hourOk = !(state.search || {}).rounds || !state.search.rounds.length || frequencyOf(profile) !== 'daily' || new Date(now).getHours() >= (profile.sweepHour ?? graph().sweep.defaultHour);
       if (profile.search && profile.search.role && !opts.unattendedOpen && open && hourOk) {
-        items.push({ ...base, title: 'Plan the search round', gate: GATES.search_plan, need: Number.isFinite(need.need) ? need.need : null, sizeFrom: need.sizeFrom, rv: `s:${start}:${need.need}` });
+        items.push({ ...base, title: 'Plan the search round', gate: GATES.search_plan, rv: `s:${start}` });
       }
     } else if (searchDue(state, profile, now, opts) && open) {
       const last = state.routed.lastSearchAt;

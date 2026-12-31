@@ -2143,7 +2143,7 @@ const commands = {
     }
     if (sub === 'facts') {
       if (!profile.search || !profile.search.role) return out({ error: 'no search role in the profile' }, 2);
-      const facts = searchFacts(loadState(), profile, loadOverlay(), Date.now());
+      const facts = searchFacts(loadState(), profile, Date.now());
       return out(facts);
     }
     if (sub === 'paid') {

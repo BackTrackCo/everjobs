@@ -58,7 +58,7 @@ export const rcAtPush = (reason, settings = {}) => (reason === 'off' ? configSen
 
 export function startQuestions({ chromeOff = false, rc = 'unknown', pushSent = false, settings = {} } = {}) {
   const [usual, more, most] = [graph().search.recommended, ...graph().search.larger];
-  const sized = (n) => `${n.first} now, ${n.perRound} each round`;
+  const sized = (n) => (n.first === n.perRound ? `${n.perRound} each round` : `${n.first} now, ${n.perRound} each round`);
   return {
     questions: [
       chromeQ('Apply mode', 'How should applications go out?', ['attended', 'auto', 'fill_only', 'open_only'].map((k, i) => ({ label: `${MODES[k].name}${i ? '' : ' (Recommended)'}`, description: `I ${MODES[k].say()}.` })), { chromeOff, needs: [MODES.attended.name, MODES.auto.name, MODES.fill_only.name] }),
@@ -69,7 +69,7 @@ export function startQuestions({ chromeOff = false, rc = 'unknown', pushSent = f
         { label: 'Once a week', description: 'One search a week, a round for a week of postings. Without Tenjin, about a seventh of the Haiku usage of a daily search.' },
       ]),
       q('Positions', 'How many new jobs should I make ready in each round?', [
-        { label: sized(usual), description: `Up to ${usual.first} jobs from the last two weeks on the first round, then up to ${usual.perRound} new jobs in each round after.` },
+        { label: sized(usual), description: `Up to ${usual.perRound} new jobs in each round, the first one too.` },
         { label: sized(more), description: `Up to ${more.first} jobs from the last two weeks on the first round, then up to ${more.perRound} new jobs in each round after.` },
         { label: sized(most), description: `A big push: up to ${most.first} jobs from the last two weeks on the first round, then up to ${most.perRound} new jobs in each round after.` },
         { label: 'As many as possible', description: 'Every job that fits, in every round, with no number set. Tenjin\'s daily limit stays as the guard.' },
@@ -110,7 +110,7 @@ const positionsWords = (rule) => {
   if (v === 'none') return 'as many as possible, with no number set';
   if (v && typeof v === 'object') {
     const each = v.perRound !== undefined ? v.perRound : v.perDay; // the same fallback as the code that runs the rule (apply.mjs)
-    return `${Number.isInteger(v.catchUp) ? `${v.catchUp} jobs now, then ` : ''}${each === 'none' || each === null || each === undefined ? 'no limit' : `up to ${each}`} in each round`;
+    return `${Number.isInteger(v.catchUp) && v.catchUp !== each ? `${v.catchUp} jobs now, then ` : ''}${each === 'none' || each === null || each === undefined ? 'no limit' : `up to ${each}`} in each round`;
   }
   return `up to ${v} in each round`;
 };
@@ -126,7 +126,7 @@ export function countWords(rule, frequency = PLAN_DEFAULTS.frequency, { jobs = f
   const each = frequency === 'daily' ? 'a day' : 'each time';
   const per = typeof v === 'object' ? (v.perRound !== undefined ? v.perRound : v.perDay) : v; // the same fallback as apply.mjs
   const open = per === 'none' || per === null || per === undefined;
-  if (typeof v === 'object' && Number.isInteger(v.catchUp)) return `up to ${v.catchUp}${jobs ? ' jobs' : ''} now, then ${open ? 'every new one that fits' : `up to ${per} new ones ${each}`}`;
+  if (typeof v === 'object' && Number.isInteger(v.catchUp) && v.catchUp !== per) return `up to ${v.catchUp}${jobs ? ' jobs' : ''} now, then ${open ? 'every new one that fits' : `up to ${per} new ones ${each}`}`;
   return open ? 'every new job that fits' : `up to ${per} new jobs ${each}`;
 }
 export function planQuestion({ overlay = { rules: [] }, chromeOff = false } = {}) {
@@ -165,7 +165,7 @@ export function savedPlanFacts(profile = {}, overlay = { rules: [] }) {
     ...(workWords(profile) ? [`Work: ${workWords(profile)}`] : []),
     `Applying: I ${modeOf(profile.applyMode).say(profile.autoAllow || [])}`,
     `Searching: ${everyWords(profile.frequency || PLAN_DEFAULTS.frequency)}`,
-    rule ? `New jobs: ${positionsWords(rule)}` : `New jobs: ${rec.first} jobs now, then up to ${rec.perRound} in each round`,
+    `New jobs: ${positionsWords(rule || { value: { catchUp: rec.first, perRound: rec.perRound } })}`,
     `Where: ${WHERE_WORDS[(profile.apply || {}).where] || WHERE_WORDS.employer}`,
   ];
 }

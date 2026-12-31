@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- With no number of your own, you get 5 jobs at the start and 5 each round. At the start you pick from a first list of up to 5. A full search runs each round, however many jobs are waiting. A number you saved stays.
 - With paid sources on, a job search can also search LinkedIn, about 0.3¢ a search, when the router has that search. When the free search for an employer's page finds none, the posting is asked for its apply link, about 0.3¢. A LinkedIn listing is read by the posting tool, and by the page reader only while the router does not offer it. The month estimate counts the added searches, and an older setup is told once. The review lists saved jobs and past applications that could be the same job.
 - The search of company boards also reads Teamtailor, Workable, Recruitee and Pinpoint.
 - The free search can also read unemployment.center, a job search site.

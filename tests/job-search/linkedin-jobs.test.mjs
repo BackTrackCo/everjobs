@@ -68,7 +68,7 @@ test('a LinkedIn job search that fails is named in the search facts, and the oth
     const f = fake([spec('10'), answer, ...jsearchRun('11'), ...(later === 'ok' ? [spec('13'), run('linkedin-jobs.json')] : [])]);
     const res = await round([search(), planned(), search({ query: 'analytics engineer' })], f);
     assert.deepEqual(res.map((r) => [r.tool, r.status]), [[LI.search, status], [JS, 'ok'], [LI.search, later]]);
-    const facts = searchstate.searchFacts(store.loadState(), profile, { rules: [], lessons: [] }, NOW);
+    const facts = searchstate.searchFacts(store.loadState(), profile, NOW);
     assert.match(JSON.stringify(facts.history.filter((h) => h.status === status)), reason);
   }
 });

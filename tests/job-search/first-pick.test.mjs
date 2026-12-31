@@ -48,12 +48,19 @@ test('while the pick waits nothing is prepared, and the report is the pick alone
   assert.deepEqual(worked(), [], 'neither the watcher\'s prepare pass nor J work prepares a job');
   assert.throws(() => store.applyOps([{ op: 'transition', key: key(1), to: 'shortlisted' }]), /keep/);
   const { say: out, keys } = J('report').json;
-  assert.deepEqual(listed(out).map((l) => l.split(',')[0]), ['1. [Co1', '2. [Co2', '3. [Co3', '4. [Co4', '5. [Co5', '6. [Co6'], 'best first, six');
+  assert.deepEqual(listed(out).map((l) => l.split(',')[0]), ['1. [Co1', '2. [Co2', '3. [Co3', '4. [Co4', '5. [Co5'], 'best first, five');
   assert.ok(out.includes(`1. [Co1, Engineer 1](${key(1)}) · Berlin · $150K–$180K\n   - Go, 5 years\n2. `), `the link, the place, the pay and the reason: ${out}`);
-  assert.match(out, /^1 more strong fit and 1 possible one are saved\./m, 'the rest are counted, not listed');
-  assert.match(out, /Say "all" for all 6,/);
-  assert.deepEqual(keys, jobs.slice(0, 6).map((j) => j.key), '"all" is the six shown');
+  assert.match(out, /^2 more strong fits and 1 possible one are saved\./m, 'the rest are counted, not listed');
+  assert.match(out, /Say "all" for all 5,/);
+  assert.deepEqual(keys, jobs.slice(0, 5).map((j) => j.key), '"all" is the five shown');
   assert.doesNotMatch(out, /Contacts:|referral|Tenjin|Loop:|Job Search report/, 'nothing else rides on the pick');
+});
+
+test('picking all of the first list never prepares more than the number for a round, also with a job found later', () => {
+  const profile = fresh([1, 2, 3, 4, 5, 6, 7, 8].map((n) => checked(n)));
+  J('keep', ...J('report').json.keys);
+  store.updateState((s) => { s.jobs[key(0)] = checked(0, { fit: 99, checkedAt: new Date(Date.now() + 1000).toISOString() }); });
+  assert.deepEqual(work.plannedJobs(store.loadState(), profile, empty).map((j) => j.key).sort(), [1, 2, 3, 4, 5].map(key).sort());
 });
 
 test('the numbers stay fixed: a better job checked after the list was shown does not move them, and "1 and 3" keeps those two', () => {

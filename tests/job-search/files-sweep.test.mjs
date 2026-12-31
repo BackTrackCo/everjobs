@@ -295,7 +295,7 @@ test('J boards sweep: the files after the boards, their own search line', needsZ
   assert.equal(r.files.added, 7);
   const state = store.loadState();
   assert.ok(Object.values(state.jobs).every((j) => j.foundBy === r.files.search));
-  const line = searchFacts(state, {}, empty, Date.now()).history.find((h) => h.kind === 'files');
+  const line = searchFacts(state, {}, Date.now()).history.find((h) => h.kind === 'files');
   assert.deepEqual([line.source, line.new], ['company career sites, from a public daily list', 7]);
 });
 
