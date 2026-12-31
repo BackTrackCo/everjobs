@@ -239,15 +239,15 @@ test('the paid read gives the list again, so the same ad under another name show
   assert.deepEqual(res.maybeSame.map((m) => m.company), ['Meridian Bank']);
 });
 
-test('while the router has no posting tool a listing is not read, and never by the page reader', async () => {
-  reset([listing({ listingId: '900000009' })]);
-  const f = fake([gone]);
-  assert.deepEqual(await routed.routeRead({ key: listing().key, profile, fetch: fakeFetch({}), client: f.client }), { spent: false, why: 'the paid read gave no posting text' });
-  assert.equal(f.calls().length, 1);
-  reset([listing()]);
-  const g = fake([gone, gone]);
-  await routed.routeRead({ key: listing().key, profile, fetch: fakeFetch({}), client: g.client });
-  assert.deepEqual(g.calls().map((c) => c.tool), [LI.posting]);
+test('while the router does not offer the posting tool, a listing is read by the page reader', async () => {
+  const text = 'You build data pipelines for freight teams and own them on call. Five years of experience.';
+  for (const job of [listing(), listing({ listingId: '900000009' })]) {
+    reset([job]);
+    const f = fake([gone, spec('61'), { status: 'fulfilled', result: JSON.stringify({ results: [{ url: job.url, text }] }) }]);
+    const res = await routed.routeRead({ key: job.key, profile, fetch: fakeFetch({}), client: f.client });
+    assert.deepEqual(f.calls().filter((c) => c.tool).map((c) => c.tool), [LI.posting, graph().rows.postingRead.tool]);
+    assert.equal(res.spent, true, JSON.stringify(res));
+  }
 });
 
 // The shapes of the copies found by hand in a paid test: the company under another spelling, a word added to the title, the same ad under

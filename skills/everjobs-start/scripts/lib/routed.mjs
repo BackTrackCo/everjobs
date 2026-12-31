@@ -65,14 +65,17 @@ export async function routeRead({ key, profile, fetch, client = new RouterClient
   if ((j.routedTried || {}).posting_read) return { spent: false, why: 'the paid read was done for this job already' };
   if (!readDue(j)) return { spent: false, why: 'the slice read this posting: no paid read is due for it' };
   const read = graph().rows.postingRead;
-  // A LinkedIn listing is read by the catalog's posting tool, never by the page reader.
+  // A LinkedIn listing is read by the catalog's posting tool. Only when the router does not offer that tool is it read by the page reader.
   const listing = j.listingId || listingId(j.url);
   const page = { kind: read.kind, tool: read.tool, text: null, fields: { jobKey: key, url: j.url }, query: null, jobKey: key };
   const posting = { ...page, ...graph().rows.listingRead, fields: { jobKey: key, jobId: listing } };
-  // A LinkedIn listing is never given to the page reader: with no posting tool it is not read.
   const asked = centsOf(listing ? graph().rows.listingRead.priceNeed : read.kind);
   if (!updateState((st) => takeRoom(st, asked))) return { spent: false, why: NO_ROOM };
-  const [r] = await runRound([listing ? posting : page], { client });
+  let [r] = await runRound([listing ? posting : page], { client });
+  if (listing && r.status === 'unknown_tool' && r.prePay) {
+    [r] = await runRound([page], { client });
+    updateState((st) => giveRoom(st, asked - centsOf(read.kind))); // the page read is the cheaper call
+  }
   const paid = paidOf(r);
   if (!paid) updateState((st) => giveRoom(st, asked));
   if (paid) updateState((s) => { if (s.jobs[key]) (s.jobs[key].routedTried ||= {}).posting_read = true; });
