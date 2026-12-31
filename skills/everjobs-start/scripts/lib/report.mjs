@@ -4,7 +4,7 @@ import { emailConsentCurrent, due as pendingEmails, emailState } from './email.m
 import { graph } from './graph.mjs';
 import { confirmedEvents } from './events.mjs';
 import { referralListWaiting } from './referral.mjs';
-import { awaitsKeep, byMarkThenScore, warningsOf } from './store.mjs';
+import { awaitsKeep, byMarkThenScore, passedCheck, pickPending, warningsOf } from './store.mjs';
 import { nearHold } from './guards.mjs';
 import { hasYes, parkReasons, parkedNow, referralHeld, stopTold, yesNeeded } from './apply.mjs';
 import { notForThem, verdictStale, wantsForm, wantsVersion } from './wants.mjs';
@@ -61,6 +61,8 @@ export function reportFacts(state, overlay, { since = null, now = Date.now(), pr
     stopped: jobs.filter((j) => parkedNow(j, profile, overlay) && !j.unknownSend && live(j) && stopTold(j)).map((j) => ({ ...who(j), reasons: parkReasons(j, profile, overlay) })),
     closed: untoldClosed(state).map((j) => ({ ...who(j), why: j.closed.why, thePerson: j.closed.asked })),
     held: state.held,
+    // the first jobs wait for them to say which ones they want: nothing is prepared before that
+    waitForTheirPick: pickPending(state) && jobs.filter((j) => open(j) && passedCheck(j)).sort(byMarkThenScore).map((j) => j.key),
     referralQuestionOpen: referralListWaiting(state, profile),
     consentChanges: (state.consentLog || []).filter((c) => !c.acked).map(({ at, what }) => ({ at, what })),
     newRules: liveRules(overlay).filter((r) => since && isNew(r.date)).map(({ id, effect, value, words }) => ({ id, effect, value, words })),

@@ -43,6 +43,7 @@ test('while the pick waits nothing is prepared', async () => {
   assert.equal(J('work', '--commit').code, 0);
   assert.deepEqual(worked(), [], 'neither the watcher\'s prepare pass nor J work prepares a job');
   assert.throws(() => store.applyOps([{ op: 'transition', key: key(1), to: 'shortlisted' }]), /keep/);
+  assert.deepEqual(J('report').json.waitForTheirPick.sort(), [key(1), key(2), key(3)], 'and a report says what waits for them');
 });
 
 test('each list they were shown is kept as it was numbered, and only the jobs they name are kept', () => {
