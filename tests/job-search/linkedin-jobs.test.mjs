@@ -179,3 +179,14 @@ test('a long list is cut and says how many are left out, with the strongest like
   const out = maybeSame(s, s.jobs.b);
   assert.deepEqual([out.maybeSame.length, out.maybeSameMore, out.maybeSame[0].company], [6, 3, 'Northwind']);
 });
+
+// A run of a listing read with its receipt: no routing fee for a call by tool id, and the service's payment.
+const charged = (over = {}, amount = '$0.01') => ({ ...run('linkedin-posting.json'), cost: ['service price 0.01 USD'], receipt: { routingFee: { amount: '$0', paid: false }, service: { state: 'paid', amount } }, ...over });
+const paidCalls = () => (store.loadState().paidCalls || []).map((c) => [c.need, c.cents, c.n]);
+
+test('a paid listing read is recorded as a listing read, at what its receipt says was paid', async () => {
+  reset([listing({ listingId: '900000009' })]);
+  const f = fake([spec('70'), charged()]);
+  await routed.routeRead({ key: listing().key, profile, fetch: fakeFetch({}), client: f.client });
+  assert.deepEqual(paidCalls(), [['listing_read', 1, 1]]);
+});
