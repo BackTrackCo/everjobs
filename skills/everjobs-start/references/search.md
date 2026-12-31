@@ -4,13 +4,13 @@ Goal: enough good jobs for this round, with no search wasted. You plan, finders 
 
 ## The round
 
-A round comes once each period, whatever already waits.
+A round comes once each period.
 
 1. Read `J search facts`: the note, the person, `need`, `history`, the paid tools with prices, what the free sources still hold, and how many saved jobs and hiring posts nobody has read (`counts.awaitingCheck`). In `history`, `new` counts jobs, `posts` counts posts that went to the post review, and `fromPosts` the jobs made from them.
 2. Run a wave of finders, have slices judge the best of what is saved and unread, and read the facts again.
 3. Go on until they have strong jobs for everything they said they want, up to their number, or until more reading and searching finds little better. End with `J search round --done [--waves <n>]`: until then the round counts as open, and the next wake goes on from `history`.
 
-`need.need` is their number for the round (`need.sizeFrom` says where it comes from) less the fit and possible jobs that already wait: it counts them, it does not say they are good. With `sizeFrom: "all"` there is no number: plan wide, and stop when searches find nothing new.
+`need.need` is their number for the round (`need.sizeFrom`: where it comes from; `"all"` is no number) less the jobs that already wait, possible fits included.
 
 When the person is there, say one line per wave.
 
@@ -52,7 +52,7 @@ One finder runs `J freelance read`, which covers We Work Remotely and Himalayas,
 
 At most 8 agents per call. Start all the calls of a wave in one message and fill spare places with other work. Start an item once, also when a later `J work` still lists it. With no Workflow tool, make parallel Agent calls with the prompts from `wave.js`, the real path of the skill folder in them, and the models of gate 10.
 
-**Slices** judge the jobs you pick and each `review_due` item. Pick from the saved jobs' own fields (title, company, place, pay, date) by what the person wants. A slice's file is a JSON list of up to 20 job keys that you write. The rest stay saved: tell the person how many you did not read.
+**Slices** judge the saved jobs you pick for this person, and each `review_due` item. You write the file: a JSON list of up to 20 job keys. Tell the person how many jobs you did not read.
 
 **A job link they paste** goes in as one posting (`J ingest`, the format in [find.md](find.md)) and is judged the same way.
 

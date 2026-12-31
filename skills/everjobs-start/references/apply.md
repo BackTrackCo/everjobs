@@ -22,12 +22,12 @@ Gates 1 to 8 of SKILL.md hold here. Apply only on the page that `J apply next` h
 
 ## The batch
 
-1. Finish every prepare step first: an unattended batch refuses changes to sheets and new approvals.
+1. Finish every prepare step first: an unattended batch refuses new answers, changes to sheets and approvals.
 2. `J batch open [--unattended] [--upload <resume>]`.
 3. `J apply next --all [--unattended]` hands out one job per company board. Start one browser helper for each, all in one message, each in its own tab. Run it again as boards free up, and once more after the last one ends: it then names what went out (`wentOut`). Other work goes on meanwhile.
 4. `J batch close` ends an attended batch. Code closes an unattended one at the end of its round, and any batch when Chrome is gone.
 
-A sheet that lacks an answer (`needs_facts`) or a choice between two fields nobody can tell apart (`same_label`) holds that job. In an unattended batch, let the other jobs finish, then save the answer.
+A sheet that lacks an answer (`needs_facts`) or a choice between two fields nobody can tell apart (`same_label`) holds that job.
 
 ## The browser helper
 
@@ -35,7 +35,7 @@ One Agent `model: "haiku"` per application. Give it gate 8's task with the hando
 
 After the click it only reports, except a bot check or a code request, which it records itself (see Stops): record nothing more for that. Judge anything else the page showed, and record it with the `step` of that handout:
 - **It went out:** a clear success state, with or without a receipt number. Run `J ops '[{"op":"transition","key":"<key>","to":"submitted","step":"<step>","confirmation":"<the page's text>"}]'` at once. Say "submitted"; say "confirmed" only on a page or email confirmation.
-- **It did not go out:** a clear validation refusal on a form that is still open. Run `J stop <key> --step <step> --kind fill_problem --not-sent "<the form's message>"`, say that it did not go out and why, and let the other jobs finish: an unattended batch refuses a rebuild while it is open, so do not close it early. Then, if the page named a required field that is missing, run `J sheet check <key> --live -` with that field alone, as the helper gave it and with `"required": true`, and ask what it holds (unattended: leave it for the person's next visit). Otherwise the job stays held for the person. Run `J unpark <key>` only once the cause is fixed and that check passes, with any new yes the changed sheet needs.
+- **It did not go out:** a clear validation refusal on a form that is still open. Run `J stop <key> --step <step> --kind fill_problem --not-sent "<the form's message>"`, and say that it did not go out and why. When the page named a missing required field, run `J sheet check <key> --live -` with that field alone, as the helper gave it and with `"required": true`, and ask what it holds. The job stays held until the cause is fixed and that check passes: then `J unpark <key>`, with any new yes the changed sheet needs.
 - **Nobody can tell:** anything else (a form that is only gone, a blank page, a helper that died, a tab that closed; for a bot check see Stops). Run `J stop <key> --step <step>`: it is recorded as `sent_unknown`. Never send it again and never say it went out: say you can't tell, and ask the person to look for the employer's email or at the tab. `J submitted <key>` when it went out, `J unpark <key>` when it did not.
 
 ## When the person sends it themselves
@@ -43,9 +43,8 @@ After the click it only reports, except a bot check or a code request, which it 
 A job counts as submitted only on their word: `J submitted <key>`.
 
 - **Open only:** `J open <key...>` opens the page in their own browser, also on a host of the deny list, because nothing is read or filled there. When the job has a sheet, show its answers as text so they can copy them.
-- **Fill only** (the mode, `J fillonly <key> on`, or a `fill_only` rule): the helper leaves the filled tab open. The person presses submit. `J apply next <key>` also fills a form with open questions: the person fills those in the tab.
+- **Fill only** (the mode, `J fillonly <key> on`, or a `fill_only` rule): the helper leaves the filled tab open, and the person presses submit. `J apply next <key>` fills such a form also with questions still open. To have you submit it, they say yes to `J ask approval --key <key>`.
 - **A job site** (`where` is `site`): `J site show <key>` opens the job there and prints their answers and the link; show both. The skill does nothing on that site. With no employer form, give their facts and a short note from the resume. On their next visit, ask once if they applied (`J ask applied --key <job>`).
-- **To submit a filled form for them,** get their yes with `J ask approval --key <job>`. A pending referral, a CAPTCHA or a code request blocks this.
 
 ## Stops
 
@@ -71,5 +70,5 @@ A form goes out with no yes, in the chat or away, when the review's answer for t
 - **They see the first form.** Until 3 applications they okayed went out, the first one is a dry run (`handout.dryRun`): the helper fills it and records the result, and nothing goes out with no yes until they have seen it. When the report has a `testForm`, ask `J ask dryrun` as the only question of that turn. When that fill stopped at a CAPTCHA or a code, the card offers no send: they submit it in Chrome, and their yes is `J dryrun confirm` only.
 - **The later offer:** when a report has `later`, judge from their `words` and `approvedUnchanged` whether the time has come. If so, ask `J ask later` as the only question of that turn.
 - **A text the writer wrote** (`new_writing`) waits for their yes (`J writing approve <key> [--edits <file>]`), unless they allowed new answers in `J ask auto`. An answer that comes from what they said goes out.
-- **They take it back:** `J consent revoke unattended` at once (it works in an open batch too), then `J start record --mode attended`. If the mode stays automatic, nothing goes out until you show the rules again and they clearly say yes: `J consent record unattended`.
+- **They take it back:** `J consent revoke unattended` at once, also in an open batch, then `J start record --mode attended`. If the mode stays automatic, nothing goes out until you show the rules again and they clearly say yes: `J consent record unattended`.
 - **While they are there,** visit the public board page of each hiring site once, so Chrome allows it for the session.

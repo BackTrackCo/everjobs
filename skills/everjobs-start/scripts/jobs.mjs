@@ -1225,7 +1225,7 @@ const commands = {
     if (flags['submit-now'] === true) {
       updateState((s) => { for (const k of list) { s.jobs[k].submitNow = { sheetHash: s.jobs[k].sheet.hash, fillRules: fillRulesKey(loadOverlay()), at: new Date().toISOString() }; s.jobs[k].fillOnly = false; bump(s.jobs[k]); } });
       const fin = loadState();
-      return out({ submitNow: list, ...chromeFacts(fin), next: 'start the browser subagent with J apply next --all (fromFilled): it checks the live form again in the filled tab, reads it back, runs J may-submit, then presses submit, or fills again and submits when the tab is gone' });
+      return out({ submitNow: list, ...chromeFacts(fin), next: 'start a browser helper for it with J apply next --all' });
     }
     // "Fill it, I submit": the yes for that sheet hash, with fill-only on for these jobs only (the existing fill-only path).
     if (flags['fill-only'] === true) updateState((s) => { for (const k of list) { s.jobs[k].fillOnly = true; bump(s.jobs[k]); } });
