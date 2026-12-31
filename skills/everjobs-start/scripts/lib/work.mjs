@@ -294,7 +294,7 @@ export const closedLine = (j) => `I took out ${j.title} at ${j.company}, which y
 // ---- the first-run pick ----------------------------------------------------------------------------------------------------------
 // The jobs the pick can show: passed the check and reviewed, not left, not one the person already applied to (an import), best first
 // (fit before possible), and one job once: the same company and title found under a second link is the same job.
-export const PICK_SIZE = 6;
+export const PICK_SIZE = 5;
 export function pickList(state, n = PICK_SIZE) {
   const applied = importMatcher(state);
   const seen = new Set();
