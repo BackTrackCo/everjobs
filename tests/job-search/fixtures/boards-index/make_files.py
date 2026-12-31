@@ -52,8 +52,12 @@ ROWS = {
 def table(rows):
   return pa.table({c: pa.array([r[i] for r in rows], TYPES[i]) for i, c in enumerate(COLS)})
 
+# Only the files that a test reads with ZSTD have a ZSTD copy.
+ONE_CODEC = ('sharedlink', 'reposted', 'abroad')
 for codec in ('zstd', 'uncompressed'):
   for host, rows in ROWS.items():
+    if codec == 'zstd' and host in ONE_CODEC:
+      continue
     pq.write_table(table(rows), os.path.join(here, f'{host}.{codec}.parquet'), compression='none' if codec == 'uncompressed' else codec,
                    row_group_size=2, write_page_index=True, use_dictionary=True if host == 'workday' else ['company'])
 
@@ -76,7 +80,7 @@ PAY_ROWS = [
   ('Nothing', TEXT, None, None, 'USD', 'YEAR', None),
 ]
 PAY_COLS = ['salary_min', 'salary_max', 'salary_currency', 'salary_period', 'salary_summary']
-for codec in ('zstd', 'uncompressed'):
+for codec in ('uncompressed',):
   t = table([(f'https://paycom.example.com/jobs/{n}', 'Product Manager', r[0], 'Austin', 'US', False, r[1], '2026-11-20T00:00:00', False) for n, r in enumerate(PAY_ROWS)])
   for i, (c, kind) in enumerate(zip(PAY_COLS, [pa.float64(), pa.float64(), pa.string(), pa.string(), pa.string()])):
     t = t.append_column(c, pa.array([r[2 + i] for r in PAY_ROWS], kind))
