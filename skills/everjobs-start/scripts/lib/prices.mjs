@@ -105,8 +105,8 @@ export const writerJobCents = ({ applications = 0, intros = 0, extraInTokens = 0
   const w = writer();
   return tenth(tokenCents(w.job.inTokens + extraInTokens, w.job.reasoningTokens + (applications + intros) * w.job.reasoningPerItem) + applications * tokenCents(w.application.inTokens, w.application.outTokens) + intros * tokenCents(w.intro.inTokens, w.intro.outTokens));
 };
-// The hiring-manager intros ride in the round's writer call (the round carries the contacts that can be messaged), at the person's weekly
-// contact count spread over the rounds of a week; a referral request is its own writer job with the fixed part.
+// The hiring-manager intros, as if the person asks for one to every contact of their weekly count, spread over the rounds of a week; a
+// referral request is its own writer job with the fixed part.
 const weeklyIntros = (overlay, jobsPerRound, rounds, days) => {
   const v = ruleValue(overlay, 'contact_count');
   if (v === undefined || v === null) return 0;

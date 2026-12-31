@@ -113,7 +113,7 @@ test('a late result of an earlier step never removes the copy that the current s
   } finally { process.env.CLAUDE_PROJECT_DIR = home; }
 });
 
-test('a link or a file by that name is refused and never followed; an unwritable folder fills the job without the file and says so once', () => {
+test('a link or a file by that name is refused and never followed; an unwritable folder says why and stages nothing', () => {
   const dir = proj();
   const job = setup(dir);
   const outside = tmp('outside-');
@@ -127,19 +127,30 @@ test('a link or a file by that name is refused and never followed; an unwritable
     assert.ok(fs.lstatSync(path.join(dir, '.job-search-upload')).isSymbolicLink(), 'a link is left alone by the cleanup');
     fs.rmSync(path.join(dir, '.job-search-upload'));
     fs.writeFileSync(path.join(dir, '.job-search-upload'), 'a file');
-    assert.match(J('uploads', 'stage', job.key).json.line, /is a file/);
+    assert.match(J('uploads', 'stage', job.key).json.why, /is a file/);
     fs.rmSync(path.join(dir, '.job-search-upload'));
     // unwritable
     fs.chmodSync(dir, 0o500);
     if (process.getuid && process.getuid() !== 0) {
       const b = J('uploads', 'stage', job.key);
       assert.equal(b.json.staged, null);
-      assert.match(b.json.line, /cannot be written/);
-      J('uploads', 'stage', job.key);
-      const lines = store.loadState().uploadLines.filter((l) => /cannot be written/.test(l));
-      assert.equal(lines.length, 1, 'one report line');
-      fs.chmodSync(dir, 0o700);
-      assert.match(J('report', '--all').stdout, /Upload: Acme/);
+      assert.match(b.json.why, /cannot be written/);
     }
   } finally { fs.chmodSync(dir, 0o700); process.env.CLAUDE_PROJECT_DIR = home; }
+});
+
+test('a resume the person attaches themselves: a form they submit is done without it, and one the skill submits is not sent', () => {
+  for (const [fillOnly, why] of [[true, undefined], [false, 'required_blank']]) {
+    const job = setup(proj());
+    store.updateState((s) => { s.approvals[job.key] = { sheetHash: 'h' }; s.jobs[job.key].fillOnly = fillOnly; });
+    try {
+      J('batch', 'open');
+      const h = J('apply', 'next').json.handout;
+      const page = ['--tab', 't1', '--url', h.url, '--read', '[]'];
+      assert.equal(J('sheet', 'check', job.key, '--live', '[]', '--step', h.step, '--tab', 't1').code, 0);
+      const r = J(...(fillOnly ? ['fill', 'done', h.step] : ['may-submit', h.step, 'h']), ...page);
+      assert.equal(r.json.why, why, r.stdout);
+      if (fillOnly) assert.deepEqual(store.loadState().jobs[job.key].fillReady.blank, ['Resume/CV']);
+    } finally { process.env.CLAUDE_PROJECT_DIR = home; }
+  }
 });

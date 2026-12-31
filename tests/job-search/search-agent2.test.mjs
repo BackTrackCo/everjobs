@@ -118,7 +118,7 @@ test('a refused hand-in names each fault; post_review and a missing query are ac
 
 // ---- fix round 3 ------------------------------------------------------------------------------------------------------------------
 
-test('after a slice hands in ranks for some of its jobs, the next --groups hands out only the jobs with no rank, and a judged job whose text changed comes back as review_due', () => {
+test('a slice reads the jobs of the file it is given, the ones it did not rank stay unread, and a judged job whose text changed comes back as review_due', () => {
   reset();
   const h = tmpHome();
   runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
@@ -127,15 +127,16 @@ test('after a slice hands in ranks for some of its jobs, the next --groups hands
   const keys = Array.from({ length: 6 }, (_, i) => `https://example-jobs.test/r${i}`);
   keys.forEach((k, i) => { st.jobs[k] = job({ key: k, title: `R ${i}`, foundBy: 's1', desc: `Build thing ${i}.` }); });
   fs.writeFileSync(file, JSON.stringify(st));
-  const handed = (...a) => runJobs(h, ['work', '--groups', path.join(h, 'g'), ...a], { offline: true }).json.groups.flatMap((g) => JSON.parse(fs.readFileSync(g.path, 'utf8')));
-  assert.deepEqual(handed().sort(), keys);
-  const shown = runJobs(h, ['review', 'show', ...keys.slice(0, 4)]).json;
+  const slice = path.join(h, 'slice.json');
+  fs.writeFileSync(slice, JSON.stringify(keys.slice(0, 4)));
+  const shown = runJobs(h, ['review', 'show', '--file', slice]).json;
+  assert.deepEqual(shown.jobs.map((j) => j.key), keys.slice(0, 4));
   const ranks = shown.jobs.slice(0, 3).map((j) => ({ op: 'rank', key: j.key, rev: j.rev, fit: 100, action: 'send', line: 'ok', contactTitles: ['Head of Design'] }));
   const rf = path.join(h, 'ranks.json');
   fs.writeFileSync(rf, JSON.stringify(ranks));
   assert.equal(runJobs(h, ['ops', rf]).code, 0);
-  assert.deepEqual(handed().sort(), keys.slice(3), 'the judged jobs at the same text are not handed out again, the fourth was read and not ranked');
+  assert.equal(runJobs(h, ['search', 'facts']).json.counts.awaitingCheck, 3, 'the fourth was read and not ranked');
   store.updateState((s) => { dedupe.mergeJobs(s, [{ ...s.jobs[keys[0]], url: keys[0], desc: 'Build thing 0. Pay: $100,000.' }], new Date().toISOString()); });
-  const wl = runJobs(h, ['work', '--groups', path.join(h, 'g2')], { offline: true }).json;
-  assert.ok(wl.groups.flatMap((g) => JSON.parse(fs.readFileSync(g.path, 'utf8'))).includes(keys[0]), 'the changed text is judged again');
+  const wl = runJobs(h, ['work'], { offline: true }).json;
+  assert.deepEqual(wl.items.filter((i) => i.reason === 'review_due').map((i) => i.key), [keys[0]], 'the changed text is judged again');
 });

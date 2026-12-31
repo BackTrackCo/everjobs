@@ -71,24 +71,22 @@ const may = (h, t, { read = t.read(), ...o } = {}) => runJobs(home, mayArgs(h, t
 const sentOps = ({ key, step }, confirmation) => J('ops', JSON.stringify([{ op: 'transition', key, to: 'submitted', step, ...(confirmation ? { confirmation } : {}) }]));
 const nextHandout = (...f) => { const r = J('apply', 'next', ...f); assert.ok(r.json.handout, r.stdout); return r.json.handout; };
 
-test('no read-back, a part of one, an old one, one of another tab or another page: nothing goes out. The filled form goes out once, and the record has what the page showed', async () => {
+test('no look at the form, an old one, one of another tab or another page, or a blank required field: nothing goes out. The filled form goes out once, and the record has what it held', async () => {
   const { form, job } = await jobOn(1);
   load([job]);
   J('batch', 'open');
   const h = nextHandout();
   const t = await fillIn(h);
   assert.equal(runJobs(home, ['may-submit', h.step, t.hash], {}).json.why, 'no_read_back');
-  assert.equal(may(h, t, { read: [] }).json.why, 'no_read_back');
   assert.equal(may(h, t, { tab: 'tab-of-another-job' }).json.why, 'other_tab');
   assert.equal(may(h, t, { url: 'https://example.test/apply' }).json.why, 'other_page');
   assert.equal(runJobs(home, ['may-submit', 'an-old-step', t.hash, '--tab', t.id, '--url', t.url, '--read', '-'], { input: JSON.stringify(t.read()) }).json.why, 'step_over');
   assert.equal(runJobs(home, ['may-submit', h.step, 'an-old-sheet', '--tab', t.id, '--url', t.url, '--read', '-'], { input: JSON.stringify(t.read()) }).json.why, 'sheet_changed');
   assert.deepEqual(t.read().map((f) => f.value), ['pat@example.test', '(416) 555-0123', '$150,000', ''], 'the page writes the phone and the money its own way');
-  // a required field was not read back
-  const part = may(h, t, { read: t.read().slice(1) });
+  const part = may(h, t, { read: [{ id: 'email', label: 'Email', value: '' }] });
   assert.deepEqual([part.code, part.json.why, part.json.fields.map((f) => f.id)], [4, 'required_blank', ['email']]);
   assert.equal(form.received.length, 0);
-  assert.equal(may(h, t, { read: { fields: t.read(), frames: [] } }).code, 0, 'the object that the page script returns is taken too');
+  assert.equal(may(h, t, { read: { fields: t.read().slice(1), frames: [] } }).code, 0, 'the object that the page script returns is taken too, and a field it leaves out holds its answer');
   assert.equal(await t.submit(), CONFIRMATION);
   assert.equal(may(h, t).json.why, 'already_checked', 'one pass, one click');
   assert.equal(sentOps(h, CONFIRMATION).code, 0);
@@ -160,7 +158,7 @@ test('the form as the page script gives it: a required field with no text, no pi
   const { fields: read } = fixture('read-form-output.json');
   const row = (id) => read.find((r) => r.id === id);
   const sheet = { fields: ['email', 'phone', 'office', 'visa', 'lang', 'why', 'truth', 'resume'].map((id) => ({ id, label: row(id).label, value: 'x', required: id !== 'lang' })) };
-  const blank = (now = {}) => readBack(sheet, read.map((r) => (r.id in now ? { ...r, value: now[r.id] } : r)), read).blank.map((f) => [f.id, f.why]);
+  const blank = (now = {}) => readBack({ sheet, questions: read }, read.map((r) => (r.id in now ? { ...r, value: now[r.id] } : r))).blank.map((f) => [f.id, f.why]);
   assert.deepEqual(blank(), [], 'the optional cover letter and source, which the script could not read, stop nothing');
   assert.deepEqual(blank({ email: '', visa: [], truth: false, resume: [], lang: [] }), [['email', 'blank'], ['visa', 'blank'], ['truth', 'blank'], ['resume', 'blank']]);
   assert.deepEqual(blank({ resume: undefined }), [['resume', 'not read']]);
@@ -372,8 +370,9 @@ test('"Submit it now" on a filled form: the same tab is read back again, and one
   assert.equal(h.submit, false);
   const t = await fillIn(h);
   const done = (read) => runJobs(home, ['fill', 'done', h.step, '--tab', t.id, '--url', t.url, '--read', '-'], { input: JSON.stringify(read) });
-  assert.equal(done([]).json.why, 'no_read_back', 'a fill that was not read back is not ready for the person');
-  assert.equal(done(t.read()).code, 0);
+  assert.equal(done(null).json.why, 'no_read_back', 'a fill nobody looked at is not ready for the person');
+  assert.equal(done([{ id: 'email', label: 'Email', value: '' }]).code, 0, 'the person submits this one, so what is blank is theirs to fill');
+  assert.match(J('report').stdout, /with these left blank: Email\./);
   assert.equal(may(h, t).code, 4, 'the fill is over: only the person\'s word sends it');
   J('ask', 'approval', '--key', job.key);
   assert.equal(J('approve', job.key, '--submit-now').code, 0);

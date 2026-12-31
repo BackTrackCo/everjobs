@@ -1,4 +1,4 @@
-import { closedLine, notifyLine, plannedJobs, stillLeft, untoldClosed } from './work.mjs';
+import { closedLine, plannedJobs, stillLeft, untoldClosed } from './work.mjs';
 import { filledCheck } from './fillonly.mjs';
 import { dmLink, emailConsentCurrent, handleIn, mailto, due as pendingEmails, emailState } from './email.mjs';
 import { graph } from './graph.mjs';
@@ -59,33 +59,7 @@ export function ruleText(r) {
 const REASON_WORDS = { employer_page: 'employer page', search_due: 'search', post_review: 'post review', review_due: 'review', prepare_due: 'prepare', apply_ready: 'application', contacts_requested: 'contacts request',email_due: 'email batch' };
 export const itemWords = (reason, n) => { const w = REASON_WORDS[reason] || reason.replace(/_due$/, '').replace(/_/g, ' '); return `${n} ${w}${n > 1 ? (/(s|ch|sh|x)$/.test(w) ? 'es' : 's') : ''}`; };
 
-// ---- the first-run pick and the messages after it ----------------------------------------------------------------------------------
-// The pick message, and nothing else: the numbered jobs (no scores), how many more are saved, and the question. `list` is the frozen list
-// (`pick.shown`), so a job that closed since keeps its number and says so; `rest` is the saved jobs. "All" is the list, never a job the
-// person has not seen.
-export function pickMessage(list, rest) {
-  const fits = rest.filter((j) => j.mark === 'fit').length;
-  const maybe = rest.filter((j) => j.mark === 'possible').length;
-  const L = [list.length === 1 ? 'Done. Here is the job I like most for you:' : `Done. Here are the ${list.length} jobs I like most for you:`];
-  list.forEach((j, i) => L.push(`${i + 1}. ${jobLine(j)}`));
-  const saved = [fits ? `${fits} more strong fit${fits === 1 ? '' : 's'}` : '', maybe ? `${maybe} possible one${maybe === 1 ? '' : 's'}` : ''].filter(Boolean);
-  if (saved.length) L.push('', `${saved.join(' and ')} ${fits + maybe === 1 ? 'is' : 'are'} saved. Ask to see them anytime.`);
-  L.push('', list.length === 1 ? 'Should I go after it? Say "yes", or "no".' : `Which ones should I go after? Say "all" for all ${list.length}, or name them.`);
-  return L.join('\n');
-}
-// Nothing passed the check: say so and suggest one change. What most of the skipped jobs were, and the change, are the agent's to fill
-// from the reasons the check gave (most common first, under the line). While jobs still wait for the check, it says that instead.
-export function nothingFits(state) {
-  const waiting = jobsAwaiting(state);
-  if (waiting) return `${waiting} job${waiting === 1 ? '' : 's'} still wait${waiting === 1 ? 's' : ''} for the check, so there is nothing to pick from yet.`;
-  const counts = {};
-  for (const j of Object.values(state.jobs)) if (j.status === 'skipped' && j.skipReason) counts[j.skipReason] = (counts[j.skipReason] || 0) + 1;
-  const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 8);
-  return [
-    'I found no good fits yet. Most of what I saw was <what most of the skipped jobs were>. Want me to <one change that would find more>?',
-    ...(top.length ? ['', `Why the check skipped jobs, most common first: ${top.map(([r, n]) => `${r} (${n})`).join('; ')}.`] : []),
-  ].join('\n');
-}
+// ---- the messages after the first-run pick ----------------------------------------------------------------------------------
 // What happens next to a kept job, in a few words, for the line under "I'm getting these ready".
 export function keptState(j, profile = {}) {
   if (profile.applyMode === 'open_only') return openUrlOf(j, profile) ? 'opening its page for you' : "finding the company's own page";
@@ -142,7 +116,7 @@ const PERSON_HELD = ['chrome_disconnected', 'no_chrome_tools', 'stopped'];
 const live = (j) => !graph().terminal.includes(j.status);
 // A filled form waits for the person's submit. "Submit it now" is the skill's submit, so a pending referral takes that offer away.
 export const OLD_ANSWER = 'The pay, or an answer about the office or your right to work, may be out of date: check them in the tab before you submit.';
-const filledLine = (j, profile, overlay) => `- ${j.title}, ${j.company}: the form is filled in an open tab. ${filledCheck(j)?.error || `Press submit in Chrome and tell me${referralHeld(j, profile, overlay, { submitNow: true }) ? '.' : ', or say "Submit it now" and I submit it.'}`}${formStale(j, profile) ? ` ${OLD_ANSWER}` : ''}${referralNote(profile, j) ? ` (${referralNote(profile, j)})` : ''}`;
+const filledLine = (j, profile, overlay) => `- ${j.title}, ${j.company}: the form is filled in an open tab${j.fillReady.blank ? `, with these left blank: ${j.fillReady.blank.join(', ')}` : ''}. ${filledCheck(j)?.error || `Press submit in Chrome and tell me${referralHeld(j, profile, overlay, { submitNow: true }) ? '.' : ', or say "Submit it now" and I submit it.'}`}${formStale(j, profile) ? ` ${OLD_ANSWER}` : ''}${referralNote(profile, j) ? ` (${referralNote(profile, j)})` : ''}`;
 const mailLine = (state, n) => (emailConsentCurrent(state)
   ? `${n} intro email draft${n > 1 ? 's' : ''} will be sent to the addresses the posters published (you gave consent for that).`
   : `${n} intro email draft${n > 1 ? 's' : ''} wait${n > 1 ? '' : 's'} for your yes (addresses the posters published; none goes without it).`);
@@ -191,9 +165,9 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   const best = [...new Set(mine.filter((j) => typeof j.fit === 'number').sort(byMarkThenScore).map((j) => j.company))].slice(0, 3);
   const leads = (state.leads || []).filter((l) => l.status === 'new' && !l.joinedJob).length;
   L.push(`${fresh.length} new job${fresh.length === 1 ? '' : 's'}; ${planned.length} planned to apply to${done.length ? `, ${done.length} submitted` : ''}; ${mine.length} for you to apply to yourself${best.length ? ` (best you can apply to yourself: ${best.join(', ')})` : ''}${leads ? `; ${leads} ${leads === 1 ? 'person' : 'people'} hiring` : ''}.`);
-  { // the jobs that wait for a read, and the paid searches of this period with their cost, from the real searches
+  { // the jobs nobody read, and the paid searches of this period with their cost, from the real searches
     const waiting = jobsAwaiting(state);
-    if (waiting) L.push(`${waiting} job${waiting === 1 ? '' : 's'} wait${waiting === 1 ? 's' : ''} for a read.`);
+    if (waiting) L.push(`${waiting} saved job${waiting === 1 ? '' : 's'} not read.`);
     const since = periodStart(now, frequencyOf(profile || {}));
     const paid = ((state.search || {}).history || []).filter((h) => h.paid && Date.parse(h.at) >= since);
     if (paid.length) L.push(`${paid.length} paid search${paid.length === 1 ? '' : 'es'} in this period, about ${fmt(searchCostCents(paid))}.`);
@@ -244,7 +218,6 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
       L.push('', `## Events by your target companies (${evs.length})`);
       for (const x of evs) L.push(`- ${String(x.event.start || '').slice(0, 10)} | ${x.event.online ? 'online' : x.event.place || 'place not stated'} | ${x.matches[0].company} |${x.event.kind ? ` ${x.event.kind} |` : ''} ${x.event.url}`);
     } }
-  for (const u of state.uploadLines || []) L.push('', `Upload: ${u}.`);
   const consent = (state.consentLog || []).filter((c) => !c.acked);
   if (consent.length) { L.push('', '## Consent changes (check that each one was yours)'); for (const c of consent) L.push(`- ${c.at.slice(0, 16).replace('T', ' ')}: ${c.what}.`); }
   if (moneyText.length) L.push('', ...moneyText);
@@ -377,7 +350,6 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
       L.push('', `## Events by your target companies (${evs.length})`);
       for (const x of evs) L.push(`- ${String(x.event.start || '').slice(0, 10)} | ${x.event.online ? 'online' : x.event.place || 'place not stated'} | ${x.matches[0].company} |${x.event.kind ? ` ${x.event.kind} |` : ''} ${x.event.url}`);
     } }
-  for (const u of state.uploadLines || []) L.push('', `Upload: ${u}.`);
   const sentMail = (emailState(state).log || []).filter((m) => now - Date.parse(m.at) < 86400000);
   if (sentMail.length) L.push('', `Emails in the last day: ${sentMail.map((m) => `${m.how} to ${m.to}`).join('; ')}.`);
   const oc = state.postOutcomes || {};
@@ -422,4 +394,3 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
   return L.join('\n');
 }
 
-export { notifyLine };

@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fakeFetch, fixture, mkJob, tmpHome, noReferrals, byLabelSheet } from './helpers/env.mjs';
-tmpHome();
+import { fakeFetch, fixture, mkJob, runJobs, tmpHome, noReferrals, byLabelSheet, writerReads } from './helpers/env.mjs';
+const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const work = await import(`${S}work.mjs`);
@@ -35,7 +35,7 @@ test('a Greenhouse job gets its questions from the board in code; a failed fetch
   assert.deepEqual(work.buildWorkList(store.loadState(), empty, NOW, profile).items.map((i) => i.reason), ['prepare_due']);
 });
 
-test('one writer call per round covers the sheets, the new leads and the contacts; its result lands in code', () => {
+test('one writer call per round covers the sheets; its result lands in code, and the intros are left for when the person asks', () => {
   const b = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/72', status: 'shortlisted', questions: writes });
   reset([b]);
   const sheet = syncSheet(b);
@@ -45,20 +45,17 @@ test('one writer call per round covers the sheets, the new leads and the contact
     s.leads = [{ url: 'https://x.com/someone/status/1', key: 'x:1', channel: 'x', author: 'someone', employer: 'Acme', role: 'Engineer', excerpt: 'hiring', status: 'new', intro: null }];
     s.contacts[b.key] = [{ name: 'Person A', title: 'CTO', sourceUrl: 'https://example.test/a', how: 'DM', cares: 'speed', channel: 'x' }];
   });
-  const st = store.loadState();
-  const req = writing.buildRoundRequest({ sheets: [{ job: st.jobs[b.key], fields: sheet.unmapped.map((u) => writes.find((q) => q.label === u.label)) }], leads: st.leads, intros: [{ job: st.jobs[b.key], contacts: st.contacts[b.key] }], profile, rulesText: '' });
-  assert.equal(req.model, 'opus');
-  assert.deepEqual(req.counts, { sheets: 1, leads: 1, intros: 1 });
-  assert.equal((req.prompt.match(/<data>/g) || []).length, 1, 'one call');
-  const result = writing.parseRoundResult(JSON.stringify({ forms: { [b.key]: { 'Why do you want to work here?': { from: 'wrote', answer: 'I like building careful systems.' } } }, leads: { 'https://x.com/someone/status/1': { text: 'Hi, I saw your post.' } }, intros: { [b.key]: { 'Person A': { text: 'Hello Person A.' } } } }));
-  const out = store.updateState((s) => {
-    const r = prep.applyForms(s, result.forms, profile, [{ key: b.key, saw: restsOn(b, profile), fields: sheet.unmapped }]);
-    store.applyOp(s, { op: 'intro', key: b.key, name: 'Person A', text: result.intros[b.key]['Person A'].text });
-    return r;
-  });
+  runJobs(home, ['profile', 'set', JSON.stringify(profile)]);
+  const printed = runJobs(home, ['write-prompt', '--round']).json;
+  assert.equal(printed.model, 'opus');
+  assert.deepEqual(printed.counts, { sheets: 1 });
+  const prompt = writerReads(printed);
+  assert.equal((prompt.match(/<data>/g) || []).length, 1, 'one call');
+  assert.doesNotMatch(prompt, /x\.com\/someone|"intros"/, 'nobody asked for an intro');
+  const result = writing.parseRoundResult(JSON.stringify({ forms: { [b.key]: { 'Why do you want to work here?': { from: 'wrote', answer: 'I like building careful systems.' } } } }));
+  const out = store.updateState((s) => prep.applyForms(s, result.forms, profile, [{ key: b.key, saw: restsOn(b, profile), fields: sheet.unmapped }]));
   assert.equal(out.written, 1);
   assert.equal(store.loadState().jobs[b.key].status, 'apply_ready', 'the sheet was rebuilt, checked and advanced in code');
-  assert.equal(store.loadState().contacts[b.key][0].intro.text, 'Hello Person A.');
 });
 
 function syncSheet(job) {

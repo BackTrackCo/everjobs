@@ -39,7 +39,6 @@ const writerPrompts = () => {
     w.buildContactMessageRequest({ jobs: [jj], profile, contacts: [{ name: 'A' }] }).prompt,
     w.buildIntroRequest({ job: jj, profile, contacts: [{ name: 'A', channel: 'x', title: 'CTO' }] }).prompt,
     w.buildLeadIntroRequest({ leads: [LEAD1], profile }).prompt,
-    w.buildRoundRequest({ sheets: [], leads: [LEAD1], intros: [], profile }).prompt,
   ];
 };
 const referralPrompt = () => {

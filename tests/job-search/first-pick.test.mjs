@@ -11,7 +11,6 @@ const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const prep = await import(`${S}prepare.mjs`);
 const work = await import(`${S}work.mjs`);
-const report = await import(`${S}report.mjs`);
 const { wantsVersion } = await import(`${S}wants.mjs`);
 const { readProfile: profileNow } = await import(`${S}profile.mjs`);
 
@@ -35,32 +34,22 @@ function fresh(jobs = [], { profile = PROFILE, record = [] } = {}) {
   store.updateState((s) => { for (const j of Object.values(s.jobs)) if (j.action) j.wantsFor = wantsVersion(profileNow()); });
   return profile;
 }
-const status = (n) => store.loadState().jobs[key(n)].status;
 const worked = () => Object.values(store.loadState().jobs).filter((j) => !['new', 'reviewed', 'closed', 'skipped'].includes(j.status)).map((j) => j.key).sort();
-const listed = (out) => out.split('\n').filter((l) => /^\d+\. /.test(l));
 
-test('while the pick waits nothing is prepared, and the report is the pick alone: the jobs, how many more are saved, the question', async () => {
-  const jobs = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => checked(n, n === 8 ? { mark: 'possible', fitLine: 'pay unclear' } : n === 1 ? { salary: '$150,000 - $180,000', fitLine: 'Go, 5 years' } : {}));
-  const profile = fresh(jobs);
+test('while the pick waits nothing is prepared', async () => {
+  const profile = fresh([1, 2, 3].map((n) => checked(n)));
   assert.deepEqual(work.plannedJobs(store.loadState(), profile, empty), []);
   await prep.prepareInCode({ fetch: null, profile });
   assert.equal(J('work', '--commit').code, 0);
   assert.deepEqual(worked(), [], 'neither the watcher\'s prepare pass nor J work prepares a job');
   assert.throws(() => store.applyOps([{ op: 'transition', key: key(1), to: 'shortlisted' }]), /keep/);
-  const { say: out, keys } = J('report').json;
-  assert.deepEqual(listed(out).map((l) => l.split(',')[0]), ['1. [Co1', '2. [Co2', '3. [Co3', '4. [Co4', '5. [Co5', '6. [Co6'], 'best first, six');
-  assert.ok(out.includes(`1. [Co1, Engineer 1](${key(1)}) · Berlin · $150K–$180K\n   - Go, 5 years\n2. `), `the link, the place, the pay and the reason: ${out}`);
-  assert.match(out, /^1 more strong fit and 1 possible one are saved\./m, 'the rest are counted, not listed');
-  assert.match(out, /Say "all" for all 6,/);
-  assert.deepEqual(keys, jobs.slice(0, 6).map((j) => j.key), '"all" is the six shown');
-  assert.doesNotMatch(out, /Contacts:|referral|Tenjin|Loop:|Job Search report/, 'nothing else rides on the pick');
 });
 
-test('the numbers stay fixed: a better job checked after the list was shown does not move them, and "1 and 3" keeps those two', () => {
+test('the jobs they were shown keep their order, a later list goes after them, and only the ones they name are kept', () => {
   const profile = fresh([checked(1), checked(2), checked(3)]);
-  const first = listed(J('report').json.say);
+  J('shown', key(3), key(1));
+  assert.deepEqual(J('shown', key(1), key(2)).json.pick.shown, [key(3), key(1), key(2)]);
   store.updateState((s) => { s.jobs[key(0)] = checked(0, { fit: 99, checkedAt: new Date(Date.now() + 1000).toISOString() }); });
-  assert.deepEqual(listed(J('report').json.say), first, 'the same list, in the same order');
   const r = J('keep', key(1), key(3));
   assert.equal(r.code, 0, r.stdout);
   assert.deepEqual(r.json.kept.map((k) => k.key), [key(1), key(3)]);
@@ -71,7 +60,7 @@ test('the numbers stay fixed: a better job checked after the list was shown does
 
 test('when every job the person named has closed, nothing is kept: the pick stays open and the reply asks for the others', () => {
   fresh([checked(1), checked(2), checked(3)]);
-  J('report');
+  J('shown', key(1), key(2), key(3));
   store.updateState((s) => { s.jobs[key(2)].status = 'closed'; });
   const r = J('keep', key(2));
   assert.equal(r.code, 0, r.stdout);
@@ -106,7 +95,6 @@ function keptAndRead(questions) {
 
 test('after the pick: the referral card for the kept companies only, and what their forms still have open', () => {
   fresh([checked(1), checked(2), checked(3), checked(4)]);
-  J('report');
   J('keep', key(1), key(2), key(3));
   const start = { label: 'When can you start?', required: true, type: 'input_text' };
   keptAndRead({ 1: [], 2: [start, { label: 'School', required: true, type: 'input_text' }], 3: [start, { label: 'Notice period', required: true, type: 'input_text' }, { label: 'Current company', required: true, type: 'input_text' }] });

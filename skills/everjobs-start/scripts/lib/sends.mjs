@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { IN_FLIGHT_MS, inFlight } from './apply.mjs';
 import { samePosting } from './boards.mjs';
-import { labelKey, matchField, wholeFields } from './fields.mjs';
+import { matchField, wholeFields } from './fields.mjs';
 import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { hostOf, systemHostsOf } from './platforms.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
@@ -36,55 +36,43 @@ export const placesSpent = (state, profile, now = Date.now()) => counted(state, 
 const RESUME_VALUE = '<resume>';
 const shaOf = (file) => { try { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); } catch { return null; } };
 export const fileStamp = (file) => ({ name: path.basename(file), sha: shaOf(file) });
-// What a field holds on the page, as text: '' for a blank one (no pick, an unticked box, a date with a part left out), null when nobody read it.
-const shown = (r) => {
-  if (Array.isArray(r.parts)) { const v = r.parts.map((p) => p.value ?? null); return v.includes(null) ? null : v.every(Boolean) ? v.join(' ') : ''; }
-  return (r.value ?? null) === null ? null : r.value === true ? 'checked' : r.value === false ? '' : [].concat(r.value).join(', ').trim();
-};
-// The page script (references/read-form.js) gives each part of a date as a row of its own: they go back together under their question.
-function rowsOf(known, read) {
-  let rows = wholeFields(read);
-  for (const f of known.filter((x) => (x.parts || []).length)) {
-    const mine = f.parts.map((p) => rows.find((r) => labelKey(r.label) === labelKey(p.name)));
-    if (mine.every(Boolean)) rows = [...rows.filter((r) => !mine.includes(r)), { id: f.id, label: f.label, parts: mine }];
-  }
-  return rows;
-}
-// The filled form (`form`, kept for the send record), and its required fields that are blank or that nobody read (`blank`). A field is required
-// when the sheet or the page says so, and when it came up after this step's live check (`live`) with no mark that anyone could see. Code does not compare the values with the sheet: the helper has the answers, looks at the page and puts right
-// what is wrong. The page and the list both come from that helper, so a compare here would only repeat its own look.
-export function readBack(sheet, read, live = []) {
-  const known = [...sheet.fields, ...live.filter((x) => !sheet.fields.some((f) => f.id === x.id))];
-  const rows = rowsOf(known, read);
-  const row = (f, r) => ({ id: (f || r).id || null, label: String((f || r).label ?? ''), value: r ? shown(r) : null, required: Boolean((f && f.required) || (r && (r.required === true || (!f && r.required !== false)))), asked: sheet.fields.includes(f) });
-  const form = rows.map((r) => row(known.find((f) => f.id === r.id) || matchField(r, known, rows), r));
-  const gone = sheet.fields.filter((f) => f.required && !form.some((x) => x.id === f.id)).map((f) => row(f, null));
-  return { form, blank: [...gone, ...form.filter((x) => x.required && !x.value)].map((x) => ({ id: x.id, label: x.label, why: x.value === null ? 'not read' : x.asked ? 'blank' : 'blank, and nobody was asked' })) };
+// What a field holds on the page, as text: '' for a blank one (no pick, an unticked box), null when nobody could read it.
+const shown = (r) => ((r.value ?? null) === null ? null : r.value === true ? 'checked' : r.value === false ? '' : [].concat(r.value).join(', ').trim());
+// What the helper found on the filled form that is not as the sheet has it: a field that is blank, reads differently or could not be read. A field
+// it does not name holds its answer, except a file box that got no file in this step. `blank` are the required ones with nothing in them: the
+// sheet or the page marks them so, or nobody knew of the field and nobody saw its mark.
+export function readBack({ sheet, questions, inFlight }, read) {
+  const known = [...sheet.fields, ...(questions || []).filter((q) => !sheet.fields.some((f) => f.id === q.id))];
+  const rows = wholeFields(read);
+  const form = rows.map((r) => {
+    const f = known.find((x) => x.id === r.id) || matchField(r, known, rows);
+    const asked = sheet.fields.includes(f);
+    return { id: (f || r).id || null, label: String((f || r).label ?? ''), value: shown(r), required: Boolean((asked && f.required) || r.required === true || (!f && r.required !== false)), asked };
+  });
+  if (!inFlight?.file) for (const f of sheet.fields) if (f.value === RESUME_VALUE && !form.some((x) => x.id === f.id)) form.push({ id: f.id, label: f.label, value: '', required: Boolean(f.required), asked: true });
+  return { form, blank: form.filter((x) => x.required && !x.value).map((x) => ({ id: x.id, label: x.label, why: x.value === null ? 'not read' : x.asked ? 'blank' : 'blank, and nobody was asked' })) };
 }
 
-// The filled form of one step, read from its own tab. `job.inFlight` holds what the step did: the tab it checked the live form in and the file it
+// The filled form of one step, in its own tab. `job.inFlight` holds what the step did: the tab it checked the live form in and the file it
 // staged. A form nobody read, another tab or page, a resume that changed since, or a required field left blank is a no.
 export function checkFilled(job, { tab, url, read }, profile = {}) {
   const h = job.inFlight || {};
   const no = (why, next) => ({ ok: false, why, next });
-  if (!Array.isArray(read) || !read.length) return no('no_read_back', 'read every field back from the form in this step\'s tab and hand it in on stdin');
+  if (!Array.isArray(read)) return no('no_read_back', 'look at the filled form in this step\'s tab and hand in what is blank or different, [] for nothing');
   if (!h.tab) return no('live_form_not_checked', `check the live form first: J sheet check ${job.key} --live <file> --step ${h.step} --tab <tab id>`);
-  if (!tab || String(tab) !== h.tab) return no('other_tab', `this step fills tab ${h.tab}: read that tab back. For a new tab, check its live form again (J sheet check ${job.key} --live <file> --step ${h.step} --tab <tab id>) and fill it whole`);
+  if (!tab || String(tab) !== h.tab) return no('other_tab', `this step fills tab ${h.tab}: look at that tab. For a new tab, check its live form again (J sheet check ${job.key} --live <file> --step ${h.step} --tab <tab id>) and fill it whole`);
   if (!url || !systemHostsOf(job.employerPosting.url).includes(hostOf(url)) || samePosting(job.employerPosting, url) === false) return no('other_page', `this page is not the form of this job (${job.employerPosting.url}): open that one, or stop with --kind no_apply`);
-  if (job.sheet.fields.some((f) => f.value === RESUME_VALUE)) {
-    if (!h.file) return no('file_not_staged', `stage and upload the file in this step: J uploads stage ${job.key}`);
-    if (h.file.sha === null || h.file.sha !== shaOf(resumeSourceFor(job, profile))) return no('file_changed', `the resume changed after it was uploaded: stage it again (J uploads stage ${job.key}), upload it and read the form back`);
-  }
-  const { form, blank } = readBack(job.sheet, read, h.live);
-  if (blank.length) return { ok: false, why: 'required_blank', fields: blank };
+  if (h.file && (h.file.sha === null || h.file.sha !== shaOf(resumeSourceFor(job, profile)))) return no('file_changed', `the resume changed after it was uploaded: stage it again (J uploads stage ${job.key}), upload it and look at the form again`);
+  const { form, blank } = readBack(job, read);
   h.form = form;
+  if (blank.length) return { ok: false, why: 'required_blank', fields: blank };
   return { ok: true };
 }
 // Required fields left blank: the helper fills them once more. The second time the job holds for the person, and nothing is sent.
 export function fillAgain(job, filled) {
   const again = job.fillTries === job.sheet.hash;
   job.fillTries = again ? null : job.sheet.hash;
-  if (!again) return { ...filled, next: `fill each of these ("not read": look at it on the page and give what it shows as its \`value\`), read the whole form back and run this again. For one that nobody was asked, or one that is no longer on the page, check the live form again first (J sheet check ${job.key} --live - --step ${(job.inFlight || {}).step} --tab <tab id>) and follow what it says` };
+  if (!again) return { ...filled, next: `fill each of these ("not read": look at it on the page), look at the form again and run this again. For one that nobody was asked, or one that is no longer on the page, check the live form again first (J sheet check ${job.key} --live - --step ${(job.inFlight || {}).step} --tab <tab id>) and follow what it says` };
   job.inFlight = null;
   park(job, ['fill_problem']);
   return { ...filled, held: 'fill_problem', next: 'nothing is sent: show the person which required fields are still blank' };
@@ -92,7 +80,7 @@ export function fillAgain(job, filled) {
 
 // ---- the send record --------------------------------------------------------------------------------------------------------------------
 // What went to the employer, kept for each send in a file of its own: every field with what the form showed and where it came from, the file and
-// who said yes. `approved` is there when the form showed another text than the sheet has, `notRead` when nobody read the field. `mine` marks a value the skill chose or wrote. What became of it is kept once, on the job (`job.send`): the report and the count read it there.
+// who said yes. `approved` is there when the form showed another text than the sheet has, `notRead` when nobody could read the field. `mine` marks a value the skill chose or wrote. What became of it is kept once, on the job (`job.send`): the report and the count read it there.
 const sentDir = () => path.join(stateDir(), 'sent');
 const recordFile = (step) => path.join(sentDir(), `${step}.json`);
 export const readRecord = (step) => (step ? readJson(recordFile(step), null) : null);
@@ -115,8 +103,9 @@ function record(job, { by, at, outcome }) {
   writeJsonAtomic(recordFile(step), {
     step, key: job.key, company: job.company, title: job.title, url: job.employerPosting.url, checkedAt: at, yes: by, sheetHash: job.sheet.hash, file,
     fields: [...job.sheet.fields.map((f) => {
-      const want = f.value === RESUME_VALUE ? (file || {}).name || null : f.value;
-      const got = (form.find((x) => x.id === f.id) || {}).value ?? null;
+      const want = f.value === RESUME_VALUE ? (file || {}).name || '' : f.value;
+      const seen = form.find((x) => x.id === f.id);
+      const got = seen ? seen.value : want;
       return { id: f.id, label: f.label, ...(parent.get(f.id) ? { parent: parent.get(f.id) } : {}), value: got ?? want, ...(got === null ? { notRead: true } : got === want ? {} : { approved: want }), from: sourceWords(f), ...(chosen(f) ? { mine: true } : {}) };
     }), ...form.filter((x) => !x.asked && x.value).map(({ id, label, value }) => ({ id, label, value, from: 'on the form, not from your answers' }))],
   });
@@ -189,14 +178,15 @@ export function markSent(state, job, { confirmation = null, by = 'skill', now = 
 }
 
 // ---- a filled form that the person submits -----------------------------------------------------------------------------------------------
-// The step's form is filled and checked, and only the person submits it. The tab and the file it got stay known, so "Submit it now" can use
-// the same tab.
+// The step's form is filled and checked, and only the person submits it, so a field left for them (`blank`) is no stop. The tab and the file
+// it got stay known, so "Submit it now" can use the same tab.
 export function markFillReady(state, key, now = Date.now()) {
   const j = state.jobs[key];
-  const { tab, file } = j.inFlight;
+  const { tab, file, form = [] } = j.inFlight;
+  const blank = form.filter((x) => x.required && !x.value).map((x) => x.label);
   const at = new Date(now).toISOString();
   record(j, { by: 'you submit it yourself', at, outcome: 'filled' });
-  j.fillReady = { at, tab, ...(file ? { file } : {}) };
+  j.fillReady = { at, tab, ...(file ? { file } : {}), ...(blank.length ? { blank } : {}) };
   j.inFlight = null;
   return j.fillReady;
 }

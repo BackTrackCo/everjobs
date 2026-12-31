@@ -57,6 +57,10 @@ export const NOTES = [
   { id: 13, lines: [
     'Once a day I now check that the boards of your saved jobs still list them, and I take a job out if it closed. If you picked it or I asked you about it, I tell you why, and you can ask me to try it anyway.',
   ] },
+  { id: 14, lines: [
+    'I now pick which saved jobs are worth reading for you, and tell you how many I did not read.',
+    'I now write a message to a hiring manager or a poster when you ask for one, not for each one I find.',
+  ] },
 ];
 export const LATEST_NOTE = NOTES[NOTES.length - 1].id;
 export const NOTES_NEXT = 'Say this list in the chat first, as printed, then run J notes seen.';

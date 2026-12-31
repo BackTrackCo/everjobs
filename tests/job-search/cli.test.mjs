@@ -31,7 +31,7 @@ test('stop parks the job and records the stop; one notification for two stops', 
   runJobs(home, ['stop', b.key, '--kind', 'captcha']);
   assert.equal(store.loadState().jobs[a.key].parked.reasons[0], 'captcha');
   const w1 = runJobs(home, ['work', '--commit']);
-  assert.match(w1.json.notify, /2 stops need you/);
+  assert.deepEqual(w1.json.notify.map((n) => [n.waits, n.company, n.why]).sort(), [['park', 'Hooli', ['a bot check']], ['park', 'Initech', ['a bot check']]]);
   assert.equal(w1.code, 0);
   assert.equal(w1.json.empty, true, 'parked jobs are not work items');
   assert.equal(runJobs(home, ['work', '--commit']).json.notify, null);

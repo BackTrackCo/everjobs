@@ -1,18 +1,6 @@
-// One job in a list for the person: the company and title with the link, the place and the pay, and the reason on its own line below.
+import { warningsOf } from './store.mjs';
 
-// A yearly pay range in US dollars, euros or pounds, as "$200K–$320K". Anything else (one amount, an hourly or monthly pay, another
-// currency, more than two amounts) is null and the line leaves pay out: a short pay that is wrong is worse than none.
-const SIGNS = { $: '$', USD: '$', '€': '€', EUR: '€', '£': '£', GBP: '£' };
-export function payShort(text) {
-  const t = String(text || '');
-  if (/\b(?:hour|hr|day|weeks?|month|hourly|daily|weekly|monthly)\b|\/(?:h|mo)\b/i.test(t)) return null;
-  const codes = t.match(/\b[A-Z]{3}\b|[A-Z]{1,3}\$|[$€£]/g) || [];
-  const signs = [...new Set(codes.map((c) => SIGNS[c] || null))];
-  if (signs.length !== 1 || !signs[0]) return null;
-  const nums = (t.match(/\d[\d,.]*\s?[kK]?/g) || []).map((n) => (/k$/i.test(n.trim()) ? parseFloat(n) * 1000 : Number(n.replace(/[,\s]/g, '').replace(/\.(?=\d{3}\b)/g, ''))));
-  if (nums.length !== 2 || !nums.every((n) => Number.isFinite(n) && n >= 1000)) return null;
-  return nums.map((n) => `${signs[0]}${Math.round(n / 1000)}K`).join('–');
-}
+// One job in a report for the person: the company and title with the link, what is saved about it, and the reason on its own line below.
 
 // Where the job is, in a few words: the city (else the region or the country), and remote when the job is remote.
 const placeShort = (j) => {
@@ -23,6 +11,6 @@ const placeShort = (j) => {
 
 export const jobLine = (j) => {
   const name = `${j.company}, ${j.title}`;
-  const facts = [j.url ? `[${name}](${j.url})` : name, placeShort(j), payShort(j.salary), j.status === 'closed' ? 'closed now' : ''].filter(Boolean).join(' · ');
+  const facts = [j.url ? `[${name}](${j.url})` : name, placeShort(j), String(j.salary || '').replace(/\s+/g, ' ').trim(), j.type, j.posted && `posted ${String(j.posted).slice(0, 10)}`, j.mark === 'possible' && 'possible fit', ...warningsOf(j), j.status === 'closed' && 'closed now'].filter(Boolean).join(' · ');
   return j.fitLine ? `${facts}\n   - ${j.fitLine}` : facts;
 };

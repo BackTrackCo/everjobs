@@ -32,18 +32,19 @@ import { mergeJobs } from '../../skills/everjobs-start/scripts/lib/dedupe.mjs';
 function require_merge(s, jobs) { return mergeJobs(s, jobs, new Date().toISOString()); }
 
 test('an unchanged content hash skips review; a changed one asks again', () => {
-  const j = mkJob({ status: 'new', reviewedHash: 'h1', hash: 'h1' });
+  const j = mkJob({ status: 'reviewed', fit: 88, mark: 'fit', reviewedHash: 'h1', hash: 'h1' });
   store.updateState((s) => { s.jobs = { [j.key]: j }; });
-  assert.deepEqual(work.workList({ now: NOW, groups: true }).items.filter((i) => i.key === j.key), []);
+  const due = () => work.workList({ now: NOW }).items.some((i) => i.key === j.key && i.reason === 'review_due');
+  assert.equal(due(), false);
   store.updateState((s) => { s.jobs[j.key].hash = 'h2'; });
-  assert.equal(work.workList({ now: NOW, groups: true }).items.find((i) => i.key === j.key).reason, 'review_due');
+  assert.equal(due(), true);
 });
 
 test('a board that drops a second place changes the job: it is read again before anything is sent, while an unchanged job keeps its hash and its answer', async () => {
   const { contentHash } = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
   const read = (rawLocation) => ({ url: 'https://boards.greenhouse.io/acme/jobs/77', ats: 'greenhouse', board: 'greenhouse:acme', sourceId: '77', title: 'Backend Engineer', company: 'Acme', city: 'Toronto', region: '', country: '', remote: false, type: '', salary: null, desc: 'build things', rawLocation, place: 'Toronto|' });
   const key = 'https://boards.greenhouse.io/acme/jobs/77';
-  const reviewed = (j, hash) => ({ ...j, key, hash, reviewedHash: hash, status: 'new', action: 'send', firstSeen: new Date().toISOString(), warnings: [], parked: null });
+  const reviewed = (j, hash) => ({ ...j, key, hash, reviewedHash: hash, status: 'reviewed', fit: 88, mark: 'fit', action: 'send', firstSeen: new Date().toISOString(), warnings: [], parked: null });
   // stored before the place text counted: the hash left it out
   const legacy = contentHash({ ...read('Toronto | Berlin'), rawLocation: '' });
   store.updateState((s) => { s.jobs = { [key]: reviewed(read('Toronto | Berlin'), legacy) }; require_merge(s, [read('Toronto | Berlin')]); });
@@ -54,7 +55,7 @@ test('a board that drops a second place changes the job: it is read again before
   j = store.loadState().jobs[key];
   assert.notEqual(j.hash, legacy);
   assert.equal(j.reviewAgain, true);
-  assert.equal(work.workList({ now: NOW, groups: true }).items.find((i) => i.key === key).reason, 'review_due', 'the job goes back to review');
+  assert.ok(work.workList({ now: NOW }).items.some((i) => i.key === key && i.reason === 'review_due'), 'the job goes back to review');
   // a read from a source with no place text keeps the stored one and changes nothing
   const h = j.hash;
   store.updateState((s) => require_merge(s, [{ ...read(undefined), rawLocation: undefined }]));

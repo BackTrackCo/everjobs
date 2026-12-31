@@ -11,7 +11,12 @@
 - Say in your own words what to do with each kind of job: "apply in Toronto, prepare San Francisco for my review, just show me New York". Sending automatically now also works while you chat. Your old limits (title words, sites, lowest score) go into your note, and saved jobs are read again before anything goes out on its own. Picking a job means you want it: it goes out on its own only when the review says send, and otherwise it waits for your yes. Newly found recruiter posts and unnamed companies no longer wait for you unless you ask for that. With "Find the jobs", you get a list with links. Picking a job opens its page, and no form is written.
 - When you review intro emails, you can choose none. Drafts you leave unchecked stay skipped even if you turn on automatic sending later.
 - Say what you want in your own words, at any time. When your words can be read two ways, everjobs asks. When it cannot do what you want, it says so and names the closest thing it can do.
-- A job that your search stored is read before it is set aside, also when its title looks wrong.
+- everjobs picks which saved jobs are worth reading for what you want, and tells you how many it did not read. It no longer reads every stored job.
+- The first list is written from everything saved about each job: the date it was posted, the pay as the posting gives it, full-time or contract, warnings, and whether it is only a possible fit.
+- When something new waits for you, everjobs decides if it is worth a notification and says what it is, in place of a ready-made line.
+- Messages to a hiring manager or a poster are written when you ask for one, not for every contact it finds.
+- Filling a form no longer copies the whole form out twice: the check names only what is blank or different.
+- Say you will attach the resume or fill in a field yourself, and a form that you submit is left ready with that open. A form that everjobs submits still never goes out with a required field blank.
 - Forms are answered from everything you said: your note, your facts and your resume. You are asked only what they don't settle. Say you live in Toronto and want jobs in San Francisco, and a form's relocation question is answered. Correct what you said, and every form that is not sent yet gets the new answer first. With automatic sending, these answers go out without asking again, and an unclear one holds that application. After this update, each form that waits is filled out once more before it goes out, and the texts you approved stay.
 - Two changes to your profile at the same moment are both kept: a fact you give while your resume link loads is no longer lost.
 - Ask for "6 jobs for now" and only this round changes: later rounds keep your number, or the usual 5.

@@ -23,7 +23,7 @@ export function postFacts(post) {
   return { url: post.url, author: post.author, text: whole.slice(0, READ_POST_MAX), ...(whole.length > READ_POST_MAX ? { textCutAt: READ_POST_MAX, textChars: whole.length } : {}), boardLinks: boardLinksOf(post), handle: handleOf(post), emails: emailsIn(whole) };
 }
 
-// Packing, not a cap: a batch of posts or a group of jobs for one subagent closes at its count or when its text passes READ_BATCH_CHARS
+// Packing, not a cap: a batch of posts for one subagent closes at its count or when its text passes READ_BATCH_CHARS
 // (about 50,000 tokens, a quarter of the 200,000-token context of Haiku 4.5, which leaves the rest for the prompt, the reasoning and the
 // ingest file). A text longer than that goes alone. No post is cut or left out; the number only decides how many share one subagent.
 export const READ_BATCH_CHARS = 200000;
@@ -44,17 +44,5 @@ export function packGroups(list, sizeOf, maxCount) {
   return groups;
 }
 
-// The slices of a wave: G = ceil(n / max) groups, and a G above 8 is rounded up to the next multiple of 8 (a Workflow call runs 8 agents
-// at once), with the keys spread evenly (sizes differ by at most 1, none above `max`).
-export function evenGroups(list, max = 20, per = 8) {
-  const n = list.length;
-  if (!n) return [];
-  let g = Math.ceil(n / max);
-  if (g > per) g = Math.ceil(g / per) * per;
-  g = Math.min(g, n);
-  const out = [];
-  for (let i = 0, at = 0; i < g; i++) { const len = Math.floor(n / g) + (i < n % g ? 1 : 0); out.push(list.slice(at, at + len)); at += len; }
-  return out;
-}
 // Lists of at most `per` items, each filled before the next starts.
 export const chunkCalls = (items, per = 8) => Array.from({ length: Math.ceil(items.length / per) }, (_, i) => items.slice(i * per, (i + 1) * per));

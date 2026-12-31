@@ -61,7 +61,7 @@ test('"Approve all listed" covers exactly the forms the report asks about: in Se
   assert.match(report, /Need your yes \(2\)/);
   assert.match(report, /I like compilers\./);
   assert.match(report, /Co13, Software Engineer \(agency: you want to look at it first\)/);
-  assert.match(report, /For you to look at \(1\)\n- \[Co14, Software Engineer\]\(https.*\) · Berlin\n   - Hamburg: you only want to see it\n/);
+  assert.match(report, /For you to look at \(1\)\n- \[Co14, Software Engineer\]\(https.*\) · Berlin · .*posted \d{4}-\d\d-\d\d.*\n   - Hamburg: you only want to see it\n/);
   assert.deepEqual(J('ask', 'approve').json.pages.map((p) => p.key).sort(), [drafted.key, first.key].sort());
   assert.equal(J('approve', '--all').code, 0);
   assert.deepEqual(Object.keys(store.loadState().approvals).sort(), [drafted.key, first.key].sort());

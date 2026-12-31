@@ -6,6 +6,8 @@ Your task holds one of these. Pass lists on stdin (`-`).
 - **A handout** (`step`, `url`, `hosts`, `fields` and more): do "Fill".
 - **A `prepare_due` item** (a job's `key` and `url`, no `step`): do "First read". The answers come later; they need your list of the form's fields.
 
+What the person said about this form, when your task has it, comes before the handout and the steps below. Leave to them what they want to do themselves.
+
 ## Read the form
 
 Read the page (`get_page_text`). Then run the whole text of `read-form.js` (next to this file), word for word, with `javascript_tool`. Run no other script on the page, not even one that only reads: to look at one field, use `read_page`. Hand in its `fields` as they are, without controls that are no part of the application, such as the site's search box. Code joins a text in pieces and options in groups. When the numbers `n` ("3/27") show a gap, run it again. A list marked `many` is too long to send: leave its `options` out.
@@ -28,11 +30,11 @@ Open `url` in a new tab and check that it is this job and still open. If it send
 
 ## Fill
 
-1. **Check the live form.** Open `url` in a new tab, never one that is already open (other helpers work beside you). Read the form, add the `kind`s and run `J sheet check <key> --live - --step <step> --tab <tab id>`. With `reworded`, do its `next`. Otherwise, unless it prints `ok: true`, fill nothing and return what it printed. If it prints `alsoFill`, fill those fields too and use its `sheetHash` from then on.
+1. **Check the live form.** Open `url` in a new tab, never one that is already open (other helpers work beside you). Read the form and compare it with the handout. Run `J sheet check <key> --live - --step <step> --tab <tab id>` with only the fields that the handout lacks or that ask something else now, with their `kind`s, or `[]`. With `reworded`, do its `next`. Otherwise, unless it prints `ok: true`, fill nothing and return what it printed. If it prints `alsoFill`, fill those fields too and use its `sheetHash` from then on.
 2. **Fill** exactly the handout's `fields`, each in the control with its `id`; with no `id` on the page, the one with its question, below the question in `after`. Write a value the way the box takes it. In a list with `drawn` or `many`, or a box that suggests while you type (a city, a school), typed words are no answer: click it, type the first words of the answer, and click the option that means the same (a plain `select` takes `form_input`). In any list, pick the option that says what the answer says to that question. For a name that is not listed, the form's own "Other" or "Not listed" is the answer. Pick the number's country for a phone. Leave every other field empty, and clear what the site put there.
 3. **The file**, for a field whose value is `<resume>`: run `J uploads stage <key>`, give `file_upload` exactly the path it prints in the field's own file box (never an "Autofill from resume" box: it can change other answers), then run `J uploads unstage <key>` at once, also when the upload failed. No path: stop with `--kind upload_blocked`.
-4. **Check your work.** Nobody checks the values after you. Run the whole script again and compare every field with its answer. The site may write a value its own way ("$150,000" for 150000). Put right what means something else, such as another amount or cut text. If you cannot, stop with `--kind fill_problem` and name the field.
-5. **Hand in the form** as it is now: the whole list, empty fields too. Where the script gives no `value` (a `drawn` list, a file box emptied after the upload), look with `read_page` and add what the page shows: the picked words, `["Resume.pdf"]`, or `""` when nothing is picked (a prompt like "Select...", or words that were only typed). Never add what you meant to fill; leave `value` out when you cannot read it. Give the list to one of these, each with `--tab <tab id> --url <the page> --read -`:
+4. **Check your work.** Nobody checks the values after you. Run the whole script again and compare every field with its answer. The site may write a value its own way ("$150,000" for 150000). Where the script gives no `value` (a `drawn` list, a file box), look with `read_page`: words that were only typed, or a prompt like "Select...", are no answer. Put right what means something else, such as another amount or cut text. If you cannot, stop with `--kind fill_problem` and name the field.
+5. **Hand in only what is not as it should be**, on stdin: `[{"id","label","required","value"}]` with `""` for a field left blank that has an answer or that the page requires, what the page shows for one that says something else, and no `value` for one you could not read. `[]` when there is none: a field you leave out counts as filled with its answer. Give the list to one of these, each with `--tab <tab id> --url <the page> --read -`:
    - `submit: true`: `J may-submit <step> <sheetHash>`
    - `dryRun: true`: `J dryrun record <step>`
    - `fillOnly: true`: `J fill done <step>`
@@ -54,4 +56,4 @@ After the click record nothing else yourself.
 
 ## Return
 
-Say what you did, with the last `J` output. After a click, also say whether the form is still open and give the success or error text word for word; after an error, add the script's list of the whole form.
+Say what you did, with the last `J` output. After a click, also say whether the form is still open and give the success or error text word for word; after an error, add each field it names, as the script gives it.

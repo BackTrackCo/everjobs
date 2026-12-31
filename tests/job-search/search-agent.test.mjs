@@ -167,7 +167,7 @@ test('hand-ins from several processes at the same time lose no job', async () =>
 });
 
 // ---- the text ---------------------------------------------------------------------------------------------------------------
-test('jobs stored through the real paths (a box sweep, a paid listing, a --slice hand-in, the post review) each reach a slice file', async () => {
+test('jobs stored through the real paths (a box sweep, a paid listing, a --slice hand-in, the post review) are all saved as not read', async () => {
   reset();
   const bs = await import(`${S}boardsearch.mjs`);
   const ing = await import(`${S}ingest.mjs`);
@@ -190,9 +190,4 @@ test('jobs stored through the real paths (a box sweep, a paid listing, a --slice
   assert.equal(ss.countsBy(store.loadState(), paidRes.search).fromPosts, 0);
   const waiting = jobs.filter((j) => j.status === 'new').map((j) => j.key).sort();
   assert.ok(waiting.length >= 35);
-  const h = process.env.HOME;
-  const printed = runJobs(h, ['work', '--commit', '--groups', path.join(home, 'slices')]).json;
-  const filed = printed.groups.flatMap((g) => JSON.parse(fs.readFileSync(g.path, 'utf8')));
-  assert.deepEqual([...filed].sort(), waiting, 'each waiting job is in exactly one slice file');
-  assert.equal(printed.items.filter((i) => i.reason === 'new_job').length, 0);
 });

@@ -49,7 +49,6 @@ test('words that changed after the last read was given out: nothing of the old r
     const r = J('ops', JSON.stringify([rank, { op: 'warn', key: j.key, warning: 'gambling', hold: true }, { op: 'transition', key: j.key, to: 'skipped', reason: 'gambling' }]));
     assert.deepEqual(r.json.superseded, [j.key]);
     assert.deepEqual([job(j.key).status, store.holdsOf(job(j.key))], ['new', []]);
-    assert.equal(J('work').json.judgeWaits, 1, 'it still waits for the reader');
   }
   assert.equal(answer(j.key, show(j.key), {}).code, 0);
   assert.deepEqual([job(j.key).status, job(j.key).action], ['reviewed', 'send']);
@@ -405,7 +404,7 @@ test('the first search of a person who only wants to find jobs ends with the who
   for (const full of [[], ['--all']]) assert.doesNotMatch(J('report', ...full).stdout, /still in your list|- Go, Toronto/);
 });
 
-test('a job their words now refuse is in no pick, and brings no paid contact search and no email; a job that is only shown takes no place of a form', async () => {
+test('a job their words now refuse brings no paid contact search and no email; a job that is only shown takes no place of a form', async () => {
   const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
   const sets = await import('../../skills/everjobs-start/scripts/lib/sets.mjs');
   const { candidates } = await import('../../skills/everjobs-start/scripts/lib/email.mjs');
@@ -415,9 +414,9 @@ test('a job their words now refuse is in no pick, and brings no paid contact sea
     const [slot, found] = [sets.holdsSlot(s, j, PROFILE), work.weeklyContacts(s, { rules: [], lessons: [] }).length];
     s.contacts[j.key] = [{ name: 'Lee', channel: 'email', email: 'lee@acme.test', emailFromPost: true, intro: { channel: 'email', subject: 's', text: 't' } }];
     j.status = 'reviewed';
-    return [slot, found, candidates(s).length, work.pickList(s).length];
+    return [slot, found, candidates(s).length];
   };
-  assert.deepEqual([picked('send'), picked('show'), picked('skip')], [[true, 1, 1, 1], [false, 1, 1, 1], [false, 0, 0, 0]]);
+  assert.deepEqual([picked('send'), picked('show'), picked('skip')], [[true, 1, 1], [false, 1, 1], [false, 0, 0]]);
 });
 
 test('the reader is told how the person applies, and only a change that matters to its answer has the jobs read again', () => {

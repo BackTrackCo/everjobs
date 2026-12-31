@@ -134,7 +134,7 @@ test('a value from the page is never taken in as an answer, and the last check r
   assert.ok(live.ok, JSON.stringify(live));
   const back = filled().fields.filter((f) => !['Days', 'Note'].includes(f.label));
   const { readBack } = await import('../../skills/everjobs-start/scripts/lib/sends.mjs');
-  const blank = (rows) => readBack(store.loadState().jobs[job.key].sheet, rows).blank.map((f) => f.label);
+  const blank = (rows) => readBack(store.loadState().jobs[job.key], rows).blank.map((f) => f.label);
   assert.deepEqual(blank(back), []);
   assert.deepEqual(blank(back.map((f) => (f.label === 'Sponsorship?' ? { ...f, value: [] } : f))), ['Sponsorship?']);
 });

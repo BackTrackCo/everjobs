@@ -24,7 +24,7 @@ test('a missing form fact holds only its job as needs_facts, names what is missi
   assert.deepEqual(held.missingFacts.sort(), ['Are you legally authorized to work in the US?', 'phone'], 'the right to work is the writer\'s or the person\'s answer for this job, never a stored fact');
   assert.equal(store.loadState().jobs[other.key].parked, null, 'only its own job holds');
   const w = runJobs(home, ['work', '--commit']);
-  assert.match(w.json.notify, /2 questions wait for your answers/, 'one push says how many questions wait');
+  assert.deepEqual(w.json.notify.filter((n) => n.waits === 'facts'), [{ waits: 'facts', count: 2 }], 'how many questions wait');
   assert.equal(runJobs(home, ['work', '--commit']).json.notify, null, 'one notification');
   // the answer comes, and the job goes back in the queue by itself
   readFromNow(store, j);

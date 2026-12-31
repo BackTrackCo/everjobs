@@ -528,7 +528,7 @@ export function sentLine(companies) {
 export const CONTACTS_YES = `Yes, for my ${graph().contacts.recommended} best jobs each week`;
 export function contactsOfferQuestion() {
   return {
-    questions: [q('Contacts', 'Want me to find someone to write to at your best jobs, such as a hiring manager or team lead? I draft each message, and you send it. I can also look for events these companies host.', [
+    questions: [q('Contacts', 'Want me to find someone to write to at your best jobs, such as a hiring manager or team lead? I draft the message when you want one, and you send it. I can also look for events these companies host.', [
       { label: CONTACTS_YES, description: `Each week, people to write to at your ${graph().contacts.recommended} best jobs, and their companies' events.` },
       { label: 'Not now', description: 'Ask me anytime.' },
     ])],
