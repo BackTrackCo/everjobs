@@ -54,6 +54,10 @@ test('the empty answer, "none" and "free" typed in Other are the free path; text
   assert.deepEqual(money.parseFeatures(['writing,', 'sources']).features, ['sources', 'writing']);
   assert.deepEqual(money.parseFeatures(['sources,contacts,writing']).features, FEATURE_LIST);
   assert.deepEqual(money.parseFeatures(['Hiring', 'managers']).unrecognized, ['hiring', 'managers']);
+  // the person sees the fee before picking: one time, above the options, and no option line names it
+  const [card] = money.moneyQuestion({ profile: { frequency: 'daily' }, status: 'unfunded' }).questions;
+  assert.equal(card.question.split('about a 5% fee to EverVerb').length, 2);
+  for (const o of card.options) assert.doesNotMatch(o.description, /fee|%/);
 });
 
 test('a pick holds nothing while the payment is under way; each feature alone and all three record their features, amount and day', () => {

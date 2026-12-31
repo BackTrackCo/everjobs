@@ -16,7 +16,7 @@ import { stillLeft } from './work.mjs';
 import { parkedNow } from './apply.mjs';
 
 // The paid commands that run through the router for one job (`J route --read`, `--page`), the contacts and the events. A need that is held
-// (any status but fulfilled, no offer, a timeout) is named in the report; nothing is retried.
+// (any status but fulfilled, no offer, a timeout) is named in the report.
 // The searches for jobs are not here: the parent plans them and calls `J search paid` (paid.mjs).
 const fill = (kind, f) => graph().needTemplates[kind].replace(/\{(\w+)\}/g, (_, k) => (f[k] === undefined ? '' : String(f[k])));
 
@@ -28,7 +28,7 @@ const pageLive = (state, j, profile, overlay) => !graph().terminal.includes(j.st
 // A run request that never went out paid nothing: a router that did not start, or one that was busy, or a result held before the call.
 const paidOf = (r) => !(r.prePay || r.unpaid || ['wallet_unavailable', 'tenjin_missing', 'router_busy'].includes(r.status));
 
-// Needs for one job: the people search for a job the person asked contacts for. Each is tried once; the model's Haiku step stays as the fallback.
+// Needs for one job: the people search for a job the person asked contacts for. The model's Haiku step stays as the fallback.
 export function jobNeeds(state, profile, overlay, { kinds = ['people_search'], keys = null, skips = null } = {}) {
   const out = [];
   const count = (() => { const r = (overlay.rules || []).filter((x) => x.effect === 'contact_count').pop(); return r && r.value !== 'all' ? Number(r.value) : undefined; })();
@@ -83,6 +83,10 @@ export async function routeRead({ key, profile, fetch, client = new RouterClient
   return { spent: true, text: after.jobs[key].desc, ...maybeSame(after, after.jobs[key]) };
 }
 
+// The profile read, the "also worked at" searches and the X event posts hand a usable result to no ingestion step, so what its receipt
+// says was paid is counted here. A held result is counted in `runNeed`.
+const countUsable = (need, r) => { if (r.ok && r.ingest.costCents > 0) updateState((s) => recordPaidCall(s, need.kind, Date.now(), r.ingest.costCents)); };
+
 // One paid web search (`exa-search`) for the page where one job can be applied to, for the lookup subagent that found none free. Once for a
 // job (`routedTried.web_search`), whatever the answer, unless nothing was paid. The links on a deny-listed host and the ones that are not
 // https are left out. The links go back to the subagent, which checks them; code stores none.
@@ -103,7 +107,7 @@ export async function routePage({ key, profile = {}, client = new RouterClient()
       const [p] = await runRound([{ ...graph().rows.listingRead, text: null, fields: { jobKey: key, jobId: listing }, query: null, jobKey: key }], { client });
       linkPaid = paidOf(p);
       if (p.ok) url = p.ingest.applyUrl || null;
-      updateState((s) => { if (!s.jobs[key]) return; if (linkPaid) (s.jobs[key].routedTried ||= {}).apply_link = true; if (p.ok) recordPaidCall(s, 'listing_read'); });
+      updateState((s) => { if (!s.jobs[key]) return; if (linkPaid) (s.jobs[key].routedTried ||= {}).apply_link = true; if (p.ok) recordPaidCall(s, 'listing_read', Date.now(), p.ingest.costCents); });
     } else updateState((s) => { if (s.jobs[key]) (s.jobs[key].routedTried ||= {}).apply_link = true; });
     if (url) return { spent: linkPaid, links: [{ title: j.title, url }] };
   }
@@ -123,14 +127,14 @@ export async function routePage({ key, profile = {}, client = new RouterClient()
 // result next to it. Any status but fulfilled asks for a PDF export or the text. The skill never opens linkedin.com.
 export async function readLinkedIn({ url, client = new RouterClient() }) {
   const need = { kind: 'linkedin_profile', text: fill('linkedin_profile', { url }), fields: { url }, query: { url } };
-  const [r] = await runRound([need], { client });
+  const [r] = await runRound([need], { client, onResult: countUsable });
   if (!r.ok) return { ok: false, status: r.status, reason: r.reason };
   return { ok: true, text: r.ingest.text, cost: r.cost, thin: r.ingest.thin !== false, history: r.ingest.history || null, schools: r.ingest.schools || null, titles: r.ingest.titles || [], current: (r.ingest.current || []).map((c) => c.title), headline: r.ingest.headline || null };
 }
 
 // The router's people search for the jobs asked, in code. First the company: from what code has (a link field, the posting's website,
 // a board page's homepage), else with Tenjin a company lookup (one routed need, a free spec first); a domain is saved only after code
-// checks it against the company name. Then the people search, by domain or, with no website, by name and city. Held, never retried;
+// checks it against the company name. Then the people search, by domain or, with no website, by name and city. A held search is not asked again, except after a busy answer that paid nothing;
 // the free ways stay a Haiku step. Every job it did not search is reported with its reason.
 export async function routeContacts({ keys, profile, fetch, client = new RouterClient(), now = Date.now(), lock }) {
   const log = [];
@@ -185,7 +189,7 @@ export async function routeContacts({ keys, profile, fetch, client = new RouterC
             log.push({ job: need.jobKey, ok: true, contacts: out.contacts, searchedBy: need.fields.website ? 'website' : 'name and city' });
           } else {
             hold(r, now, { clock: false });
-            updateState((s) => { if (s.jobs[need.jobKey]) { (s.jobs[need.jobKey].routedTried ||= {})[need.kind] = true; s.jobs[need.jobKey].contactsStatus = { state: 'not_searched', reason: `the search was held (${r.status})`, at: new Date(now).toISOString() }; } });
+            updateState((s) => { if (s.jobs[need.jobKey]) { if (!r.busy) (s.jobs[need.jobKey].routedTried ||= {})[need.kind] = true; s.jobs[need.jobKey].contactsStatus = { state: 'not_searched', reason: `the search was held (${r.status})`, at: new Date(now).toISOString() }; } });
             log.push({ job: need.jobKey, ok: false, status: r.status });
           }
         }
@@ -235,12 +239,12 @@ export async function routeWarmPaths({ profile, client = new RouterClient(), now
     const found = [];
     for (const past of pasts(target)) {
       const small = await pastIsSmall(past, target.key);
-      const [ps] = await runRound([{ kind: 'people_search', text: fill('people_search_warm', { company: target.company, url: target.employerWebsite || '', past }), fields: { jobKey: target.key, website: target.employerWebsite || null, company: target.company, names: companyNames(target), pastCompany: past, city: '', count: 25 }, query: null, jobKey: target.key }], { client });
+      const [ps] = await runRound([{ kind: 'people_search', text: fill('people_search_warm', { company: target.company, url: target.employerWebsite || '', past }), fields: { jobKey: target.key, website: target.employerWebsite || null, company: target.company, names: companyNames(target), pastCompany: past, city: '', count: 25 }, query: null, jobKey: target.key }], { client, onResult: countUsable });
       if (!ps.ok) { log.push({ company: target.company, past, ok: false, status: ps.status }); continue; }
       for (const c of ps.ingest.contacts || []) {
         if (small) { found.push({ name: c.name, title: c.title, url: c.sourceUrl, pastCompany: past, basis: 'small employer' }); continue; }
         if (!profileReads.has(c.sourceUrl)) {
-          const [pr] = await runRound([{ kind: 'linkedin_profile', text: fill('linkedin_profile', { url: c.sourceUrl }), fields: { url: c.sourceUrl }, query: { url: c.sourceUrl } }], { client });
+          const [pr] = await runRound([{ kind: 'linkedin_profile', text: fill('linkedin_profile', { url: c.sourceUrl }), fields: { url: c.sourceUrl }, query: { url: c.sourceUrl } }], { client, onResult: countUsable });
           profileReads.set(c.sourceUrl, pr.ok ? pr.ingest.history || [] : []);
         }
         const m = bigEmployerMatch(history, profileReads.get(c.sourceUrl), past, now);
@@ -274,7 +278,7 @@ export async function routeEvents({ profile, overlay, client = new RouterClient(
     // the key people's own posts, from the profile links the contacts flow found; one page each, never a link the skill opens
     ...peopleLinks(state, t).map((url) => ({ kind: 'event_posts_people', tool: 'anyapi-linkedin-author-posts', text: null, fields: { url }, query: null, company: t })),
   ]);
-  const results = await runRound(needs, { client });
+  const results = await runRound(needs, { client, onResult: countUsable });
   const pace = { n: 0 };
   const items = [];
   const pages = [];

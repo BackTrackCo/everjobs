@@ -42,6 +42,7 @@ const staleJobFields = (raw) => jobsOf(raw).some((j) => DEAD_JOB_FIELDS.some((k)
 // Stops that older versions stored on a job: what they checked is the reader's answer now, or is asked with the form's yes.
 const GONE_HOLDS = ['lesson_host_attended', 'writing_needs_yes', 'new_answer_needs_yes', 'sheet_changed_needs_new_yes', 'guard_near_match', 'lesson_company_attended', 'place_not_in_rules', 'level_excluded', 'score_below_rule', 'host_not_in_rules', 'eeo_missing'];
 const goneHeld = (j) => ((j.parked && j.parked.reasons) || []).some((r) => GONE_HOLDS.includes(r));
+const offerHeld = (j) => Boolean((j.routedTried || {}).people_search) && (j.contactsStatus || {}).reason === 'the search was held (offer)';
 const stateNeedsCode = (raw) => DEAD_STATE_FIELDS.some((k) => raw && raw[k] !== undefined) || staleJobFields(raw);
 
 // The old field holds the person's own words as a free text, or as an object `{ answers: { <label>: <answer> } }`. "decline_all" is a choice kept as
@@ -262,6 +263,16 @@ export const ITEMS = [
           j.parked = rest.length ? { ...j.parked, reasons: rest } : null;
         }
       });
+      return null;
+    },
+  },
+  {
+    // An older version could not read the offer that a newer CLI answers with: it paid nothing and marked the job's hiring-manager search as tried.
+    // Only that reason proves that nothing was paid, so no other mark is cleared: a clear could pay for a second search.
+    id: 'offer_held_search', kind: 'code',
+    needed: ({ raw }) => jobsOf(raw).some(offerHeld),
+    run: () => {
+      updateState((s) => { for (const j of jobsOf(s).filter(offerHeld)) delete j.routedTried.people_search; });
       return null;
     },
   },

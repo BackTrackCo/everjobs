@@ -179,3 +179,37 @@ test('a long list is cut and says how many are left out, with the strongest like
   const out = maybeSame(s, s.jobs.b);
   assert.deepEqual([out.maybeSame.length, out.maybeSameMore, out.maybeSame[0].company], [6, 3, 'Northwind']);
 });
+
+// A run of a listing read with its receipt: no routing fee for a call by tool id, and the service's payment.
+const charged = (over = {}, amount = '$0.01') => ({ ...run('linkedin-posting.json'), cost: ['service price 0.01 USD'], receipt: { routingFee: { amount: '$0', paid: false }, service: { state: 'paid', amount } }, ...over });
+const paidCalls = () => (store.loadState().paidCalls || []).map((c) => [c.need, c.cents, c.n]);
+
+test('a paid listing read is recorded as a listing read, at what its receipt says was paid', async () => {
+  reset([listing({ listingId: '900000009' })]);
+  const f = fake([spec('70'), charged()]);
+  await routed.routeRead({ key: listing().key, profile, fetch: fakeFetch({}), client: f.client });
+  assert.deepEqual(paidCalls(), [['listing_read', 1, 1]]);
+});
+
+const failed = { status: 'failed', reason: 'the provider answered 503', result: undefined };
+
+test('a listing read that is held after its receipt confirms a charge is counted one time, and an unpaid one is not', async () => {
+  for (const [answer, recorded] of [[charged(failed), [['listing_read', 1, 1]]], [{ ...failed, providerError: '{"charged":false}' }, []]]) {
+    reset([listing({ listingId: '900000009' })]);
+    const f = fake([spec('71'), answer]);
+    await routed.routeRead({ key: listing().key, profile, fetch: fakeFetch({}), client: f.client });
+    assert.deepEqual(paidCalls(), recorded);
+  }
+});
+
+test('the apply-link read is counted at what its receipt says was paid, also when it is held', async () => {
+  const job = () => listing({ status: 'reviewed', desc: 'text', listingId: '900000009', reviewRead: undefined });
+  const exa = fixture('router/exa-search.json');
+  const search = [{ ...exa.step1.json, id: spec('72').id, __text: exa.step1.text }, { ...exa.step2.envelope, result: JSON.stringify(exa.step2.envelope.result) }];
+  for (const [answers, recorded] of [[[charged()], [['listing_read', 1, 1]]], [[charged(failed), ...search], [['listing_read', 1, 1]]], [[{ ...failed, providerError: '{"charged":false}' }, ...search], []]]) {
+    reset([job()]);
+    const f = fake([spec('73'), ...answers]);
+    await routed.routePage({ key: job().key, profile, client: f.client });
+    assert.deepEqual(paidCalls().filter((c) => c[0] === 'listing_read'), recorded);
+  }
+});
