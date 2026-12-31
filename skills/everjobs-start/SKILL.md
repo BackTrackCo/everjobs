@@ -30,7 +30,7 @@ Use the person's current preferences to find jobs and act only within their perm
 
 - **Every start, after compaction or `/resume`:** `J start status`. While it lists something `missing`, [setup](references/setup.md) comes first and nothing else runs. Then `J tenjin`, `J chrome set on|off`, `J rc set on|unknown`, `J arm`, `J work --commit`, and `J watch` last. After `claude --chrome --resume` nothing runs until the person writes: run the same list then.
 - **`J watch`:** Bash with `run_in_background: true`. It exits when work is due and refuses to start while due work is unclaimed. Start it again after each round and on `watcher: stopped`.
-- **To run on its own,** everjobs needs this session open, the computer awake and Chrome open. Say so once to a person who wants daily rounds or automatic sending.
+- **To run on its own,** everjobs needs this session open, the computer awake and Chrome open; only [a daily search](references/daily.md) can start with no chat open. Say so once to a person who wants daily rounds or automatic sending, and offer that.
 - **On `upkeep`:** do each `todo` item, then run `J start status`. After an update, read the guides and `wave.js` again before you use them. When an output carries the update list (`notes`), say it as printed, then run `J notes seen`.
 - **In the background:** Bash `run_in_background: true` for `J events route`, `J contacts route`, `J contacts warm` and `J search paid`. Start helpers and independent work at once, and read results when they arrive.
 - **Model:** needs Opus at medium effort or more; below that, say so once (`/model opus`).
@@ -51,6 +51,7 @@ Keep preferences and consent in the main conversation. Plan the work and delegat
 | A referral comes up | [referrals](references/referrals.md) |
 | Finding contacts or sending intro emails | [contacts](references/contacts.md) |
 | `events_due` | [events](references/events.md) |
+| They want the search to run with no chat open, or the prompt says it is the scheduled search | [daily](references/daily.md) |
 
 `find.md`, `slice.md`, `posts.md`, `page.md` and `fill.md` are the helpers' own guides.
 

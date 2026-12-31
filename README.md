@@ -27,7 +27,7 @@ You can change your preferences in chat at any time.
 
 > Look for remote backend roles in Canada. Skip management positions. Show me up to five new matches a day and ask before applying.
 
-Searches run daily by default while Claude Code is open and your computer is awake. If you miss a search, it runs when you return and send a message. To fill or submit forms, enable Claude in Chrome and keep Chrome open.
+Searches run daily by default while Claude Code is open and your computer is awake. If you miss a search, it runs when you return and send a message. In the Claude desktop app you can also ask for a daily scheduled task, which needs no open chat, only the app open and the computer awake. To fill or submit forms, enable Claude in Chrome and keep Chrome open.
 
 ## What you can do
 
