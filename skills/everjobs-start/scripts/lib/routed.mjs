@@ -70,6 +70,8 @@ export async function routeRead({ key, profile, fetch, client = new RouterClient
   if (listing && !j.listingId && !r.ok && r.prePay && !['tenjin_missing', 'wallet_unavailable', 'router_busy'].includes(r.status)) [r] = await runRound([page], { client });
   const paid = paidOf(r);
   if (paid) updateState((s) => { if (s.jobs[key]) (s.jobs[key].routedTried ||= {}).posting_read = true; });
+  // the posting's own apply link, kept for the lookup of the employer's page (routePage), so it is not paid for twice
+  if (r.ok && r.ingest.need === 'posting_read' && listing) updateState((s) => { if (s.jobs[key]) s.jobs[key].listingApply = r.ingest.applyUrl || null; });
   if (!r.ok) return { spent: paid, why: 'the paid read gave no posting text' };
   const before = loadState().jobs[key].hash;
   await ingest({ obj: r.ingest, state: loadState(), profile, overlay: loadOverlay(), fetch, now: Date.now() });
@@ -90,6 +92,20 @@ export async function routePage({ key, profile = {}, client = new RouterClient()
   if (sourcesOff(loadState())) return { spent: false, why: 'paid sources are off' };
   if ((j.routedTried || {}).web_search) return { spent: false, why: 'the paid search was done for this job already' };
   if (!lookupDue(j) || !pageLive(state, j, profile, loadOverlay())) return { spent: false, why: 'no lookup is due for this job' };
+  // A job on a LinkedIn listing: the posting names the page it applies on, most of the time outside LinkedIn. That one call comes before the
+  // search, once for a job; the lookup checks the link like any other, and the search runs when there is none.
+  const listing = j.listingId || listingId(j.url);
+  let linkPaid = false;
+  if (listing && !(j.routedTried || {}).apply_link) {
+    let url = j.listingApply;
+    if (url === undefined) {
+      const [p] = await runRound([{ ...graph().rows.listingRead, text: null, fields: { jobKey: key, jobId: listing }, query: null, jobKey: key }], { client });
+      linkPaid = paidOf(p);
+      if (p.ok) url = p.ingest.applyUrl || null;
+      updateState((s) => { if (!s.jobs[key]) return; if (linkPaid) (s.jobs[key].routedTried ||= {}).apply_link = true; if (p.ok) recordPaidCall(s, 'listing_read'); });
+    } else updateState((s) => { if (s.jobs[key]) (s.jobs[key].routedTried ||= {}).apply_link = true; });
+    if (url) return { spent: linkPaid, links: [{ title: j.title, url }] };
+  }
   const query = [j.title, j.company, j.city || (j.remote ? 'remote' : '')].filter(Boolean).join(' ');
   const need = { kind: 'web_search', tool: 'exa-search', text: null, fields: { query }, query: { role: j.title, place: j.city || '', remote: j.remote === true, since: null }, jobKey: key };
   const [r] = await runRound([need], { client });
@@ -98,7 +114,7 @@ export async function routePage({ key, profile = {}, client = new RouterClient()
     if (paid && s.jobs[key]) (s.jobs[key].routedTried ||= {}).web_search = true;
     if (r.ok && !r.empty) recordPaidCall(s, 'page_search');
   });
-  if (!r.ok) return { spent: paid, why: `the paid search gave no links (${r.status})` };
+  if (!r.ok) return { spent: paid || linkPaid, why: `the paid search gave no links (${r.status})` };
   return { spent: true, links: (r.ingest.results || []).filter((l) => /^https:\/\//.test(l.url) && !isNeverAutomated(l.url)).map((l) => ({ title: l.title || '', url: l.url })) };
 }
 

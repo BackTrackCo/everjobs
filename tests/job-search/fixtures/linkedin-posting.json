@@ -1,1 +1,15 @@
-{"output": {"job": {"job_id": "900000001", "title": "Data Engineer", "company": "Northwind Labs", "description": "Build the data pipelines of an invented company. You write Python and SQL, run the warehouse and share the on-call with four engineers."}}}
+{
+ "output": {
+  "found": true,
+  "data": {
+   "id": "900000009",
+   "title": "Data Engineer",
+   "url": "https://www.linkedin.com/jobs/view/900000009/",
+   "location": "Toronto, Ontario, Canada",
+   "descriptionText": "Northwind Labs builds data pipelines for freight teams. You will own ingestion and modelling, and share on-call.",
+   "applyUrl": "https://careers.northwind.example/jobs/data-engineer",
+   "employmentType": "Full-time",
+   "jobState": "LISTED"
+  }
+ }
+}

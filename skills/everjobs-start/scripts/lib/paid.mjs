@@ -211,14 +211,21 @@ export async function runPaid({ entries: given, profile, fetch, client = new Rou
     if (limitCents !== null) se.limit = { cents: limitCents, opened };
     return se.limit && se.limit.opened === opened ? se.limit.cents : null;
   });
-  const roundCents = () => searchCostCents(searchOf(loadState()).history.filter((h) => h.kind === 'paid' && (h.paid === true || (h.paid === undefined && !h.twinOf)) && Date.parse(h.at) > opened).map((h) => ({ paid: true, tool: h.input.tool })));
-  const noRoom = (tool) => limit !== null && roundCents() + toolCents(tool) > limit + 1e-6;
+  // The room is checked and taken in one change of the state (`reserved`), so two files run side by side cannot both take the last of it.
+  // A call that was not paid gives it back: its entry says `paid: false`.
+  const takeRoom = (tool, id) => limit === null || updateState((st) => {
+    const history = searchOf(st).history;
+    const held = history.filter((h) => h.kind === 'paid' && (h.paid === true || (h.paid === undefined && (!h.twinOf || h.reserved))) && Date.parse(h.at) > opened);
+    if (searchCostCents(held.map((h) => ({ paid: true, tool: h.input.tool }))) + toolCents(tool) > limit + 1e-6) return false;
+    finishSearch(st, id, { reserved: true });
+    return true;
+  });
   for (const need of needs) {
     const i = need.index;
     if (stopped) { settle(i, { status: 'not_run', reason: 'an earlier search of this file needs the person\'s approval; not sent' }); continue; }
-    if (need.twin && noRoom(need.tool)) { settle(i, { status: 'not_run', reason: `no room left under the spend limit of ${limit} cents: not sent` }); continue; }
     if (need.twin && twinsDown && !need.second) { settle(i, { status: 'not_run', reason: 'the LinkedIn search before it could not be run: not sent' }); continue; }
     if (paid404.has(need.kind) && !need.second) { settle(i, { status: 'not_run', reason: `${need.kind} already answered 404 in this file; not sent` }); continue; }
+    if (need.twin && !takeRoom(need.tool, need.searchId)) { settle(i, { status: 'not_run', reason: `no room left under the spend limit of ${limit} cents: not sent` }); continue; }
     // the mark of a saved answer is kept the moment the answer arrives, before the router process closes
     let mark = null;
     const onResult = async (n, rr) => { if (rr.ok && rr.ingest.fullResultPath !== null) { mark = markOf(n, rr); keepMark(mark, update); } };

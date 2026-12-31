@@ -62,10 +62,11 @@ test('each planned job search runs on LinkedIn too, after the planned ones, one 
   const res = await round([planned(), planned('data engineer jobs in Toronto', { days: 14 })], f);
   assert.deepEqual(res.map((r) => [r.tool, r.index, r.status, r.twinOf || null]), [[JS, 0, 'ok', null], [JS, 1, 'ok', null], [LI.search, 0, 'ok', res[0].search]]);
   assert.deepEqual(toolCalls(f), [JS, JS, LI.search]);
-  assert.deepEqual(f.calls().at(-1).input, { input: { queryParams: { q: 'data engineer', location: 'Toronto' } } });
+  assert.deepEqual(f.calls().at(-1).input, { query: 'data engineer', location: 'Toronto', date_posted: 'week' });
   assert.deepEqual(history().map((h) => [h.input.tool, h.status, h.twinOf || null]), [[JS, 'ok', null], [JS, 'ok', null], [LI.search, 'ok', res[0].search]]);
   const rows = Object.values(store.loadState().jobs).filter((j) => j.listingId);
-  assert.deepEqual(rows.map((j) => [j.listingId, j.url === j.applyLinks[0]]), [['900000001', true], ['900000002', true]], 'the row of August is left out, the undated one stays');
+  assert.deepEqual(rows.map((j) => [j.listingId, j.url, j.applyLinks.length]), [['900000001', 'https://www.linkedin.com/jobs/view/900000001', 1], ['900000002', 'https://www.linkedin.com/jobs/view/900000002', 1]], 'kept on the listing; the row of August is left out, the undated one stays');
+  assert.deepEqual(rows.map((j) => /data pipelines/.test(j.desc || '')), [true, false], 'the text of the search answer is stored, so no text call is needed for that row');
   const again = fake([...jsearchRun('04')]);
   assert.equal((await round([planned()], again)).length, 1, 'the same twin ran in this period');
 });
@@ -95,6 +96,20 @@ test('the limit is the round\'s: a later file of the same round gets no new room
   store.updateState((s) => { s.search.rounds.push({ at: new Date(NOW + 120000).toISOString() }); });
   const next = fake([...jsearchRun('24'), spec('25'), run('linkedin-jobs.json')]);
   assert.deepEqual((await round([planned('analyst jobs in Toronto')], next, { now: NOW + 180000 })).map((r) => r.status), ['ok', 'ok'], 'a closed round leaves no limit behind');
+});
+
+test('two files run side by side cannot both take the last room, and a twin that was not paid gives its room back', async () => {
+  reset();
+  const limitCents = 2 * J + LICENTS;
+  const [a, b] = [fake([...jsearchRun('41'), spec('42'), run('linkedin-jobs.json')]), fake([...jsearchRun('43'), spec('44'), run('linkedin-jobs.json')])];
+  const res = (await Promise.all([round([planned()], a, { limitCents }), round([planned('platform engineer jobs in Toronto')], b, { limitCents })])).flat();
+  assert.equal(res.filter((r) => r.tool === LI.search && r.paid).length, 1);
+  assert.ok(history().filter((h) => h.paid).reduce((n, h) => n + toolCents(h.input.tool), 0) <= limitCents + 1e-6);
+  reset();
+  const f = fake([...jsearchRun('45'), gone, gone]);
+  await round([planned()], f, { limitCents: J + LICENTS });
+  const g = fake([...jsearchRun('46')]);
+  assert.match((await round([planned('platform engineer jobs in Toronto')], g, { limitCents: 2 * J + LICENTS, now: NOW + 60000 }))[1].reason || '', /^(?!no room)/);
 });
 
 test('a failed twin is answered by the second source, one time, and both calls stay on record', async () => {
@@ -140,6 +155,23 @@ test('neither LinkedIn tool is a tool to plan with', () => {
   }
 });
 
+test('the lookup of the employer page asks the posting for its apply link first, one time, and searches only when there is none off LinkedIn', async () => {
+  const job = () => listing({ status: 'reviewed', desc: 'text', listingId: '900000009', reviewRead: undefined });
+  reset([job()]);
+  const f = fake([spec('31'), run('linkedin-posting.json')]);
+  const res = await routed.routePage({ key: job().key, profile, client: f.client });
+  assert.deepEqual(res, { spent: true, links: [{ title: 'Data Engineer', url: 'https://careers.northwind.example/jobs/data-engineer' }] });
+  assert.deepEqual(f.calls().map((c) => c.tool || c.input), [LI.posting, { url: 'https://www.linkedin.com/jobs/view/900000009/' }]);
+  assert.equal(store.loadState().paidCalls[0].need, 'listing_read');
+  reset([job()]);
+  const onLinkedIn = { output: { found: true, data: { descriptionText: 'text', applyUrl: 'https://www.linkedin.com/jobs/view/900000009/apply' } } };
+  const exa = fixture('router/exa-search.json').step2.envelope;
+  const g = fake([spec('32'), { status: 'fulfilled', result: JSON.stringify(onLinkedIn) }, { ...fixture('router/exa-search.json').step1.json, id: spec('33').id, __text: fixture('router/exa-search.json').step1.text }, { ...exa, result: typeof exa.result === 'string' ? exa.result : JSON.stringify(exa.result) }]);
+  const next = await routed.routePage({ key: job().key, profile, client: g.client });
+  assert.ok(next.links.length > 0 && next.links.every((l) => !/linkedin/.test(l.url)), JSON.stringify(next));
+  assert.equal(g.calls().filter((c) => c.tool).map((c) => c.tool).join(), `${LI.posting},exa-search`);
+});
+
 test('a listing is read one time by the posting tool, by its id, and never by the page reader', async () => {
   for (const over of [{ listingId: '900000009' }, {}]) {
     reset([listing(over)]);
@@ -147,15 +179,15 @@ test('a listing is read one time by the posting tool, by its id, and never by th
     const res = await routed.routeRead({ key: listing().key, profile, fetch: fakeFetch({}), client: f.client });
     assert.equal(res.spent, true);
     assert.match(res.text, /data pipelines/);
-    assert.deepEqual(f.calls().map((c) => c.tool || c.input), [LI.posting, { input: { queryParams: { job_id: '900000009' } } }]);
+    assert.deepEqual(f.calls().map((c) => c.tool || c.input), [LI.posting, { url: 'https://www.linkedin.com/jobs/view/900000009/' }]);
     assert.equal((await routed.routeRead({ key: listing().key, profile, fetch: fakeFetch({}), client: f.client })).spent, false);
   }
 });
 
 test('the paid read gives the list again, so the same ad under another name shows once its text is there', async () => {
-  const text = fixture('linkedin-posting.json').output.job.description.repeat(2);
+  const text = fixture('linkedin-posting.json').output.data.descriptionText.repeat(2);
   reset([mkJob({ key: 'https://jobs.example/9', url: 'https://jobs.example/9', company: 'Meridian Bank', title: 'Pipeline Developer', status: 'reviewed', desc: text.slice(0, -1) }), listing({ listingId: '900000009' })]);
-  const answer = { output: { job: { description: text } } };
+  const answer = { output: { found: true, data: { descriptionText: text } } };
   const f = fake([spec('04'), { status: 'fulfilled', result: JSON.stringify(answer) }]);
   const res = await routed.routeRead({ key: listing().key, profile, fetch: fakeFetch({}), client: f.client });
   assert.deepEqual(res.maybeSame.map((m) => m.company), ['Meridian Bank']);

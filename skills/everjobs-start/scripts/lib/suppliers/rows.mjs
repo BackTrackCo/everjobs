@@ -1,4 +1,5 @@
 import { graph } from '../graph.mjs';
+import { listingUrl } from '../platforms.mjs';
 
 // The paid search tools, called by catalog tool id (a free spec first, then the run). The tool ids, their kinds and their fixed inputs
 // are data in graph.json (`rows.tools`); this file only builds each call's inputs from one search's own fields. A search's fields:
@@ -66,23 +67,29 @@ export const linkedinPosts = {
   mapper: (f) => ({ query: need(f, 'anyapi-linkedin-search-posts'), ...tool('anyapi-linkedin-search-posts').fixed, datePosted: (f.days || 30) <= 1 ? 'last-day' : (f.days || 30) <= 7 ? 'last-week' : 'last-month' }),
 };
 
-// The two LinkedIn job searches of the catalog and the read of one posting by its id. Each block is the whole input mapping of one tool.
-// The answers' field names are in reads.json. The router's row fixes what names a seller, and its tool id names none.
+// The two LinkedIn job searches of the catalog and the read of one posting by its link. Each block is the whole input mapping of one tool.
+// The answers' field names are in reads.json. The tool ids name no seller: the router's row fixes that.
 const listingSearch = (id, mapper) => ({ HOST: null, ANY_HOST: true, KIND: 'job_listings_linkedin', TOOL: id, RECORDED: false, NO_CACHE: true, mapper });
+// The smallest of the tool's posting-age values that covers the look-back; none for a longer one.
+const windowOf = (values, days) => (values.find(([most]) => days <= most) || [])[1] || null;
 
-// Code runs these as the twin of a planned job search (paid.mjs). The first page only: 10 postings and no date filter: reader.mjs drops a row older than the search's look-back.
+// Code runs these as the twin of a planned job search (paid.mjs). The first page only: 10 postings, most with their text.
+const DATE_POSTED = [[1, 'today'], [3, '3days'], [7, 'week'], [31, 'month']];
 export const linkedinSearch = listingSearch('linkedin-job-search', (f) => ({
-  input: { queryParams: { q: need(f, 'linkedin-job-search'), ...(f.location ? { location: f.location } : {}), ...(f.remote === true ? { remote: 'remote' } : {}) } },
+  query: need(f, 'linkedin-job-search'),
+  ...(f.location ? { location: f.location } : {}),
+  ...(windowOf(DATE_POSTED, f.days || 30) ? { date_posted: windowOf(DATE_POSTED, f.days || 30) } : {}),
+  ...(f.remote === true ? { remote_jobs_only: true } : {}),
 }));
 
-// Run once when the first search fails. It has a date filter and pages by a cursor, so it gives its first page.
-const postedLimit = (days) => (days <= 1 ? '24h' : days <= 7 ? 'week' : days <= 31 ? 'month' : null);
+// Run once when the first search fails. It gives no posting text and pages by a cursor, so it gives its first page.
+const POSTED_LIMIT = [[1, '24h'], [7, 'week'], [31, 'month']];
 export const linkedinIndexSearch = listingSearch('linkedin-job-index-search', (f) => ({
   query: need(f, 'linkedin-job-index-search'),
   ...tool('linkedin-job-index-search').fixed,
   ...(f.location ? { location: f.location } : {}),
   ...(f.remote === true ? { workplaceType: 'remote' } : {}),
-  ...(postedLimit(f.days || 30) ? { postedLimit: postedLimit(f.days || 30) } : {}),
+  ...(windowOf(POSTED_LIMIT, f.days || 30) ? { postedLimit: windowOf(POSTED_LIMIT, f.days || 30) } : {}),
 }));
 
 export const linkedinPosting = {
@@ -92,5 +99,6 @@ export const linkedinPosting = {
   TOOL: 'linkedin-job-posting',
   RECORDED: false,
   NO_CACHE: true,
-  mapper: (f) => { if (!f.jobId) throw new Error('the job has no listing id'); return { input: { queryParams: { job_id: String(f.jobId) } } }; },
+  // the tool takes the listing link with its last slash
+  mapper: (f) => { if (!f.jobId) throw new Error('the job has no listing id'); return { url: `${listingUrl(f.jobId)}/` }; },
 };

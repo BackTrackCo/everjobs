@@ -1,34 +1,38 @@
 {
- "status": "COMPLETED",
- "output": {
-  "jobs": [
-   {
-    "job_id": "900000001",
-    "title": "Data Engineer",
-    "company": "Northwind Labs",
-    "location": "Toronto, Ontario, Canada",
-    "posted_at": "2026-11-30",
-    "link": "https://www.linkedin.com/jobs/view/data-engineer-at-northwind-labs-900000001"
-   },
-   {
-    "job_id": "900000002",
-    "title": "Platform Engineer",
-    "company": "Bluefin Works",
-    "location": "Canada (Remote)",
-    "link": "https://www.linkedin.com/jobs/view/900000002"
-   },
-   {
-    "job_id": "900000003",
-    "title": "Data Platform Engineer",
-    "company": "Archway",
-    "location": "Toronto, Ontario, Canada",
-    "posted_at": "2026-08-02",
-    "link": "https://www.linkedin.com/jobs/view/900000003"
-   }
-  ],
-  "pagination": {
-   "has_more": true,
-   "next_page": 2
+ "status": "OK",
+ "data": [
+  {
+   "job_uid": "900000001",
+   "job_title": "Data Engineer",
+   "employer_name": "Northwind Labs",
+   "job_location": "Toronto, Ontario, Canada",
+   "job_posted_at_datetime_utc": "2026-11-30T09:00:00.000Z",
+   "job_description": "We build data pipelines for freight teams. You own ingestion, modelling and on-call.",
+   "job_apply_link": "https://ca.linkedin.com/jobs/view/data-engineer-at-northwind-labs-900000001",
+   "job_employment_type": "Full-time",
+   "job_seniority_level": "Mid-Senior level",
+   "job_industries": [
+    "Software Development"
+   ],
+   "job_applicants_count": 12
+  },
+  {
+   "job_uid": "900000002",
+   "job_title": "Platform Engineer",
+   "employer_name": "Bluefin Works",
+   "job_location": "Canada (Remote)",
+   "job_posted_at_datetime_utc": null,
+   "job_description": null,
+   "job_apply_link": "https://www.linkedin.com/jobs/view/900000002"
+  },
+  {
+   "job_uid": "900000003",
+   "job_title": "Data Platform Engineer",
+   "employer_name": "Archway",
+   "job_location": "Toronto, Ontario, Canada",
+   "job_posted_at_datetime_utc": "2026-08-02T09:00:00.000Z",
+   "job_description": "An older posting.",
+   "job_apply_link": "https://www.linkedin.com/jobs/view/900000003"
   }
- }
+ ]
 }

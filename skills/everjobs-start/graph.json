@@ -245,13 +245,18 @@
       },
       "job_listings_linkedin": {
         "via": "tool_id",
-        "providerUsd": 0.001,
-        "estimateCents": 0.1
+        "providerUsd": 0.003,
+        "estimateCents": 0.3
       },
       "job_listings_linkedin_index": {
         "via": "tool_id",
         "providerUsd": 0.00135,
         "estimateCents": 0.2
+      },
+      "listing_read": {
+        "via": "tool_id",
+        "providerUsd": 0.00224,
+        "estimateCents": 0.3
       },
       "freelance_jobs": {
         "via": "tool_id",
