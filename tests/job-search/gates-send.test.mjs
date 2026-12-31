@@ -310,6 +310,18 @@ test('a silent helper that comes back after a new step says so: the job is not s
   no(h.start('a'), 'stopped');
   assert.equal(h.must('status').stopped[0].kind, 'page_gives_orders');
 });
+test('"it did not go out" is not saved while the form is being sent, so no second click follows', () => {
+  const h = home(); h.ready('a');
+  const s = h.begin('a');
+  assert.equal(h.check('a', s).ok, true);
+  for (const said of [['not_sent'], ['stopped', '--kind', 'bot_check']]) no(h.j('result', s.step, ...said, '--person', 'it did not go out'), 'out', said[0]);
+  assert.equal(h.show('a').step.id, s.step);
+  h.must('result', s.step, 'unknown', '--words', 'the page hung'); // the helper ends: their word counts now
+  h.must('result', s.step, 'not_sent', '--person', 'it did not go out');
+  h.must('ok', 'a', '--again', '--words', 'try again');
+  assert.equal(h.check('a', h.begin('a')).ok, true);
+});
+
 test('G28 a helper that went silent after the ok of the check may have sent: the job is unknown and keeps its place', (t) => {
   // "a day" starts at local midnight, and the send is aged by 21 minutes: the clock is noon, so both fall on one day.
   t.mock.timers.enable({ apis: ['Date'], now: new Date().setHours(12, 0, 0, 0) });

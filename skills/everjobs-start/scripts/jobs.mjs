@@ -527,6 +527,8 @@ const commands = {
       if (said === 'not_sent' && !checked) outcome = 'stopped';
       else if (['sent', 'not_sent'].includes(said) && !words) outcome = 'unknown';
       else if (said === 'stopped' && checked) outcome = o.kind === 'bot_check' && words ? 'not_sent' : 'unknown'; // a check that the helper sees in the way holds the send back
+      // The helper still has the click: recorded as failed, the job could be tried again beside it.
+      if (person && checked && outcome === 'not_sent') throw new Refused('out', 'Not saved: this form is being sent right now, so a second try could send it twice. Tell the person. When J status no longer shows it in `out`, save their word if it still did not go out.');
       end(state, j, { outcome, words, kind: said === 'stopped' ? o.kind : null, by: person ? 'person' : 'skill', now });
       if (o.url && j.stop) j.stop.host = hostOf(o.url);
       shut(j);
