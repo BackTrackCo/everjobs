@@ -1,6 +1,6 @@
 # Search
 
-Goal: enough good jobs for this round, with no search wasted. You plan, finders search, you pick the jobs worth reading, slices judge those. Code stores each job once, counts, and reads the boards. No search runs while an unattended apply batch is open.
+Goal: enough good jobs for this round, with no search wasted. You plan, finders search, you pick what is worth reading, slices judge. Code stores each job once, counts, and reads the boards. No search runs while an unattended apply batch is open.
 
 ## The round
 

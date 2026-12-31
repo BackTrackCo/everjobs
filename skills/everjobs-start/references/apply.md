@@ -31,7 +31,7 @@ A sheet that lacks an answer (`needs_facts`) or a choice between two fields nobo
 
 ## The browser helper
 
-One Agent `model: "haiku"` per application. Give it gate 8's task with the handout as `J apply next` printed it, never fields from an approval card (the sheet can change after the card). Add only what the person said about this form, in their words: it reads [fill.md](fill.md), and it fills and submits in one pass after the yes. It runs its own `J stop` for what it meets before the click.
+One Agent `model: "haiku"` per application. Give it gate 8's task with the handout as `J apply next` printed it, never fields from an approval card (the sheet can change after the card). Add no steps: it reads [fill.md](fill.md), and it fills and submits in one pass after the yes. It runs its own `J stop` for what it meets before the click.
 
 After the click it only reports, except a bot check or a code request, which it records itself (see Stops): record nothing more for that. Judge anything else the page showed, and record it with the `step` of that handout:
 - **It went out:** a clear success state, with or without a receipt number. Run `J ops '[{"op":"transition","key":"<key>","to":"submitted","step":"<step>","confirmation":"<the page's text>"}]'` at once. Say "submitted"; say "confirmed" only on a page or email confirmation. An application recorded as submitted that never passed the last check pauses all sending: say its `say` to the person.

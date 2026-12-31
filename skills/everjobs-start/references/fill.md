@@ -6,7 +6,7 @@ Your task holds one of these. Pass lists on stdin (`-`).
 - **A handout** (`step`, `url`, `hosts`, `fields` and more): do "Fill".
 - **A `prepare_due` item** (a job's `key` and `url`, no `step`): do "First read". The answers come later; they need your list of the form's fields.
 
-What the person said about this form, when your task has it, comes before the handout and the steps below. Leave to them what they want to do themselves.
+What the person said about this form, when your task has it, comes before the handout's `fields`: leave to them what they want to fill themselves.
 
 ## Read the form
 
