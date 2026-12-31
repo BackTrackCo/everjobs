@@ -9,8 +9,8 @@ import { loadOverlay } from './overlay.mjs';
 import { personalIn } from './personal.mjs';
 import { hostsOf } from './suppliers/rows.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
-import { toolCents } from './prices.mjs';
-import { finishSearch, searchOf, startSearch } from './searchstate.mjs';
+import { searchCostCents, toolCents } from './prices.mjs';
+import { finishSearch, lastRoundAt, searchOf, startSearch } from './searchstate.mjs';
 
 // The paid searches of a round, called by catalog tool id through the router. The parent decides which searches run and how many; this
 // file only checks each one (an allowed tool, a query with no personal data), runs the allowed ones one after the other under the
@@ -203,12 +203,20 @@ export async function runPaid({ entries: given, profile, fetch, client = new Rou
     const tool = graph().rows.tools[need.tool].second;
     if (tool) addCall({ ...need.entry, tool }, results[need.index].index, need.twin, true, needs.indexOf(need) + 1);
   };
-  // what is left of the limit for a twin: the planned searches are never held back by it
-  const noRoom = (tool) => limitCents !== null && results.reduce((n, r) => n + (r.paid ? toolCents(r.tool) : 0), 0) + toolCents(tool) > limitCents + 1e-6;
+  // The limit is the round's: the call that names it keeps it, and every later call of the round counts against it, also one that names none.
+  // What is left is for a twin only: the planned searches are never held back by it. A planned search not yet settled counts as spent.
+  const opened = Math.max(lastRoundAt(loadState()) || 0, since);
+  const limit = updateState((st) => {
+    const se = searchOf(st);
+    if (limitCents !== null) se.limit = { cents: limitCents, opened };
+    return se.limit && se.limit.opened === opened ? se.limit.cents : null;
+  });
+  const roundCents = () => searchCostCents(searchOf(loadState()).history.filter((h) => h.kind === 'paid' && (h.paid === true || (h.paid === undefined && !h.twinOf)) && Date.parse(h.at) > opened).map((h) => ({ paid: true, tool: h.input.tool })));
+  const noRoom = (tool) => limit !== null && roundCents() + toolCents(tool) > limit + 1e-6;
   for (const need of needs) {
     const i = need.index;
     if (stopped) { settle(i, { status: 'not_run', reason: 'an earlier search of this file needs the person\'s approval; not sent' }); continue; }
-    if (need.twin && noRoom(need.tool)) { settle(i, { status: 'not_run', reason: `no room left under the spend limit of ${limitCents} cents: not sent` }); continue; }
+    if (need.twin && noRoom(need.tool)) { settle(i, { status: 'not_run', reason: `no room left under the spend limit of ${limit} cents: not sent` }); continue; }
     if (need.twin && twinsDown && !need.second) { settle(i, { status: 'not_run', reason: 'the LinkedIn search before it could not be run: not sent' }); continue; }
     if (paid404.has(need.kind) && !need.second) { settle(i, { status: 'not_run', reason: `${need.kind} already answered 404 in this file; not sent` }); continue; }
     // the mark of a saved answer is kept the moment the answer arrives, before the router process closes

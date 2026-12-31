@@ -83,6 +83,20 @@ test('with no room under the limit the twin is not sent and the record says so, 
   assert.deepEqual((await round([planned()], none, { limitCents: 0 })).map((r) => r.status), ['ok', 'not_run'], 'a planned search is never held back');
 });
 
+test('the limit is the round\'s: a later file of the same round gets no new room for its twin, also when it names no limit', async () => {
+  reset();
+  const limitCents = 2 * J + LICENTS; // both planned searches and one twin
+  const one = fake([...jsearchRun('21'), spec('22'), run('linkedin-jobs.json')]);
+  assert.deepEqual((await round([planned()], one, { limitCents })).map((r) => r.status), ['ok', 'ok']);
+  const two = fake([...jsearchRun('23')]);
+  const res = await round([planned('platform engineer jobs in Toronto')], two, { limitCents: null, now: NOW + 60000 });
+  assert.deepEqual(res.map((r) => [r.tool, r.status]), [[JS, 'ok'], [LI.search, 'not_run']]);
+  assert.match(res[1].reason, /no room left/);
+  store.updateState((s) => { s.search.rounds.push({ at: new Date(NOW + 120000).toISOString() }); });
+  const next = fake([...jsearchRun('24'), spec('25'), run('linkedin-jobs.json')]);
+  assert.deepEqual((await round([planned('analyst jobs in Toronto')], next, { now: NOW + 180000 })).map((r) => r.status), ['ok', 'ok'], 'a closed round leaves no limit behind');
+});
+
 test('a failed twin is answered by the second source, one time, and both calls stay on record', async () => {
   reset();
   const busy = { status: 'failed', reason: 'the provider answered 503', providerError: '{"charged":false}' };
