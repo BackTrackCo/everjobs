@@ -178,6 +178,10 @@ test('fields the person fills themselves: a named form they submit is filled wit
       assert.equal(J('ask', 'facts').json.count, 0, 'they are not asked for what they kept');
       const { questions, openFields } = J('ask', 'approval', '--key', job.key).json;
       assert.deepEqual([questions, openFields], [[], ['Cover letter', 'I have read the policy']], 'no offer to send what cannot be sent');
+      assert.equal(J('submitted', job.key).code, 0, 'they finished it and submitted it');
+      const { sent, filled } = J('report').json;
+      assert.deepEqual([sent.map((x) => [x.key, x.confirmation]), filled], [[[job.key, 'the person said so']], undefined]);
+      assert.equal(store.loadState().applications.filter((a) => a.key === job.key).length, 1, 'the duplicate check knows it');
     } finally { process.env.CLAUDE_PROJECT_DIR = home; }
   }
 });

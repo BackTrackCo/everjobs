@@ -63,16 +63,16 @@ test('fill-only never submits, reaches fill_ready, and "I submitted it" makes th
   assert.deepEqual(n.news.map((x) => [x.waits, x.key]), [['fill', j.key]]);
   s.notified = n.next;
   assert.equal(work.newsFor(s, empty, NOW).news, null, 'one notification');
-  sends.markSubmitted(s, j.key, store.applyOp, NOW);
+  sends.markSubmitted(s, j.key, NOW);
   assert.equal(s.jobs[j.key].status, 'submitted');
   assert.equal(s.jobs[j.key].fillReady, null);
   assert.equal(s.applications.length, 1);
   // Said again (an old board tab, or chat after the board), it is the same answer: no second entry.
-  assert.equal(sends.markSubmitted(s, j.key, store.applyOp), 'already');
+  assert.equal(sends.markSubmitted(s, j.key), 'already');
   assert.equal(s.jobs[j.key].status, 'submitted');
   assert.equal(s.applications.length, 1);
   const never = mkJob({ status: 'prepared', key: 'https://boards.greenhouse.io/acme/jobs/32' });
   s.jobs[never.key] = never;
-  sends.markSubmitted(s, never.key, store.applyOp);
+  sends.markSubmitted(s, never.key);
   assert.deepEqual([s.jobs[never.key].status, s.applications.length], ['submitted', 2], 'they applied to it themselves: it never goes out again');
 });

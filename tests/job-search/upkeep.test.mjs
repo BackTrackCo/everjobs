@@ -328,7 +328,7 @@ test('a job that was in one of the five statuses still counts as applied after u
     assert.equal(ap.jobFailure({ job: twin, state: st, profile, overlay, mode: 'attended', now: Date.now() }), 'applied_to_company_title_within_90_days', `the duplicate check: ${j.company}`);
     assert.equal(approval.maySubmit(st, profile, overlay, j.key, 'h1', true).why, 'already_applied', `the approval check: ${j.company}`);
     assert.equal(fo.alreadyApplied(st, sent), true, `fill-only: ${j.company}`);
-    assert.equal(fo.markSubmitted(st, j.key, store.applyOp), 'already', `fill-only: ${j.company}`);
+    assert.equal(fo.markSubmitted(st, j.key), 'already', `fill-only: ${j.company}`);
     assert.equal(dedupe.markAppliedBefore(sent, { importId: 'imp1' }), false, `an import does not skip it: ${j.company}`);
     assert.equal(sent.status, 'submitted');
     delete st.jobs[twin.key];

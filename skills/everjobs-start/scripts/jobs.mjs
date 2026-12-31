@@ -2012,7 +2012,7 @@ const commands = {
         return { submitted: key, via: 'referral link' };
       }));
     }
-    const r = updateState((s) => markSubmitted(s, key, applyOp));
+    const r = updateState((s) => markSubmitted(s, key));
     if (r === 'sending') return out({ error: 'This application is being sent right now. Look again after the result is in.', why: 'sending' }, 4);
     return out(r === 'already' ? { submitted: key, already: true } : { submitted: key });
   },

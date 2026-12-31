@@ -7,7 +7,7 @@ import { matchField, wholeFields } from './fields.mjs';
 import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { hostOf, systemHostsOf } from './platforms.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
-import { companyTitleKey } from './store.mjs';
+import { bump, companyTitleKey } from './store.mjs';
 import { resumeSourceFor } from './uploads.mjs';
 import { park, unpark } from './work.mjs';
 
@@ -196,24 +196,18 @@ export const alreadyApplied = (state, j) => j.status === 'submitted' || (state.a
 // "I submitted it": the job becomes applied. Said again for a job already applied, it changes nothing and returns 'already'. A job past
 // its last submit check may be going out in Chrome now: nothing is recorded ('sending'), so Chrome's result can still be. When no result
 // ever came (`unknownSend`), the person's word is the result.
-export function markSubmitted(state, key, applyOp, now = Date.now()) {
+export function markSubmitted(state, key, now = Date.now()) {
   const j = state.jobs[key];
   if (j && alreadyApplied(state, j)) return 'already';
   if (j && sendingNow(j)) return 'sending';
   if (!j) throw new Error(`there is no job with the key ${key}`);
   const at = new Date(now).toISOString();
-  Object.assign(j, { inFlight: null, parked: null });
-  if (j.fillReady || j.unknownSend) {
-    applyOp(state, { op: 'transition', key, to: 'submitted', at });
-    j.fillReady = null;
-    markSent(state, j, { by: 'person', now });
-    return;
-  }
-  // Applied is recorded on their word, whatever the job's status was.
-  j.status = 'submitted';
-  j.statusAt = at;
-  j.applied = { source: 'person', via: 'open', at };
+  // Applied is recorded on their word, whatever the job's status was: a filled form they completed in its tab can still have an answer open here.
+  const filled = Boolean(j.fillReady || j.unknownSend);
+  Object.assign(j, { inFlight: null, parked: null, fillReady: null, submitNow: null, status: 'submitted', statusAt: at, applied: { source: 'person', via: filled ? 'filled form' : 'open', at } });
   state.applications.push({ key: j.key, companyKey: companyTitleKey(j), at, source: 'person' });
+  if (filled) markSent(state, j, { by: 'person', now });
+  bump(j);
 }
 
 // ---- the pause --------------------------------------------------------------------------------------------------------------------------
