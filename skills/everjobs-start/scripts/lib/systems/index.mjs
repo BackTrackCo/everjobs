@@ -11,11 +11,10 @@
 //   read(entry, get, helpers) only for a system whose board is more than one JSON read
 //   rowToken(url), ownPage(ep, page) only for a system whose career sites can be on an employer's own host
 // A file here imports only ../systemkit.mjs: what it needs of boards.mjs comes in `helpers`. SYSTEMS is in the order of the names.
-import fs from 'node:fs';
+import sites from './sites.mjs';
+import teamtailor from './teamtailor.mjs';
 
-const files = fs.readdirSync(new URL('.', import.meta.url)).filter((f) => f.endsWith('.mjs') && f !== 'index.mjs').sort();
-const found = await Promise.all(files.map(async (f) => (await import(new URL(f, import.meta.url))).default));
-export const SYSTEMS = found.flat().sort((a, b) => a.name.localeCompare(b.name));
+export const SYSTEMS = [...sites, teamtailor].sort((a, b) => a.name.localeCompare(b.name));
 export const SYSTEM_NAMES = SYSTEMS.map((s) => s.name);
 export const systemOf = (name) => SYSTEMS.find((s) => s.name === name) || null;
 

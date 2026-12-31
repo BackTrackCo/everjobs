@@ -201,6 +201,13 @@ export async function loadLists({ fetch, now = Date.now() }) {
   return { lists: Object.fromEntries(hostNames().map((h) => [h, (saved[h] || {}).rows || []])), notes };
 }
 
+// File reads that failed for one reason, with a copy of one age, as one group: they are told once.
+export function byReason(failed) {
+  const groups = new Map();
+  for (const f of failed) { const k = `${f.reason}|${f.copy}`; groups.set(k, [...(groups.get(k) || []), f]); }
+  return [...groups.values()];
+}
+
 // Returns {rows: {host: [row]}, notes, bytes}. With no ZSTD in this Node no request is made for the files. A host with no file and
 // no copy has no rows, and the note says so.
 export async function loadIndexes({ fetch, now = Date.now(), read = readJobIndex, zstd = hasZstd() }) {
@@ -231,9 +238,7 @@ export async function loadIndexes({ fetch, now = Date.now(), read = readJobIndex
   }
   if (dirty) writeJsonAtomic(statusFile(), status);
   // Hosts that failed for the same reason are told once ("the ashby and lever job files (no ZSTD), no copy").
-  const groups = new Map();
-  for (const f of failed) { const k = `${f.reason}|${f.copy}`; groups.set(k, [...(groups.get(k) || []), f]); }
-  for (const g of groups.values()) notes.push(`the ${g.map((x) => x.host).join(' and ')} job file${g.length > 1 ? 's' : ''} (${g[0].reason})${copyNote(g[0].copy, ', no copy')}`);
+  for (const g of byReason(failed)) notes.push(`the ${g.map((x) => x.host).join(' and ')} job file${g.length > 1 ? 's' : ''} (${g[0].reason})${copyNote(g[0].copy, ', no copy')}`);
   return { rows, notes, bytes };
 }
 

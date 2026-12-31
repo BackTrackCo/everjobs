@@ -3,7 +3,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { graph } from './graph.mjs';
 import { parseBoardUrl, payOf, payText, splitPlace, strip } from './boards.mjs';
-import { boardFinder, countryNames, loadLists, pool, titleHas, wordsKey, parseWords, RETRY_AFTER_MS } from './boardsearch.mjs';
+import { boardFinder, byReason, countryNames, loadLists, pool, titleHas, wordsKey, parseWords, RETRY_AFTER_MS } from './boardsearch.mjs';
 import { FILE_WARNINGS, fileImproves, mergeJobs, normalizeUrl } from './dedupe.mjs';
 import { effectiveProfile } from './overlay.mjs';
 import { INDEX_HOSTS, LIGHT_COLUMNS, NO_ZSTD, hasZstd, openJobFile, readManifest } from './jobindex.mjs';
@@ -182,9 +182,7 @@ async function freshCopy(host, version, { fetch, now, stats, failures, failed })
 
 // One line for each reason, with the systems it hit.
 function failureNotes(failures) {
-  const groups = new Map();
-  for (const f of failures) { const k = `${f.reason}|${f.copy}`; groups.set(k, [...(groups.get(k) || []), f]); }
-  return [...groups.values()].map((g) => {
+  return byReason(failures).map((g) => {
     const names = g.map((f) => f.host);
     const which = names.length > 5 ? `${names.slice(0, 5).join(', ')} and ${names.length - 5} more` : names.join(', ');
     return `the daily file of ${which} (${g[0].reason})${g[0].copy ? `, using the copy of ${g[0].copy}` : ', not searched'}`;
