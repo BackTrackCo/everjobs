@@ -207,12 +207,12 @@ function failureNotes(failures) {
 
 // ---- storing ---------------------------------------------------------------------------------------------------------------------
 const placeOf = (location) => { const p = splitPlace(location); return { ...p, place: `${p.city}|${p.region}` }; };
-// What the state already has: its links, and the company, title and place of its jobs that are not closed. A job that a file row can still
-// improve (`fileImproves`) blocks no row of its place, and on its links only a row under another company or title (`open`).
+// What the state already has: its links and posting ids. A job that a file row can still improve (`fileImproves`) blocks on its links only
+// a row under another company or title (`open`). No company, title and place blocks a row: a row with its own link is its own job, and
+// the review says which ones are the same (`maybeSame`).
 function storedJobs(state) {
   const links = new Set();
   const open = new Map();
-  const here = new Set();
   const ids = new Set(); // hiring system and posting id: a live read and a file can give one posting two links
   for (const j of Object.values(state.jobs || {})) {
     if (j.sourceId && j.ats) ids.add(`${j.ats} ${j.sourceId}`.toLowerCase());
@@ -220,27 +220,19 @@ function storedJobs(state) {
     for (const u of [String(j.key).split('#')[0], j.url, j.employerPosting && j.employerPosting.url, ...(j.alsoAt || []), ...(j.applyLinks || [])]) {
       if (u) improves ? open.set(normalizeUrl(u), companyTitleKey(j)) : links.add(normalizeUrl(u));
     }
-    if (j.status !== 'closed' && !improves) here.add(`${companyTitleKey(j)}|${j.place}`);
   }
-  return { links, open, here, ids };
+  return { links, open, ids };
 }
 
-// The job record of a row. `others` are the rows of the same company, title and place: their links and place texts join the job's.
-function jobOf(row, others = []) {
+// The job record of a row.
+function jobOf(row) {
   const { city, region, place } = placeOf(row.location);
-  const places = [...new Set([row.location, ...others.map((r) => r.location)].filter(Boolean))];
   return {
-    url: row.url, title: row.title, company: row.company, city, region, place, rawLocation: places.join(' | '), country: row.country,
+    url: row.url, title: row.title, company: row.company, city, region, place, rawLocation: row.location, country: row.country,
     remote: row.remote === true || /remote/i.test(row.location), posted: row.posted, type: '', salary: null, desc: '',
-    applyLinks: [row.url], alsoAt: others.map((r) => normalizeUrl(r.url)),
+    applyLinks: [row.url], alsoAt: [],
     ats: null, board: null, via: 'files', employerPosting: null, openConfirmed: false,
   };
-}
-
-// The best placed of the rows of one company and title: a place word, then a listed country, then remote, then the newest.
-function rank(w) {
-  const score = (r) => [w.place.some((p) => r.location.toLowerCase().includes(p)), (w.country || []).includes(r.country), r.remote === true || /remote/i.test(r.location), Date.parse(r.posted) || 0].map(Number);
-  return (a, b) => { const x = score(a); const y = score(b); const i = x.findIndex((v, k) => v !== y[k]); return i < 0 ? 0 : y[i] - x[i]; };
 }
 
 // Rows already decided for one box and one version of a file are not read again, so a second sweep of the day costs no request.
@@ -294,7 +286,7 @@ export async function runFileSweep({ words, state, profile, overlay, fetch, now 
   const decided = (row) => versionOf(row.host).rows.push(row.n);
   const stored = storedJobs(state);
   const eff = effectiveProfile(profile, overlay);
-  const byJob = new Map(); // the rows of one company, title and place
+  const fresh = []; // the rows that are new jobs
   // for the systems with a live reader: the lists, as the board read selects its boards from them
   const { lists } = [...selected.keys()].some((h) => INDEX_HOSTS.includes(h)) ? await loadLists({ fetch, now }) : {};
   Object.assign(out, { added: 0, alreadyStored: 0, doubles: 0, textNotMatched: 0 });
@@ -326,11 +318,10 @@ export async function runFileSweep({ words, state, profile, overlay, fetch, now 
         const posting = parseBoardUrl(url);
         const link = normalizeUrl(url);
         const name = row.company ? companyTitleKey(row) : link;
-        const at = `${name}|${placeOf(row.location).place}`;
-        if (stored.links.has(link) || stored.ids.has(`${posting?.ats} ${posting?.jobId}`.toLowerCase()) || (stored.open.has(link) && stored.open.get(link) !== name) || stored.here.has(at)) { out.alreadyStored++; decided(r); continue; }
+        if (stored.links.has(link) || stored.ids.has(`${posting?.ats} ${posting?.jobId}`.toLowerCase()) || (stored.open.has(link) && stored.open.get(link) !== name)) { out.alreadyStored++; decided(r); continue; }
         // a job that the person's rules drop needs no text, the next sweep judges it again, when the rule may be gone
         if (screenJob(jobOf(row), eff, overlay, now, { source: 'watched' }).drop.length) continue;
-        byJob.set(at, [...(byJob.get(at) || []), row]);
+        fresh.push({ ...row, order: `${name}|${placeOf(row.location).place}` });
       }
     } catch (e) {
       failures.push({ host, reason: e.message, copy: null });
@@ -339,35 +330,32 @@ export async function runFileSweep({ words, state, profile, overlay, fetch, now 
     }
   });
 
-  // one job for each company, title and place, the best of its rows, then step 3: its posting text
+  // one job for each link and title, then step 3: its posting text
   const winners = new Map();
-  const order = rank(w);
   const taken = new Set(); // link and title: the same posting under two spellings of the employer's name
-  for (const [, rows] of [...byJob].sort(([a], [b]) => a.localeCompare(b))) {
-    const [best, ...others] = rows.sort((a, b) => order(a, b) || a.url.localeCompare(b.url));
-    out.doubles += others.length;
-    const same = `${normalizeUrl(best.url)}|${best.title.trim().toLowerCase()}`;
-    if (taken.has(same)) { out.doubles++; for (const row of [best, ...others]) decided(row); continue; }
+  for (const row of fresh.sort((a, b) => a.order.localeCompare(b.order) || a.url.localeCompare(b.url))) {
+    const same = `${normalizeUrl(row.url)}|${row.title.trim().toLowerCase()}`;
+    if (taken.has(same)) { out.doubles++; decided(row); continue; }
     taken.add(same);
-    winners.set(best.host, [...(winners.get(best.host) || []), { best, others }]);
+    winners.set(row.host, [...(winners.get(row.host) || []), row]);
   }
   await pool([...winners.keys()].sort(), FILES_AT_ONCE, async (host) => {
-    const list = winners.get(host).sort((a, b) => a.best.n - b.best.n);
+    const list = winners.get(host).sort((a, b) => a.n - b.n);
     let file;
     try {
       file = await openJobFile(host, { fetch, keep: pagesDir() });
       if (file.etag !== selected.get(host).etag) throw new Error('the file changed during the read');
-      const texts = await file.readRows(list.map((x) => x.best.n), ['description', ...PAY_COLUMNS]);
+      const texts = await file.readRows(list.map((x) => x.n), ['description', ...PAY_COLUMNS]);
       const jobs = [];
-      for (const { best, others } of list) {
-        const desc = strip(texts.get(best.n).description);
+      for (const row of list) {
+        const desc = strip(texts.get(row.n).description);
         if (w.text.length && !w.text.some((t) => desc.toLowerCase().includes(t))) { out.textNotMatched++; continue; }
-        const job = { ...jobOf(best, others), desc, salary: payOf(desc) || filePay(texts.get(best.n)) };
+        const job = { ...jobOf(row), desc, salary: payOf(desc) || filePay(texts.get(row.n)) };
         job.warnings = [...new Set([FILE_WARNINGS[0], ...(desc.length < SHORT_TEXT ? [FILE_WARNINGS[1]] : []), ...screenJob(job, eff, overlay, now, { source: 'watched' }).warnings])];
         jobs.push(job);
       }
       out.added += jobs.length ? store(jobs).length : 0;
-      for (const { best, others } of list) for (const row of [best, ...others]) decided(row);
+      for (const row of list) decided(row);
     } catch (e) {
       failures.push({ host, reason: e.message, copy: null });
     } finally {

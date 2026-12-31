@@ -234,8 +234,11 @@ export function mergeJobs(state, swept, nowIso) {
     }
     // The same posting found again under another link: a job whose employer posting is this link, or the same company, title and
     // place already live. A different opening on the same board (another job id) and a repost after a close are separate jobs.
+    // A daily file row with its own link is its own job (`maybeSame` names the likeness to the review): by company, title and place it
+    // joins only a listing on a site that is never opened, which it gives the employer's link.
     // A marketplace project is its own link: two projects with the same title and the same client label are two jobs.
-    const twin = j.marketplace ? null : Object.values(state.jobs).find((x) => !x.marketplace && ((x.employerPosting && normalizeUrl(x.employerPosting.url) === key) || (companyTitleKey(x) === companyTitleKey(j) && x.place === j.place && x.status !== 'closed' && !(x.sourceId && j.sourceId && x.sourceId !== j.sourceId) && !(x.board && j.board && x.board === j.board && x.sourceId !== j.sourceId))));
+    const listing = (x) => fileImproves(x) && !x.employerPosting && isNeverAutomated(x.url);
+    const twin = j.marketplace ? null : Object.values(state.jobs).find((x) => !x.marketplace && ((x.employerPosting && normalizeUrl(x.employerPosting.url) === key) || ((j.via !== 'files' || listing(x)) && companyTitleKey(x) === companyTitleKey(j) && x.place === j.place && x.status !== 'closed' && !(x.sourceId && j.sourceId && x.sourceId !== j.sourceId) && !(x.board && j.board && x.board === j.board && x.sourceId !== j.sourceId))));
     if (twin) {
       twin.alsoAt = [...new Set([...(twin.alsoAt || []), key])];
       if (j.foundBy && twin.foundBy && j.foundBy !== twin.foundBy) twin.alsoFoundBy = [...new Set([...(twin.alsoFoundBy || []), j.foundBy])];

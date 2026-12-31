@@ -139,8 +139,9 @@ test('the sweep stores the selected postings, marked as not confirmed open', asy
   const r = await sweep(world(), state);
   const jobs = byCompany(state);
   assert.deepEqual(Object.keys(jobs).sort(), ['Alpha', 'Beta', 'Delta', 'Eps', 'Eta', 'Zeta']);
-  assert.equal(jobs.Zeta.via, undefined, 'the board job stays: its company and title in the same place are not stored twice');
-  assert.deepEqual({ rows: r.rows, added: r.added, alreadyStored: r.alreadyStored, doubles: r.doubles }, { rows: 8, added: 6, alreadyStored: 1, doubles: 0 });
+  // the file's Zeta has its own link: it is a second job beside the board's, and the review list names the board's
+  assert.equal(maybeSame(state, jobs.Zeta).maybeSame[0].company, 'Zeta');
+  assert.deepEqual({ rows: r.rows, added: r.added, alreadyStored: r.alreadyStored, doubles: r.doubles }, { rows: 8, added: 7, alreadyStored: 0, doubles: 0 });
   // Alpha's two rows are in two places, so they are two jobs
   const a = state.jobs['https://alpha.wd1.myworkdayjobs.com/careers/job/1'];
   assert.deepEqual([a.rawLocation, a.alsoAt, state.jobs['https://alpha.jobs.personio.com/job/7'].rawLocation], ['Austin, TX', [], 'Remote - US']);
@@ -337,11 +338,11 @@ test('the same title in three cities is three jobs, and turning one down hides o
   const jobs = () => stored(JSON.parse(fs.readFileSync(path.join(own, '.tenjin-skills', 'job-search', 'state.json'), 'utf8')));
   fs.writeFileSync(words, JSON.stringify(CITIES));
   const first = run('boards', 'sweep', '--words', words).files;
-  assert.deepEqual([first.rows, first.added, first.doubles], [4, 3, 1], 'two rows of one city are one job');
+  assert.deepEqual([first.rows, first.added, first.doubles], [4, 4, 0], 'two rows of one city with two links are two jobs');
   run('ops', JSON.stringify([{ op: 'transition', key: JOB(1), to: 'skipped', reason: 'not Austin' }]));
   fs.writeFileSync(words, JSON.stringify({ ...CITIES, title: ['manager'] })); // other words, so the rows are judged again
   assert.equal(run('boards', 'sweep', '--words', words).files.added, 0);
-  assert.deepEqual(jobs(), [[JOB(1), 'Austin', 'skipped'], [JOB(2), 'Boston', 'new'], [JOB(3), 'Denver', 'new']]);
+  assert.deepEqual(jobs(), [[JOB(1), 'Austin', 'skipped'], [JOB(2), 'Boston', 'new'], [JOB(3), 'Denver', 'new'], [JOB(5), 'Austin', 'new']]);
 });
 
 test('a job turned down in one city does not hide an opening that a later sweep finds in another', async () => {
@@ -351,22 +352,18 @@ test('a job turned down in one city does not hide an opening that a later sweep 
   state.jobs[JOB(1)].status = 'skipped';
   const r = await sweep(cities(), state, { words: CITIES, now: NOW + HOUR });
   assert.equal(r.added, 2);
-  assert.deepEqual(stored(state), [[JOB(1), 'Austin', 'skipped'], [JOB(2), 'Boston', 'new'], [JOB(3), 'Denver', 'new']]);
+  assert.deepEqual(stored(state), [[JOB(1), 'Austin', 'skipped'], [JOB(2), 'Boston', 'new'], [JOB(3), 'Denver', 'new'], [JOB(5), 'Austin', 'new']]);
 });
 
-test('a closed job that the daily file lists again at a new link is stored as new', async () => {
+test('a turned-down job that the daily file lists at a new link is stored as new, and the review list names the old one', async () => {
   reset();
   const state = { jobs: {} };
   const box = { ...CITIES, place: ['austin'] };
-  await sweep(cities(), state, { words: box });
-  const again = () => world({ versions: { reposted: 'r1' } });
-  // a day later, when the list of systems is asked for again
-  const open = await sweep(again(), state, { words: box, now: NOW + 25 * HOUR });
-  assert.deepEqual([open.rows, open.added, open.alreadyStored], [1, 0, 1], 'the job is open: the new link is the same job');
-  state.jobs[JOB(1)].status = 'closed';
-  const r = await sweep(again(), state, { words: { ...box, title: ['manager'] }, now: NOW + 26 * HOUR });
-  assert.equal(r.added, 1);
-  assert.deepEqual(stored(state), [[JOB(1), 'Austin', 'closed'], [JOB(4), 'Austin', 'new']]);
+  await sweep(world({ versions: { reposted: 'r1' } }), state, { words: box });
+  state.jobs[JOB(4)].status = 'skipped';
+  const r = await sweep(cities(), state, { words: box, now: NOW + 25 * HOUR });
+  assert.equal(r.added, 2);
+  assert.deepEqual(maybeSame(state, state.jobs[JOB(1)]).maybeSame.map((m) => m.status), ['skipped']);
 });
 
 test("the daily file's whole text and the employer's link win over a short web result", async () => {
@@ -379,7 +376,9 @@ test("the daily file's whole text and the employer's link win over a short web r
     was.status = status;
     was.reviewedHash = was.hash;
     await sweep(cities(), state, { words: { ...CITIES, place: ['austin'] } });
-    assert.equal(Object.keys(state.jobs).length, 1);
+    // the second Austin row is its own job: a listing that is still open takes one row's link and text, and a job that is turned
+    // down takes none
+    assert.equal(Object.keys(state.jobs).length, status === 'new' ? 2 : 3);
     return Object.values(state.jobs)[0];
   };
   const linkedin = 'https://www.linkedin.com/jobs/view/1';
