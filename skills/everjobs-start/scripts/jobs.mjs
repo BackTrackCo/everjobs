@@ -49,6 +49,8 @@ import * as qs from './lib/questions.mjs';
 import { frequencyOf, intervalWords, parseInterval, periodStart } from './lib/schedule.mjs';
 import { ingest, joinLeads, leadKey } from './lib/ingest.mjs';
 import { addAndStore, boardsOf, persistBox, readBoardFacts, runBoxSweep } from './lib/boardsearch.mjs';
+import { runFileSweep } from './lib/filejobs.mjs';
+import { mergeJobs, maybeSame } from './lib/dedupe.mjs';
 import { candidateEvents, clearEventPages, confirmedEvents, dedupeEvents, eventsDue, eventsRouteDue, filterEvents, matchTargets, pendingEventPages, planTargets, runEvents, saveEvents, windowDays } from './lib/events.mjs';
 import { MESSAGE_MAX, bestJobAt, delayDays, followUpQuestion, mayBeRecordOf, messageOf, referralEntry, referralKey, referralListAnswered, referralListOf, referralNote, referralWaiting } from './lib/referral.mjs';
 import { openCount, openForms, referralCards } from './lib/facts.mjs';
@@ -861,7 +863,7 @@ const commands = {
     // rev: the version of the text and the wants written; the rank sends it back, so the review counts for what it read
     // a posting past READ_POST_MAX is read on its first READ_POST_MAX characters and says so; the state keeps all of it
     const st2 = loadState();
-    const jobs = keys.map((k) => { const v = reviewView(st2.jobs[k]); return { ...v, text: wrapText(v.text.slice(0, READ_POST_MAX)), ...(v.text.length > READ_POST_MAX ? { textCutAt: READ_POST_MAX, textChars: v.text.length } : {}), rev: readRev(st2.jobs[k].hash, wv) }; });
+    const jobs = keys.map((k) => { const v = reviewView(st2.jobs[k]); return { ...v, ...maybeSame(st2, st2.jobs[k]), text: wrapText(v.text.slice(0, READ_POST_MAX)), ...(v.text.length > READ_POST_MAX ? { textCutAt: READ_POST_MAX, textChars: v.text.length } : {}), rev: readRev(st2.jobs[k].hash, wv) }; });
     const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'job-search-review-')), 'review.json');
     const body = JSON.stringify({ read: REVIEW_READ, ...head, jobs }, null, 2);
     fs.writeFileSync(file, body);
@@ -2610,6 +2612,15 @@ const commands = {
       let added = 0;
       const wordsObj = readJsonArg(flags.words);
       const prof = readProfile();
+      // The second part of the sweep: the daily file postings that no live board read gives (filejobs.mjs). A failure there is a
+      // note, never the end of the sweep.
+      const files = async (opts) => {
+        try {
+          return await runFileSweep({ words: wordsObj, state: loadState(), profile: prof, overlay: loadOverlay(), fetch, onSystems: (n) => process.stderr.write(`boards sweep: the daily files of ${n} hiring systems\n`), ...opts });
+        } catch (e) {
+          return { notes: [`the daily files could not be searched: ${e.message}`] };
+        }
+      };
       // `--only <file>`: the boards of the named companies, and no others (the same file shape as `boards add`).
       let only = null;
       let onlyNames = null;
@@ -2634,11 +2645,23 @@ const commands = {
       const p = await runBoxSweep({ state: loadState(), profile: prof, overlay: loadOverlay(), words: wordsObj, fetch, only, pastLimit: flags['past-limit'] === true, skipReadSince: only ? null : periodStart(Date.now(), frequencyOf(prof)), onSelected: (e) => process.stderr.write(`boards sweep: ${e.boards} boards selected, about ${e.minutes[0]} to ${e.minutes[1]} minutes of reads\n`), onBatch: (part) => { const id = idOf(); added += updateState((st) => persistBox(st, { ...part, foundBy: id })).length; } });
       if (p.stopped) return out({ stopped: p.stopped, selected: p.estimate.boards, estimateMinutes: p.estimate.minutes, read: 0, ...(p.line ? { line: p.line } : {}) }, 4);
       if (sid) updateState((st) => finishSearch(st, sid, { found: p.jobs.length, new: added, boardsRead: p.boardsRead, selected: p.estimate.boards, unread: p.unread.length, skipped: p.skipped || 0 }));
+      // live boards first, then the files, so a posting that a board gave is never stored from a file
+      let fileResult = null;
+      if (!only) {
+        let fid = null;
+        const fileId = () => (fid ||= updateState((st) => startSearch(st, { kind: 'files', input: { words: wordsObj } })));
+        fileResult = await files({ store: (jobs) => { const id = fileId(); return updateState((st) => mergeJobs(st, jobs.map((j) => ({ ...j, foundBy: id })), new Date().toISOString())); } });
+        if (fileResult.systems) {
+          const id = fileId(); // before the lock below: with no new job it starts the search here, under a lock of its own
+          updateState((st) => finishSearch(st, id, { found: fileResult.added + fileResult.alreadyStored, new: fileResult.added }));
+        }
+        fileResult = { ...(fid ? { search: fid } : {}), ...fileResult };
+      }
       const SHOW_UNREAD = 5;
       return out({
         ...(sid ? { search: sid } : {}), ...(only ? { onlyBoards: only.length, noBoard } : {}), selected: p.estimate.boards, skipped: p.skipped || 0, estimateMinutes: p.estimate.minutes, read: p.boardsRead, asked: p.boardsAsked, rowsInFile: p.fileRowsMatched, unmappedRows: p.unmappedRows, kept: p.jobs.length, added, seconds: Math.round((Date.now() - t0) / 100) / 10,
         ...(p.line ? { line: p.line } : {}), boards: p.counts, boardsWithNoMatch: p.noMatch,
-        unread: { count: p.unread.length, first: p.unread.slice(0, SHOW_UNREAD) }, dropped: p.droppedTotal,
+        unread: { count: p.unread.length, first: p.unread.slice(0, SHOW_UNREAD) }, dropped: p.droppedTotal, ...(fileResult ? { files: fileResult } : {}),
       });
     }
     return out({ error: USAGE.boards }, 2);

@@ -20,24 +20,24 @@ When the person is there, say one line per wave.
 
 - Put all the useful finders in the first wave, up to `harness.subagentsAtOnce` (a limit for all running helpers together, not a target). A wave takes as long as its slowest finder.
 - In a new period, first repeat what found good jobs (`J search input <id>` prints the whole search), then try new ones. In the same period a repeat finds nothing: change titles, companies or words. Never resend a search whose status is `held`.
-- **Company boards** are free. `--only <file>` narrows a sweep to a list of companies you name. A sweep of more than 13,000 boards needs `--past-limit`: narrow the words first.
+- **Company boards** are free. The sweep also takes jobs from a public daily list of other career sites. `--only <file>` narrows a sweep to a list of companies you name. A sweep of more than 13,000 boards needs `--past-limit`: narrow the words first.
 - **Hacker News and Y Combinator** are free. Run each again while its `remaining` is above 0. They are off with `hn` or `yc` false.
-- **Paid searches** reach jobs that are not on Greenhouse, Lever or Ashby. The LinkedIn post search is worth it for startups, the X post search for startups and freelance. When a finder reports `needs_approval`, tell the person and start no other paid search until they answer.
+- **Paid searches** reach jobs that the free reads do not. The LinkedIn post search is worth it for startups, the X post search for startups and freelance. Beside each `openwebninja-jsearch` search, plan a `linkedin-job-search` search for the same role: it is one more search and takes no other search's place. The pair costs you none of the others: a role's search in their city and its remote search bring different jobs, and the web searches bring others again. When a finder reports `needs_approval`, tell the person and start no other paid search until they answer.
 
 ### What you write for a finder
 
-Give a finder one or two lines: what to run, and the path of the file you wrote. A limit from the person that every helper must follow goes in `args.rules`.
+Give a finder one or two lines: what to run, and the path of the file you wrote. A limit from the person that every helper must follow goes in `args.rules`. One finder can also read unemployment.center, a free job search site: name it in its task.
 
-- **Words for a sweep:** `{"title": [...], "place": [...], "remote": true, "text": [...]}`. `title` is required. It matches substrings across spaces and hyphens, so `backend` finds "Back-End" and `sre` also finds "Sales Representative". Code keeps only jobs whose title contains one of these entries as a whole, before anyone reads the rest. With `place`, a job stays when its place has one of the words, or when it is remote and `remote` is true. With only `remote: true`, remote jobs stay. `text` must be in the posting. The index behind a sweep may miss a second location of a job.
+- **Words for a sweep:** `{"title": [...], "place": [...], "remote": true, "country": ["US"], "text": [...]}`. `title` is required. It matches substrings across spaces and hyphens, so `backend` finds "Back-End" and `sre` also finds "Sales Representative". Code keeps only jobs whose title contains one of these entries as a whole, before anyone reads the rest. With `place`, a job stays when its place has one of the words, or when it is remote and `remote` is true. With only `remote: true`, remote jobs stay. `text` must be in the posting. The index behind a sweep may miss a second location of a job. `country` (two letters, `GB`) adds jobs that name only the country. In the daily list it also drops remote jobs tied to another one. For remote work, also add their regions to `place` ("north america", "americas", "emea").
 - **Companies:** a list of names, or `{"name", "board"}`.
-- **Paid searches:** `[{"tool": "<id from paid.tools>", "input": {"query": "...", "host": "boards", "remote": true, "country": "us", "days": 7}}]`. `host` (a host, a list or `"boards"`) is for `exa-search`, `country` (two letters) for `openwebninja-jsearch`, and `anyapi-upwork-jobs` takes only `query`. Keep queries short: a long JSearch query comes back empty and still costs. A query never names the person: no name, email, phone or handle.
+- **Paid searches:** `[{"tool": "<id from paid.tools>", "input": {"query": "...", "host": "boards", "remote": true, "country": "us", "days": 7}}]`. `host` (a host, a list or `"boards"`) is for `exa-search`, `country` (two letters) for `openwebninja-jsearch`, `location` (one place name) for `linkedin-job-search`, and `anyapi-upwork-jobs` takes only `query`. Keep queries short: a long JSearch query comes back empty and still costs. A query never names the person: no name, email, phone or handle.
 
 ### Freelance and contract (`person.freelance` is `also` or `only`)
 
 One finder runs `J freelance read`, which covers We Work Remotely and Himalayas, so never pay to search those. With `only`, skip board sweeps and searches for permanent roles.
 
 - **JSearch:** keep the role and contract terms short; the place goes in `"jobs in <city>"`, `remote` or `country`.
-- **Exa:** name the hosts that hold open contract work in their field, or no host for smaller sites. Leave out the three board hosts, Reddit and `upwork.com`.
+- **Exa:** name the hosts that hold open contract work in their field, or no host for smaller sites. Leave out the hosts that the sweep reads, Reddit and `upwork.com`.
 - **Upwork:** the cost estimate assumes one or two searches per round. Search by skill.
 - **X:** keep to one or two searches per round.
 

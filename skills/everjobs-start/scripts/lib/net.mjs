@@ -1,5 +1,6 @@
 import dns from 'node:dns';
 import { graph } from './graph.mjs';
+import { SYSTEMS } from './systems/index.mjs';
 // The only network door for the scripts. Hosts outside this list are refused.
 export const ALLOWED_HOSTS = [
   'boards-api.greenhouse.io',
@@ -11,7 +12,8 @@ export const ALLOWED_HOSTS = [
   'hacker-news.firebaseio.com', // the official Hacker News API, never news.ycombinator.com
   'hn.algolia.com', // HN Search API by Algolia, the official search for the hiring thread
   'raw.githubusercontent.com', // the board lists of kalil0321/ats-scrapers (public CSV files)
-  'storage.stapply.ai', // the public daily job files of Stapply: read by range, only the index columns
+  'storage.stapply.ai', // the public daily job files of Stapply and their list: read by range (jobindex.mjs)
+  ...SYSTEMS.flatMap((s) => s.hosts || []), // one host for all companies of a system: lib/systems/
 ];
 
 // The never-automated hosts (job platforms, Y Combinator sites, X) are refused by name before the allow list is read: the
@@ -127,7 +129,10 @@ export function assertAllowed(url, { allowUrl = null, yc = false, events = false
     if (u.href !== new URL(allowUrl).href) throw new Error('that URL is not the one allowed');
     return;
   }
-  if (rawHost !== host || !ALLOWED_HOSTS.includes(host)) throw new Error(`host not allowed: ${rawHost}`);
+  if (rawHost !== host) throw new Error(`host not allowed: ${rawHost}`);
+  // A system with a subdomain for each company is allowed by its own rule: its domain, a strict company label, HTTPS and the one path
+  // of its public job list.
+  if (!ALLOWED_HOSTS.includes(host) && !SYSTEMS.some((s) => s.allows(u))) throw new Error(`host not allowed: ${rawHost}`);
 }
 
 export async function guardedFetch(url, opts = {}, fetchImpl = globalThis.fetch, { allowUrl = null, lookup, yc = false, events = false, freelance = false } = {}) {
@@ -142,6 +147,11 @@ export async function guardedFetch(url, opts = {}, fetchImpl = globalThis.fetch,
     return fetchImpl(url, { method: 'GET', redirect: 'manual', credentials: 'omit', signal: AbortSignal.timeout(30_000), headers: { 'user-agent': 'tenjin-skills-job-search', accept: 'text/html' } });
   }
   if (allowUrl) await assertPublicName(new URL(url).hostname, lookup); // before every hop, redirects included
+  // A board read of a system in lib/systems/ is logged out by construction, and no option of the caller changes that: a GET, no cookie,
+  // no redirect followed (a company's own domain is not opened).
+  if (SYSTEMS.some((s) => s.allows(new URL(url)))) {
+    return fetchImpl(url, { method: 'GET', redirect: 'manual', credentials: 'omit', signal: AbortSignal.timeout(30_000), headers: { 'user-agent': 'everjobs-job-search', accept: opts.headers?.accept || 'application/json' } });
+  }
   // The fixed hosts answer in place: a redirect is never followed (the hop would go unchecked), and a request has a time limit.
   const res = await fetchImpl(url, {
     redirect: 'manual',

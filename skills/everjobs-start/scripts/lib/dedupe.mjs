@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { bump, companyTitleKey, normLabel, reopen } from './store.mjs';
-import { parseBoardUrl } from './boards.mjs';
+import { ALL_SYSTEMS, parseBoardUrl } from './boards.mjs';
+import { isNeverAutomated } from './platforms.mjs';
 
 // gh_jid is kept: on an employer's own page it names the job.
 const TRACKING = /^(utm_.*|gh_src|lever-source|lever-origin|ref|source|src|gclid|fbclid|mc_.*)$/i;
@@ -24,6 +25,44 @@ export function sharedLink(state, base) {
   for (const a of state.applications || []) if (a.source === 'import' && baseOf(a.key) === base && a.companyKey) imports.add(a.companyKey);
   return jobs.size > 1 || imports.size > 1;
 }
+// The jobs that could be this one, for the model that judges it: this only lists, it never merges, drops or blocks. Listed are saved jobs
+// stored before it (so two copies never list each other) and past applications with the same title, a company name with the same first
+// word, or the same opening text. The strongest likeness comes first: there a near title (one holds the other) counts beside the name.
+const OPENING = 500;
+const SAME_SHOWN = 6;
+const first = (company) => normLabel(company).split(' ')[0];
+const opening = (desc) => { const t = String(desc || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); return t.length < 200 ? null : t.slice(0, OPENING); };
+const near = (a, b) => Boolean(a && b) && (` ${a} `.includes(` ${b} `) || ` ${b} `.includes(` ${a} `));
+export function maybeSame(state, job) {
+  const title = normLabel(job.title);
+  const name = first(job.company);
+  const text = opening(job.desc);
+  const found = [];
+  const add = (other, desc, applied, entry) => {
+    const sameText = Boolean(text) && opening(desc) === text;
+    const sameName = Boolean(name) && first(other.company) === name;
+    const theirs = normLabel(other.title);
+    const sameTitle = Boolean(title) && title === theirs;
+    if (sameText || sameName || sameTitle) found.push({ rank: sameText ? 0 : sameName && near(title, theirs) ? 1 : sameTitle ? 2 : 3, applied, entry });
+  };
+  const applied = new Set();
+  for (const a of state.applications || []) {
+    if (a.key === job.key) continue;
+    applied.add(a.key);
+    const j = state.jobs[a.key];
+    const [company, role] = String(a.companyKey || '').split('|');
+    const other = j || { company, title: role };
+    add(other, j?.desc, 1, { company: other.company, title: other.title, ...(j ? { place: placeText(j) } : {}), date: String(a.at || '').slice(0, 10), status: 'applied' });
+  }
+  for (const [key, j] of Object.entries(state.jobs || {})) {
+    if (key === job.key) break;
+    if (!applied.has(key)) add(j, j.desc, 0, { company: j.company, title: j.title, place: placeText(j), date: String(j.posted || j.firstSeen || '').slice(0, 10), status: j.status });
+  }
+  found.sort((a, b) => a.rank - b.rank || b.applied - a.applied || String(b.entry.date).localeCompare(String(a.entry.date)));
+  if (!found.length) return {};
+  return { maybeSame: found.slice(0, SAME_SHOWN).map((f) => f.entry), ...(found.length > SAME_SHOWN ? { maybeSameMore: found.length - SAME_SHOWN } : {}) };
+}
+const placeText = (j) => j.rawLocation || [j.city, j.region, j.country].filter(Boolean).join(', ') || (j.remote ? 'Remote' : '');
 // The import entry (never the skill's own applications) that matches a job, or null. The company and title always match; the link matches
 // for a proven posting (by the posting it names), and for a link no other role shares.
 export function importedMatch(state, job) {
@@ -118,6 +157,31 @@ export function contentHash(job) {
 const RESOLVED = ['employerPosting', 'openConfirmed', 'ats', 'board', 'sourceId', 'applyLinks', 'employerWebsite', 'employerWebsiteSource', 'siteLinks'];
 const sameJobOnBoard = (a, b) => a.board && a.board === b.board && a.sourceId && a.sourceId === b.sourceId;
 
+// What a job from the daily files is marked with.
+export const FILE_WARNINGS = ['not confirmed open', 'short posting text'];
+
+// A job that a web search stored can hold only a short result, on a site that is never opened. A daily file row of the same job brings the
+// posting text and the employer's own link: the longer text stays, and the employer's link wins. Not for a job of a board or of a file, nor
+// for one that went further than its review.
+export const fileImproves = (x) => !x.board && x.via !== 'files' && !x.marketplace && ['new', 'reviewed', 'shortlisted'].includes(x.status);
+function takeFromFile(x, j) {
+  if (!fileImproves(x)) return;
+  const text = j.desc.length > String(x.desc || '').length;
+  const link = !x.employerPosting && isNeverAutomated(x.url);
+  if (!text && !link) return;
+  if (link) {
+    x.url = j.url;
+    x.applyLinks = [j.url, ...(x.applyLinks || []).filter((l) => l !== j.url && !isNeverAutomated(l))];
+  }
+  x.warnings = [...new Set([...(x.warnings || []).filter((w) => w !== FILE_WARNINGS[1]), ...j.warnings.filter((w) => text || w !== FILE_WARNINGS[1])])];
+  if (!text) return;
+  x.desc = j.desc;
+  x.salary = x.salary || j.salary;
+  x.hash = contentHash(x);
+  if (x.reviewedHash) x.reviewAgain = true;
+  bump(x);
+}
+
 // Merge freshly swept jobs into state. A job dropped earlier never comes back.
 export function mergeJobs(state, swept, nowIso) {
   const added = [];
@@ -136,6 +200,12 @@ export function mergeJobs(state, swept, nowIso) {
     if (existing && companyTitleKey(existing) !== companyTitleKey(j) && !sameJobOnBoard(existing, j) && !(existing.marketplace && j.marketplace)) {
       key = `${key}#${sha(companyTitleKey(j)).slice(0, 10)}`;
       existing = state.jobs[key];
+    }
+    // A daily file never writes over a job from another source: it can only add to it.
+    if (existing && j.via === 'files' && existing.via !== 'files') {
+      takeFromFile(existing, j);
+      existing.lastSeen = nowIso;
+      continue;
     }
     if (existing) {
       // A read with no place text keeps the stored one. Pay is best effort: a read with pay sets it, a read with none keeps the saved
@@ -164,15 +234,19 @@ export function mergeJobs(state, swept, nowIso) {
     }
     // The same posting found again under another link: a job whose employer posting is this link, or the same company, title and
     // place already live. A different opening on the same board (another job id) and a repost after a close are separate jobs.
+    // A daily file row with its own link is its own job (`maybeSame` names the likeness to the review): by company, title and place it
+    // joins only a listing on a site that is never opened, which it gives the employer's link.
     // A marketplace project is its own link: two projects with the same title and the same client label are two jobs.
-    const twin = j.marketplace ? null : Object.values(state.jobs).find((x) => !x.marketplace && ((x.employerPosting && normalizeUrl(x.employerPosting.url) === key) || (companyTitleKey(x) === companyTitleKey(j) && x.place === j.place && x.status !== 'closed' && !(x.sourceId && j.sourceId && x.sourceId !== j.sourceId) && !(x.board && j.board && x.board === j.board && x.sourceId !== j.sourceId))));
+    const listing = (x) => fileImproves(x) && !x.employerPosting && isNeverAutomated(x.url);
+    const twin = j.marketplace ? null : Object.values(state.jobs).find((x) => !x.marketplace && ((x.employerPosting && normalizeUrl(x.employerPosting.url) === key) || ((j.via !== 'files' || listing(x)) && companyTitleKey(x) === companyTitleKey(j) && x.place === j.place && x.status !== 'closed' && !(x.sourceId && j.sourceId && x.sourceId !== j.sourceId) && !(x.board && j.board && x.board === j.board && x.sourceId !== j.sourceId))));
     if (twin) {
       twin.alsoAt = [...new Set([...(twin.alsoAt || []), key])];
       if (j.foundBy && twin.foundBy && j.foundBy !== twin.foundBy) twin.alsoFoundBy = [...new Set([...(twin.alsoFoundBy || []), j.foundBy])];
       twin.lastSeen = nowIso;
+      if (j.via === 'files') takeFromFile(twin, j);
       continue;
     }
-    state.jobs[key] = { ...j, v: 1, key, hash: contentHash(j), employerPosting: j.employerPosting !== undefined ? j.employerPosting : derivePosting(j, nowIso), openConfirmed: j.openConfirmed !== undefined ? j.openConfirmed : Boolean(j.sourceId && j.board && ['greenhouse', 'lever', 'ashby'].includes(j.ats)), status: 'new', firstSeen: nowIso, lastSeen: nowIso, warnings: j.warnings || [], parked: null };
+    state.jobs[key] = { ...j, v: 1, key, hash: contentHash(j), employerPosting: j.employerPosting !== undefined ? j.employerPosting : derivePosting(j, nowIso), openConfirmed: j.openConfirmed !== undefined ? j.openConfirmed : Boolean(j.sourceId && j.board && ALL_SYSTEMS.includes(j.ats)), status: 'new', firstSeen: nowIso, lastSeen: nowIso, warnings: j.warnings || [], parked: null };
     index(state.jobs[key]);
     added.push(key);
   }
@@ -180,9 +254,9 @@ export function mergeJobs(state, swept, nowIso) {
   return added;
 }
 
-// A job read from a Greenhouse, Lever or Ashby board is the employer's own posting.
+// A job read from a company's board on a hiring system is the employer's own posting.
 function derivePosting(j, nowIso) {
-  if (!j.sourceId || !j.board || !['greenhouse', 'lever', 'ashby'].includes(j.ats)) return null;
+  if (!j.sourceId || !j.board || !ALL_SYSTEMS.includes(j.ats)) return null;
   return { url: j.url, system: j.ats, token: j.board.split(':')[1], jobId: j.sourceId, source: 'apply_link', checkedAt: nowIso };
 }
 

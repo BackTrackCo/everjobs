@@ -15,10 +15,10 @@ export const fmt = (cents) => `${Number.isInteger(cents) ? cents : (Math.round(c
 
 // A paid search is one call of one tool (the board search, the job listing search, X posts or LinkedIn posts), so it costs between the
 // cheapest and the dearest of these. The parent decides how many run: code adds no count and no budget.
-const SEARCH_NEEDS = ['board_search', 'job_postings', 'job_posts_x', 'job_posts_linkedin'];
+const SEARCH_NEEDS = ['board_search', 'job_postings', 'job_posts_x', 'job_posts_linkedin', 'job_listings_linkedin'];
 // What the paid searches of the history cost, from the prices in graph.json (a tool id has its price key).
 const TOOL_PRICE = { 'exa-search': 'board_search', 'openwebninja-jsearch': 'job_postings', 'anyapi-x-search': 'job_posts_x', 'anyapi-linkedin-search-posts': 'job_posts_linkedin', 'anyapi-upwork-jobs': 'freelance_jobs' };
-export const toolCents = (tool) => price(TOOL_PRICE[tool] || 'board_search');
+export const toolCents = (tool) => price(TOOL_PRICE[tool] || graph().rows.tools[tool]?.priceKey || 'board_search');
 export const searchCostCents = (entries = []) => entries.reduce((n, e) => n + (e.paid ? tenths(toolCents(e.tool)) : 0), 0) / 10;
 
 // The one Tenjin line a work item can carry: an outdated Tenjin stops the paid features the person picked (lib/work.mjs tenjinHint).
@@ -31,7 +31,9 @@ export const outdatedLine = (version) => `Your Tenjin${version ? ` (${version})`
 // and date. It is an estimate, and `{cents, parts}` says what each part is. The count of positions for a round is read by
 // `periodLimit`, as the search reads it; this function adds no rule of its own about it.
 const model = () => graph().prices.month;
-const searchAvgCents = () => SEARCH_NEEDS.reduce((n, k) => n + price(k), 0) / SEARCH_NEEDS.length;
+// The parent plans a LinkedIn search beside each job search (references/search.md), so it is counted on top of the other searches.
+const PLANNED_NEEDS = SEARCH_NEEDS.filter((k) => k !== 'job_listings_linkedin');
+const searchAvgCents = () => PLANNED_NEEDS.reduce((n, k) => n + price(k), 0) / PLANNED_NEEDS.length;
 const searchesFor = (jobs) => {
   const m = model().paidSearches;
   return jobs === null ? m.allPerRound : Math.max(m.minPerRound, Math.ceil(jobs * m.perJob));
@@ -40,7 +42,9 @@ const roundCents = (jobs) => {
   const m = model();
   const searches = searchesFor(jobs);
   const forJobs = jobs === null ? m.allJobsPerDay.value : jobs;
-  return { searches, searchCents: searches * searchAvgCents(), pageCents: forJobs * (m.applicationPageShare.value * price('page_search') + m.postingReadShare.value * price('posting_read')), jobs: forJobs };
+  const searchCents = searches * (searchAvgCents() + m.linkedinShare.value * price('job_listings_linkedin'));
+  // The apply link call before a page search (routed.mjs routePage) is a fallback for some listings only, so the month does not count it.
+  return { searches, searchCents, pageCents: forJobs * (m.applicationPageShare.value * price('page_search') + m.postingReadShare.value * price('posting_read')), jobs: forJobs };
 };
 
 // One model of a plan, shared by the month and the busiest day: the cost of its first round (the person's catch-up, the recommended first

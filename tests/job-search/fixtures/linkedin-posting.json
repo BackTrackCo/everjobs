@@ -1,0 +1,15 @@
+{
+ "output": {
+  "found": true,
+  "data": {
+   "id": "900000009",
+   "title": "Data Engineer",
+   "url": "https://www.linkedin.com/jobs/view/900000009/",
+   "location": "Toronto, Ontario, Canada",
+   "descriptionText": "Northwind Labs builds data pipelines for freight teams. You will own ingestion and modelling, and share on-call.",
+   "applyUrl": "https://careers.northwind.example/jobs/data-engineer",
+   "employmentType": "Full-time",
+   "jobState": "LISTED"
+  }
+ }
+}
