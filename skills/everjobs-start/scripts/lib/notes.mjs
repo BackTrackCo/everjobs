@@ -59,6 +59,7 @@ export const NOTES = [
   ] },
   { id: 14, lines: [
     'With paid job sources on, a round now also searches LinkedIn, for about 2¢ more. When the free search for an employer\'s page finds none, I may ask the posting for its apply link, about 0.3¢ a job.',
+    'The free search now downloads much more, often 200 to 400 MB on a new day and over 1 GB the first time with wide search words, so mind a phone hotspot.',
   ] },
 ];
 export const LATEST_NOTE = NOTES[NOTES.length - 1].id;
