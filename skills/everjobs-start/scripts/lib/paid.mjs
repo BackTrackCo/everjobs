@@ -224,7 +224,7 @@ export async function runPaid({ entries: given, profile, fetch, client = new Rou
     const i = need.index;
     const keep = mark !== null; // a supplier whose terms allow immediate use only is never saved: no mark
     const paidNow = !r.empty;
-    if (foundOf(r.ingest) === 0) { if (keep) dropMark(mark); clearHeld(sigs[i]); settle(i, { status: 'empty', found: 0, new: 0, paid: paidNow, cost: r.cost || null, keys: [] }); return; }
+    if (foundOf(r.ingest) === 0) { if (!paidNow) free(need); if (keep) dropMark(mark); clearHeld(sigs[i]); settle(i, { status: 'empty', found: 0, new: 0, paid: paidNow, cost: r.cost || null, keys: [] }); return; }
     let out;
     try {
       out = await ingest({ obj: r.ingest, state: loadState(), profile, overlay: loadOverlay(), fetch, now, noClock: true, foundBy: need.searchId, windowDays: need.windowDays });
@@ -242,7 +242,10 @@ export async function runPaid({ entries: given, profile, fetch, client = new Rou
   };
   const trySecond = (need) => {
     const tool = graph().rows.tools[need.tool].second;
-    if (tool) addCall({ ...need.entry, tool }, results[need.index].index, need.twin, true, needs.indexOf(need) + 1);
+    if (!tool) return;
+    const at = needs.indexOf(need) + 1;
+    addCall({ ...need.entry, tool }, results[need.index].index, need.twin, true, at);
+    needs[at].waiting = need.waiting; // a twin that waited goes on waiting through its second source
   };
   // Each search takes its room as it is sent, and a twin its pair, in one state change: two files run side by side cannot both take the
   // last of the room or run one pair. The planned searches of a file come first. Returns why it is not sent, or null.
@@ -266,7 +269,16 @@ export async function runPaid({ entries: given, profile, fetch, client = new Rou
     const onResult = async (n, rr) => { if (rr.ok && rr.ingest.fullResultPath !== null) { mark = markOf(n, rr); keepMark(mark, update); } };
     const [r] = await runRound([need], { client, lock, onResult });
     if (r.ok) { await ingestOne(need, r, mark); continue; }
-    if (r.needsApproval) { stopped = true; free(need); settle(i, { status: 'needs_approval', reason: r.reason }); continue; }
+    if (r.needsApproval) {
+      stopped = true;
+      free(need);
+      // A search that waited stays, so the `--done` after a yes sends it. When it needs the approval a second time, the answer was no
+      // (or none): every waiting search goes, so that the round can close.
+      if (need.waiting && !need.waiting.asked) putBack({ ...need.waiting, asked: true });
+      else if (need.waiting) updateState((st) => { openRound(st).waiting = []; });
+      settle(i, { status: 'needs_approval', reason: r.reason });
+      continue;
+    }
     // a fault of the router on this computer would meet the second source too
     const local = ['wallet_unavailable', 'tenjin_missing', 'router_busy'].includes(r.status);
     if (r.prePay || r.unpaid || local) { free(need); if (need.waiting && local) putBack(need.waiting); settle(i, { status: 'not_run', reason: `${r.status}: ${r.reason}` }); if (need.second || local) twinsDown = twinsDown || Boolean(need.twin); else trySecond(need); continue; }

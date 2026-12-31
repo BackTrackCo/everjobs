@@ -71,13 +71,15 @@ export async function routeRead({ key, profile, fetch, client = new RouterClient
   const posting = { ...page, ...graph().rows.listingRead, fields: { jobKey: key, jobId: listing } };
   const asked = centsOf(listing ? graph().rows.listingRead.priceNeed : read.kind);
   if (!updateState((st) => takeRoom(st, asked))) return { spent: false, why: NO_ROOM };
+  let held = asked; // what this read still holds of the round's room
   let [r] = await runRound([listing ? posting : page], { client });
   if (listing && r.status === 'unknown_tool' && r.prePay) {
     [r] = await runRound([page], { client });
-    updateState((st) => giveRoom(st, asked - centsOf(read.kind))); // the page read is the cheaper call
+    held = centsOf(read.kind); // the page read is the cheaper call
+    updateState((st) => giveRoom(st, asked - held));
   }
   const paid = paidOf(r);
-  if (!paid) updateState((st) => giveRoom(st, asked));
+  if (!paid) updateState((st) => giveRoom(st, held));
   if (paid) updateState((s) => { if (s.jobs[key]) (s.jobs[key].routedTried ||= {}).posting_read = true; });
   // the posting's own apply link, kept for the lookup of the employer's page (routePage), so it is not paid for twice
   if (r.ok && r.ingest.need === 'posting_read' && listing) updateState((s) => { if (s.jobs[key]) s.jobs[key].listingApply = r.ingest.applyUrl || null; });

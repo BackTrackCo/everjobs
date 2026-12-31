@@ -60,7 +60,7 @@ export const NOTES = [
     'Once a day I now check that the boards of your saved jobs still list them, and I take a job out if it closed. If you picked it or I asked you about it, I tell you why, and you can ask me to try it anyway.',
   ] },
   { id: 14, lines: [
-    'With paid job sources on, a round now also searches LinkedIn, for about 2¢ more. When the free search for an employer\'s page finds none, I may ask the posting for its apply link, about 0.3¢ a job. A spending limit you gave me still holds: the round\'s paid searches and posting calls stop at it, and after a round I check it before I pay.',
+    'With paid job sources on, a round now also searches LinkedIn, for about 2¢ more. When the free search for an employer\'s page finds none, I may ask the posting for its apply link, about 0.3¢ a job. A spending limit for a round stops its paid job searches and posting calls, but not the web search for an employer\'s page or contact lookups.',
   ] },
 ];
 export const LATEST_NOTE = NOTES[NOTES.length - 1].id;

@@ -2179,9 +2179,10 @@ const commands = {
       const waited = waitingSearches();
       const gate = waited.length ? tenjinReady() : null;
       const linkedin = waited.length && !gate ? printedResults(await runPaid({ entries: [], waited, profile, fetch: globalThis.fetch })) : null;
-      if (linkedin?.some((x) => x.status === 'needs_approval')) return out({ linkedin, next: 'a LinkedIn search needs the person\'s approval: it was not sent again, and the round is still open. Say so in the report and send no other paid search before the person answers. Then run J search round --done again' }, 4);
+      const approval = linkedin?.some((x) => x.status === 'needs_approval');
+      if (approval && waitingSearches().length) return out({ linkedin, next: 'a LinkedIn search needs the person\'s approval: it was not sent, and the round is still open. Say so in the report and send no other paid search before the person answers. After their answer, yes or no, run J search round --done again: after a yes it is sent, and if it still needs an approval then it is dropped and the round closes' }, 4);
       if (linkedin?.some((x) => x.new > 0)) return out({ linkedin, next: 'these LinkedIn searches ran in what the spend limit left. The round is still open: judge the new jobs (J work --commit --groups), then run J search round --done again' });
-      const unrun = gate ? `${waited.length} LinkedIn search(es) that waited did not run, because ${gate.tenjin === 'sources_off' ? 'paid sources are off' : `paid searches cannot run now (${gate.tenjin})`}. They are dropped with this round.` : null;
+      const unrun = approval ? 'A LinkedIn search that waited needed an approval a second time. It did not run and is dropped with this round.' : gate ? `${waited.length} LinkedIn search(es) that waited did not run, because ${gate.tenjin === 'sources_off' ? 'paid sources are off' : `paid searches cannot run now (${gate.tenjin})`}. They are dropped with this round.` : null;
       dropPages(); // the daily file pages only save a download between the sweeps of one round
       const r = updateState((st) => {
         const last = lastRoundAt(st) || 0;
