@@ -203,9 +203,10 @@
       "anyapi-x-search": {"kind": "job_posts_x", "fixed": {"queryType": "Latest"}, "maxQuery": 500},
       "anyapi-linkedin-search-posts": {"kind": "job_posts_linkedin", "fixed": {}, "maxQuery": 300, "emptyOn404": true},
       "anyapi-upwork-jobs": {"kind": "freelance_jobs", "fixed": {"sort": "newest", "preferQuality": "best_quality", "limit": 25}, "maxQuery": 100},
-      "linkedin-job-search": {"kind": "job_listings_linkedin", "fixed": {}, "maxQuery": 200, "priceKey": "job_listings_linkedin"}
+      "linkedin-job-search": {"kind": "job_listings_linkedin", "fixed": {}, "maxQuery": 200, "maxPage": 40, "priceKey": "job_listings_linkedin", "second": "linkedin-job-index-search"},
+      "linkedin-job-index-search": {"kind": "job_listings_linkedin", "fixed": {"limit": 25}, "maxQuery": 200, "priceKey": "job_listings_linkedin_index", "secondOnly": true}
     },
-    "linkedinJobs": {"search": "linkedin-job-search", "posting": "linkedin-job-posting", "inputs": {"query": "query", "location": "location", "remote": "remote", "days": "posted_within_days", "jobId": "job_id"}},
+    "listingRead": {"tool": "linkedin-job-posting", "kind": "linkedin_posting"},
     "postingRead": {"tool": "exa-contents", "kind": "posting_read", "fixed": {"text": true}, "warning": "posting not read"}
   },
   "needTemplates": {
@@ -246,6 +247,11 @@
         "via": "tool_id",
         "providerUsd": 0.001,
         "estimateCents": 0.1
+      },
+      "job_listings_linkedin_index": {
+        "via": "tool_id",
+        "providerUsd": 0.00135,
+        "estimateCents": 0.2
       },
       "freelance_jobs": {
         "via": "tool_id",

@@ -1,4 +1,34 @@
-{"output": {"jobs": [
-  {"job_id": "900000001", "title": "Data Engineer", "company": "Northwind Labs", "location": "Toronto, Ontario, Canada", "posted_at": "2026-11-30", "link": "https://www.linkedin.com/jobs/view/data-engineer-at-northwind-labs-900000001"},
-  {"job_id": "900000002", "title": "Platform Engineer", "company": "Bluefin Works", "location": "Canada (Remote)", "posted_at": "2026-11-29", "link": "https://www.linkedin.com/jobs/view/900000002", "apply_link": "https://careers.bluefin.example/jobs/77"}
-]}}
+{
+ "status": "COMPLETED",
+ "output": {
+  "jobs": [
+   {
+    "job_id": "900000001",
+    "title": "Data Engineer",
+    "company": "Northwind Labs",
+    "location": "Toronto, Ontario, Canada",
+    "posted_at": "2026-11-30",
+    "link": "https://www.linkedin.com/jobs/view/data-engineer-at-northwind-labs-900000001"
+   },
+   {
+    "job_id": "900000002",
+    "title": "Platform Engineer",
+    "company": "Bluefin Works",
+    "location": "Canada (Remote)",
+    "link": "https://www.linkedin.com/jobs/view/900000002"
+   },
+   {
+    "job_id": "900000003",
+    "title": "Data Platform Engineer",
+    "company": "Archway",
+    "location": "Toronto, Ontario, Canada",
+    "posted_at": "2026-08-02",
+    "link": "https://www.linkedin.com/jobs/view/900000003"
+   }
+  ],
+  "pagination": {
+   "has_more": true,
+   "next_page": 2
+  }
+ }
+}

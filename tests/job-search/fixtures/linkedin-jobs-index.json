@@ -1,0 +1,19 @@
+{
+ "output": {
+  "found": true,
+  "data": {
+   "items": [
+    {
+     "id": "900000004",
+     "title": "Analytics Engineer",
+     "company": "Meridian Bank",
+     "location": "Toronto, Ontario, Canada",
+     "createdUtc": 1796000000,
+     "url": "https://www.linkedin.com/jobs/view/900000004",
+     "companyUrl": "https://www.linkedin.com/company/meridian"
+    }
+   ],
+   "nextCursor": null
+  }
+ }
+}

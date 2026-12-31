@@ -181,12 +181,16 @@ const SHAPES = {
     const salary = r.salaryMin !== '' || r.salaryMax !== '' ? { min: r.salaryMin === '' ? null : r.salaryMin, max: r.salaryMax === '' ? null : r.salaryMax, currency, period: r.period.toLowerCase() || 'year' } : null;
     return { title: r.title, employer: r.employer, employerWebsite: r.employerWebsite || undefined, city: r.city, region: r.region, country: r.country, remote: r.remote === true, postedAt: r.postedAt || null, employmentType: r.employmentType, salary, applyLinks: links, description: String(r.description || ''), sourceUrl: links[0] ? links[0].url : r.pageLink || 'router:no-link' };
   }) }),
-  // The apply link comes first, so a job with one is kept on it; the listing stays beside it for the person to open.
-  job_listings_linkedin: ({ rows }) => ({ postings: rows.map((r) => {
-    const links = [...new Set([r.applyLink, r.listing].filter(Boolean))].map((url) => ({ url, publisher: '' }));
-    const place = splitPlace(r.location);
-    return { title: r.title, employer: r.employer, city: place.city, region: place.region, country: '', ...(r.location ? { rawLocation: r.location } : {}), remote: r.remote === true || isRemote(r.location), postedAt: r.postedAt || null, employmentType: r.employmentType, salary: null, applyLinks: links, description: String(r.description || ''), sourceUrl: links[0] ? links[0].url : 'router:no-link', listingId: listingId(r.listing) || r.jobId || null };
-  }) }),
+  // A listing row has no apply link: the job is kept on its listing, which is never opened. A row older than the search's look-back is left
+  // out here, before any text is bought. A row with no date stays.
+  job_listings_linkedin: ({ rows }, k, result, fields) => {
+    const since = Date.parse(fields.since || '');
+    const fresh = rows.filter((r) => !(r.postedAt && Date.parse(r.postedAt) < since));
+    return { ...(fresh.length < rows.length ? { droppedRaw: rows.length - fresh.length } : {}), postings: fresh.map((r) => {
+      const place = splitPlace(r.location);
+      return { title: r.title, employer: r.employer, city: place.city, region: place.region, country: '', ...(r.location ? { rawLocation: r.location } : {}), remote: fields.remote === true || isRemote(r.location), postedAt: r.postedAt || null, employmentType: '', salary: null, applyLinks: r.listing ? [{ url: r.listing, publisher: '' }] : [], description: '', sourceUrl: r.listing || 'router:no-link', listingId: listingId(r.listing) || r.jobId || null };
+    }) };
+  },
   linkedin_posting: ({ row }, k, result, fields) => ({ jobKey: fields.jobKey, text: row.text }),
   freelance_jobs: ({ rows }, k, result, fields) => {
     const since = UPWORK_SINCE(fields);

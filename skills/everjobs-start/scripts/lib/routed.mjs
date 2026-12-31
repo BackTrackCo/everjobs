@@ -65,7 +65,7 @@ export async function routeRead({ key, profile, fetch, client = new RouterClient
   // link keeps the page read while the catalog has no posting tool (nothing was sent, so nothing was paid).
   const listing = j.listingId || listingId(j.url);
   const page = { kind: read.kind, tool: read.tool, text: null, fields: { jobKey: key, url: j.url }, query: null, jobKey: key };
-  const posting = { ...page, kind: 'linkedin_posting', tool: graph().rows.linkedinJobs.posting, fields: { jobKey: key, jobId: listing } };
+  const posting = { ...page, ...graph().rows.listingRead, fields: { jobKey: key, jobId: listing } };
   let [r] = await runRound([listing ? posting : page], { client });
   if (listing && !j.listingId && !r.ok && r.prePay && !['tenjin_missing', 'wallet_unavailable', 'router_busy'].includes(r.status)) [r] = await runRound([page], { client });
   const paid = paidOf(r);
