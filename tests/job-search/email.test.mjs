@@ -122,7 +122,7 @@ test('"pause" holds the intro emails too, with a yes or with the consent, until 
   for (const mode of [[], ['--unattended']]) {
     const r = J('email', 'next', ...mode).json;
     assert.deepEqual([r.handout, r.refused], [null, 'sending_paused']);
-    assert.match(r.say, /Sending is paused/);
+    assert.equal(r.sendingPaused.words, 'stop for now');
   }
   // and an email that waits is no work for the session, so nothing wakes it
   const due = () => work.workList({ now: Date.now() }).items.filter((i) => i.reason === 'email_due').map((i) => i.waitsForPerson);
@@ -158,7 +158,7 @@ test('the email consent sends no intro for a job held back more than their way o
     J('consent', 'record', 'email');
     J('email', 'batch');
     if (yes) J('email', 'approve', ids()[0]);
-    const promised = /intro email draft/.test(J('report').stdout);
+    const promised = ((J('report').json.emails || {}).waiting || 0) > 0;
     const goes = Boolean(J('email', 'next', '--unattended').json.handout);
     assert.equal(promised, goes, JSON.stringify(over));
     return goes;

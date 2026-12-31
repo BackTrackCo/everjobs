@@ -62,7 +62,7 @@ export function checkJobSheet(job, live = null, profile = {}) {
 
 // Each form that rests on something changed since (sheet.mjs formStale) goes back to the writer. The yes stays, and counts only if
 // the form comes back the same (dropOldYes). A form that may be out already stays as it is: one past its last check, and one filled in an
-// open tab, which the person may have submitted. Their "Submit it now" (`notSent`) says that they did not.
+// open tab, which the person may have submitted. Their yes to submit it from there (`notSent`) says that they did not.
 export function rereadForms(state, profile, { notSent = [] } = {}) {
   const answers = loadAnswers().entries;
   const again = [];

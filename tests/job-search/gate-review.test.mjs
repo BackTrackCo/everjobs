@@ -155,7 +155,7 @@ test('1: turning off the terms permission builds each ready sheet again: a legal
 });
 
 // ---- 2 ------------------------------------------------------------------------------------------------------------
-test('2: "Submit it now" does not outlive a later fill-only switch or a later fill_only rule', () => {
+test('2: a yes to submit the filled tab does not outlive a later fill-only switch or a later fill_only rule', () => {
   const a = job(4, { fillReady: { at: new Date().toISOString() } });
   reset([a], profileOf({ applyMode: 'fill_only' }));
   J('ask', 'approval', '--key', a.key);

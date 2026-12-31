@@ -343,7 +343,7 @@ export const ITEMS = [
   },
   {
     // Updates for the eververb catalog are off and nobody chose that. Attended turns only, like old_copy, and only once the first report has been shown
-    // (the first full report itself prints the question; the pick sets no report time, so it never rides on the pick); it never holds the update stamp.
+    // (the report itself carries the question; the pick sets no report time, so it never rides on the pick); it never holds the update stamp.
     id: 'auto_update', kind: 'agent', onlyWith: 'attended',
     needed: () => Boolean(loadState().lastReportAt) && autoUpdateDue(),
     words: () => AUTO_UPDATE_WORDS,

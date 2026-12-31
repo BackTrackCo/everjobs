@@ -4,26 +4,14 @@ import { inLedger } from './import.mjs';
 import { checkFilled, placesSpent } from './sends.mjs';
 import { formStale } from './sheet.mjs';
 
-// What the person is told after every approval, from code and as given: what was and was not submitted. It names companies
-// only, never personal details. The model never says it is "recording your yes" without this line.
+// Setup words, said as given: how to turn Chrome on.
 export const CHROME_STEPS = 'To turn it on: install the Claude in Chrome extension if it is not installed, then exit and run `claude --chrome --resume`.';
-
-export function stateLine(state, profile, overlay, keys) {
-  const names = (ks) => [...new Set(ks.map((k) => state.jobs[k].company))].join(', ');
-  const filling = keys.filter((k) => isFillOnly(state.jobs[k], overlay, profile));
-  const applying = keys.filter((k) => !filling.includes(k));
-  const parts = keys.length ? [] : ['Submitted: none.'];
-  if (filling.length) parts.push(`Filling, never submitting: ${names(filling)}.`);
-  if (applying.length) parts.push(`Applying next: ${names(applying)}.`);
-  if (state.chrome === 'off' && keys.length) parts.push(`Waiting: Claude in Chrome is off in this session, so nothing fills or submits yet. ${CHROME_STEPS}`);
-  return parts.join(' ');
-}
 
 // The last check right before the submit click, and the only one: there is no hook. It says no when the job changed after its
 // yes or its handout: sending paused, fill-only turned on, the yes withdrawn, the sheet hash changed or no longer passes, the batch
 // closed, a stop recorded, the job already submitted or already past this check, a company since excluded, or the job site chosen as
 // the place to apply. Then the filled form itself: `filled` is the read-back of this step's own tab ({step, tab, url, read}), and
-// with none, or with a required field left blank (sends.mjs checkFilled), the answer is no.
+// with none, or with a field left blank (sends.mjs checkFilled), the answer is no.
 // A form with no yes on file goes out only while sending automatically still lets this job go, by the same check as its handout: the reader's
 // answer, a hold, the consent or the number for the period can have changed while the form was filled.
 export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, { now = Date.now(), filled = {} } = {}) {
@@ -67,6 +55,6 @@ export function approvedSent(state) {
   const edited = sent.findIndex(([, a]) => a.changed === true);
   return { approved: sent.length, unchanged: edited < 0 ? sent.length : edited };
 }
-// The applications an attended round handed out to send (`tellSent`) that went out since the person was last told: the line after a send
-// names each one once. A send the person was not there for shows up in the morning message instead.
+// The applications an attended round handed out to send (`tellSent`) that went out since the person was last told: each is
+// told once. A send the person was not there for shows up in the morning message instead.
 export const sentToTell = (state) => Object.values(state.jobs).filter((j) => j.tellSent && j.status === 'submitted');

@@ -39,23 +39,24 @@ export const fileStamp = (file) => ({ name: path.basename(file), sha: shaOf(file
 // What a field holds on the page, as text: '' for a blank one (no pick, an unticked box), null when nobody could read it.
 const shown = (r) => ((r.value ?? null) === null ? null : r.value === true ? 'checked' : r.value === false ? '' : [].concat(r.value).join(', ').trim());
 // What the helper found on the filled form that is not as the sheet has it: a field that is blank, reads differently or could not be read. A field
-// it does not name holds its answer, except one with no answer and a file box that got no file in this step. `blank` are the required ones with nothing in them: the
-// sheet or the page marks them so, or nobody knew of the field and nobody saw its mark.
+// it does not name holds its answer, except one with no answer and a file box that got no file in this step. `blank` are those with nothing in them that have an answer, that the page
+// requires, or that nobody knew of with nobody seeing its mark.
 export function readBack({ sheet, questions, inFlight }, read) {
   const known = [...sheet.fields, ...(questions || []).filter((q) => !sheet.fields.some((f) => f.id === q.id))];
   const rows = wholeFields(read);
   const form = rows.map((r) => {
     const f = known.find((x) => x.id === r.id) || matchField(r, known, rows);
     const asked = sheet.fields.includes(f);
-    return { id: (f || r).id || null, label: String((f || r).label ?? ''), value: shown(r), required: Boolean((asked && f.required) || r.required === true || (!f && r.required !== false)), asked };
+    const value = shown(r);
+    return { id: (f || r).id || null, label: String((f || r).label ?? ''), value, asked, empty: !value && Boolean(asked || r.required === true || (!f && r.required !== false)) };
   });
-  const empty = [...sheet.fields.filter((f) => f.value === RESUME_VALUE && !inFlight?.file), ...(sheet.unanswered || []).map((u) => ({ ...u, required: true }))];
-  for (const f of empty) if (!form.some((x) => x.id === f.id)) form.push({ id: f.id, label: f.label, value: '', required: Boolean(f.required), asked: true });
-  return { form, blank: form.filter((x) => x.required && !x.value).map((x) => ({ id: x.id, label: x.label, why: x.value === null ? 'not read' : x.asked ? 'blank' : 'blank, and nobody was asked' })) };
+  const empty = [...sheet.fields.filter((f) => f.value === RESUME_VALUE && !inFlight?.file), ...(sheet.unanswered || [])];
+  for (const f of empty) if (!form.some((x) => x.id === f.id)) form.push({ id: f.id, label: f.label, value: '', asked: true, empty: true });
+  return { form, blank: form.filter((x) => x.empty).map((x) => ({ id: x.id, label: x.label, why: x.value === null ? 'not read' : x.asked ? 'blank' : 'blank, and nobody was asked' })) };
 }
 
 // The filled form of one step, in its own tab. `job.inFlight` holds what the step did: the tab it checked the live form in and the file it
-// staged. A form nobody read, another tab or page, a resume that changed since, or a required field left blank is a no.
+// staged. A form nobody read, another tab or page, a resume that changed since, or a field left blank is a no.
 export function checkFilled(job, { tab, url, read }, profile = {}) {
   const h = job.inFlight || {};
   const no = (why, next) => ({ ok: false, why, next });
@@ -66,17 +67,17 @@ export function checkFilled(job, { tab, url, read }, profile = {}) {
   if (h.file && (h.file.sha === null || h.file.sha !== shaOf(resumeSourceFor(job, profile)))) return no('file_changed', `the resume changed after it was uploaded: stage it again (J uploads stage ${job.key}), upload it and look at the form again`);
   const { form, blank } = readBack(job, read);
   h.form = form;
-  if (blank.length) return { ok: false, why: 'required_blank', fields: blank };
+  if (blank.length) return { ok: false, why: 'left_blank', fields: blank };
   return { ok: true };
 }
-// Required fields left blank: the helper fills them once more. The second time the job holds for the person, and nothing is sent.
+// Fields left blank: the helper fills them once more. The second time the job holds for the person, and nothing is sent.
 export function fillAgain(job, filled) {
   const again = job.fillTries === job.sheet.hash;
   job.fillTries = again ? null : job.sheet.hash;
   if (!again) return { ...filled, next: `fill each of these ("not read": look at it on the page), look at the form again and run this again. For one that nobody was asked, or one that is no longer on the page, check the live form again first (J sheet check ${job.key} --live - --step ${(job.inFlight || {}).step} --tab <tab id>) and follow what it says` };
   job.inFlight = null;
   park(job, ['fill_problem']);
-  return { ...filled, held: 'fill_problem', next: 'nothing is sent: show the person which required fields are still blank' };
+  return { ...filled, held: 'fill_problem', next: 'nothing is sent, and it waits for the person: they need to know which fields are still blank or not read' };
 }
 
 // ---- the send record --------------------------------------------------------------------------------------------------------------------
@@ -135,10 +136,6 @@ export function leaveFilled(job, now = Date.now()) {
 
 // Every send that has a record, newest first, or everything one sent form held.
 export const sentList = (state) => Object.values(state.jobs).filter((j) => j.send && j.send.outcome !== 'filled' && readRecord(j.send.step)).sort((a, b) => b.send.at.localeCompare(a.send.at)).map((j) => ({ key: j.key, company: j.company, title: j.title, at: j.send.at, outcome: j.send.outcome }));
-// What the report says of a job that went out, and of one that nobody can tell about.
-export const sentWords = (j) => (!j.send || j.send.outcome !== 'sent' || j.send.told ? 'submitted' : j.send.confirmation ? 'submitted, and the employer\'s page confirmed it' : 'submitted; I saw no confirmation from the employer');
-export const UNKNOWN_WORDS = 'I can\'t tell if this application went out. Look for the employer\'s confirmation email or the tab in Chrome, then tell me. I won\'t send it again on my own';
-
 // ---- an outcome nobody saw --------------------------------------------------------------------------------------------------------------
 const LIVE = ['prepared', 'apply_ready'];
 // The step passed its last check and no result came: it may have gone out. It keeps its pass (`mayAt`), so no later round sends it again,
@@ -179,15 +176,16 @@ export function markSent(state, job, { confirmation = null, by = 'skill', now = 
 }
 
 // ---- a filled form that the person submits -----------------------------------------------------------------------------------------------
-// The step's form is filled and checked, and only the person submits it, so a field left for them (`blank`) is no stop. The tab and the file
-// it got stay known, so "Submit it now" can use the same tab.
+// The step's form is filled and checked, and only the person submits it, so a field left for them (`blank`) or that nobody could read (`notRead`) is no stop. The tab and the file
+// it got stay known, so their yes can submit it from the same tab.
 export function markFillReady(state, key, now = Date.now()) {
   const j = state.jobs[key];
   const { tab, file, form = [] } = j.inFlight;
-  const blank = form.filter((x) => x.required && !x.value).map((x) => x.label);
+  const labels = (value) => form.filter((x) => x.empty && x.value === value).map((x) => x.label);
+  const open = Object.entries({ blank: labels(''), notRead: labels(null) }).filter(([, list]) => list.length);
   const at = new Date(now).toISOString();
   record(j, { by: 'you submit it yourself', at, outcome: 'filled' });
-  j.fillReady = { at, tab, ...(file ? { file } : {}), ...(blank.length ? { blank } : {}) };
+  j.fillReady = { at, tab, ...(file ? { file } : {}), ...Object.fromEntries(open) };
   j.inFlight = null;
   return j.fillReady;
 }
@@ -222,9 +220,3 @@ export function markSubmitted(state, key, applyOp, now = Date.now()) {
 // While it is set, no form and no email is handed out and no step passes its last check. The person sets it ("pause"), and so does an application that
 // went out with no passed check. Only the person ends it.
 export const pauseSends = (state, p, now = Date.now()) => { state.sendPause = { at: new Date(now).toISOString(), ...p }; return state.sendPause; };
-export function pauseLine(state) {
-  const p = state.sendPause;
-  if (!p) return null;
-  if (p.why === 'unchecked_send') return `Sending is paused. The application to ${p.company} went out, and I have no record that its form passed the last check. Look at what it got (your confirmation email, or the tab in Chrome), then tell me to go on.`;
-  return 'Sending is paused, as you asked. Nothing goes out until you tell me to go on.';
-}

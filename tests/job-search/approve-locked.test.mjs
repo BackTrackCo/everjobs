@@ -54,7 +54,7 @@ test('a yes counts only for the form a card showed: none with no card, none for 
   assert.deepEqual(store.loadState().approvals, {});
 });
 
-test('a yes to fill the form only is no yes to send it, and "Submit it now" is only for a form that is filled', () => {
+test('a yes to fill the form only is no yes to send it, and `--submit-now` is only for a form that is filled', () => {
   const job = setup();
   assert.equal(J('approve', job.key, '--fill-only').code, 0);
   assert.equal(J('fillonly', job.key, 'off').code, 0);

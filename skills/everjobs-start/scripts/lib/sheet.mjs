@@ -16,7 +16,7 @@ import { noteOf } from './prefs.mjs';
 // it is asked with the acknowledgments, because the person may submit later, or from the phone, without rereading.
 export const ACK_KINDS = ['attest', 'legal'];
 const ackKindOf = (is) => (ACK_KINDS.includes(is) ? is : null);
-// Fill-only as the person set it for this job (fillonly.mjs). "Submit it now" does not lift it here: the attestation was asked before
+// Fill-only as the person set it for this job (fillonly.mjs). `submitNow` does not lift it here: the attestation was asked before
 // that fill, and a lift tied to the sheet's hash must not decide what goes on the sheet.
 const attestAsked = (job, profile, overlay) => isFillOnly({ ...job, submitNow: null }, overlay, profile);
 // The form showed that it requires this field. A field with no seen mark (unknownIsRequired) still needs an answer before the fill, but

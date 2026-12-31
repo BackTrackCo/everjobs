@@ -84,7 +84,7 @@ test('no look at the form, an old one, one of another tab or another page, or a 
   assert.equal(runJobs(home, ['may-submit', h.step, 'an-old-sheet', '--tab', t.id, '--url', t.url, '--read', '-'], { input: JSON.stringify(t.read()) }).json.why, 'sheet_changed');
   assert.deepEqual(t.read().map((f) => f.value), ['pat@example.test', '(416) 555-0123', '$150,000', ''], 'the page writes the phone and the money its own way');
   const part = may(h, t, { read: [{ id: 'email', label: 'Email', value: '' }] });
-  assert.deepEqual([part.code, part.json.why, part.json.fields.map((f) => f.id)], [4, 'required_blank', ['email']]);
+  assert.deepEqual([part.code, part.json.why, part.json.fields.map((f) => f.id)], [4, 'left_blank', ['email']]);
   assert.equal(form.received.length, 0);
   assert.equal(may(h, t, { read: { fields: t.read().slice(1), frames: [] } }).code, 0, 'the object that the page script returns is taken too, and a field it leaves out holds its answer');
   assert.equal(await t.submit(), CONFIRMATION);
@@ -93,8 +93,10 @@ test('no look at the form, an old one, one of another tab or another page, or a 
   assert.deepEqual(form.received, [{ email: 'pat@example.test', phone: '(416) 555-0123', bonus: '$150,000', notes: '' }]);
   assert.equal(jobNow(job).status, 'submitted');
   assert.equal(store.loadState().sendPause, null);
+  assert.deepEqual(J('apply', 'next').json.wentOut, [{ key: job.key, company: 'Co1', title: job.title, confirmation: CONFIRMATION }], 'told once');
+  assert.equal(J('apply', 'next').json.wentOut, undefined);
   // the person can see what went out: every field with its value and where it came from, and what the employer's page said
-  assert.match(J('report').stdout, /Co1 \| submitted, and the employer's page confirmed it/);
+  assert.deepEqual(J('report').json.sent.map((x) => [x.company, x.confirmation]), [['Co1', CONFIRMATION]]);
   const sent = J('sent', job.key).json;
   assert.deepEqual([sent.company, sent.outcome, sent.confirmation], ['Co1', 'sent', CONFIRMATION]);
   assert.deepEqual(sent.fields.map((f) => [f.label, f.value, f.from]), [['Email', 'pat@example.test', 'your profile'], ['Phone', '(416) 555-0123', 'your profile'], ['Expected signing bonus', '$150,000', 'your answer']]);
@@ -124,7 +126,7 @@ test('a required field left blank is filled again once; the second time the job 
   const t = await fillIn(h);
   t.set('bonus', '');
   const first = may(h, t);
-  assert.deepEqual([first.json.why, first.json.held, first.json.fields.map((f) => [f.label, f.why])], ['required_blank', undefined, [['Expected signing bonus', 'blank']]]);
+  assert.deepEqual([first.json.why, first.json.held, first.json.fields.map((f) => [f.label, f.why])], ['left_blank', undefined, [['Expected signing bonus', 'blank']]]);
   assert.equal(may(h, t).json.held, 'fill_problem');
   assert.deepEqual(jobNow(job).parked.reasons, ['fill_problem']);
   assert.equal(may(h, t).code, 4, 'the step is over');
@@ -153,14 +155,14 @@ test('the same fields at two employers on one hiring site: only the job\'s own p
   assert.deepEqual(['https://careers.alpha.test/roles/7/apply', 'https://careers.beta.test/roles/7'].map(plain), ['ok', 'other_page']);
 });
 
-test('the form as the page script gives it: a required field with no text, no pick, no tick or no file is blank, and one that nobody read is named as that', async () => {
+test('the form as the page script gives it: a field that has an answer, optional or not, and no text, no pick, no tick or no file is blank, and one that nobody read is named as that', async () => {
   const { readBack } = await import(`${S}sends.mjs`);
   const { fields: read } = fixture('read-form-output.json');
   const row = (id) => read.find((r) => r.id === id);
   const sheet = { fields: ['email', 'phone', 'office', 'visa', 'lang', 'why', 'truth', 'resume'].map((id) => ({ id, label: row(id).label, value: 'x', required: id !== 'lang' })) };
   const blank = (now = {}) => readBack({ sheet, questions: read }, read.map((r) => (r.id in now ? { ...r, value: now[r.id] } : r))).blank.map((f) => [f.id, f.why]);
   assert.deepEqual(blank(), [], 'the optional cover letter and source, which the script could not read, stop nothing');
-  assert.deepEqual(blank({ email: '', visa: [], truth: false, resume: [], lang: [] }), [['email', 'blank'], ['visa', 'blank'], ['truth', 'blank'], ['resume', 'blank']]);
+  assert.deepEqual(blank({ email: '', visa: [], truth: false, resume: [], lang: [] }), [['email', 'blank'], ['visa', 'blank'], ['lang', 'blank'], ['truth', 'blank'], ['resume', 'blank']]);
   assert.deepEqual(blank({ resume: undefined }), [['resume', 'not read']]);
 });
 
@@ -338,7 +340,7 @@ test('"pause" while a helper fills: its last check says no and nothing more is h
   assert.equal(J('sending', 'pause', 'hold on a minute').code, 0);
   assert.equal(may(h, t).json.why, 'sending_paused');
   assert.equal(J('apply', 'next', '--all').json.handout, null);
-  assert.match(J('report').stdout, /Sending is paused/);
+  assert.equal(J('report').json.sendingPaused.words, 'hold on a minute');
   assert.equal(a.form.received.length, 0);
   assert.equal(J('sending', 'resume').code, 0);
   assert.equal(may(h, t).code, 0, 'the same filled form goes on');
@@ -355,13 +357,14 @@ test('an application that went out with no passed check stops all sending until 
   sentOps(h, CONFIRMATION);
   assert.equal(jobNow(a.job).status, 'submitted', 'what went out is recorded');
   assert.equal(J('apply', 'next', '--all').json.handout, null);
-  assert.match(J('report').stdout, /Sending is paused\. The application to Co10 went out/);
+  const { why, company } = J('report').json.sendingPaused;
+  assert.deepEqual([why, company], ['unchecked_send', 'Co10']);
   assert.equal(J('sending', 'resume').code, 0);
   assert.equal(nextHandout().key, b.job.key);
   J('batch', 'close');
 });
 
-test('"Submit it now" on a filled form: the same tab is read back again, and one with a required field that is blank by now is not sent', async () => {
+test('a yes to a filled form: the same tab is read back again, and one with a field that is blank by now is not sent', async () => {
   const { form, job } = await jobOn(18, FIELDS, { bonus: { answer: '150000', how: 'approved' } });
   load([job]);
   assert.equal(J('fillonly', job.key, 'on').code, 0);
@@ -371,8 +374,9 @@ test('"Submit it now" on a filled form: the same tab is read back again, and one
   const t = await fillIn(h);
   const done = (read) => runJobs(home, ['fill', 'done', h.step, '--tab', t.id, '--url', t.url, '--read', '-'], { input: JSON.stringify(read) });
   assert.equal(done(null).json.why, 'no_read_back', 'a fill nobody looked at is not ready for the person');
-  assert.equal(done([{ id: 'email', label: 'Email', value: '' }]).code, 0, 'the person submits this one, so what is blank is theirs to fill');
-  assert.match(J('report').stdout, /with these left blank: Email\./);
+  assert.equal(done([{ id: 'email', label: 'Email', value: '' }, { id: 'phone', label: 'Phone' }]).code, 0, 'the person submits this one, so what is blank is theirs to fill');
+  const [seen] = J('report').json.filled;
+  assert.deepEqual([seen.company, seen.blank, seen.notRead], ['Co18', ['Email'], ['Phone']], 'what nobody could read is not called blank');
   assert.equal(may(h, t).code, 4, 'the fill is over: only the person\'s word sends it');
   J('ask', 'approval', '--key', job.key);
   assert.equal(J('approve', job.key, '--submit-now').code, 0);
@@ -389,7 +393,7 @@ test('"Submit it now" on a filled form: the same tab is read back again, and one
   assert.equal(sentOps(h2).code, 0);
   assert.deepEqual([form.received.length, store.loadState().sendPause], [1, null]);
   assert.equal(placesUsed(store.loadState(), {}), 1, 'filled, then sent: one application');
-  assert.match(J('report').stdout, /Co18 \| submitted; I saw no confirmation from the employer\n {2}- "Expected signing bonus": \$150,000 \(written for this job, with your yes\)/, 'and what the skill wrote on it');
+  assert.deepEqual(J('report').json.sent.map(({ confirmation, weChose }) => [confirmation, weChose]), [['none seen', [{ label: 'Expected signing bonus', value: '$150,000', from: 'written for this job, with your yes' }]]], 'and what the skill wrote on it');
   J('batch', 'close');
 });
 
@@ -411,7 +415,7 @@ test('no result after the last check: it is told as unknown, keeps its place, is
   const r = J('apply', 'next', '--all', '--unattended').json;
   assert.deepEqual([r.handouts, r.queue.filter((q) => q.key === b.job.key)], [[], [{ key: b.job.key, reason: 'period_max' }]], 'it may have gone out, so it counts');
   assert.deepEqual(jobNow(a.job).parked.reasons, ['sent_unknown']);
-  assert.match(J('report').stdout, /Co12, Software Engineer: I can't tell if this application went out/);
+  assert.deepEqual(J('report').json.maybeSent.map((x) => x.key), [a.job.key]);
   assert.equal(J('sent', a.job.key).json.outcome, 'unknown');
   // it did not go out: the place is free again
   J('batch', 'close');

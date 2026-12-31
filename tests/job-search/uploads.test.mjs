@@ -140,7 +140,7 @@ test('a link or a file by that name is refused and never followed; an unwritable
 });
 
 test('a resume the person attaches themselves: a form they submit is done without it, and one the skill submits is not sent', () => {
-  for (const [fillOnly, why] of [[true, undefined], [false, 'required_blank']]) {
+  for (const [fillOnly, why] of [[true, undefined], [false, 'left_blank']]) {
     const job = setup(proj());
     store.updateState((s) => { s.approvals[job.key] = { sheetHash: 'h' }; s.jobs[job.key].fillOnly = fillOnly; });
     try {
@@ -176,6 +176,8 @@ test('fields the person fills themselves: a named form they submit is filled wit
       const now = store.loadState().jobs[job.key];
       assert.deepEqual([now.fillReady.blank, now.parked], [['Resume/CV', 'Cover letter', 'I have read the policy'], null]);
       assert.equal(J('ask', 'facts').json.count, 0, 'they are not asked for what they kept');
+      const { questions, openFields } = J('ask', 'approval', '--key', job.key).json;
+      assert.deepEqual([questions, openFields], [[], ['Cover letter', 'I have read the policy']], 'no offer to send what cannot be sent');
     } finally { process.env.CLAUDE_PROJECT_DIR = home; }
   }
 });

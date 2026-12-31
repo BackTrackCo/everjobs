@@ -60,7 +60,7 @@ test('the approval page shows what goes out in the person\'s name, and its yes c
   J('ask', 'approval', '--key', a.key);
   assert.equal(J('approve', a.key).code, 0);
   assert.equal(store.loadState().approvals[a.key].changed, true, 'a yes after a change is not one with nothing changed');
-  // "Submit it now" on a filled form keeps that too
+  // a yes to submit a filled form keeps that too
   const b = ready(2, { fillReady: { at: new Date().toISOString() }, fillOnly: true });
   store.updateState((s) => { s.jobs[b.key] = b; });
   J('ask', 'approval', '--key', b.key);
@@ -68,7 +68,7 @@ test('the approval page shows what goes out in the person\'s name, and its yes c
   J('ask', 'approval', '--key', b.key);
   const now = J('approve', b.key, '--submit-now');
   assert.equal(now.code, 0, now.stdout);
-  assert.equal(store.loadState().approvals[b.key].changed, true, 'a "Submit it now" after a change is not one with nothing changed');
+  assert.equal(store.loadState().approvals[b.key].changed, true, 'a yes to a filled form after a change is not one with nothing changed');
 });
 
 test('turning off sending on its own stays off when a later record changes only the schedule, count or where', () => {
@@ -117,8 +117,8 @@ test('"Apply for me from the start": one filled form waits for the person\'s yes
   assert.equal(endFill(home, ['dryrun', 'record'], tested).code, 0);
   assert.deepEqual(waiting(), [[], ['test_form_waits', 'test_form_waits']], 'nothing else is filled until the yes');
   J('batch', 'close');
-  assert.match(J('report').stdout, /^test form \(for you, not the person\): Co\d is filled/m);
-  assert.equal(J('report', '--unattended').stdout.includes('test form (for you'), false, 'never asked while the person is away');
+  assert.equal(J('report').json.testForm, tested);
+  assert.equal(J('report', '--unattended').json.testForm, undefined, 'never asked while the person is away');
   const card = J('ask', 'dryrun').json;
   assert.equal(card.key, tested);
   // "Send it": the test form is confirmed and goes out after the yes, and from now on the others go too, also while the person is in the chat

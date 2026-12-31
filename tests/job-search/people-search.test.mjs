@@ -59,7 +59,7 @@ test('a person from another company is never recorded when nothing confirms the 
   assert.throws(() => people.mapper({ titles: ['EM'] }), /no employer website or company name/);
 });
 
-test('J contacts route reports every job it did not search; the report says not searched: <reason>, and returned nothing only after a search ran', async () => {
+test('J contacts route reports every job it did not search; the report has the reason, and says searched only after a search ran', async () => {
   reset();
   const a = job(21); const b = job(22, { contactsSearched: '2026-11-24' });
   add(a, b);
@@ -67,11 +67,10 @@ test('J contacts route reports every job it did not search; the report says not 
   const f = fake({ answers: [spec(FX.company), run(FX.company.step2.envelope), spec(FX.people), run(FX.people.step2.envelope)] });
   const log = await routed.routeContacts({ keys: [a.key, b.key, 'nope'], profile: {}, fetch: fakeFetch({}), client: client(f), now: NOW });
   assert.deepEqual(log.filter((l) => l.status === 'not_searched').map((l) => [l.job, l.reason]), [[b.key, 'a contact is already recorded'], ['nope', 'unknown job']]);
-  const text = report.renderReport(store.loadState(), empty, { now: NOW, profile: {} });
-  assert.match(text, /Engineer, Acme Robotics: searched, returned nothing/);
+  const found = (st = store.loadState()) => Object.fromEntries(report.reportFacts(st, empty, { now: NOW, profile: {} }).contacts.map((x) => [x.key, [x.search.state, x.search.reason, x.people]]));
   const st = store.loadState();
+  assert.deepEqual(found(), { [a.key]: ['searched', undefined, undefined], [b.key]: ['not_searched', 'a contact is already recorded', 1] });
   assert.equal(st.jobs[b.key].contactsStatus.state, 'not_searched');
-  assert.doesNotMatch(report.renderReport({ ...st, contacts: {} }, empty, { now: NOW, profile: {} }).split('## Contacts search')[1] || '', /Engineer, Acme Robotics: searched, returned nothing[\s\S]*Engineer, Acme Robotics: searched, returned nothing/);
   store.updateState((s) => { s.contactsRequested = [b.key]; s.contacts = {}; });
-  assert.match(report.renderReport(store.loadState(), empty, { now: NOW, profile: {} }), /not searched: a contact is already recorded/);
+  assert.deepEqual(found()[b.key], ['not_searched', 'a contact is already recorded', undefined]);
 });

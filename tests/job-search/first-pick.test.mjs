@@ -45,10 +45,10 @@ test('while the pick waits nothing is prepared', async () => {
   assert.throws(() => store.applyOps([{ op: 'transition', key: key(1), to: 'shortlisted' }]), /keep/);
 });
 
-test('the jobs they were shown keep their order, a later list goes after them, and only the ones they name are kept', () => {
+test('each list they were shown is kept as it was numbered, and only the jobs they name are kept', () => {
   const profile = fresh([checked(1), checked(2), checked(3)]);
   J('shown', key(3), key(1));
-  assert.deepEqual(J('shown', key(1), key(2)).json.pick.shown, [key(3), key(1), key(2)]);
+  assert.deepEqual(J('shown', key(1), key(2)).json.pick.lists, [[key(3), key(1)], [key(1), key(2)]]);
   store.updateState((s) => { s.jobs[key(0)] = checked(0, { fit: 99, checkedAt: new Date(Date.now() + 1000).toISOString() }); });
   const r = J('keep', key(1), key(3));
   assert.equal(r.code, 0, r.stdout);

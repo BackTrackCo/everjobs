@@ -65,7 +65,7 @@ test('a job with no page code checked stays in the report and never enters the a
   const u = mkJob({ employerPosting: null, openConfirmed: false, lookup: { kind: 'no_apply', at: '2026-11-20T00:00:00Z', done: 'none' }, warnings: ['not confirmed open'], applyLinks: ['https://x.test/1'] });
   const s2 = store.emptyState();
   s2.jobs[u.key] = u;
-  assert.match(report.renderReport(s2, empty, { now: NOW }), /Apply yourself \(1\)/);
+  assert.deepEqual(report.reportFacts(s2, empty, { now: NOW }).applyThemselves.map((x) => x.key), [u.key]);
 });
 
 // ---- 12 and 13. the description, the credit, no decline rule ------------------

@@ -17,5 +17,5 @@ On a pick, follow `next` and `install.steps`, and start the free search at once:
 - **An `ask: "money"` or a `moneyAsk`** (`runway` or `limit`): ask it at once with the question tool, exactly as printed, then `J tenjin ask-done yes|no --kind runway|limit`. On a yes, run its `install`.
 - **`payment.line`:** a payment did not finish. Say it once; the free search goes on.
 - **`budgetRaise`:** do its `next` and name no limit to them. A limit they set changes only on their yes to the limit ask.
-- **`cost.line`, and the money lines in a report:** say them as printed.
+- **`cost.line`:** say it as printed.
 - **They want the Tenjin offers to stop:** in an attended turn, run `eververb config set router.enabled false` (or `tenjin`, if it is installed under that name). Leave their paid extras and every other setting alone.

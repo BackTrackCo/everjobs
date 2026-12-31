@@ -83,8 +83,7 @@ test('a late fill done is refused and keeps the bot-check handoff: the skill sti
   store.updateState((s) => { for (const x of s.stops) x.at = new Date(Date.now() - pauseMs() - 1000).toISOString(); });
   assert.deepEqual(J('apply', 'next', '--all').json.handouts, []);
   assert.equal(lastCheck(home, a.key, a.sheet.hash).code, 4);
-  assert.match(J('report').stdout, new RegExp(`${a.company}: the form is filled`), 'it still waits for the person');
-  assert.doesNotMatch(J('report').stdout, /Submit it now/);
+  assert.deepEqual(J('report').json.filled.map((x) => [x.key, x.stoppedBy]), [[a.key, 'captcha']], 'it still waits for the person');
   J('batch', 'close');
 });
 
@@ -128,8 +127,8 @@ test('a bot check after the fill keeps the filled form for the person: it waits 
   assert.deepEqual(J('apply', 'next', '--all').json.queue, [{ key: b.key, reason: 'site_paused' }], 'the stop pauses its site');
   assert.deepEqual(work(a.key), ['fill_ready'], 'it waits as a filled form, not as a page to open');
   const wl = runJobs(home, ['work'], { offline: true }).json;
-  assert.doesNotMatch(wl.gates[wl.items.find((i) => i.key === a.key).gate], /Submit it now/, 'its item does not tell the agent to offer the skill\'s submit');
-  assert.doesNotMatch(J('report').stdout, /Submit it now/, 'the skill\'s submit is not offered');
+  assert.doesNotMatch(wl.gates[wl.items.find((i) => i.key === a.key).gate], /J ask approval/, 'its item does not tell the agent to offer the skill\'s submit');
+  assert.equal(J('report').json.filled[0].stoppedBy, 'captcha');
   assert.equal(J('ask', 'approval', '--key', a.key).json.why, 'captcha');
   assert.equal(J('approve', a.key, '--submit-now').json.why, 'captcha');
   assert.ok(!store.loadState().jobs[a.key].submitNow);

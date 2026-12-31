@@ -129,7 +129,7 @@ test('a paid writer result goes through J write-result as the Opus result does, 
   assert.equal(store.loadState().writing.rounds[1].writer, 'opus');
 });
 
-test('each fallback cause gives the Opus round, one report line with its cause, no waiting job, and the spend of a stopped job', async () => {
+test('each fallback cause gives the Opus round, its cause in one report, no waiting job, and the spend of a stopped job', async () => {
   const causes = { not_ready: /Tenjin is not set up and funded yet/, refused: /Tenjin could not start the writer/, needs_approval: /a limit stopped the writer call/, stopped: /the writer stopped before it finished/, payment: /the Tenjin balance ran out/, parse: /the writer's answer could not be read/ };
   for (const [cause, re] of Object.entries(causes)) {
     const j = await fresh('ready', ['writing']);
@@ -141,18 +141,13 @@ test('each fallback cause gives the Opus round, one report line with its cause, 
     assert.equal(s.writing.rounds[0].fallback, cause);
     assert.equal(s.writing.rounds[0].cents, cause === 'stopped' ? 5 : null, 'money spent on a stopped job stays in the ledger');
     assert.deepEqual((s.paidCalls || []).map((c) => c.cents), cause === 'stopped' ? [5] : []);
-    const lines = money.writingLines(s);
-    assert.equal(lines.length, 1);
-    assert.match(lines[0], re);
-    // the report says it once
-    const rep = J('report', '--all').stdout;
-    assert.ok(rep.includes(lines[0]), `${cause}: the report line`);
-    assert.equal(J('report', '--all').stdout.includes(lines[0]), false, 'once');
+    const why = J('report').json.paidWriterFellBack;
+    assert.equal(why.length, 1);
+    assert.match(why[0], re);
+    assert.equal(J('report').json.paidWriterFellBack, undefined, 'once');
   }
   // a limit is named only when a limit stopped the call
-  for (const cause of Object.keys(causes).filter((c) => c !== 'needs_approval')) assert.doesNotMatch(money.fallbackLine(cause), /limit/i, cause);
-  assert.match(money.fallbackLine('needs_approval'), /limit/);
-  assert.match(money.fallbackLine('weird'), /did not finish/);
+  for (const [cause, words] of Object.entries(money.FALLBACK_REASONS)) assert.equal(/limit/i.test(words), cause === 'needs_approval', cause);
 });
 
 // ---- review findings: a failed paid result, the live per-call limit, and no top-up with no paid feature on ---------------------------------

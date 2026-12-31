@@ -130,13 +130,13 @@ test('a note or an answer that changes while a filled form waits in its tab: the
   store.updateState((s) => { for (const j of [a, b]) s.jobs[j.key].fillReady = { at: new Date().toISOString(), tab: 't1' }; });
   const set = J('prefs', 'set', '--wants', 'changed', '--file', save('note.txt', 'I want 170k CAD base.')).json;
   assert.equal(set.readAgain, undefined);
-  assert.match(set.say, /Acme 1, Acme 2 is already filled in an open tab/);
+  assert.deepEqual(set.filledWithOldAnswers, [a.key, b.key]);
   J('fact', 'set', 'first_name', 'Bea');
   assert.ok(jobNow(a).fillReady && jobNow(b).fillReady, 'another change does not hand them out again');
   // they had submitted one of them
   assert.equal(J('submitted', a.key).code, 0);
   assert.equal(jobNow(a).status, 'submitted');
-  // "Submit it now" for the other: not with the old pay
+  // their yes to submit the other: not with the old pay
   J('ask', 'approval', '--key', b.key);
   const now = J('approve', b.key, '--submit-now');
   assert.deepEqual([now.code, now.json.why], [4, 'sheet_changed']);
@@ -221,7 +221,7 @@ test('another office: no answer about the old one stays on the form, the person\
     if (inTab) store.updateState((s) => { s.jobs[a.key].fillReady = { at: new Date().toISOString() }; });
     pick(next);
     if (inTab) {
-      assert.match(J('report').stdout, /may be out of date/);
+      assert.equal(J('report').json.filled[0].maybeOldAnswers, true);
       J('ask', 'approval', '--key', a.key);
       assert.equal(J('approve', a.key, '--submit-now').code, 4);
     }

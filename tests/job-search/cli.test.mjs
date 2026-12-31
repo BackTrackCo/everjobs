@@ -60,9 +60,9 @@ test('sheet build, check and approve through the CLI, then apply next in an open
 test('the report renders from state: held sources, rules', () => {
   const s = store.emptyState();
   s.held = [{ reason: 'source_empty', detail: 'Figma: rate limited (429)' }];
-  const text = report.renderReport(s, { rules: [{ id: 'r1', effect: 'period_max', value: 5, words: 'at most 5 a day', date: '2026-11-23' }], lessons: [] });
-  assert.match(text, /Figma: rate limited/);
-  assert.match(text, /"at most 5 a day"/);
+  const { held, newRules } = report.reportFacts(s, { rules: [{ id: 'r1', effect: 'period_max', value: 5, words: 'at most 5 a day', date: '2026-11-23' }], lessons: [] }, { since: '2026-11-22T00:00:00Z' });
+  assert.deepEqual(held, s.held);
+  assert.deepEqual(newRules.map((r) => r.words), ['at most 5 a day']);
 });
 
 test('profile set refuses a bad shape with the reason, and saves nothing', () => {

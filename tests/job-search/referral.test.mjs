@@ -81,9 +81,8 @@ test('a listed company holds its jobs in every mode: no handout, no submit, no a
   assert.ok(!list.items.some((i) => i.key === a.key), 'no apply_ready item asks the model for a yes');
   assert.deepEqual(list.inventory.filter((i) => i.key === a.key).map((i) => i.waits), ['referral_pending']);
   assert.ok(!(`yes:${a.key}` in work.waitingSetRaw(store.loadState())), 'no push says it waits for a yes');
-  const report = J('report').stdout;
-  assert.match(report, /Acme Placeholder, Berlin \| waiting for your referral/);
-  assert.doesNotMatch(report, /Need your yes/);
+  const report = J('report').json;
+  assert.deepEqual([report.planned.map((x) => x.now), report.needYes], [['waits for their referral'], undefined]);
   store.updateState((s) => { s.approvals[a.key] = { sheetHash: 'h4', at: new Date().toISOString() }; s.jobs[a.key].sheet = { hash: 'h4', passed: true, fields: [], unanswered: [], forbidden: [], eeoMissing: false }; handOut(s, a.key); });
   J('batch', 'open');
   assert.equal(lastCheck(home, a.key, 'h4').json.why, 'referral_pending');
@@ -99,13 +98,12 @@ test('a listed company holds its jobs in every mode: no handout, no submit, no a
   J('batch', 'close');
 });
 
-test('"Submit it now" on a filled form is the skill\'s submit: a pending referral holds it when offered, recorded and sent', () => {
+test('their yes to a filled form is the skill\'s submit: a pending referral holds it when offered, recorded and sent', () => {
   const a = job(6, 'Acme Placeholder', { fillReady: { at: new Date().toISOString() }, fillOnly: true });
   reset([a], prof({ ...ANSWERED, applyMode: 'attended' }));
   J('referral', 'list', 'set', '--words', 'Acme Placeholder', '--json', '[{"company": "Acme Placeholder"}]');
   // the person's own submit in Chrome is never held, so the job stays filled and the report still asks for that submit
-  const rep = J('report').stdout;
-  assert.doesNotMatch(rep, /Submit it now/, 'the skill\'s submit is not offered');
+  assert.deepEqual(J('report').json.filled.map((x) => [x.key, x.referralPending]), [[a.key, true]]);
   // the work item names the person's own choices, not the approval call that refuses in this state
   const item = work.buildWorkList(store.loadState(), empty, Date.now(), profileFile()).items.find((i) => i.key === a.key);
   assert.equal(item.reason, 'fill_ready');
@@ -121,7 +119,7 @@ test('"Submit it now" on a filled form is the skill\'s submit: a pending referra
   assert.deepEqual(J('apply', 'next').json.queue, [{ key: a.key, reason: 'referral_pending' }], 'not sent');
   store.updateState((s) => { s.jobs[a.key].parked = null; handOut(s, a.key); });
   assert.equal(lastCheck(home, a.key, 'h6').json.why, 'referral_pending');
-  // the referral is in: "Submit it now" goes on
+  // the referral is in: their yes to the filled form goes on
   J('referral', 'in', 'Acme Placeholder');
   assert.equal(lastCheck(home, a.key, 'h6').json.ok, true);
   J('batch', 'close');

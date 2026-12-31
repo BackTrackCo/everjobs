@@ -231,7 +231,7 @@ export function applyPathOf(job, profile = {}) {
 // A job that waits for the person's referral, in every apply mode: one the skill would send, on the employer's form, at a listed company
 // whose referral is pending. It joins no approval and no round until the referral is in or the person applies without it. A job the person
 // submits or opens themselves (a filled form, fill-only, a page the skill opens for them, a job site) shows the note and never waits.
-// "Submit it now" on a filled form makes the skill send it, so the hold applies again: stored on the job, or (`submitNow`) when it is
+// Their yes to submit a filled form (`J approve --submit-now`) makes the skill send it, so the hold applies again: stored on the job, or (`submitNow`) when it is
 // offered or recorded, before the yes lifts fill-only.
 export const referralHeld = (job, profile = {}, overlay = { rules: [] }, { submitNow = false } = {}) => profile.applyMode !== 'open_only' && applyPathOf(job, profile) === 'employer' && (submitNow || ((!job.fillReady || job.submitNow) && !isFillOnly(job, overlay, profile))) && !openUrlOf(job, profile) && referralHold(profile, job) !== null;
 // A stored stop, read where it is used: a referral hold that an earlier round stored counts only while the job's current route still holds

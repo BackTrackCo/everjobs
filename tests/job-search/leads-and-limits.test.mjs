@@ -47,7 +47,7 @@ test('a lead joins a job when employer and role later match exactly one job, and
   const s = store.loadState();
   assert.equal(s.leads[0].joinedJob, j.key);
   assert.deepEqual(s.contacts[j.key].map((c) => [c.name, c.channel, c.intro.text]), [['ada_dev', 'x', 'Hi']]);
-  assert.doesNotMatch(report.renderReport(s, empty, { now: NOW }), /People hiring/, 'a joined lead is a contact on the job');
+  assert.equal(report.reportFacts(s, empty, { now: NOW }).peopleHiring, undefined, 'a joined lead is a contact on the job');
   // two matching jobs: no join
   seed();
   await run(file({ outcomes: posts().map((p, i) => ({ url: p.url, outcome: i === 0 ? 'lead' : 'no_fit', employer: 'Acme', role: 'Platform Engineer', place: 'Berlin' })), leads: [{ url: posts()[0].url }] }));
@@ -58,7 +58,7 @@ test('a lead joins a job when employer and role later match exactly one job, and
   // done and not interested stay as dedupe keys and are never shown again
   for (const state of ['done', 'not_interested']) {
     assert.equal(runJobs(home, ['leads', 'mark', 'https://x.com/ada_dev/status/111', state]).code, 0);
-    assert.doesNotMatch(report.renderReport(store.loadState(), empty, { now: NOW }), /People hiring/);
+    assert.equal(report.reportFacts(store.loadState(), empty, { now: NOW }).peopleHiring, undefined);
     assert.equal(store.loadState().leads.length, 1, 'kept as a dedupe key');
   }
   assert.equal(runJobs(home, ['leads', 'mark', 'https://x.com/ada_dev/status/111', 'later']).code, 2);
