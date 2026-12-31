@@ -114,7 +114,7 @@ const FIELDS = [
   '| `agree` | A box that the form requires | `required` is `true`, not `"unseen"`. A quote of the document in `words`, except for an `attest` box that the reader also named so |',
   '| `decline` | The form\'s own "No" to required terms | It is one of the options, with a quote of the document in `words` |',
   '| `today` | The day of signing, beside a signature | `J start` gives the date. Not for a list |',
-  '| `none` | Stays empty | Required: the job waits with the question in `ask` |',
+  '| `none` | Stays empty | Required: the job waits with the question in `ask`. Where the person presses submit, the form is filled and the field stays open for them |',
   '| Kind, strictest first | Takes |',
   '| --- | --- |',
   '| `private` (a password; also found by the word) | `none`. Required: the job stops |',

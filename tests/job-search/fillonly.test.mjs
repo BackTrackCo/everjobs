@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { doc, FIELDS, home, seen } from './helpers/env.mjs';
+import { doc, field, FIELDS, home, PERSON, seen, words } from './helpers/env.mjs';
 
 const fill = (more = {}) => home({ document: doc({ send: 'you press submit', ...more }) });
 const listed = (h, key) => h.must('list').jobs.find((j) => j.key === key);
@@ -40,6 +40,30 @@ test('a page started under another value and checked under this one gets no ok',
   const step = h.begin('a');
   h.write(doc({ send: 'you press submit' }));
   assert.equal(h.check('a', step).why, 'filled');
+});
+test('a required field with no answer is left open for them, and nothing with one is ever sent', () => {
+  const fields = [...FIELDS.slice(0, 2), FIELDS[2], field('why', 'Why us?', { type: 'textarea' })];
+  const none = (id, ask) => ({ id, kind: id === 'resume' ? 'file' : 'open', by: 'none', ask });
+  const answers = [words('name', PERSON.name), words('email', PERSON.email), none('resume', 'Which resume?'), none('why', 'Why us?')];
+  const h = fill();
+  h.ready('a', { fields, answers });
+  assert.equal(h.must('next').jobs[0].fillOnly, true);
+  assert.deepEqual(h.must('status').questions.map((q) => q.ask), ['Which resume?', 'Why us?']); // still asked
+  const step = h.begin('a');
+  assert.deepEqual([step.file, step.leaveEmpty.map((f) => f.id)], [undefined, ['resume', 'why']]);
+  assert.equal(h.check('a', step, { fields, over: { email: '' } }).why, 'form'); // an answered one still has to be right
+  const r = h.check('a', step, { fields, over: { resume: [] } });
+  assert.deepEqual([r.why, r.open], ['filled', ['Resume', 'Why us?']]);
+  assert.deepEqual(h.must('status').filled[0].leftEmpty, ['Resume: left open for you', 'Why us?: left open for you']);
+
+  const own = home({ document: doc({ send: 'on my own' }) });
+  own.ready('a', { fields, answers });
+  assert.equal(own.start('a').why, 'question');
+  own.write(doc({ send: 'you press submit' }));
+  const begun = own.begin('a');
+  own.write(doc({ send: 'on my own' })); // they change their mind while it is filled
+  assert.equal(own.check('a', begun, { fields }).why, 'question');
+  assert.equal(own.records().length, 0);
 });
 test('Never still stops it', () => {
   const h = fill({ never: 'Company a' });

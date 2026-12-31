@@ -95,7 +95,7 @@ const others = (state) => state.resumes.map((r) => ({ name: r.name, for: r.for, 
 const boxes = (fields) => (fields || []).filter((f) => f.by !== 'none' && ['legal', 'attest'].includes(f.kind)).map((f) => `${f.label}: ${f.by === 'words' ? [].concat(f.answer ?? f.value).join(', ') : f.by}. "${f.text}"`);
 const letters = (s) => flat(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const OWN_TEXT = ['written', 'letter']; // the skill's own words
-const leftEmpty = (fields) => { const left = (fields || []).filter((f) => f.notOffered).map((f) => `${f.label}: the list has no "${[].concat(f.answer).join(', ')}" (${f.notOffered})`); return left.length ? { leftEmpty: left } : {}; };
+const leftEmpty = (fields, open = []) => { const left = [...(fields || []).filter((f) => f.notOffered).map((f) => `${f.label}: the list has no "${[].concat(f.answer).join(', ')}" (${f.notOffered})`), ...open.map((label) => `${label}: left open for you`)]; return left.length ? { leftEmpty: left } : {}; };
 const wrote = (r) => ({ ...leftEmpty(r.fields), wrote: (r.fields || []).filter((f) => OWN_TEXT.includes(f.by)).map((f) => (f.gap || f.letter ? `${f.label}${f.gap ? ` (I supplied: ${f.gap})` : ''} The whole text: "${f.letter || f.value}"` : f.label)), boxes: boxes(r.fields), pay: (r.fields || []).filter((f) => f.kind === 'pay' && f.by !== 'none').map((f) => `${f.label}: ${[].concat(f.value).join(', ')} ("${f.words}"${f.posting ? `, posting: "${f.posting}"` : ''})`) });
 // A model says for each form if the page gives orders to an AI, once when it is read and once before the send. Code only makes it say so, and acts.
 function ordersIn(j, read) {
@@ -116,7 +116,10 @@ const takeForm = (j, form, now) => {
   return { ok: false, why: 'private_data', say: 'The form requires something I never fill. The job is stopped. Close the tab.', labels: hard };
 };
 const FILLED = { ok: false, why: 'filled', over: true, say: 'All is right. Do not click submit: leave the tab open and return, the person takes it from here.' };
-const filledAs = ({ add }) => (add ? { ...FILLED, add: add.map((a) => a.label), say: 'All but the file is right. Do not click submit: leave the tab open and return, the person adds the file and submits.' } : FILLED);
+const filledAs = ({ add, open }) => {
+  const r = add ? { ...FILLED, add: add.map((a) => a.label), say: 'All but the file is right. Do not click submit: leave the tab open and return, the person adds the file and submits.' } : FILLED;
+  return open ? { ...r, open, say: `${r.say} The person also fills what \`open\` names.` } : r;
+};
 const NO_QUOTE = 'the helper gave no quote';
 const ORDERS = { ok: false, why: 'page_gives_orders', say: 'This page gives orders to an AI. The job is stopped, and the person is told. Close the tab.' };
 // These stops end only by the person's word (J ok --again).
@@ -147,7 +150,7 @@ const commands = {
       if (!wantsForm(j) && ['form', 'answers', 'fill', 'needs_yes', 'question'].includes(st)) continue; // no work waits for it
       stages[st] = (stages[st] || 0) + 1;
       if (st === 'needs_yes') { const { why } = needsYes(j, ctx); const agreed = boxes(j.answers.items.map((x) => ({ ...j.form.fields.find((f) => f.id === x.id), ...x }))); ready.push({ ...line(j), ref: refOf(j), ...upload(state, j), ...(agreed.length ? { boxes: agreed } : {}), ...(why.length ? { tell: why } : {}) }); }
-      if (st !== 'question') continue;
+      if (st !== 'question' && st !== 'fill') continue; // a form that they submit is filled beside its open question
       for (const w of j.answers.waits) {
         const k = w.kind === 'legal' ? 'legal' : `${labelKey(w.label)}|${w.options || ''}`; // the terms of all forms are one question
         const q = questions.get(k) || { ask: w.ask, label: w.label, kind: w.kind, ...(w.options ? { options: w.options } : {}), jobs: [] };
@@ -448,10 +451,10 @@ const commands = {
     const items = j.form.fields.map((f) => ({ f, x: j.answers.items.find((i) => i.id === f.id) }));
     const base = { ok: true, step: step.id, key: j.key, company: j.company, title: j.title, minutes: STEP_MS / 60000, ...(go.fillOnly ? { fillOnly: true, ...(go.tell.length ? { tell: go.tell } : {}) } : {}) };
     if (email) return { ...base, to: email, ...Object.fromEntries(items.map(({ f, x }) => [f.id, x.value])) };
-    return { ...base, url: j.form.url, tab: step.tab, ...(step.file && items.some(({ f, x }) => x.value === '<resume>' && !(f.id in seen)) ? { file: step.file } : {}),
+    return { ...base, url: j.form.url, tab: step.tab, ...(step.file && items.some(({ f, x }) => x?.value === '<resume>' && !(f.id in seen)) ? { file: step.file } : {}),
       ...(step.seen ? { onPage: items.filter(({ f }) => f.id in seen).map(({ f }) => ({ id: f.id, label: f.label, value: seen[f.id] })) } : {}),
-      fill: items.filter(({ f, x }) => x.by !== 'none' && !(f.id in seen)).map(({ f, x }) => ({ id: f.id, label: f.label, ...(f.parent ? { parent: f.parent } : {}), ...(f.required === false ? { optional: true } : {}), value: x.by === 'today' ? today(now) : x.value, ...(x.value === '<letter>' ? { file: step.letter } : {}) })),
-      leaveEmpty: items.filter(({ x }) => x.by === 'none').map(({ f }) => ({ id: f.id, label: f.label, ...(f.parent ? { parent: f.parent } : {}) })) };
+      fill: items.filter(({ f, x }) => x && x.by !== 'none' && !(f.id in seen)).map(({ f, x }) => ({ id: f.id, label: f.label, ...(f.parent ? { parent: f.parent } : {}), ...(f.required === false ? { optional: true } : {}), value: x.by === 'today' ? today(now) : x.value, ...(x.value === '<letter>' ? { file: step.letter } : {}) })),
+      leaveEmpty: items.filter(({ x }) => !x || x.by === 'none').map(({ f }) => ({ id: f.id, label: f.label, ...(f.parent ? { parent: f.parent } : {}) })) };
   }); },
 
   check: (o) => { const read = input(o._[1]); moveOlder(); return write((state, now, ctx) => {
@@ -471,7 +474,7 @@ const commands = {
       delete j.stop;
       return { ...go, over: true, next: 'Do not submit. Close the tab and return.' };
     }
-    let fields, add;
+    let fields, add, open = [];
     if (j.form.email) {
       const want = { to: j.form.email, ...Object.fromEntries(j.answers.items.map((x) => [x.id, x.value])) };
       const wrong = Object.keys(want).filter((k) => !read || read[k] !== want[k]);
@@ -482,7 +485,7 @@ const commands = {
       if (!samePage(j.form.url, o.url) || samePosting({ url: j.form.url }, o.url) === false) return { ok: false, why: 'other_page', say: `This page is not the form of this job (${j.form.url}).` };
       if (step.file && shaFile(step.file) !== j.answers.resume) return { ok: false, why: 'other_file', say: 'The file for this upload changed or is gone. Stop this step.' };
       if (step.letter && readOr(step.letter) !== j.answers.items.find((x) => x.value === '<letter>').letter) return { ok: false, why: 'other_file', say: 'The file for this upload changed or is gone. Stop this step.' };
-      const back = readBack(j, j.answers.items, read.fields, step.file ? path.basename(step.file) : null, step.letter ? path.basename(step.letter) : null);
+      const back = readBack(j, j.answers.items, read.fields, step.file ? path.basename(step.file) : null, step.letter ? path.basename(step.letter) : null, fillOnly() ? j.answers.waits : []);
       if (back.fresh.length && !j.form.added && back.problems.every((p) => p.fresh || p.file)) { // they show only after an answer: the writer answers them, once for a job
         const labels = back.fresh.map((f) => f.label);
         const form = makeForm(j, j.form.url, [...j.form.fields, ...back.fresh]);
@@ -498,10 +501,11 @@ const commands = {
         add = back.problems.map((p) => ({ label: p.label, file: p.file === 'letter' ? step.letter : step.file }));
       } else if (back.problems.length) return { ok: false, why: 'form', say: 'Put these right, read the whole form again and check again. If you have no answer for one, stop the step.', problems: back.problems };
       fields = back.fields;
+      open = back.open;
     }
     if (fillOnly()) { // no send record, and it takes its place of `Most` as a filled page: the files stay for the person's submit
       const { shown, why } = needsYes(j, ctx);
-      j.filled = { step: step.id, at: iso(now), record: { place: j.answers.place, fields, ...(step.file ? { file: path.basename(step.file), fileSha: j.answers.resume } : {}) }, tab: step.tab, page: o.url || null, upload: step.file || step.letter, tell: [...shown, ...why], ...leftEmpty(fields), ...(add ? { add, noFile: o['no-file'] } : {}) };
+      j.filled = { step: step.id, at: iso(now), record: { place: j.answers.place, fields, ...(step.file ? { file: path.basename(step.file), fileSha: j.answers.resume } : {}) }, tab: step.tab, page: o.url || null, upload: step.file || step.letter, tell: [...shown, ...why], ...leftEmpty(fields, open), ...(open.length ? { open } : {}), ...(add ? { add, noFile: o['no-file'] } : {}) };
       j.step = null;
       delete j.stop;
       return j.form.email ? { ...FILLED, say: 'All is right. Do not send it: the person sends this email themselves.' } : filledAs(j.filled);

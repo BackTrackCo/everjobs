@@ -176,7 +176,9 @@ export function mayGo(state, job, ctx, step = null) {
   const old = outdated(job);
   if (old) return no(`no_${old}`, old === 'form' ? 'The form was not read yet, or the posting changed since.' : 'The answers are missing, or the form or the posting changed since.');
   if (!job.form.email && (!isPage(job.form.url) || isNever(job.form.url))) return no('site_not_allowed', 'I never open a form on this site.');
-  if (job.answers.waits.length) return no('question', 'A required field has no answer yet.', { waits: job.answers.waits });
+  // Where the person presses submit, a form is filled with those fields left open for them. Nothing else goes on with one.
+  const leaves = !job.form.email && fillsOnly(job, block) && (step || wantsForm(job));
+  if (job.answers.waits.length && !leaves) return no('question', 'A required field has no answer yet.', { waits: job.answers.waits });
   if (job.answers.wishes !== text.wishes) return no('words_changed', 'The person\'s words in the document changed after these answers were made. The writer looks at this job again.');
   const resume = resumeOf(state, job);
   const gone = wordsGone(job.answers.items, { ...text, ...(resume?.for ? { resume: flat(readOr(textFile(resume))) } : {}), found: flat(job.found) });

@@ -179,7 +179,9 @@ const isFile = (item) => ['<resume>', '<letter>'].includes(item?.value);
 // An optional list that does not offer the answer stays empty, and the person is told.
 const skipped = (f, x, item) => Boolean(!isFile(item) && x && flat(x.notOffered) && blank(x.value) && f.required === false && x.required !== true);
 const PROMPT = /^\W*(?:please\s+)?(?:select|choose)\b/i;
-export function readBack(job, items, list, file, letter) {
+// `waits`: the questions with no answer yet, on a form that the person submits: those boxes may be blank.
+export function readBack(job, items, list, file, letter, waits = []) {
+  const theirs = new Set(waits.map((w) => w.id));
   // The first line of a list that asks to choose is no value: there is nothing to clear, and nothing was chosen.
   const live = whole(list).map((x) => (PROMPT.test(x.value) && x.options[0] === x.value ? { ...x, value: '' } : x));
   const used = new Set();
@@ -197,8 +199,8 @@ export function readBack(job, items, list, file, letter) {
   for (const { f, item, x } of pairs) {
     const guarded = (!item || item.by === 'none') && GUARDED.includes(kindIn([f.kind, x && x.kind, item && item.kind]));
     const must = guarded || f.required || (x && x.required === true) || (item && item.by !== 'none' && (x || isFile(item)));
-    if (must && (!x || x.value === undefined || x.value === null)) add(f, x ? 'not read' : 'not on the page', x && item);
-    else if (must && (!guarded || f.required === true || x.required === true) && blank(x.value) && !skipped(f, x, item)) add(f, 'blank', item);
+    if (must && (!x || x.value === undefined || x.value === null)) { if (!x || !theirs.has(f.id)) add(f, x ? 'not read' : 'not on the page', x && item); }
+    else if (must && (!guarded || f.required === true || x.required === true) && blank(x.value) && !skipped(f, x, item) && !theirs.has(f.id)) add(f, 'blank', item);
     else if (guarded && !blank(x.value)) add(f, 'must stay empty: clear it');
     // A choice has to show its answer word for word. Text boxes stay with the helper: sites write them their own way.
     const same = (v) => JSON.stringify([].concat(v).map((s) => flat(String(s))).sort());
@@ -216,7 +218,8 @@ export function readBack(job, items, list, file, letter) {
   }
   const shown = pairs.map(({ f, item, x }) => ({ label: f.label, ...(f.text ? { text: f.text } : {}), ...(f.parent ? { parent: f.parent } : {}), kind: item ? item.kind : f.kind, by: item ? item.by : 'none', ...(item && item.words ? { words: item.words } : {}), ...(item && item.posting ? { posting: item.posting } : {}), ...(item && item.gap ? { gap: item.gap } : {}), ...(item && item.own ? { own: true } : {}), ...(item && item.letter ? { letter: item.letter } : {}), ...(item && item.by !== 'none' && skipped(f, x, item) ? { notOffered: flat(x.notOffered) } : {}), value: x ? x.value ?? null : null, ...(item && item.by !== 'none' ? { answer: item.value } : {}) }));
   const onPage = Object.fromEntries(pairs.filter(({ item, x }) => item && item.by !== 'none' && x && x.value !== undefined && x.value !== null && !blank(x.value)).map(({ f, x }) => [f.id, x.value]));
-  return { problems, fresh, onPage, fields: [...shown, ...more.map((x) => ({ label: x.label, by: 'the page', value: x.value ?? null }))] };
+  const open = pairs.filter(({ f, x }) => theirs.has(f.id) && blank(x?.value ?? '')).map(({ f }) => f.label);
+  return { problems, fresh, onPage, open, fields: [...shown, ...more.map((x) => ({ label: x.label, by: 'the page', value: x.value ?? null }))] };
 }
 
 // ---- the resume file ----
