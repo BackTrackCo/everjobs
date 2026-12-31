@@ -181,3 +181,13 @@ test('a long list is cut and says how many are left out, with the strongest like
   const out = maybeSame(s, s.jobs.b);
   assert.deepEqual([out.maybeSame.length, out.maybeSameMore, out.maybeSame[0].company], [6, 3, 'Northwind']);
 });
+
+const paid404 = { status: 'failed', reason: 'The endpoint answered 404 on the paid request; whether it settled is unknown.', cost: ['provider price 0.003 USD'] };
+
+test('after a 404 on the first LinkedIn tool, a later LinkedIn search of the file still goes to the second', async () => {
+  reset();
+  const f = fake([spec('27'), paid404, spec('28'), run('linkedin-jobs-index.json'), spec('29'), run('linkedin-jobs-index.json')]);
+  const res = await round([search({ location: 'Canada' }), search({ query: 'analytics engineer', location: 'Canada' })], f);
+  assert.deepEqual(res.map((r) => [r.index, r.tool, r.status]).sort(), [[0, LI.search, 'held'], [0, LI.second, 'ok'], [1, LI.search, 'not_run'], [1, LI.second, 'ok']].sort());
+  assert.deepEqual(toolCalls(f), [LI.search, LI.second, LI.second]);
+});

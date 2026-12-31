@@ -185,7 +185,7 @@ export async function runPaid({ entries: given, profile, fetch, client = new Rou
   for (const need of needs) {
     const i = need.index;
     if (stopped) { settle(i, { status: 'not_run', reason: 'an earlier search of this file needs the person\'s approval; not sent' }); continue; }
-    if (paid404.has(need.kind) && !graph().rows.tools[need.tool].secondOnly) { settle(i, { status: 'not_run', reason: `${need.kind} already answered 404 in this file; not sent` }); continue; }
+    if (paid404.has(need.tool)) { settle(i, { status: 'not_run', reason: `${need.tool} already answered 404 in this file; not sent` }); trySecond(need); continue; }
     // the mark of a saved answer is kept the moment the answer arrives, before the router process closes
     let mark = null;
     const onResult = async (n, rr) => { if (rr.ok && rr.ingest.fullResultPath !== null) { mark = markOf(n, rr); keepMark(mark, update); } };
@@ -195,7 +195,7 @@ export async function runPaid({ entries: given, profile, fetch, client = new Rou
     // a fault of the router on this computer would meet the second source too
     const local = ['wallet_unavailable', 'tenjin_missing', 'router_busy'].includes(r.status);
     if (r.prePay || r.unpaid || local) { settle(i, { status: 'not_run', reason: `${r.status}: ${r.reason}` }); if (!local) trySecond(need); continue; }
-    if (isPaid404(r)) paid404.add(need.kind);
+    if (isPaid404(r)) paid404.add(need.tool);
     heldLine(need.searchId, sigs[i], r.status, r.reason);
     settle(i, { status: 'held', paid: true, reason: `${r.status}: ${r.reason}` });
     trySecond(need);
