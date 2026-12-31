@@ -174,8 +174,10 @@ export function changedSince(before, fields, answers) {
 }
 
 // ---- the read-back ----
+// A file that goes up: its box counts also when the site calls it optional.
+const isFile = (item) => ['<resume>', '<letter>'].includes(item?.value);
 // An optional list that does not offer the answer stays empty, and the person is told.
-const skipped = (f, x) => Boolean(x && flat(x.notOffered) && blank(x.value) && f.required === false && x.required !== true);
+const skipped = (f, x, item) => Boolean(!isFile(item) && x && flat(x.notOffered) && blank(x.value) && f.required === false && x.required !== true);
 const PROMPT = /^\W*(?:please\s+)?(?:select|choose)\b/i;
 export function readBack(job, items, list, file, letter) {
   // The first line of a list that asks to choose is no value: there is nothing to clear, and nothing was chosen.
@@ -194,9 +196,9 @@ export function readBack(job, items, list, file, letter) {
   const add = (f, why, item) => problems.push({ id: f.id || null, label: f.label, why, ...(item && ['<resume>', '<letter>'].includes(item.value) ? { file: item.value === '<letter>' ? 'letter' : 'resume' } : {}) }); // `file`: only its file is missing
   for (const { f, item, x } of pairs) {
     const guarded = (!item || item.by === 'none') && GUARDED.includes(kindIn([f.kind, x && x.kind, item && item.kind]));
-    const must = guarded || f.required || (x && x.required === true) || (item && item.by !== 'none' && x);
+    const must = guarded || f.required || (x && x.required === true) || (item && item.by !== 'none' && (x || isFile(item)));
     if (must && (!x || x.value === undefined || x.value === null)) add(f, x ? 'not read' : 'not on the page', x && item);
-    else if (must && (!guarded || f.required === true || x.required === true) && blank(x.value) && !skipped(f, x)) add(f, 'blank', item);
+    else if (must && (!guarded || f.required === true || x.required === true) && blank(x.value) && !skipped(f, x, item)) add(f, 'blank', item);
     else if (guarded && !blank(x.value)) add(f, 'must stay empty: clear it');
     // A choice has to show its answer word for word. Text boxes stay with the helper: sites write them their own way.
     const same = (v) => JSON.stringify([].concat(v).map((s) => flat(String(s))).sort());
@@ -212,7 +214,7 @@ export function readBack(job, items, list, file, letter) {
     if (fresh.includes(x)) { add(x, 'a required field that nobody answered'); problems.at(-1).fresh = true; }
     else if ((PRIVATE.test(x.label) || GUARDED.includes(x.kind)) && x.value !== undefined && x.value !== null && !blank(x.value)) add(x, 'must stay empty: clear it');
   }
-  const shown = pairs.map(({ f, item, x }) => ({ label: f.label, ...(f.text ? { text: f.text } : {}), ...(f.parent ? { parent: f.parent } : {}), kind: item ? item.kind : f.kind, by: item ? item.by : 'none', ...(item && item.words ? { words: item.words } : {}), ...(item && item.posting ? { posting: item.posting } : {}), ...(item && item.gap ? { gap: item.gap } : {}), ...(item && item.own ? { own: true } : {}), ...(item && item.letter ? { letter: item.letter } : {}), ...(item && item.by !== 'none' && skipped(f, x) ? { notOffered: flat(x.notOffered) } : {}), value: x ? x.value ?? null : null, ...(item && item.by !== 'none' ? { answer: item.value } : {}) }));
+  const shown = pairs.map(({ f, item, x }) => ({ label: f.label, ...(f.text ? { text: f.text } : {}), ...(f.parent ? { parent: f.parent } : {}), kind: item ? item.kind : f.kind, by: item ? item.by : 'none', ...(item && item.words ? { words: item.words } : {}), ...(item && item.posting ? { posting: item.posting } : {}), ...(item && item.gap ? { gap: item.gap } : {}), ...(item && item.own ? { own: true } : {}), ...(item && item.letter ? { letter: item.letter } : {}), ...(item && item.by !== 'none' && skipped(f, x, item) ? { notOffered: flat(x.notOffered) } : {}), value: x ? x.value ?? null : null, ...(item && item.by !== 'none' ? { answer: item.value } : {}) }));
   const onPage = Object.fromEntries(pairs.filter(({ item, x }) => item && item.by !== 'none' && x && x.value !== undefined && x.value !== null && !blank(x.value)).map(({ f, x }) => [f.id, x.value]));
   return { problems, fresh, onPage, fields: [...shown, ...more.map((x) => ({ label: x.label, by: 'the page', value: x.value ?? null }))] };
 }

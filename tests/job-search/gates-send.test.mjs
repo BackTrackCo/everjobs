@@ -105,6 +105,19 @@ test('last check: the file to upload is not the resume of these answers', () => 
   assert.deepEqual(h.records(), []);
 });
 
+test('last check: a resume box that the site calls optional does not go out without the resume', () => {
+  const fields = FIELDS.map((f) => (f.id === 'resume' ? { ...f, required: false } : f));
+  const h = home(); h.ready('a', { fields });
+  const s = h.begin('a');
+  const page = h.filled(s, fields);
+  for (const [what, list] of [
+    ['left out of the hand-in', page.filter((f) => f.id !== 'resume')],
+    ['marked notOffered', page.map((f) => (f.id === 'resume' ? { ...f, value: '', notOffered: 'no file taken' } : f))],
+  ]) no(h.check('a', s, { page: list }), ['form', 'file'], what);
+  assert.equal(h.records().length, 0);
+  assert.equal(h.check('a', s, { page }).ok, true);
+});
+
 test('G12 show you first with no "send it": no ok for the click', () => {
   const h = home({ document: doc({ send: 'show you first' }) }); h.ready('a');
   no(h.start('a'), 'needs_yes');
