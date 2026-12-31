@@ -57,7 +57,7 @@ import { openCount, openForms, referralCards } from './lib/facts.mjs';
 import { changeProfile, eeoTextOf, oldFieldError, oldFields, placesOf, readProfile, saveProfile } from './lib/profile.mjs';
 import { AUTO_ALLOW, AUTO_DEFAULT, MODES, allows } from './lib/modes.mjs';
 import { routeContacts, routeEvents, routePage, routeRead, routeWarmPaths } from './lib/routed.mjs';
-import { printedResults, recoverPaid, runPaid, validatePaidFile } from './lib/paid.mjs';
+import { printedResults, recoverPaid, runPaid, takeWaiting, validatePaidFile } from './lib/paid.mjs';
 import { givenResumeText, personalOf, takeResumeFacts as personalTake } from './lib/personal.mjs';
 import { autoUpdateAnswer, autoUpdateAsk, formsFromBefore, oldCopyAnswer, stampChanged, updateBlock, upkeep, upkeepAttended } from './lib/upkeep.mjs';
 import { dropSearch, endRound, finishSearch, lastRoundAt, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
@@ -2175,6 +2175,10 @@ const commands = {
       if (flags.waves !== undefined && !/^\d+$/.test(String(flags.waves))) return out({ error: '--waves is a whole number' }, 2);
       // The search clock moves only when a search ran since the last round: later searches look back to it, so a round that ended with none
       // must not hide the days that nobody searched.
+      // the LinkedIn searches that waited under a spend limit run now, when every paid file of the round has run
+      const waited = takeWaiting();
+      const linkedin = waited.length && !tenjinReady() ? printedResults(await runPaid({ entries: [], waited, profile, fetch: globalThis.fetch })) : null;
+      if (linkedin && linkedin.some((x) => x.new > 0)) return out({ linkedin, next: 'these LinkedIn searches ran in what the spend limit left. The round is still open: judge the new jobs (J work --commit --groups), then run J search round --done again. Run no other paid search in this round: what the limit left went to these' });
       dropPages(); // the daily file pages only save a download between the sweeps of one round
       const r = updateState((st) => {
         const last = lastRoundAt(st) || 0;
@@ -2183,7 +2187,7 @@ const commands = {
         if (ran) st.routed = { ...(st.routed || {}), lastSearchAt: e.at };
         return e;
       });
-      return out({ round: r, next: 'the plan item for this period is closed; the history keeps what ran' });
+      return out({ round: r, ...(linkedin ? { linkedin } : {}), next: 'the plan item for this period is closed; the history keeps what ran' });
     }
     if (sub === 'input') {
       // the full stored input of a search, so that a repeat is exact

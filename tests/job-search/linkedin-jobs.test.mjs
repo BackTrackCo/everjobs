@@ -71,45 +71,53 @@ test('each planned job search runs on LinkedIn too, after the planned ones, one 
   assert.equal((await round([planned()], again)).length, 1, 'the same twin ran in this period');
 });
 
-test('with no room under the limit the twin is not sent and the record says so, and the planned searches all run', async () => {
-  reset();
-  const f = fake([...jsearchRun('05'), ...jsearchRun('06'), spec('07'), run('linkedin-jobs.json')]);
-  const limitCents = 2 * J + LICENTS;
-  const res = await round([planned(), planned('platform engineer jobs in Toronto')], f, { limitCents });
-  assert.deepEqual(res.map((r) => [r.tool, r.status]), [[JS, 'ok'], [JS, 'ok'], [LI.search, 'ok'], [LI.search, 'not_run']]);
-  assert.match(history()[3].reason, /no room left under the spend limit/);
-  assert.equal(toolCalls(f).length, 3);
-  reset();
-  const none = fake([...jsearchRun('08')]);
-  assert.deepEqual((await round([planned()], none, { limitCents: 0 })).map((r) => r.status), ['ok', 'not_run'], 'a planned search is never held back');
-});
+const flush = (f, at = NOW + 60000) => paid.runPaid({ entries: [], waited: paid.takeWaiting(), profile, fetch: fakeFetch({}), client: f.client, now: at });
+const spentCents = () => Math.round(history().filter((h) => h.paid).reduce((n, h) => n + toolCents(h.input.tool), 0) * 10) / 10;
 
-test('the limit is the round\'s: a later file of the same round gets no new room for its twin, also when it names no limit', async () => {
-  reset();
-  const limitCents = 2 * J + LICENTS; // both planned searches and one twin
-  const one = fake([...jsearchRun('21'), spec('22'), run('linkedin-jobs.json')]);
-  assert.deepEqual((await round([planned()], one, { limitCents })).map((r) => r.status), ['ok', 'ok']);
-  const two = fake([...jsearchRun('23')]);
-  const res = await round([planned('platform engineer jobs in Toronto')], two, { limitCents: null, now: NOW + 60000 });
-  assert.deepEqual(res.map((r) => [r.tool, r.status]), [[JS, 'ok'], [LI.search, 'not_run']]);
-  assert.match(res[1].reason, /no room left/);
-  store.updateState((s) => { s.search.rounds.push({ at: new Date(NOW + 120000).toISOString() }); });
-  const next = fake([...jsearchRun('24'), spec('25'), run('linkedin-jobs.json')]);
-  assert.deepEqual((await round([planned('analyst jobs in Toronto')], next, { now: NOW + 180000 })).map((r) => r.status), ['ok', 'ok'], 'a closed round leaves no limit behind');
-});
-
-test('two files run side by side cannot both take the last room, and a twin that was not paid gives its room back', async () => {
+test('under a limit a twin waits until every paid file of the round has run, so planned and twins never pass it', async () => {
   reset();
   const limitCents = 2 * J + LICENTS;
-  const [a, b] = [fake([...jsearchRun('41'), spec('42'), run('linkedin-jobs.json')]), fake([...jsearchRun('43'), spec('44'), run('linkedin-jobs.json')])];
-  const res = (await Promise.all([round([planned()], a, { limitCents }), round([planned('platform engineer jobs in Toronto')], b, { limitCents })])).flat();
-  assert.equal(res.filter((r) => r.tool === LI.search && r.paid).length, 1);
-  assert.ok(history().filter((h) => h.paid).reduce((n, h) => n + toolCents(h.input.tool), 0) <= limitCents + 1e-6);
+  const one = fake([...jsearchRun('05')]);
+  const first = await round([planned()], one, { limitCents });
+  assert.deepEqual(first.map((r) => [r.tool, r.status]), [[JS, 'ok'], [LI.search, 'waits']]);
+  const two = fake([...jsearchRun('06')]);
+  assert.deepEqual((await round([planned('platform engineer jobs in Toronto')], two)).map((r) => r.status), ['ok', 'waits'], 'a later file names no limit and keeps the round\'s');
+  const end = fake([spec('07'), run('linkedin-jobs.json')]);
+  const res = await flush(end);
+  assert.deepEqual(res.map((r) => [r.tool, r.status, r.twinOf]), [[LI.search, 'ok', first[0].search], [LI.search, 'not_run', 's2']]);
+  assert.match(res[1].reason, /no room left under the spend limit/);
+  assert.equal(spentCents(), Math.round(limitCents * 10) / 10);
+  assert.deepEqual(paid.takeWaiting(), [], 'they run one time');
+});
+
+test('J search round --done runs the twins that waited, keeps the round open until their jobs are judged, and then closes it', async () => {
   reset();
-  const f = fake([...jsearchRun('45'), gone, gone]);
-  await round([planned()], f, { limitCents: J + LICENTS });
-  const g = fake([...jsearchRun('46')]);
-  assert.match((await round([planned('platform engineer jobs in Toronto')], g, { limitCents: 2 * J + LICENTS, now: NOW + 60000 }))[1].reason || '', /^(?!no room)/);
+  await round([planned()], fake([...jsearchRun('08')]), { limitCents: 100, now: Date.now() });
+  // a tenjin on the path of this test's own HOME: ready, and its router answers from the script
+  const f = fake([spec('09'), run('linkedin-jobs.json')]);
+  const bin = path.join(home, '.local', 'bin');
+  fs.mkdirSync(bin, { recursive: true });
+  fs.writeFileSync(path.join(bin, 'tenjin'), `#!/bin/sh\ncase "$1" in\n --version) echo 0.1.0-alpha.39;;\n install) echo "--fund";;\n balance) echo '{"ok":true,"data":{"balance":{"usd":"5"}}}';;\n mcp) exec "${f.client.bin}" "$@";;\n *) exit 1;;\nesac\n`, { mode: 0o755 });
+  const done = runJobs(home, ['search', 'round', '--done'], { offline: true });
+  assert.equal(done.code, 0, done.stdout + done.stderr);
+  assert.match(done.json.next, /judge the new jobs .*then run J search round --done again/);
+  assert.equal(done.json.linkedin[0].status, 'ok');
+  assert.equal(store.loadState().search.rounds.length, 0, 'the round is still open');
+  const stored = Object.values(store.loadState().jobs).filter((j) => j.foundBy === done.json.linkedin[0].search);
+  assert.ok(stored.length > 0 && stored.every((j) => j.status === 'new'), 'they wait for the same check as every new job');
+  const work = runJobs(home, ['work', '--commit', '--groups', path.join(home, 'slices')], { offline: true }).json;
+  assert.match(JSON.stringify(work.calls), /slice/, 'and the check hands them out');
+  const again = runJobs(home, ['search', 'round', '--done'], { offline: true });
+  assert.equal(store.loadState().search.rounds.length, 1);
+  assert.match(again.json.next, /closed/);
+  fs.rmSync(bin, { recursive: true });
+});
+
+test('a limit of 0 lets every planned search run and no twin', async () => {
+  reset();
+  const none = fake([...jsearchRun('10')]);
+  await round([planned()], none, { limitCents: 0 });
+  assert.deepEqual((await flush(fake([]))).map((r) => r.status), ['not_run']);
 });
 
 test('a failed twin is answered by the second source, one time, and both calls stay on record', async () => {

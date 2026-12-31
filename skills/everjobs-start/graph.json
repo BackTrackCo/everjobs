@@ -314,6 +314,10 @@
         "allPerRound": 20,
         "basis": "measured: 12 searches for a need of 50 and 9 for a need of 10"
       },
+      "linkedinTwinShare": {
+        "value": 0.55,
+        "basis": "measured: a LinkedIn search ran beside 43 of 81 and 44 of 85 planned paid searches, in plans for six invented people"
+      },
       "applicationPageShare": {
         "value": 0.3,
         "basis": "assumed: the share of jobs that come from a site other than the employer's own"

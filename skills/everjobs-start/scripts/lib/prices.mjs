@@ -39,7 +39,7 @@ export function offerItems() {
   return {
     sources: 'More job sources: postings from LinkedIn, Indeed and other job boards across the web',
     boards: 'A direct search of company job boards (Greenhouse, Lever, Ashby)',
-    posting: `The company's own application page for a job you saw on another site: about ${fmt(price('page_search'))} a job`,
+    posting: `The company's own application page for a job you saw on another site: up to ${fmt(sumTenths('page_search', 'listing_read') / 10)} a job`,
     contacts: `A hiring manager or team lead to contact when the free search finds nobody: about ${fmt(contactsCents())} a job, or about ${fmt(contactsWithLookupCents())} when the company's website must be looked up first`,
     linkedin: `Your LinkedIn profile link read as your resume: about ${fmt(price('linkedin_profile'))}, once`,
     background: 'Planning the search and checking each new job use some of your Claude usage',
@@ -55,7 +55,9 @@ export const pricesCheckedAt = () => graph().prices.checkedAt;
 // and date. It is an estimate, and `{cents, parts}` says what each part is. The count of positions for a round is read by
 // `periodLimit`, as the search reads it; this function adds no rule of its own about it.
 const model = () => graph().prices.month;
-const searchAvgCents = () => SEARCH_NEEDS.reduce((n, k) => n + price(k), 0) / SEARCH_NEEDS.length;
+// The LinkedIn search is not one the parent plans: code runs it beside each planned job search (paid.mjs), so it is counted on top.
+const PLANNED_NEEDS = SEARCH_NEEDS.filter((k) => k !== 'job_listings_linkedin');
+const searchAvgCents = () => PLANNED_NEEDS.reduce((n, k) => n + price(k), 0) / PLANNED_NEEDS.length;
 const searchesFor = (jobs) => {
   const m = model().paidSearches;
   return jobs === null ? m.allPerRound : Math.max(m.minPerRound, Math.ceil(jobs * m.perJob));
@@ -64,7 +66,9 @@ const roundCents = (jobs) => {
   const m = model();
   const searches = searchesFor(jobs);
   const forJobs = jobs === null ? m.allJobsPerDay.value : jobs;
-  return { searches, searchCents: searches * searchAvgCents(), pageCents: forJobs * (m.applicationPageShare.value * price('page_search') + m.postingReadShare.value * price('posting_read')), jobs: forJobs };
+  const searchCents = searches * (searchAvgCents() + m.linkedinTwinShare.value * price('job_listings_linkedin'));
+  // a job whose page is looked for may be asked for its posting's apply link before the paid search (routed.mjs routePage)
+  return { searches, searchCents, pageCents: forJobs * (m.applicationPageShare.value * (price('page_search') + price('listing_read')) + m.postingReadShare.value * price('posting_read')), jobs: forJobs };
 };
 // The overlay of a plan the person has not chosen yet ("recommended" and "all"), so the options of the plan question show their month.
 export const planOverlay = (kind) => ({ rules: kind === 'all' ? [{ effect: 'period_max', value: 'none' }] : [] });

@@ -48,6 +48,7 @@ export function endRound(state, { waves = null, now = Date.now(), frequency = 'd
   const period = periodStart(claim > prevEnd ? claim : now, frequency);
   const r = { at: new Date(now).toISOString(), period: new Date(period).toISOString(), ...(Number.isInteger(waves) && waves >= 0 ? { waves } : {}), searches: se.history.length };
   se.rounds.push(r);
+  delete se.waiting; // a twin that never ran ends with its round
   // a held line of a paid search ends with a later round: it is named in the report of its own period only
   state.held = (state.held || []).filter((h) => !(h.search && h.at && Date.parse(h.at) < period));
   return r;
