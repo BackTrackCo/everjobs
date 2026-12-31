@@ -2773,7 +2773,7 @@ const commands = {
       let added = 0;
       const wordsObj = readJsonArg(flags.words);
       const prof = readProfile();
-      // The second part of the sweep: the daily file postings of the systems that are not read live (filejobs.mjs). A failure there is a
+      // The second part of the sweep: the daily file postings that no live board read gives (filejobs.mjs). A failure there is a
       // note, never the end of the sweep.
       const files = async (opts) => {
         try {

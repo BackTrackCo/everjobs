@@ -17,7 +17,7 @@ import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 // The board read as a tool: a list of boards in the state a search box of title and place words, and
 // a daily public data set (Stapply, `kalil0321/ats-scrapers`) that tells which boards are worth a live read. Every job that this module
 // stores comes from the employer's own board, so its text and its open state are the board's. The data set's postings for the systems
-// that are not read live are filejobs.mjs.
+// that no board read gives are filejobs.mjs.
 export const READ_AT_ONCE = 10;
 export const LISTS_BASE = 'https://raw.githubusercontent.com/kalil0321/ats-scrapers/main/ats-companies';
 const DAY = 86400000;
@@ -237,11 +237,11 @@ export async function loadIndexes({ fetch, now = Date.now(), read = readJobIndex
 }
 
 // ---- which boards have a match -------------------------------------------------------------------------------------------------
-export function selectBoards(indexRows, lists, w) {
-  const found = new Map();
-  let matched = 0;
-  let unmapped = 0;
-  const boardOf = (host, row, byName) => {
+// The board of one system that a row names, by its link or by the company name in the lists, or null.
+export function boardFinder(host, list = []) {
+  const byName = new Map();
+  for (const [name, slug, region] of list) if (!byName.has(employerName(name))) byName.set(employerName(name), { slug, region });
+  return (row) => {
     const p = parseBoardUrl(row.url);
     if (p && p.ats === host && p.token && SLUG.test(p.token)) return { ats: host, token: p.token, region: apiRegion(host, p.region) };
     const hit = byName.get(employerName(row.company));
@@ -250,13 +250,18 @@ export function selectBoards(indexRows, lists, w) {
     const token = systemOf(host)?.rowToken?.(row.url);
     return token ? { ats: host, token, region: apiRegion(host, 'us') } : null;
   };
+}
+
+export function selectBoards(indexRows, lists, w) {
+  const found = new Map();
+  let matched = 0;
+  let unmapped = 0;
   for (const host of INDEX_HOSTS) {
-    const byName = new Map();
-    for (const [name, slug, region] of lists[host] || []) if (!byName.has(employerName(name))) byName.set(employerName(name), { slug, region });
+    const boardOf = boardFinder(host, lists[host]);
     for (const row of indexRows[host] || []) {
       if (!rowMatches(row, w)) continue;
       matched++;
-      const b = boardOf(host, row, byName);
+      const b = boardOf(row);
       if (!b) { unmapped++; continue; }
       const id = boardId(b);
       if (!found.has(id)) found.set(id, { ...b, name: row.company || b.token, from: 'data' });

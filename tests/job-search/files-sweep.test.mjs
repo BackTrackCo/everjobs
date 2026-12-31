@@ -33,13 +33,38 @@ const sweep = (fetch, state, { words = BOX, now = NOW, ...o } = {}) => runFileSw
 const needsZstd = { skip: !hasZstd() };
 const byCompany = (state) => Object.fromEntries(Object.values(state.jobs).map((j) => [j.company, j]));
 
-test('the systems of the list are read, but not those with a live reader or a job board', async () => {
+test('the systems of the list are read, but not the job boards', async () => {
   reset();
-  assert.deepEqual(fileSystems(['greenhouse', 'lever', 'ashby', 'builtin', 'eures', 'workday', 'a_new_system']), ['a_new_system', 'workday']);
+  assert.deepEqual(fileSystems(['greenhouse', 'builtin', 'eures', 'workday', 'a_new_system']), ['a_new_system', 'greenhouse', 'workday']);
   const fetch = world();
   const r = await sweep(fetch, { jobs: {} });
-  assert.deepEqual(fetch.hosts(), ['personio', 'workday']);
-  assert.equal(r.systems, 2);
+  assert.deepEqual(fetch.hosts(), ['greenhouse', 'personio', 'workday']);
+  assert.equal(r.systems, 3);
+});
+
+test('of a system with a live reader the file gives only the rows that name no board', async () => {
+  const dir = fs.mkdtempSync(path.join(home, 'live-'));
+  fs.copyFileSync(path.join(IDX, 'cities.uncompressed.parquet'), path.join(dir, 'recruitee.uncompressed.parquet'));
+  const run = async (list, state = { jobs: {} }) => {
+    reset();
+    const files = world({ dir, versions: { recruitee: 'r1' } });
+    const fetch = async (url, opts) => (list && String(url).endsWith('/recruitee.csv') ? { ok: true, status: 200, headers: { get: () => null }, text: async () => list } : files(url, opts));
+    return (await sweep(fetch, state, { words: { title: ['product manager'], place: ['austin', 'boston', 'denver'], country: ['US'] } })).added;
+  };
+  assert.ok((await run(null)) > 0, 'no list names the employer: no board read gives these rows');
+  assert.equal(await run('name,slug,url\nAcme Health,acme,https://acme.recruitee.com\n'), 0, 'the lists name its board');
+  assert.equal(await run(null, { jobs: {}, search: { boards: [{ name: 'Acme Health', ats: 'recruitee', token: 'acme' }] } }), 0, 'the state has its board');
+});
+
+test('a posting that a board read stored under another link is not taken from the file again', async () => {
+  const run = async (stored) => {
+    reset();
+    const state = { jobs: {} };
+    mergeJobs(state, stored, new Date(NOW - HOUR).toISOString());
+    return (await sweep(world(), state, { words: { title: ['senior product designer'], place: ['berlin'] } })).added;
+  };
+  assert.equal(await run([]), 1, "a row on the employer's own domain names no board");
+  assert.equal(await run([{ url: 'https://job-boards.greenhouse.io/zeta/jobs/202', title: 'Senior Product Designer', company: 'Zeta', desc: 'x', ats: 'greenhouse', board: 'greenhouse:zeta', sourceId: '202' }]), 0);
 });
 
 test('the place rule of a file row, part by part', () => {

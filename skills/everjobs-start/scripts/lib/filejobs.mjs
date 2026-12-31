@@ -2,8 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { graph } from './graph.mjs';
-import { payOf, splitPlace, strip } from './boards.mjs';
-import { countryNames, pool, titleHas, wordsKey, parseWords, RETRY_AFTER_MS } from './boardsearch.mjs';
+import { parseBoardUrl, payOf, splitPlace, strip } from './boards.mjs';
+import { boardFinder, countryNames, loadLists, pool, titleHas, wordsKey, parseWords, RETRY_AFTER_MS } from './boardsearch.mjs';
 import { FILE_WARNINGS, fileImproves, mergeJobs, normalizeUrl } from './dedupe.mjs';
 import { effectiveProfile } from './overlay.mjs';
 import { INDEX_HOSTS, LIGHT_COLUMNS, NO_ZSTD, hasZstd, openJobFile, readManifest } from './jobindex.mjs';
@@ -13,7 +13,7 @@ import { companyTitleKey } from './store.mjs';
 import { isFakeJob } from './sweep.mjs';
 import { screenJob } from './verify.mjs';
 
-// The sweep's second part: postings of the hiring systems that are not read live, taken from the daily public files. Three steps:
+// The sweep's second part: postings that no live board read gives, taken from the daily public files. Three steps:
 // the light columns of every system (one local copy each, fetched again only when the file changed), the link and company of the
 // rows that the box selects, then the posting text of the new ones. Every stored job is marked as not confirmed open.
 export const FILE_SOURCE = 'company career sites, from a public daily list';
@@ -22,9 +22,9 @@ const SHORT_TEXT = 200;
 const PAY_COLUMNS = ['salary_min', 'salary_max', 'salary_currency', 'salary_period', 'salary_summary'];
 const DAY = 86400000;
 
-// Every system of the manifest but those with a live reader and the job boards and public job services (graph.json): those repeat
-// employers' postings under their own links.
-export const fileSystems = (names) => names.filter((n) => !INDEX_HOSTS.includes(n) && !graph().fileJobBoards.includes(n)).sort();
+// Every system of the manifest but the job boards and public job services (graph.json): those repeat employers' postings under their
+// own links. Of a system with a live reader only the rows that name no board are taken: no board read gives them.
+export const fileSystems = (names) => names.filter((n) => !graph().fileJobBoards.includes(n)).sort();
 
 // The platform's English names of a country, each as a whole word. A two-letter short name ("US", "UK") counts only in capitals, so
 // that "join us" is no country. The code itself is not looked for: "CA" and "DE" are also US states.
@@ -213,14 +213,16 @@ function storedJobs(state) {
   const links = new Set();
   const open = new Map();
   const here = new Set();
+  const ids = new Set(); // hiring system and posting id: a live read and a file can give one posting two links
   for (const j of Object.values(state.jobs || {})) {
+    if (j.sourceId && j.ats) ids.add(`${j.ats} ${j.sourceId}`.toLowerCase());
     const improves = fileImproves(j);
     for (const u of [String(j.key).split('#')[0], j.url, j.employerPosting && j.employerPosting.url, ...(j.alsoAt || []), ...(j.applyLinks || [])]) {
       if (u) improves ? open.set(normalizeUrl(u), companyTitleKey(j)) : links.add(normalizeUrl(u));
     }
     if (j.status !== 'closed' && !improves) here.add(`${companyTitleKey(j)}|${j.place}`);
   }
-  return { links, open, here };
+  return { links, open, here, ids };
 }
 
 // The job record of a row. `others` are the rows of the same company, title and place: their links and place texts join the job's.
@@ -293,6 +295,8 @@ export async function runFileSweep({ words, state, profile, overlay, fetch, now 
   const stored = storedJobs(state);
   const eff = effectiveProfile(profile, overlay);
   const byJob = new Map(); // the rows of one company, title and place
+  // for the systems with a live reader: the lists, as the board read selects its boards from them
+  const { lists } = [...selected.keys()].some((h) => INDEX_HOSTS.includes(h)) ? await loadLists({ fetch, now }) : {};
   Object.assign(out, { added: 0, alreadyStored: 0, doubles: 0, textNotMatched: 0 });
   await pool([...selected.keys()].sort(), FILES_AT_ONCE, async (host) => {
     const was = new Set(versionOf(host).rows);
@@ -310,14 +314,20 @@ export async function runFileSweep({ words, state, profile, overlay, fetch, now 
       }
       const rows = selected.get(host).rows.filter((r) => !was.has(r.n));
       const links = await file.readRows(rows.map((r) => r.n), ['url', 'company']);
+      // A row of a system with a live reader that names a board, in the lists or the state, is left to the board read. So is every row
+      // of an employer with such a row: its board gives the postings on its own domain too.
+      const board = INDEX_HOSTS.includes(host) && boardFinder(host, [...lists[host], ...(state.search?.boards || []).filter((b) => b.ats === host).map((b) => [b.name, b.token, b.region])]);
+      const onBoard = new Set(board ? [...links.values()].filter((l) => board(l)).map((l) => l.company).filter(Boolean) : []);
       for (const r of rows) {
         const { url, company } = links.get(r.n);
         const row = { ...r, url, company: company || '' };
         if (typeof url !== 'string' || !/^https?:\/\//.test(url) || isNeverAutomated(url) || isFakeJob(row)) { decided(r); continue; }
+        if (board && (onBoard.has(company) || board(row))) { decided(r); continue; }
+        const posting = parseBoardUrl(url);
         const link = normalizeUrl(url);
         const name = row.company ? companyTitleKey(row) : link;
         const at = `${name}|${placeOf(row.location).place}`;
-        if (stored.links.has(link) || (stored.open.has(link) && stored.open.get(link) !== name) || stored.here.has(at)) { out.alreadyStored++; decided(r); continue; }
+        if (stored.links.has(link) || stored.ids.has(`${posting?.ats} ${posting?.jobId}`.toLowerCase()) || (stored.open.has(link) && stored.open.get(link) !== name) || stored.here.has(at)) { out.alreadyStored++; decided(r); continue; }
         // a job that the person's rules drop needs no text, the next sweep judges it again, when the rule may be gone
         if (screenJob(jobOf(row), eff, overlay, now, { source: 'watched' }).drop.length) continue;
         byJob.set(at, [...(byJob.get(at) || []), row]);
