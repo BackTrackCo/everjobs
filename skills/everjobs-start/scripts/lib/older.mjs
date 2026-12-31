@@ -74,7 +74,7 @@ function oldSends(state) {
   for (const [key, j] of Object.entries(jobs)) {
     const outcome = outcomeOf({ ...j, key }, applications);
     const ledger = applications.find((a) => a.key === key) || {};
-    if (outcome) add(key, j.company, j.title, applyUrl(j), when(obj(j.send).at, obj(j.applied).at, ledger.at, j.statusAt, j.mayAt, obj(j.inFlight).at, obj(j.fillReady).at, j.unknownSend), outcome, { ...written(key), ...(skillSent({ ...j, key }, applications) ? { by: 'skill' } : {}) });
+    if (outcome) add(key, j.company, j.title, applyUrl(j), when(obj(j.send).at, obj(j.applied).at, ledger.at, j.statusAt, j.mayAt, obj(j.inFlight).at, obj(j.fillReady).at, j.unknownSend), outcome, { ...written(key), ...(skillSent({ ...j, key }, applications) ? { by: 'skill' } : {}), ...(j.mayAt ? { checked: true } : {}) });
   }
   for (const a of applications) {
     const [company, title] = String(a.companyKey || '').split('|');
@@ -102,7 +102,7 @@ function bringSends(state, coming) {
     const j = Object.hasOwn(state.jobs, s.key) ? state.jobs[s.key] : null;
     // Also after a stop in the middle, where the record is there and the job does not know it yet. A "did not go out" of the person stays.
     if (!j || j.step || r.outcome === 'not_sent' || (j.end && !['not_sent', 'stopped'].includes(j.end.outcome) && !(r.outcome === 'sent' && j.end.outcome !== 'sent'))) continue;
-    j.end = { step: s.step, at: r.at, checkedAt: null, outcome: r.outcome, words: r.outcome === 'unknown' ? 'the earlier version could not tell if this went out' : '', by: r.by };
+    j.end = { step: s.step, at: r.at, checkedAt: s.checked ? r.at : null, outcome: r.outcome, words: r.outcome === 'unknown' ? 'the earlier version could not tell if this went out' : '', by: r.by };
   }
   return n;
 }

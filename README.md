@@ -73,7 +73,7 @@ everjobs looks for the employer's application page. It never applies on LinkedIn
 
 ## Updates and removal
 
-everjobs asks once about automatic updates. You can change your choice in `/plugin` under **Marketplaces → eververb**. After an update, start a new session. A session that was open during the update to this version stops its job search and tells you to do the same.
+everjobs asks once about automatic updates. You can change your choice in `/plugin` under **Marketplaces → eververb**. After an update, start a new session. A session that was open during the update to this version goes on with the new version by itself.
 
 | Action | Terminal command |
 | --- | --- |

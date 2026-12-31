@@ -6,7 +6,7 @@ The job search is rebuilt. It keeps its name and the command `/everjobs-start`.
 
 When you update:
 
-- A session that was open during the update stops its job search. Start a new session. Applications that the old session has in work are waited for.
+- A session that was open during the update goes on with the new version by itself. Applications that the old session has in work are waited for.
 - Your jobs, your resume and what you sent come over, and the old files stay as they are. Nothing is sent until your moved settings are checked.
 - If it sent applications on its own before, it still does, at your number for each period, and shows you first what it showed you first before. Where you applied on job sites yourself, or asked to be asked about them, that stays. It stops and shows you each form when you never confirmed a first one, or when your earlier limits did not match your search. One sentence from you changes that. Emails are shown to you first.
 - Saved jobs are read and scored again. Forms that waited keep their answers, and a yes you gave holds when the form still takes the same answers.

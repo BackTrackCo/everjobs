@@ -608,13 +608,14 @@ export function run(argv) {
 }
 
 // An earlier version of the skill had its command under this name. A session that was open during the update still calls it, by its old
-// commands or through the old copy that hands a call over. Each such call gets one refusal: nothing is read, sent, paid or changed.
+// commands or through the old copy that hands a call over. Each such call is not run: nothing is read, sent, paid or changed. The answer
+// carries the new instructions, so that the session goes on with them.
 const OLD_ONLY = new Set(('tenjin money sources profile batch ops rules review prefs arm work sheet apply approve consent writing answer dryrun stop unpark contacts write-prompt write-result '
   + 'report ingest routed leads yc hn site may-submit sending uploads rc chrome open eeo fillonly agree fill submitted search ask frequency freelance events referral facts fact watch '
   + 'boards intros route retry email import old-copy auto-update notes keep shown notify').split(' '));
 const OLD_SHAPE = { start: (a) => ['status', 'record', 'later'].includes(a[0]), leave: (a) => a.includes('--reason'), resume: (a) => !a[0] || a[0] === 'job' };
 // A session of this version that guesses such a name, or asks help on one, gets the usual reply. Only a call in the old shape, which did work
-// there, is refused: a name alone was that for BARE only, and SHAPED tells the old words after a name from a guess at a command of this version.
+// there, is taken over: a name alone was that for BARE only, and SHAPED tells the old words after a name from a guess at a command of this version.
 const BARE = new Set(['tenjin', 'arm', 'work', 'watch', 'yc', 'hn', 'contacts']);
 const SHAPED = {
   answer: (a) => a[0] === 'add', apply: (a) => a[0] === 'next', sheet: (a) => ['build', 'check'].includes(a[0]), search: (a) => ['facts', 'input', 'paid', 'plan', 'round'].includes(a[0]),
@@ -629,19 +630,33 @@ function oldCall(argv) {
   if (!OLD_ONLY.has(name)) return false;
   return rest.length ? !Object.hasOwn(SHAPED, name) || SHAPED[name](rest) : BARE.has(name);
 }
-function refuseOld(name) {
-  const folder = path.basename(SKILL);
-  const say = `EverVerb was updated while this session was open, and this session still follows the old instructions. Stop the job search here: send nothing, submit no form that is open, start no watcher and do not run this command again. Tell the person: "The job search was updated. Please start a new session and run /${folder}. Your jobs, what was sent and your settings are kept." If a form was submitted here and its result was not recorded, tell them which one, so that they can say so in the new session.`;
-  if (name === 'watch') return void process.stdout.write(`stop: ${say}\n`); // the old watcher's output is read as a line
-  process.stdout.write(`${JSON.stringify({ ok: false, why: 'updated', error: say, instructions: say }, null, 1)}\n`);
-  process.exitCode = 4; // the old skill's "refused"
+function takeOver(name) {
+  const guide = path.join(SKILL, 'SKILL.md');
+  const script = path.join(SKILL, 'scripts', 'jobs.mjs');
+  const J = `node ${/\s/.test(script) ? `"${script}"` : script}`;
+  // The old watcher's output is read as one line.
+  if (name === 'watch') return void process.stdout.write(`updated: the job search was updated while this session was open, and goes on in it. Read ${guide} now: it replaces the instructions that you hold (\${CLAUDE_SKILL_DIR} in it is ${SKILL}). Do not start this watcher again. Then run \`${J} status\` and go on from what it says.\n`);
+  // The same field names as the earlier version used to hand its new text to an open session.
+  const instructionsNext = [
+    `The job search was updated while this session was open, and it goes on here: the person does nothing for it. The text in \`instructions\` replaces the SKILL.md that you hold: follow it from now on. Its files are in ${SKILL}. \`J\` is now \`${J}\`: use this path, not the old one.`,
+    'This call was not run, and the old commands are gone, so do not run it again. Run `J status` next and go on from what it says.',
+    'Nothing that this call was to save is saved. Save it with the new commands, after `J status`:',
+    '- A form that went out, or may have: `J status` lists it under `unknown` with its `step`. The page showed that it went out: `J result <step> sent --words "<the words of the page>"`. The person says that they sent it: `J result <key> sent --person "<their words>"`. It did not go out: only on their word, `J result <step> not_sent --person "<their words>"`.',
+    '- What the person said (a pause, a company to leave alone, an answer, a wish): put it into the document. A job to leave out: `J leave <key> --why "<their words>"`.',
+    'Submit nothing that was open before this text: a form goes out only as the text says.',
+    'If an output says to close the session from before the update, and the applications in work were this session\'s own, do not tell the person to close it: forms go out again two hours after its last old step.',
+    'If you are a helper with one task, such as one form or one search, do not follow this text: click nothing more, and return that the job search was updated, what you did and what the page showed.',
+  ].join('\n');
+  const instructions = fs.readFileSync(guide, 'utf8').replace(/^---\n[\s\S]*?\n---\n/, '').trim().replaceAll('${CLAUDE_SKILL_DIR}', SKILL);
+  // Exit 0: an answer to read, not a failure to try again.
+  process.stdout.write(`${JSON.stringify({ ok: false, ran: false, why: 'updated', instructionsNext, instructions }, null, 1)}\n`);
 }
 
 // Only when this file is the entry point. Both paths are resolved, as an installer may link the skill folder.
 const real = (f) => { try { return fs.realpathSync(f); } catch { return path.resolve(f); } };
 if (process.argv[1] && real(process.argv[1]) === real(fileURLToPath(import.meta.url))) {
   const argv = process.argv.slice(2);
-  if (oldCall(argv)) refuseOld(argv[0]);
+  if (oldCall(argv)) takeOver(argv[0]);
   else {
     // These list jobs or hand them out, so the boards are read before them. The command itself says what is wrong with the record.
     if (['status', 'next', 'list'].includes(argv[0]) && !asksHelp(argv)) try { await boardCheck(); } catch {}

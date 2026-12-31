@@ -355,24 +355,55 @@ test('an old copy of the skill that differs in text asks nothing', () => {
 const going = (h) => { h.move(); assert.equal(h.check().ok, true); h.write({ send: 'on my own' }); return h.ready('a'); };
 const inWork = (h, touchedAt = now(), more = {}) => h.put('state.json', state({ batch: { mode: 'attended', opener: '/old', openedAt: AT, touchedAt }, ...more }));
 
-test('every call of the earlier version gets one refusal at its command file and changes nothing', () => {
+// An open session of the earlier version goes on by itself: its call is not run, and the answer carries the new instructions.
+const takenOver = (r, args) => {
+  const said = JSON.parse(r.stdout), what = args.join(' ');
+  assert.deepEqual([r.status, said.ok, said.ran, said.why], [0, false, false, 'updated'], what);
+  assert.ok(said.instructions.startsWith('# Job search') && said.instructions.includes(SKILL) && !said.instructions.includes('CLAUDE_SKILL_DIR'), what);
+  assert.ok(said.instructionsNext.includes(`node ${J}`) && /was not run.*do not run it again/s.test(said.instructionsNext), what);
+  assert.doesNotMatch(said.instructionsNext, /start a new session/);
+  assert.ok(r.stdout.length < 28000, `${what}: ${r.stdout.length}`); // a longer print reaches a session only in part
+};
+
+test('every call of the earlier version gets the new instructions at its command file and changes nothing', () => {
   const h = old({ st: state({ jobs: jobs(job(1)) }) });
   h.move();
   const all = () => JSON.stringify([h.old(), h.state()]);
   const was = all();
-  for (const args of [['batch', 'open'], ['apply', 'next', '--all'], ['may-submit', url(1), 'x'], ['submitted', url(1)], ['approve', url(1)], ['email', 'next'], ['money', 'pick', 'sources'], ['profile', 'set', '{}'], ['start', 'status'], ['start', 'record', '--mode', 'x'], ['resume'], ['resume', 'job', url(1), '--file', 'r.pdf'], ['leave', url(1), '--reason', 'duplicate'], ['boards', '--stats'], ['yc', 'roles'], ['referral', 'list'], ['work', '--commit']]) {
-    const r = h.run([J, ...args]);
-    const said = JSON.parse(r.stdout);
-    assert.deepEqual([r.status, said.ok, said.why], [4, false, 'updated'], args.join(' '));
-    assert.match(said.error, /send nothing.*start a new session/s);
-  }
+  for (const args of [['batch', 'open'], ['apply', 'next', '--all'], ['may-submit', url(1), 'x'], ['submitted', url(1)], ['approve', url(1)], ['email', 'next'], ['money', 'pick', 'sources'], ['profile', 'set', '{}'], ['start', 'status'], ['start', 'record', '--mode', 'x'], ['resume'], ['resume', 'job', url(1), '--file', 'r.pdf'], ['leave', url(1), '--reason', 'duplicate'], ['boards', '--stats'], ['yc', 'roles'], ['referral', 'list'], ['work', '--commit']]) takenOver(h.run([J, ...args]), args);
   // An earlier copy that is still installed hands its calls over, also under a name that this version has too.
-  for (const args of [['status'], ['list'], []]) assert.equal(JSON.parse(h.run([J, ...args], { JOB_SEARCH_HANDED_OVER: '/old' }).stdout).why, 'updated', args.join(' '));
-  const watch = h.run([J, 'watch']);
-  assert.deepEqual([watch.status, watch.stdout.startsWith('stop: ')], [0, true]);
+  for (const args of [['status'], ['list'], []]) takenOver(h.run([J, ...args], { JOB_SEARCH_HANDED_OVER: '/old' }), args);
+  // The old watcher's output is read as one line.
+  for (const env of [{}, { JOB_SEARCH_HANDED_OVER: '/old' }]) {
+    const watch = h.run([J, 'watch'], env);
+    assert.deepEqual([watch.status, watch.stdout.trim().split('\n').length], [0, 1]);
+    assert.ok(watch.stdout.startsWith('updated: ') && watch.stdout.includes(path.join(SKILL, 'SKILL.md')) && watch.stdout.includes(`node ${J} status`), watch.stdout);
+    assert.match(watch.stdout, /not start this watcher again/);
+  }
   assert.equal(all(), was);
   // The same names in their new shapes are this version's.
   for (const args of [['resume', '--help'], ['start', 'a', '--tab', 't1'], ['leave', 'a', '--why', 'x']]) assert.notEqual(JSON.parse(h.run([J, ...args]).stdout).why, 'updated', args.join(' '));
+});
+
+test('a form that the open session submitted and could not record is recorded once and never sent again', () => {
+  // Past its last check in a helper, past it with no word at all, and one that the person submits from a filled tab.
+  const st = state({ jobs: jobs(job(1, { status: 'apply_ready', inFlight: { step: 'o1', at: now() }, mayAt: AT }), job(2, { status: 'apply_ready', mayAt: AT }), job(3, { status: 'apply_ready', fillReady: { at: AT } })) });
+  const h = old({ st, profile: { ...PROFILE, applyMode: 'approve_each', autoAllow: [] } });
+  takenOver(h.run([J, 'ops', '[{"op":"transition","to":"submitted"}]']), ['ops']);
+  assert.equal(h.stored().moved, undefined, 'the answer itself moves nothing');
+  const held = h.must('status').unknown;
+  assert.deepEqual(held.map((x) => x.key).sort(), [url(1), url(2), url(3)]);
+  const step = (key) => held.find((x) => x.key === key).step;
+  assert.equal(h.must('result', step(url(1)), 'sent', '--words', 'Thank you for applying').halt, undefined, 'it had the earlier version\'s last check');
+  h.must('result', url(2), 'sent', '--person', 'I sent it');
+  assert.equal(h.j('result', url(2), 'sent', '--person', 'I sent it').why, 'recorded');
+  h.must('status'); // the setup is moved once
+  assert.deepEqual(h.log().map((x) => [x.key, x.outcome]).sort(), [[url(1), 'sent'], [url(2), 'sent'], [url(3), 'unknown']]);
+  // Nothing goes out before the document is checked, and none of the three after it.
+  assert.equal(h.start(url(1)).ok, false);
+  assert.equal(h.ready('b').start('b').why, 'older_setup');
+  assert.equal(h.check({ send: 'on my own' }).ok, false, 'no wider than the old setup');
+  for (const n of [1, 2, 3]) assert.ok(['sent', 'unknown'].includes(h.why(h.job(n))), String(n));
 });
 
 test('a session of this version that guesses an old name, or asks help on one, gets the usual reply and the command that does it here', () => {
