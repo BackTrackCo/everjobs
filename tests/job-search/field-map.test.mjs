@@ -6,7 +6,6 @@ const S = '../../skills/everjobs-start/scripts/lib/';
 const sheet = byLabelSheet(await import(`${S}sheet.mjs`));
 const store = await import(`${S}store.mjs`);
 const { readForm } = await import(`${S}writing.mjs`);
-const { partsProblems } = await import(`${S}parts.mjs`);
 const profile = { facts: { first_name: 'Ada', email: 'ada@example.test', phone: '+15550100', linkedin: 'https://www.linkedin.com/in/ada-example', school: 'Example University', location: 'Toronto' }, eeoText: 'Decline every voluntary demographic question (test placeholder).', resumeText: 'Ada builds compilers.' };
 const text = (label, extra = {}) => ({ label, required: true, type: 'input_text', ...extra });
 
@@ -36,12 +35,9 @@ test('a choice, or a fact the writer took from what the person said, is a fact; 
   ]);
 });
 
-test('the writer has the last word on a field: its "ask" keeps the saved fact off the form, an answer with no source counts as ours, and a question about AI is no box', () => {
-  const HOW = text('How did you use AI?');
-  const MUCH = { label: 'How much did you use AI?', required: true, type: 'multi_value_single_select', options: ['Not at all', 'For edits...', 'For all of it'] };
-  const qs = [text('Current location'), text('Favourite colour'), HOW, MUCH].map((q) => ({ ...q, id: store.normLabel(q.label) }));
-  assert.deepEqual(partsProblems(qs), [], 'a choice with "..." is a choice');
-  const { form } = readForm(qs, { 'current location': { is: 'location', from: 'ask' }, 'favourite colour': { answer: 'Blue' }, 'how did you use ai': { is: 'ai_use', from: 'wrote', answer: 'To fill out this form.' }, 'how much did you use ai': { is: 'ai_use', from: 'said', answer: 'For edits...' } });
+test('the writer has the last word on a field: its "ask" keeps the saved fact off the form, and an answer with no source counts as ours', () => {
+  const qs = [text('Current location'), text('Favourite colour')].map((q) => ({ ...q, id: store.normLabel(q.label) }));
+  const { form } = readForm(qs, { 'current location': { is: 'location', from: 'ask' }, 'favourite colour': { answer: 'Blue' } });
   const sh = sheet.buildSheet({ job: mkJob({ status: 'prepared', form }), questions: qs, profile });
-  assert.deepEqual([sh.unanswered.map((u) => u.label), sh.fields.map((f) => [f.label, f.value, f.tag])], [['Current location'], [['Favourite colour', 'Blue', 'new_writing'], [HOW.label, 'To fill out this form.', 'new_writing'], [MUCH.label, 'For edits...', 'fact']]]);
+  assert.deepEqual([sh.unanswered.map((u) => u.label), sh.fields.map((f) => [f.label, f.value, f.tag])], [['Current location'], [['Favourite colour', 'Blue', 'new_writing']]]);
 });

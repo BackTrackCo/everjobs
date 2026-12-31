@@ -1,5 +1,5 @@
 import { graph } from './graph.mjs';
-import { intervalMsOf, intervalWords, frequencyOf } from './schedule.mjs';
+import { intervalMsOf, frequencyOf } from './schedule.mjs';
 import { periodLimit } from './apply.mjs';
 import { ruleValue } from './overlay.mjs';
 import { promptExtraTokens, WRITER_TEXT_KEEP } from './writing.mjs';
@@ -12,41 +12,17 @@ const price = (need) => graph().prices.needs[need].estimateCents;
 const tenths = (cents) => Math.round(cents * 10);
 
 export const fmt = (cents) => `${Number.isInteger(cents) ? cents : (Math.round(cents * 10) / 10).toString()}¢`;
-const sumTenths = (...needs) => needs.reduce((n, k) => n + tenths(price(k)), 0);
 
 // A paid search is one call of one tool (the board search, the job listing search, X posts or LinkedIn posts), so it costs between the
 // cheapest and the dearest of these. The parent decides how many run: code adds no count and no budget.
 const SEARCH_NEEDS = ['board_search', 'job_postings', 'job_posts_x', 'job_posts_linkedin'];
-export const searchRange = () => [Math.min(...SEARCH_NEEDS.map(price)), Math.max(...SEARCH_NEEDS.map(price))];
-export const searchText = () => { const [lo, hi] = searchRange(); return lo === hi ? fmt(lo) : `${fmt(lo)} to ${fmt(hi)}`; };
 // What the paid searches of the history cost, from the prices in graph.json (a tool id has its price key).
 const TOOL_PRICE = { 'exa-search': 'board_search', 'openwebninja-jsearch': 'job_postings', 'anyapi-x-search': 'job_posts_x', 'anyapi-linkedin-search-posts': 'job_posts_linkedin', 'anyapi-upwork-jobs': 'freelance_jobs' };
 export const toolCents = (tool) => price(TOOL_PRICE[tool] || 'board_search');
 export const searchCostCents = (entries = []) => entries.reduce((n, e) => n + (e.paid ? tenths(toolCents(e.tool)) : 0), 0) / 10;
-export const contactsCents = () => price('people_search');
-export const contactsWithLookupCents = () => (tenths(price('people_search')) + tenths(price('company_lookup'))) / 10;
-
-export function paceText(frequency = 'daily') {
-  const again = intervalWords(frequency);
-  return `Each paid search costs about ${searchText()}. A search round happens ${again}, and the number of paid searches in it depends on how many jobs you need`;
-}
 
 // The one Tenjin line a work item can carry: an outdated Tenjin stops the paid features the person picked (lib/work.mjs tenjinHint).
 export const outdatedLine = (version) => `Your Tenjin${version ? ` (${version})` : ''} is out of date. Update it to turn these on again.`;
-
-// The list in the ask: each capability with its own price.
-export function offerItems() {
-  return {
-    sources: 'More job sources: postings from LinkedIn, Indeed and other job boards across the web',
-    boards: 'A direct search of company job boards (Greenhouse, Lever, Ashby)',
-    posting: `The company's own application page for a job you saw on another site: about ${fmt(price('page_search'))} a job`,
-    contacts: `A hiring manager or team lead to contact when the free search finds nobody: about ${fmt(contactsCents())} a job, or about ${fmt(contactsWithLookupCents())} when the company's website must be looked up first`,
-    linkedin: `Your LinkedIn profile link read as your resume: about ${fmt(price('linkedin_profile'))}, once`,
-    background: 'Planning the search and checking each new job use some of your Claude usage',
-  };
-}
-export const searchRoundNote = () => `  These run as paid searches, for about ${searchText()} each.`;
-export const pricesCheckedAt = () => graph().prices.checkedAt;
 
 // ---- the month --------------------------------------------------------------------------------------------------
 // What Tenjin's paid sources cost in a month for the person's plan: the prices above times the plan (the positions of a round, how
@@ -66,8 +42,6 @@ const roundCents = (jobs) => {
   const forJobs = jobs === null ? m.allJobsPerDay.value : jobs;
   return { searches, searchCents: searches * searchAvgCents(), pageCents: forJobs * (m.applicationPageShare.value * price('page_search') + m.postingReadShare.value * price('posting_read')), jobs: forJobs };
 };
-// The overlay of a plan the person has not chosen yet ("recommended" and "all"), so the options of the plan question show their month.
-export const planOverlay = (kind) => ({ rules: kind === 'all' ? [{ effect: 'period_max', value: 'none' }] : [] });
 
 // One model of a plan, shared by the month and the busiest day: the cost of its first round (the person's catch-up, the recommended first
 // size when no number was set, or at least that size when there is no number at all) and of each later round, with the people and events
@@ -116,8 +90,6 @@ export function busiestDay(profile = {}, overlay = { rules: [] }, now = Date.now
   const c = costOf(profile, overlay, now, perDay, 7); // the busiest day can carry a whole week's contacts
   return { cents: c.cents, rounds: perDay, jobs: c.jobs, parts: c.parts };
 }
-// A daily budget in whole dollars: about 2 times the busiest day, rounded up, and at least 1.
-export const dailyBudgetUsd = (profile, overlay, now) => Math.max(1, Math.ceil((2 * busiestDay(profile, overlay, now).cents) / 100));
 // ---- the features: what each one costs in a month and on the busiest day -------------------------------------------------------------
 // A money pick is a list of features: `sources` (paid searches, the employer's application page, and events when they are on), `contacts`
 // (a hiring manager for the best jobs each week) and `writing` (the round's writer on a paid model). Each has its own month from the person's
@@ -163,4 +135,3 @@ export function featureDays(profile = {}, overlay = { rules: [] }, now = Date.no
   return { sources: tenth(day.parts.searches + day.parts.applicationPages + day.parts.events), contacts: withC.parts.contacts, writing: tenth(writingRound(first.jobs) + (day.rounds - 1) * writingRound(next.jobs, intros) + writerJobCents({ intros: 1, extraInTokens: promptExtraTokens(undefined, { intros: 1, referral: true }) })) };
 }
 export const dollars = (cents) => `$${(Math.round(cents) / 100).toFixed(2)}`;
-export const monthText = (est) => `about ${dollars(est.cents)} a month with Tenjin`;

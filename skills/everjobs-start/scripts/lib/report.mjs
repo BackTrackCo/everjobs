@@ -150,7 +150,7 @@ const loopLine = (state, profile, now) => {
   const ws = watcherStatus(state, now);
   if (ws.running) return 'Loop: running in the background (J watch).';
   if (!(state.start && state.start.modeAt) && !(profile && profile.applyMode)) return 'Loop: not running yet (setup is not complete; run J ask plan and J start record).';
-  return 'Loop: not running (no background watcher active; start J watch in Claude Code, or run manual rounds / set up a schedule).';
+  return 'Loop: not running (no background watcher active; start J watch).';
 };
 
 // Under a sheet that waits for a yes: its new written answers, the ones worked out from the person's words, and each box the same yes ticks (an attestation, "the information is

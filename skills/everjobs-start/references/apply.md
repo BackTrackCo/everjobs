@@ -2,7 +2,7 @@
 
 Goal: each application goes out once, complete and true, only with the person's yes, and you know what happened to it. You get jobs with a checked sheet. You give back a result for each: submitted, not sent and why, or waiting for the person.
 
-Gates 1 to 8 of SKILL.md hold here. Apply only on the page that `J apply next` hands out. Any site off the deny list is fine: the Greenhouse, Lever and Ashby adapters do not limit where.
+Gates 1 to 8 of SKILL.md hold here. Apply only on the page that `J apply next` hands out.
 
 - [The person's yes](#the-persons-yes)
 - [The batch](#the-batch)
@@ -40,7 +40,7 @@ After the click it only reports, except a bot check or a code request, which it 
 
 ## When the person sends it themselves
 
-A job counts as submitted only on their word: `J submitted <key>`. That is the last status: nothing after it is tracked, so never ask whether the employer answered.
+A job counts as submitted only on their word: `J submitted <key>`.
 
 - **Open only:** `J open <key...>` opens the page in their own browser, also on a host of the deny list, because nothing is read or filled there. When the job has a sheet, show its answers as text so they can copy them.
 - **Fill only** (the mode, `J fillonly <key> on`, or a `fill_only` rule): the helper leaves the filled tab open. The person presses submit.
@@ -72,4 +72,4 @@ A form goes out with no yes, in the chat or away, when the review's answer for t
 - **The later offer:** when a report prints `later (for you, not the person)`, judge from their `words` and `approvedUnchanged` whether the time has come. If so, ask `J ask later` as the only question of that turn.
 - **A text the writer wrote** (`new_writing`) waits for their yes (`J writing approve <key> [--edits <file>]`), unless they allowed new answers in `J ask auto`. An answer that comes from what they said goes out.
 - **They take it back:** `J consent revoke unattended` at once (it works in an open batch too), then `J start record --mode attended`. If the mode stays automatic, nothing goes out until you show the rules again and they clearly say yes: `J consent record unattended`.
-- **While they are there,** visit the public board page of each hiring site once, so Chrome allows it for the session. A wake can still meet a permission prompt, because the skill writes no settings.
+- **While they are there,** visit the public board page of each hiring site once, so Chrome allows it for the session.
