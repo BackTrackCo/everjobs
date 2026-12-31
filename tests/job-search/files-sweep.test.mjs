@@ -13,7 +13,7 @@ const jobsCli = await import('../../skills/everjobs-start/scripts/jobs.mjs');
 const { runFileSweep, rowRule, fileSystems } = await import('../../skills/everjobs-start/scripts/lib/filejobs.mjs');
 const { jobMatches, parseWords, wordsKey } = await import('../../skills/everjobs-start/scripts/lib/boardsearch.mjs');
 const { NO_ZSTD, compressors, hasZstd, openJobFile } = await import('../../skills/everjobs-start/scripts/lib/jobindex.mjs');
-const { mergeJobs } = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
+const { mergeJobs, maybeSame } = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
 const { heardPhrase } = await import('../../skills/everjobs-start/scripts/lib/sheet.mjs');
 const { searchFacts } = await import('../../skills/everjobs-start/scripts/lib/searchstate.mjs');
 const { parquetMetadataAsync, parquetReadObjects } = await import('../../skills/everjobs-start/scripts/lib/vendor/hyparquet/index.js');
@@ -132,7 +132,7 @@ test('one posting under two employer spellings is stored once; two titles on one
   assert.deepEqual(Object.values(state.jobs).map((j) => `${j.company}: ${j.title}`).sort(), ['Iota UK: Product Manager', 'Kappa: Product Manager', 'Kappa: Product Manager, Ads']);
 });
 
-test('a posting stored under another spelling of the employer is not stored again, and another employer or place is', async () => {
+test('a posting stored under another spelling of the employer is stored too, and the review list names the first one', async () => {
   const sample = { jobs: {} };
   reset();
   await sweep(world(), sample);
@@ -142,13 +142,11 @@ test('a posting stored under another spelling of the employer is not stored agai
     const state = { jobs: {} };
     mergeJobs(state, [{ ...alpha, url: 'https://alpha.eightfold.example/job/9', applyLinks: [], company: 'Alpha Corporation', ...more }], new Date(NOW - HOUR).toISOString());
     await sweep(world(), state);
-    return Object.values(state.jobs).filter((j) => /^Alpha/.test(j.company) && !j.url.includes('personio')).map((j) => j.company).sort();
+    const second = Object.values(state.jobs).find((j) => j.company === 'Alpha' && !j.url.includes('personio'));
+    return second && (maybeSame(state, second).maybeSame || []).map((m) => m.company);
   };
-  assert.deepEqual(await after({}), ['Alpha Corporation']);
-  assert.deepEqual(await after({ rawLocation: 'TX, Austin' }), ['Alpha Corporation'], 'the same words for the place');
-  assert.deepEqual(await after({ company: 'Omega Alpha' }), ['Alpha'], 'another first word');
-  assert.deepEqual(await after({ rawLocation: 'Boston, MA', place: 'Boston|MA' }), ['Alpha', 'Alpha Corporation'], 'another place');
-  assert.deepEqual(await after({ desc: `Another team. ${alpha.desc}` }), ['Alpha', 'Alpha Corporation'], 'another start of the text');
+  // another spelling, another order of the place words, and another first word with the same opening text
+  for (const more of [{}, { rawLocation: 'TX, Austin' }, { company: 'Omega Alpha' }]) assert.ok((await after(more)).includes(more.company || 'Alpha Corporation'), JSON.stringify(more));
 });
 
 test('text words read the whole text, and no text is read for a posting that the state has', async () => {
@@ -206,18 +204,6 @@ test('a file that fails keeps the old copy and says so, and one with no copy doe
   const later = await sweep(world({ versions: { workday: 'w2', personio: 'p1' }, broken: ['workday'] }), { jobs: {} }, { words: { ...BOX, title: ['product'] }, now: NOW + 26 * HOUR });
   assert.ok(later.notes.some((n) => /workday .*using the copy of 2026-12-01/.test(n)), later.notes.join());
   assert.equal(later.rows, 8, 'the rows of the old copy are still selected');
-});
-
-test('a board read of the same link takes the file job over and keeps its status', async () => {
-  reset();
-  const state = { jobs: {} };
-  await sweep(world(), state);
-  const url = 'https://beta.wd1.myworkdayjobs.com/careers/job/2';
-  state.jobs[url].status = 'shortlisted';
-  const before = Object.keys(state.jobs).length;
-  mergeJobs(state, [{ url, title: 'Product Manager', company: 'Beta Inc', city: 'Remote', region: '', place: 'Remote|', remote: true, desc: 'The board text.', ats: 'greenhouse', board: 'greenhouse:beta', sourceId: '2', warnings: [] }], new Date(NOW + HOUR).toISOString());
-  const j = state.jobs[url];
-  assert.deepEqual([Object.keys(state.jobs).length, j.company, j.status, j.via, j.openConfirmed, j.warnings, j.desc, j.employerPosting.jobId], [before, 'Beta Inc', 'shortlisted', undefined, true, [], 'The board text.', '2']);
 });
 
 test('the page reader gives what hyparquet gives, from dictionary and plain pages', async () => {

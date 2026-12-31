@@ -220,18 +220,6 @@ function jobOf(row, others = []) {
   };
 }
 
-// One employer on two systems can go by two names ("NVIDIA" and "NVIDIA Corporation"), each with its own link. Such a row is a stored
-// job again when the two names share their first word and the title, the words of the places and the start of the text are the same.
-// Only a name that differs counts: openings of one name are told apart by place and link.
-const COPY_START = 500;
-const plain = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-function copyKey(job) {
-  const text = plain(job.desc).slice(0, COPY_START);
-  if (text.length < SHORT_TEXT) return null;
-  const places = [...new Set(plain(job.rawLocation).split(' '))].filter((w) => w !== 'remote').sort().join(' ');
-  return [plain(job.company).split(' ')[0], plain(job.title), places, text].join('|');
-}
-
 // The best placed of the rows of one company and title: a place word, then a listed country, then remote, then the newest.
 function rank(w) {
   const score = (r) => [w.place.some((p) => r.location.toLowerCase().includes(p)), (w.country || []).includes(r.country), r.remote === true || /remote/i.test(r.location), Date.parse(r.posted) || 0].map(Number);
@@ -290,9 +278,6 @@ export async function runFileSweep({ words, state, profile, overlay, fetch, now 
   const stored = storedJobs(state);
   const eff = effectiveProfile(profile, overlay);
   const byJob = new Map(); // the rows of one company, title and place
-  const copies = new Map(); // copyKey to the company name of the job that has it
-  const note = (job) => { const k = copyKey(job); if (k && !copies.has(k)) copies.set(k, plain(job.company)); return k; };
-  for (const j of Object.values(state.jobs || {})) if (j.status !== 'closed') note(j);
   Object.assign(out, { added: 0, alreadyStored: 0, doubles: 0, textNotMatched: 0 });
   await pool([...selected.keys()].sort(), FILES_AT_ONCE, async (host) => {
     const was = new Set(versionOf(host).rows);
@@ -353,8 +338,6 @@ export async function runFileSweep({ words, state, profile, overlay, fetch, now 
         const desc = strip(texts.get(best.n).description);
         if (w.text.length && !w.text.some((t) => desc.toLowerCase().includes(t))) { out.textNotMatched++; continue; }
         const job = { ...jobOf(best, others), desc, salary: payOf(desc) };
-        const k = note(job);
-        if (k && copies.get(k) !== plain(job.company)) { out.doubles++; continue; }
         job.warnings = [...new Set([FILE_WARNINGS[0], ...(desc.length < SHORT_TEXT ? [FILE_WARNINGS[1]] : []), ...screenJob(job, eff, overlay, now, { source: 'watched' }).warnings])];
         jobs.push(job);
       }
