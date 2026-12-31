@@ -67,8 +67,8 @@ const roundCents = (jobs) => {
   const searches = searchesFor(jobs);
   const forJobs = jobs === null ? m.allJobsPerDay.value : jobs;
   const searchCents = searches * (searchAvgCents() + m.linkedinTwinShare.value * price('job_listings_linkedin'));
-  // a job whose page is looked for may be asked for its posting's apply link before the paid search (routed.mjs routePage)
-  return { searches, searchCents, pageCents: forJobs * (m.applicationPageShare.value * (price('page_search') + price('listing_read')) + m.postingReadShare.value * price('posting_read')), jobs: forJobs };
+  // The apply link call before a page search (routed.mjs routePage) is a fallback for some listings only, so the month does not count it.
+  return { searches, searchCents, pageCents: forJobs * (m.applicationPageShare.value * price('page_search') + m.postingReadShare.value * price('posting_read')), jobs: forJobs };
 };
 // The overlay of a plan the person has not chosen yet ("recommended" and "all"), so the options of the plan question show their month.
 export const planOverlay = (kind) => ({ rules: kind === 'all' ? [{ effect: 'period_max', value: 'none' }] : [] });
