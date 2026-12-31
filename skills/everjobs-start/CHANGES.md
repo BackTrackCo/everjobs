@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- With paid sources on, each job search that is planned also runs on LinkedIn by itself, about 0.3¢ each, when the router has that search. When the free search for an employer's page finds none, the posting is asked for its apply link, about 0.3¢. A spend limit you name for a round stops the added LinkedIn searches once it is used up. The review lists saved jobs and past applications that could be the same job.
+- With paid sources on, each job search that is planned also runs on LinkedIn by itself, about 0.3¢ each, when the router has that search. When the free search for an employer's page finds none, the posting is asked for its apply link, about 0.3¢. Under a spend limit you name for a round, the added LinkedIn searches run at the end of the round, in what the limit left. The month estimate and the price of an application page count the added calls, and an older setup is told once. The review lists saved jobs and past applications that could be the same job.
 - The search of company boards also reads Teamtailor, Workable, Recruitee and Pinpoint.
 - The free search can also read unemployment.center, a job search site.
 - The free search also stores postings from company career sites on about 100 more hiring systems (Workday, SuccessFactors, Personio and others), from a public daily list. They are marked "not confirmed open". A first wide search downloads some hundreds of MB. Node 20 cannot read that list.
