@@ -57,6 +57,10 @@ export const NOTES = [
   { id: 13, lines: [
     'Once a day I now check that the boards of your saved jobs still list them, and I take a job out if it closed. If you picked it or I asked you about it, I tell you why, and you can ask me to try it anyway.',
   ] },
+  { id: 14, lines: [
+    'With paid job sources on, a round now also searches LinkedIn, for about 2¢ more. When the free search for an employer\'s page finds none, I may ask the posting for its apply link, about 0.3¢ a job.',
+    'The free search now downloads much more, often 200 to 400 MB on a new day and over 1 GB the first time with wide search words, so mind a phone hotspot.',
+  ] },
 ];
 export const LATEST_NOTE = NOTES[NOTES.length - 1].id;
 export const NOTES_NEXT = 'Say this list in the chat first, as printed, then run J notes seen.';

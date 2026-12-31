@@ -5,6 +5,8 @@ import { canonInput } from './suppliers/index.mjs';
 import { nameMatches } from './company.mjs';
 import { graph } from './graph.mjs';
 import { upworkPosting } from './marketplace.mjs';
+import { isRemote, splitPlace } from './boards.mjs';
+import { isNeverAutomated, listingId, listingUrl } from './platforms.mjs';
 
 // The one reader of routed answers, for every seller, and the input filler for unseen services. It takes each field the loop needs by
 // the usual names reads.json lists (a path, or the last key at any depth) where it clearly exists, and gives the rows the skill's own
@@ -135,6 +137,9 @@ function readObject(k, result) {
   return { ok: false, reason: `none of ${k.requiredAny.join(', ')} was found` };
 }
 
+// A link a person can apply on from outside the job sites that nothing here opens.
+const outsideLink = (u) => /^https:\/\//.test(String(u || '')) && !isNeverAutomated(u);
+
 // ---- the skill's own shapes ----------------------------------------------------------------------------------------------
 // "Nov 13, 2026" or an ISO date is read as it is; "6 days ago" is read against the retrieval time; anything else is no date.
 const UNIT = { minute: 60000, hour: 3600000, day: 86400000, week: 604800000, month: 2592000000 };
@@ -179,6 +184,20 @@ const SHAPES = {
     const salary = r.salaryMin !== '' || r.salaryMax !== '' ? { min: r.salaryMin === '' ? null : r.salaryMin, max: r.salaryMax === '' ? null : r.salaryMax, currency, period: r.period.toLowerCase() || 'year' } : null;
     return { title: r.title, employer: r.employer, employerWebsite: r.employerWebsite || undefined, city: r.city, region: r.region, country: r.country, remote: r.remote === true, postedAt: r.postedAt || null, employmentType: r.employmentType, salary, applyLinks: links, description: String(r.description || ''), sourceUrl: links[0] ? links[0].url : r.pageLink || 'router:no-link' };
   }) }),
+  // A row is kept on its listing, which is never opened; an apply link off LinkedIn comes first. A row older than the search's look-back is
+  // left out here (the tool's own filter is the first guard). A row with no date stays, and one with no text gets it at review.
+  job_listings_linkedin: ({ rows }, k, result, fields) => {
+    const since = Date.parse(fields.since || '');
+    const fresh = rows.filter((r) => !(r.postedAt && Date.parse(r.postedAt) < since));
+    return { ...(fresh.length < rows.length ? { droppedRaw: rows.length - fresh.length } : {}), postings: fresh.map((r) => {
+      const place = splitPlace(r.location);
+      const id = /^\d+$/.test(r.jobId || '') ? r.jobId : listingId(r.listing);
+      const listing = id ? listingUrl(id) : r.listing;
+      const links = [...(outsideLink(r.applyLink) ? [r.applyLink] : []), ...(listing ? [listing] : [])];
+      return { title: r.title, employer: r.employer, city: place.city, region: place.region, country: '', ...(r.location ? { rawLocation: r.location } : {}), remote: fields.remote === true || isRemote(r.location), postedAt: r.postedAt || null, employmentType: r.employmentType || '', salary: null, applyLinks: links.map((url) => ({ url, publisher: '' })), description: r.description || '', sourceUrl: listing || 'router:no-link', listingId: id || null };
+    }) };
+  },
+  linkedin_posting: ({ row }, k, result, fields) => ({ jobKey: fields.jobKey, text: row.text, priceAs: 'listing_read', ...(outsideLink(row.applyUrl) ? { applyUrl: row.applyUrl } : {}) }),
   freelance_jobs: ({ rows }, k, result, fields) => {
     const since = UPWORK_SINCE(fields);
     const fresh = rows.filter((r) => { const t = isoOf(r.createdUtc); return Number.isNaN(since) || !t || Date.parse(t) >= since; });

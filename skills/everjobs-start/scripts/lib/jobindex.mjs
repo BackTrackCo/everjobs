@@ -1,34 +1,50 @@
 import zlib from 'node:zlib';
 import { guardedFetch } from './net.mjs';
+import { SYSTEM_NAMES } from './systems/index.mjs';
 
-// The daily job file is an index, never the source of a job. This module is the only code that reads it, and it has one entry
-// function, `readJobIndex`, so a different reader can replace it. It asks for the few columns that the search box needs, by HTTP
-// range, and never the posting text (the `description` column is about 85% of the bytes).
+// The daily job files. This module is the only code that reads them, so a different reader can replace it. It asks for the columns it
+// needs by HTTP range. For a system with a live reader (`INDEX_HOSTS`) the file is an index only (`readJobIndex`): the job comes from
+// the board. For any other system, and for a row that names no board, the file is the source (filejobs.mjs): `openJobFile` reads the light columns of every row, then
+// the link, the posting text and the salary columns of the selected rows only (the `description` column is most of the bytes).
 export const INDEX_BASE = 'https://storage.stapply.ai/jobs/v1';
-export const INDEX_HOSTS = ['greenhouse', 'ashby', 'lever'];
+export const INDEX_HOSTS = ['greenhouse', 'ashby', 'lever', ...SYSTEM_NAMES];
+export const MANIFEST_URL = `${INDEX_BASE}/manifest.json`;
+export const LIGHT_COLUMNS = ['title', 'location', 'country_iso', 'is_remote', 'posted_at', 'is_stale'];
+// A system's name is part of a URL and of a file name.
+const SYSTEM = /^[a-z0-9_]+$/;
 // The first read of the footer. A footer that is longer is read again, exactly.
 export const FOOTER_FETCH = 65536;
 export const INDEX_COLUMNS = ['url', 'title', 'company', 'location', 'country_iso', 'is_remote', 'posted_at', 'is_stale'];
 
-// Node 20 has no ZSTD in node:zlib: the file part is off there, and the caller says so in one line. Nothing fails at import time.
+// Node 20 has no ZSTD in node:zlib: the daily files are off there, and the caller says so in one line. Nothing fails at import time.
 export const hasZstd = () => typeof zlib.zstdDecompressSync === 'function';
 export const NO_ZSTD = 'this Node has no ZSTD (node:zlib), so the daily job file is not read';
-const compressors = (zstd) => ({ ZSTD: (input) => { if (!zstd) throw new Error(NO_ZSTD); return new Uint8Array(zlib.zstdDecompressSync(input)); } });
+// The `compressors` of hyparquet, for whole pages.
+export const compressors = (zstd = hasZstd()) => ({ ZSTD: (input) => { if (!zstd) throw new Error(NO_ZSTD); return new Uint8Array(zlib.zstdDecompressSync(input)); } });
 
-// An AsyncBuffer for hyparquet over the range reads of guardedFetch. `stats.bytes` counts what came down.
+// An AsyncBuffer for hyparquet over the range reads of guardedFetch. `stats.bytes` counts what came down. A range answered from another
+// version of the file than the one the size was read from is refused: its row numbers would name other rows. A failed request is
+// tried once more.
 async function remoteFile(url, fetch, stats) {
   const head = await guardedFetch(url, { method: 'HEAD' }, fetch);
   if (!head.ok) throw new Error(`http ${head.status}`);
   const byteLength = Number(head.headers.get('content-length'));
   if (!Number.isFinite(byteLength) || byteLength <= 0) throw new Error('no size');
+  const etag = head.headers.get('etag') || null;
+  const range = async (start, end) => {
+    const res = await guardedFetch(url, { headers: { range: `bytes=${start}-${end === undefined ? '' : end - 1}` } }, fetch);
+    if (res.status !== 206) throw new Error(`the server did not answer a range read (http ${res.status})`);
+    if (etag && res.headers.get('etag') && res.headers.get('etag') !== etag) throw new Error('the file changed during the read');
+    const buf = await res.arrayBuffer();
+    stats.bytes += buf.byteLength;
+    return buf;
+  };
   return {
     byteLength,
-    async slice(start, end) {
-      const res = await guardedFetch(url, { headers: { range: `bytes=${start}-${end === undefined ? '' : end - 1}` } }, fetch);
-      if (res.status !== 206) throw new Error(`the server did not answer a range read (http ${res.status})`);
-      const buf = await res.arrayBuffer();
-      stats.bytes += buf.byteLength;
-      return buf;
+    etag,
+    slice(start, end) {
+      stats.requests++;
+      return range(start, end).catch(() => range(start, end));
     },
   };
 }
@@ -41,8 +57,6 @@ export async function readJobIndex(host, { fetch = globalThis.fetch, zstd = hasZ
   try {
     const { parquetMetadataAsync, parquetReadObjects } = await import('./vendor/hyparquet/index.js');
     const file = await remoteFile(`${INDEX_BASE}/${host}/jobs.parquet`, fetch, stats);
-    const slice = file.slice;
-    file.slice = (s, e) => { stats.requests++; return slice(s, e); };
     const metadata = await parquetMetadataAsync(file, { initialFetchSize: footerFetch });
     const have = new Set((metadata.schema || []).map((s) => s.name));
     const missing = INDEX_COLUMNS.filter((c) => !have.has(c));
@@ -59,4 +73,56 @@ export async function readJobIndex(host, { fetch = globalThis.fetch, zstd = hasZ
   } catch (e) {
     return { ok: false, reason: `the ${host} file could not be read: ${e.message}` };
   }
+}
+
+// The dataset's list of systems: {ok, systems: {name: version}, stale: {name: date}} or {ok: false, reason}. `version` changes when
+// the system's file does.
+export async function readManifest({ fetch = globalThis.fetch } = {}) {
+  try {
+    const res = await guardedFetch(MANIFEST_URL, {}, fetch);
+    if (!res.ok) return { ok: false, reason: `http ${res.status}` };
+    const m = await res.json();
+    const systems = Object.fromEntries(Object.entries((m && m.by_ats) || {}).filter(([name, v]) => SYSTEM.test(name) && v)
+      .map(([name, v]) => [name, String(v.parquet_sha256 || `${v.parquet_size_bytes}:${v.rows}`)]));
+    if (!Object.keys(systems).length) return { ok: false, reason: 'the list names no system' };
+    return { ok: true, systems, stale: (m && m.stale_sources) || {} };
+  } catch (e) {
+    return { ok: false, reason: e.message };
+  }
+}
+
+// One system's file, open for reading. Row numbers count from the start of the file. Throws with a reason. A range that was read is
+// kept while the file is open, so a page that two rows share comes down once.
+export async function openJobFile(host, { fetch = globalThis.fetch, footerFetch = FOOTER_FETCH } = {}) {
+  if (!SYSTEM.test(host)) throw new Error(`not a system name: ${host}`);
+  const { parquetMetadataAsync, parquetReadObjects, cachedAsyncBuffer } = await import('./vendor/hyparquet/index.js');
+  const stats = { bytes: 0, requests: 0, reads: 0 };
+  const remote = await remoteFile(`${INDEX_BASE}/${host}/jobs.parquet`, fetch, stats);
+  const file = cachedAsyncBuffer(remote, { minSize: 0 });
+  const metadata = await parquetMetadataAsync(file, { initialFetchSize: footerFetch });
+  const schema = new Set((metadata.schema || []).map((s) => s.name));
+  let start = 0;
+  const groups = metadata.row_groups.map((g) => { const rows = Number(g.num_rows); const out = { start, rows }; start += rows; return out; });
+  const whole = compressors();
+  const read = (columns, rowStart, rowEnd, onPage) => { stats.reads++; return parquetReadObjects({ file, metadata, columns, rowStart, rowEnd, onPage, useOffsetIndex: true, compressors: whole }); };
+  return {
+    etag: remote.etag,
+    stats,
+    groups,
+    missing: (columns) => columns.filter((c) => !schema.has(c)),
+    // every row of one row group, the columns asked for
+    readGroup: (i, columns) => read(columns, groups[i].start, groups[i].start + groups[i].rows),
+    // Map of row number to {column: value} for the rows given. A page is unpacked once: every row we want from it is taken then.
+    async readRows(numbers, columns) {
+      const out = new Map(numbers.map((n) => [n, {}]));
+      const keep = ({ pathInSchema: [c], columnData, rowStart, rowEnd }) => {
+        for (const n of numbers) if (n >= rowStart && n < rowEnd) out.get(n)[c] = columnData[n - rowStart];
+      };
+      for (const n of numbers) {
+        const left = columns.filter((c) => schema.has(c) && !(c in out.get(n)));
+        if (left.length) await read(left, n, n + 1, keep);
+      }
+      return out;
+    },
+  };
 }

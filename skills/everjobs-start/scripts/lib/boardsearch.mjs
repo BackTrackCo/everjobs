@@ -3,6 +3,7 @@ import { reopen } from './store.mjs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { graph } from './graph.mjs';
+import { SYSTEM_NAMES, systemOf } from './systems/index.mjs';
 import { fetchBoard, parseBoardUrl } from './boards.mjs';
 import { candidates, employerName, employerWords } from './employer.mjs';
 import { mergeJobs, sha } from './dedupe.mjs';
@@ -14,12 +15,15 @@ import { screenJob } from './verify.mjs';
 import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 
 // The board read as a tool: a list of boards in the state a search box of title and place words, and
-// a daily public data set (Stapply, `kalil0321/ats-scrapers`) that tells which boards are worth a live read. Every job that is stored
-// comes from the employer's own board, so its text and its open state are the board's.
+// a daily public data set (Stapply, `kalil0321/ats-scrapers`) that tells which boards are worth a live read. Every job that this module
+// stores comes from the employer's own board, so its text and its open state are the board's. The data set's postings for the systems
+// that no board read gives are filejobs.mjs.
 export const READ_AT_ONCE = 10;
 export const LISTS_BASE = 'https://raw.githubusercontent.com/kalil0321/ats-scrapers/main/ats-companies';
 const DAY = 86400000;
 const SLUG = /^[A-Za-z0-9._-]+$/;
+// Every hiring system with a board list and a daily file: the three of graph.json and those of lib/systems/.
+const hostNames = () => [...graph().hosts, ...SYSTEM_NAMES];
 // A failed fetch of a list or a file is tried again after this time, not after a day.
 export const RETRY_AFTER_MS = 10 * 60 * 1000;
 // A sweep stores after each batch of boards, so a stopped command keeps what it already read.
@@ -44,8 +48,9 @@ const fresh = (e, now) => Boolean(e && e.at && now - Date.parse(e.at) < DAY);
 const retryLater = (e, now) => Boolean(e && e.failedAt && now - Date.parse(e.failedAt) < RETRY_AFTER_MS);
 
 // ---- the search box ----------------------------------------------------------------------------------------------------------
-// {"title": [...], "place": [...], "remote": true, "text": [...]}. Title words are required. See `jobMatches` for the
-// place rule. No country is judged here.
+// {"title": [...], "place": [...], "remote": true, "text": [...], "country": ["US"]}. Title words are required. See
+// `jobMatches` for the place rule of a live board and filejobs.mjs `rowRule` for a daily file row. On a live board `country` only adds
+// matches: a live board often names no country, and the review gives the place verdict.
 export function parseWords(raw) {
   const list = (k) => {
     const v = raw[k];
@@ -56,6 +61,10 @@ export function parseWords(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('the words file is one JSON object: {"title": [...], "place": [...], "remote": true}');
   const w = { title: list('title'), place: list('place'), text: list('text'), remote: raw.remote === true };
   if (!w.title.length) throw new Error('the words file needs at least one title word (words.title)');
+  // Set only when given, so a box without them keeps its key (`wordsKey`).
+  const country = list('country').map((c) => c.toUpperCase());
+  if (country.some((c) => !/^[A-Z]{2}$/.test(c))) throw new Error('words.country must be two-letter country codes, such as "US" or "GB"');
+  if (country.length) w.country = country;
   // An old words file may still hold `perCompany`: it is ignored. No count drops a job. The round's room is the only count, and a job past it waits.
   return w;
 }
@@ -63,30 +72,44 @@ export function parseWords(raw) {
 // it was kept has only its city and region.
 const placeHay = (job) => `${job.rawLocation ?? `${job.city || ''} ${job.region || ''}`} ${job.country || ''}`.toLowerCase();
 
+// What a place text can say for a listed country: its code and its English names, lowercased.
+export const countryNames = (code) => [code, ...['long', 'short'].map((style) => new Intl.DisplayNames(['en'], { type: 'region', style, fallback: 'code' }).of(code))].map((n) => n.toLowerCase());
+// A live place text that names a listed country and no other place ("US", "Remote - United States"): every part of it, with the word
+// "remote" and punctuation left out, is one of the names. A job that is open in each of its places (`openInEachPlace`) needs one such part.
+const onlyCountry = (job, w) => {
+  if (!w.country) return false;
+  const names = new Set(w.country.flatMap(countryNames));
+  const parts = String(job.rawLocation ?? `${job.city || ''} ${job.region || ''}`).split('|').map((p) => p.toLowerCase().replace(/remote|[(),;:/\u2013\u2014-]/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const named = (p) => names.has(p);
+  return parts.length > 0 && (job.openInEachPlace ? parts.some(named) : parts.every(named));
+};
+
 // A title word is in a title when it is in it with hyphens and spaces left out on both sides: "backend" is in "Back-End Engineer" and
 // in "Back End Engineer", and "back end" is in "Backend Engineer".
 const squash = (t) => String(t || '').toLowerCase().replace(/[\s-]+/g, '');
-const titleHas = (title, words) => { const t = squash(title); return words.some((x) => t.includes(squash(x))); };
+export const titleHas = (title, words) => { const t = squash(title); return words.some((x) => t.includes(squash(x))); };
 // A normalized board job against the box. The text filter reads the posting text that the state keeps (the whole posting). Place rule: with place words, a job needs a place word or it is remote and
 // remote is allowed. With no place words and remote on, only remote jobs stay. With neither, any place.
+// With `country`, a place text that is only a listed country also stays.
 export function jobMatches(job, w) {
   if (!titleHas(job.title, w.title)) return false;
   if (w.text.length) {
     const d = String(job.desc || '').toLowerCase();
     if (!w.text.some((t) => d.includes(t))) return false;
   }
-  if (!w.place.length) return w.remote ? job.remote === true : true;
+  if (!w.place.length) return !w.remote || job.remote === true || onlyCountry(job, w);
   if (w.place.some((p) => placeHay(job).includes(p))) return true;
-  return w.remote && job.remote === true;
+  return (w.remote && job.remote === true) || onlyCountry(job, w);
 }
 // A row of the daily file against the box: loose on purpose, since the live read decides. The same place rule.
 export function rowMatches(row, w) {
   if (row.stale || !titleHas(row.title, w.title)) return false;
   const isRemote = row.remote === true || /remote/i.test(row.location);
-  if (!w.place.length) return w.remote ? isRemote : true;
+  const country = () => onlyCountry({ rawLocation: row.location }, w);
+  if (!w.place.length) return !w.remote || isRemote || country();
   const hay = `${row.location} ${row.country}`.toLowerCase();
   if (w.place.some((p) => hay.includes(p))) return true;
-  return w.remote && isRemote;
+  return (w.remote && isRemote) || country();
 }
 
 // The demo and non-job boards (isFakeBoard, isFakeJob) live in sweep.mjs.
@@ -162,7 +185,7 @@ export async function loadLists({ fetch, now = Date.now() }) {
   const saved = readJson(listsFile(), {});
   const notes = [];
   let dirty = false;
-  for (const host of graph().hosts) {
+  for (const host of hostNames()) {
     const e = saved[host];
     if (fresh(e, now)) continue;
     if (retryLater(e, now)) { notes.push(`the ${host} board list (${e.reason})${copyNote(e.at, ', no copy yet')}`); continue; }
@@ -175,7 +198,14 @@ export async function loadLists({ fetch, now = Date.now() }) {
     dirty = true;
   }
   if (dirty) writeJsonAtomic(listsFile(), saved);
-  return { lists: Object.fromEntries(graph().hosts.map((h) => [h, (saved[h] || {}).rows || []])), notes };
+  return { lists: Object.fromEntries(hostNames().map((h) => [h, (saved[h] || {}).rows || []])), notes };
+}
+
+// File reads that failed for one reason, with a copy of one age, as one group: they are told once.
+export function byReason(failed) {
+  const groups = new Map();
+  for (const f of failed) { const k = `${f.reason}|${f.copy}`; groups.set(k, [...(groups.get(k) || []), f]); }
+  return [...groups.values()];
 }
 
 // Returns {rows: {host: [row]}, notes, bytes}. With no ZSTD in this Node no request is made for the files. A host with no file and
@@ -208,30 +238,36 @@ export async function loadIndexes({ fetch, now = Date.now(), read = readJobIndex
   }
   if (dirty) writeJsonAtomic(statusFile(), status);
   // Hosts that failed for the same reason are told once ("the ashby and lever job files (no ZSTD), no copy").
-  const groups = new Map();
-  for (const f of failed) { const k = `${f.reason}|${f.copy}`; groups.set(k, [...(groups.get(k) || []), f]); }
-  for (const g of groups.values()) notes.push(`the ${g.map((x) => x.host).join(' and ')} job file${g.length > 1 ? 's' : ''} (${g[0].reason})${copyNote(g[0].copy, ', no copy')}`);
+  for (const g of byReason(failed)) notes.push(`the ${g.map((x) => x.host).join(' and ')} job file${g.length > 1 ? 's' : ''} (${g[0].reason})${copyNote(g[0].copy, ', no copy')}`);
   return { rows, notes, bytes };
 }
 
 // ---- which boards have a match -------------------------------------------------------------------------------------------------
+// The board of one system that a row names, by its link or by the company name in the lists, or null.
+export function boardFinder(host, list = []) {
+  const byName = new Map();
+  for (const [name, slug, region] of list) if (!byName.has(employerName(name))) byName.set(employerName(name), { slug, region });
+  return (row) => {
+    const p = parseBoardUrl(row.url);
+    if (p && p.ats === host && p.token && SLUG.test(p.token)) return { ats: host, token: p.token, region: apiRegion(host, p.region) };
+    const hit = byName.get(employerName(row.company));
+    if (hit) return { ats: host, token: hit.slug, region: apiRegion(host, hit.region) };
+    // A career site on the employer's own host, with no name in the lists: the host is the board (teamtailor only).
+    const token = systemOf(host)?.rowToken?.(row.url);
+    return token ? { ats: host, token, region: apiRegion(host, 'us') } : null;
+  };
+}
+
 export function selectBoards(indexRows, lists, w) {
   const found = new Map();
   let matched = 0;
   let unmapped = 0;
-  const boardOf = (host, row, byName) => {
-    const p = parseBoardUrl(row.url);
-    if (p && p.ats === host && p.token && SLUG.test(p.token)) return { ats: host, token: p.token, region: apiRegion(host, p.region) };
-    const hit = byName.get(employerName(row.company));
-    return hit ? { ats: host, token: hit.slug, region: apiRegion(host, hit.region) } : null;
-  };
   for (const host of INDEX_HOSTS) {
-    const byName = new Map();
-    for (const [name, slug, region] of lists[host] || []) if (!byName.has(employerName(name))) byName.set(employerName(name), { slug, region });
+    const boardOf = boardFinder(host, lists[host]);
     for (const row of indexRows[host] || []) {
       if (!rowMatches(row, w)) continue;
       matched++;
-      const b = boardOf(host, row, byName);
+      const b = boardOf(row);
       if (!b) { unmapped++; continue; }
       const id = boardId(b);
       if (!found.has(id)) found.set(id, { ...b, name: row.company || b.token, from: 'data' });
@@ -328,7 +364,7 @@ export async function runBoxSweep({ state, profile, overlay, words, fetch, now =
 // `not_listed` (fetchBoard gives both as not ok). work.mjs takeOutUnlisted applies it, and a job closed that way is read again here.
 // Every board link of one posting: the employer's posting, the job's own board, and the other links it was saved under.
 export function boardRefsOf(job) {
-  const ref = (ats, token, jobId, url) => (graph().hosts.includes(ats) && token && jobId && SLUG.test(token) ? { ats, token, jobId: String(jobId), region: apiRegion(ats, (parseBoardUrl(url || '') || {}).region) } : null);
+  const ref = (ats, token, jobId, url) => (hostNames().includes(ats) && token && jobId && SLUG.test(token) ? { ats, token, jobId: String(jobId), region: apiRegion(ats, (parseBoardUrl(url || '') || {}).region) } : null);
   const link = (url) => { const p = parseBoardUrl(String(url || '')); return p && ref(p.ats, p.token, p.jobId, url); };
   const ep = job.employerPosting || {};
   const [ats, token] = String(job.board || '').split(':');
@@ -347,10 +383,10 @@ export function savedOnBoards(state) {
 }
 // One read of one board as facts for the saved jobs on it. Only the jobs known before the read get a fact, so a job stored while the
 // board was read is never called "not listed". One link still listed keeps the job, so a job with links on two boards is never called
-// "not listed" by one of them.
+// "not listed" by one of them, and a `partial` read (an entry or a page may be missing) never says it.
 function factsOf(b, res, saved) {
   const listed = new Set((res.ok ? res.jobs : []).map((j) => String(j.sourceId).toLowerCase()));
-  return (saved.get(boardKey(b)) || []).map(({ key, ids, oneBoard }) => ({ key, says: res.ok && ids.some((id) => listed.has(id)) ? 'listed' : res.ok && oneBoard ? 'not_listed' : 'unread' }));
+  return (saved.get(boardKey(b)) || []).map(({ key, ids, oneBoard }) => ({ key, says: res.ok && ids.some((id) => listed.has(id)) ? 'listed' : res.ok && !res.partial && oneBoard ? 'not_listed' : 'unread' }));
 }
 // `listed` is what the last good read said. A closed job that was off its board and is on it again comes back.
 export function recordBoardFacts(state, facts, at) {
@@ -402,7 +438,7 @@ export function noteFoundBoards(state, jobs) {
   for (const j of jobs) {
     const ep = j.employerPosting;
     const [ats, token] = ep && ep.system && ep.token ? [ep.system, ep.token] : String(j.board || '').split(':');
-    if (!graph().hosts.includes(ats) || !token || !SLUG.test(token)) continue;
+    if (!hostNames().includes(ats) || !token || !SLUG.test(token)) continue;
     const link = parseBoardUrl((ep && ep.url) || j.url || '');
     const b = { ats, token, region: apiRegion(ats, link && link.ats === ats ? link.region : 'us') };
     if (!list.some((x) => boardId(x) === boardId(b))) list.push({ name: j.company || token, ...b, from: 'found', lastRead: null });
@@ -410,14 +446,15 @@ export function noteFoundBoards(state, jobs) {
 }
 
 // ---- J boards add, read, list --------------------------------------------------------------------------------------------------
-const SYSTEMS = ['greenhouse', 'lever', 'ashby'];
+const FIRST_SYSTEMS = ['greenhouse', 'lever', 'ashby'];
 // A company name to a board: the employer's own board when its name matches (Greenhouse names its boards), or the one board that
 // answers alone. Up to nine free requests. Returns {pick: {ats, token, name}} or {reason: 'none' | 'ambiguous'}.
 export async function findBoardByName(text, fetch) {
   const words = employerWords(text);
   const answered = [];
-  for (const token of candidates(text, null)) {
-    for (const ats of SYSTEMS) {
+  // The other systems are asked only when none of the first three answers, so a name that those find alone stays found.
+  for (const systems of [FIRST_SYSTEMS, SYSTEM_NAMES]) for (const token of answered.length ? [] : candidates(text, null)) {
+    for (const ats of systems) {
       const r = await fetchBoard({ ats, token, region: 'us', name: '' }, fetch);
       if (r.ok) answered.push({ ats, token, owned: ats === 'greenhouse' && employerName(r.jobs[0].company) === words.join(' '), name: ats === 'greenhouse' ? r.jobs[0].company : text });
     }
@@ -439,9 +476,9 @@ export async function addBoards(entries, state, { fetch }) {
     if (!name) continue;
     let pick = null;
     if (guess) {
-      const m = /^(greenhouse|lever|ashby):([A-Za-z0-9._-]+)$/.exec(guess);
-      const p = m ? { ats: m[1], token: m[2], region: 'us' } : parseBoardUrl(guess);
-      if (p && p.token && graph().hosts.includes(p.ats) && SLUG.test(p.token)) {
+      const m = /^([a-z]+):([A-Za-z0-9._-]+)$/.exec(guess);
+      const p = m && hostNames().includes(m[1]) ? { ats: m[1], token: m[2], region: 'us' } : parseBoardUrl(guess);
+      if (p && p.token && hostNames().includes(p.ats) && SLUG.test(p.token)) {
         const region = apiRegion(p.ats, p.region);
         if ((await fetchBoard({ ats: p.ats, token: p.token, region, name }, fetch)).ok) pick = { ats: p.ats, token: p.token, region };
       }
@@ -449,7 +486,7 @@ export async function addBoards(entries, state, { fetch }) {
     if (!pick) {
       const f = await findBoardByName(name, fetch);
       if (f.pick) pick = { ats: f.pick.ats, token: f.pick.token, region: 'us' };
-      else { noBoard.push({ name, why: f.reason === 'ambiguous' ? 'more than one board could be theirs' : 'no Greenhouse, Lever or Ashby board answered' }); continue; }
+      else { noBoard.push({ name, why: f.reason === 'ambiguous' ? 'more than one board could be theirs' : 'no board answered on a hiring system that is read' }); continue; }
     }
     const row = { name, ats: pick.ats, token: pick.token, region: pick.region };
     if (list.some((x) => boardId(x) === boardId(pick))) { already.push({ name, board: `${pick.ats}:${pick.token}` }); continue; }

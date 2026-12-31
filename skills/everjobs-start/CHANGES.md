@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- With paid sources on, a job search can also search LinkedIn, about 0.3¢ a search, when the router has that search. When the free search for an employer's page finds none, the posting is asked for its apply link, about 0.3¢. A LinkedIn listing is read by the posting tool, and by the page reader only while the router does not offer it. The month estimate counts the added searches, and an older setup is told once. The review lists saved jobs and past applications that could be the same job.
+- The search of company boards also reads Teamtailor, Workable, Recruitee and Pinpoint.
+- The free search can also read unemployment.center, a job search site.
+- The free search also stores postings from company career sites on about 100 more hiring systems (Workday, SuccessFactors, Personio and others), from a public daily list. They are marked "not confirmed open". The free search downloads more: a first one about 300 to 360 MB with narrow search words and about 1.3 GB with wide ones, and one on a later day about 200 to 400 MB, where it was about 50 to 175 MB. Node 20 cannot read that list.
 - A list on a form that still holds your typed words, with nothing picked, now reads as empty, so the form is not sent with that list blank.
 - A saved job is closed when its board no longer lists it or its application page says it is closed. Boards are read once a day, when the work list runs, and a board that is down removes nothing. A job that its board lists again comes back when a search or a pasted link finds it there, or the daily read does for one you picked or were asked about. You can also ask for it. The report names one you picked or were asked about, with the reason. A form that is being filled, or may be out, is left alone.
 - Long forms are read whole: a long school list no longer hides the questions after it, and in a city or school box a suggestion gets clicked. When a list does not hold your school, the form's own "Other" or "Not listed" is taken.
