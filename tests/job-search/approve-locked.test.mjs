@@ -168,6 +168,21 @@ test('"It went through" is saved while the form that passed its last check has n
   J('batch', 'close');
 });
 
+test('"It did not go out" is not saved while the form is being sent, and says so; once its helper has stopped it is saved', () => {
+  const job = setup();
+  assert.equal(yes(job).code, 0);
+  assert.equal(J('batch', 'open').code, 0);
+  const { step } = J('apply', 'next').json.handout;
+  assert.equal(lastCheck(home, job.key, job.sheet.hash).code, 0);
+  const early = J('unpark', job.key);
+  assert.deepEqual([early.code, early.json.why], [4, 'sending'], early.stdout);
+  assert.equal(J('apply', 'next').json.handout, null, 'nothing sends it a second time');
+  assert.equal(J('stop', job.key, '--step', step).json.parked, 'sent_unknown');
+  assert.equal(J('unpark', job.key).code, 0);
+  assert.equal(store.loadState().jobs[job.key].send.outcome, 'not_sent');
+  J('batch', 'close');
+});
+
 test('what the person says while a form is filled is saved at once: the form does not go out with the old answer, and is filled again with the new one', () => {
   const KEY = 'https://boards.greenhouse.io/quill/jobs/1';
   const said = [

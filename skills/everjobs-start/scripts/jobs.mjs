@@ -1463,14 +1463,17 @@ const commands = {
     return out({ ...r, batchClosed: closed });
   },
   unpark([key]) {
-    return out(updateState((s) => {
+    const r = updateState((s) => {
+      // Taking the pass back now could send it twice: its helper may still press Submit.
+      if (sendingNow(s.jobs[key])) return { why: 'sending', error: 'Not saved: this application is being sent right now. Run this again after its result is in, or after `J stop` when its helper is gone.' };
       if (s.jobs[key].unknownSend) markNotSent(s.jobs[key]); // the person looked: it did not go out
       unpark(s.jobs[key]);
       if (s.jobs[key].noChromeTools) {
         s.jobs[key].noChromeTools = false;
         s.held = s.held.filter((h) => !(h.reason === 'no_chrome_tools' && h.detail === s.jobs[key].company));
       }
-    }) || { ok: true });
+    });
+    return r ? out(r, 4) : out({ ok: true });
   },
   async contacts([sub, ...keys], flags) {
     if (sub === 'on') return featureSwitch('contacts', 'on');
