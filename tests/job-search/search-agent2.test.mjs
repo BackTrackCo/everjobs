@@ -93,7 +93,7 @@ test('a mark that a crashed run left beside the state is ingested one time at th
 
 // ---- A6, A8, B5, B6: the hand-in -----------------------------------------------------------------------------------------------
 
-test('a refused hand-in names each fault; post_review and a missing query are accepted; remote null is false; a refused slice leaves no history entry', async () => {
+test('a refused hand-in names each fault; post_review and a missing query are accepted; remote null is false, a null place is none; a refused slice leaves no history entry', async () => {
   const h = tmpHome();
   runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
   const bad = path.join(h, 'bad.json');
@@ -109,6 +109,10 @@ test('a refused hand-in names each fault; post_review and a missing query are ac
   const r2 = runJobs(h, ['ingest', ok, '--slice', 'null remote and no query'], { offline: true });
   assert.equal(r2.code, 0, r2.stdout);
   assert.equal(r2.json.added, 1);
+  const nullPlace = path.join(h, 'null-place.json');
+  fs.writeFileSync(nullPlace, JSON.stringify(doc([posting(4)], { query: { role: 'b', place: null, remote: true, since: null } })));
+  const r4 = runJobs(h, ['ingest', nullPlace, '--slice', 'null place'], { offline: true });
+  assert.equal(r4.json.added, 1, 'a null place in the query is a place left out');
   const other = path.join(h, 'other.json');
   fs.writeFileSync(other, JSON.stringify({ need: 'careers_page', jobKey: 'k', careersUrl: 'https://x.test', status: 'fulfilled', boardLinks: [], otherLinks: [], listings: [], signIn: false }));
   const r3 = runJobs(h, ['ingest', other, '--slice', 'x'], { offline: true });

@@ -1,0 +1,28 @@
+{
+ "offers": [
+  {
+   "title": "Branch Manager, France",
+   "slug": "branch-manager-france",
+   "status": "published",
+   "company_name": "bunq",
+   "published_at": "2026-12-15 10:26:39 UTC",
+   "employment_type_code": "fulltime_permanent",
+   "remote": false,
+   "salary": {
+    "max": null,
+    "min": null,
+    "period": null,
+    "currency": null
+   },
+   "description": "<p>At bunq, we're on a mission to Make Life Easy for our users by creating the most user-centric banking experience out the</p>",
+   "requirements": "<p>You've been the primary named contact for a financial regulator, and know what the ACPR expects in practice. You've deli</p>",
+   "locations": [
+    {
+     "city": "Paris",
+     "state": "Île-de-France",
+     "country": "France"
+    }
+   ]
+  }
+ ]
+}

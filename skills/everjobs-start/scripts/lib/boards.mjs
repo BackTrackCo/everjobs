@@ -1,12 +1,15 @@
 import { guardedFetch } from './net.mjs';
 import { normalizeUrl } from './dedupe.mjs';
+import { SYSTEM_NAMES, SYSTEMS, inTurn, systemOf } from './systems/index.mjs';
+
+export const ALL_SYSTEMS = ['greenhouse', 'lever', 'ashby', ...SYSTEM_NAMES];
 
 // URL parsing -----------------------------------------------------------
 // A job id that is cut (a link that ends with an ellipsis, a Greenhouse id that is not a number, or the start of a UUID that is not whole) is not
 // the id of a job: the link is not a board link.
 const UUID_PART = /^[0-9a-f]{8}(-[0-9a-f]{1,4}){0,4}$/i;
 const FULL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const cutId = (ats, id) => id != null && id !== '' && (ats === 'greenhouse' ? !/^\d+$/.test(id) : UUID_PART.test(id) && !FULL_UUID.test(id));
+const cutId = (ats, id) => id != null && id !== '' && (ats === 'greenhouse' ? !/^\d+$/.test(id) : (ats === 'lever' || ats === 'ashby') && UUID_PART.test(id) && !FULL_UUID.test(id));
 export function parseBoardUrl(raw) {
   const p = parseBoardUrlRaw(raw);
   return p && !(/(\.\.\.|\u2026)$/.test(String(raw)) || cutId(p.ats, p.jobId)) ? p : null;
@@ -30,6 +33,10 @@ function parseBoardUrlRaw(raw) {
     return { ats: 'lever', region: host.includes('.eu.') ? 'eu' : 'us', token: parts[0] || null, jobId: parts[1] || null };
   }
   if (host === 'jobs.ashbyhq.com') return { ats: 'ashby', region: 'us', token: parts[0] || null, jobId: parts[1] || null };
+  for (const s of SYSTEMS) {
+    const p = s.parseUrl(u);
+    if (p) return { ats: s.name, region: 'us', token: p.token || null, jobId: p.jobId || null };
+  }
   // a company's own page that carries a Greenhouse job id
   if (u.searchParams.get('gh_jid')) return { ats: 'greenhouse', region: 'us', token: null, jobId: u.searchParams.get('gh_jid') };
   return null;
@@ -41,6 +48,9 @@ export function samePosting(ep, page) {
   const own = ep.token ? { ats: ep.system, token: ep.token, jobId: ep.jobId } : parseBoardUrl(ep.url);
   const its = parseBoardUrl(page);
   if (!own || !own.jobId) return null;
+  // A posting on an employer's own host is no board link: its system compares the host and the job id.
+  const ownPage = systemOf(own.ats)?.ownPage?.(ep, page);
+  if (ownPage !== undefined) return ownPage;
   return Boolean(its) && its.ats === own.ats && String(its.jobId) === String(own.jobId) && (!its.token || !own.token || its.token.toLowerCase() === own.token.toLowerCase());
 }
 
@@ -49,7 +59,7 @@ export function hostedUrl({ ats, region = 'us', token, jobId }) {
   if (ats === 'greenhouse') return `https://${region === 'eu' ? 'job-boards.eu.greenhouse.io' : 'job-boards.greenhouse.io'}/${token}/jobs/${jobId}`;
   if (ats === 'lever') return `https://${region === 'eu' ? 'jobs.eu.lever.co' : 'jobs.lever.co'}/${token}/${jobId}`;
   if (ats === 'ashby') return `https://jobs.ashbyhq.com/${token}/${jobId}`;
-  return null;
+  return systemOf(ats)?.hostedUrl(token, jobId) ?? null;
 }
 
 export function boardApiUrl({ ats, region = 'us', token }) {
@@ -58,11 +68,12 @@ export function boardApiUrl({ ats, region = 'us', token }) {
   if (ats === 'greenhouse') return `https://${region === 'eu' ? 'boards-api.eu.greenhouse.io' : 'boards-api.greenhouse.io'}/v1/boards/${token}/jobs?content=true&pay_transparency=true`;
   if (ats === 'lever') return `https://${region === 'eu' ? 'api.eu.lever.co' : 'api.lever.co'}/v0/postings/${token}?mode=json`;
   if (ats === 'ashby') return `https://api.ashbyhq.com/posting-api/job-board/${token}?includeCompensation=true`;
+  if (systemOf(ats)) return systemOf(ats).apiUrl(token);
   throw new Error(`unsupported ats: ${ats}`);
 }
 
-// Where does an apply link lead? Only a Greenhouse, Lever or Ashby link with a token and a job id counts.
-export function boardTarget(links, hosts = ['greenhouse', 'lever', 'ashby']) {
+// Where does an apply link lead? Only a link of a system that is read, with a token and a job id, counts.
+export function boardTarget(links, hosts = ALL_SYSTEMS) {
   for (const l of links) {
     const p = parseBoardUrl(l.url);
     if (p && hosts.includes(p.ats) && p.token && p.jobId && /^[A-Za-z0-9._-]+$/.test(p.token)) return { ...p, url: hostedUrl(p) };
@@ -162,6 +173,20 @@ export const payOf = (raw) => {
   const all = [...new Set(hits.filter((h) => h.at - hits[0].at <= PAY_KEEP).map((h) => h.s))];
   return all.length ? all.reduce((a, s) => (a.length + s.length + 2 <= PAY_TEXT_KEEP ? `${a}; ${s}` : a)) : null;
 };
+
+// The one way that pay given as fields ({min, max, currency, period, summary}) is written, or null: the numbers, else the source's own
+// summary. Nothing is converted, and a number with no period says so.
+export function payText(pay) {
+  const { currency, period, summary } = pay || {};
+  const [min, max] = [pay?.min, pay?.max].map((v) => (Number.isFinite(v) ? v : null));
+  if (min !== null || max !== null) {
+    const range = min === null ? `max ${max}` : max === null ? `min ${min}` : min === max ? `${min}` : `${min}-${max}`;
+    return `${[range, currency].filter(Boolean).join(' ')}${period ? `/${period}` : ' (period not given)'}`;
+  }
+  const text = strip(summary).slice(0, 300);
+  const columns = [currency, period].filter(Boolean).join('/');
+  return text ? `${text}${columns ? ` (${columns})` : ''}` : null;
+}
 // A short cut of a posting, for the writers (writing.mjs): the start and the end, with a gap between them, and the pay line when the gap
 // holds it. The start and the end are short enough that the pay line and the gaps fit in `keep` too.
 export const cutEnds = (t, keep) => {
@@ -182,13 +207,13 @@ const names = (xs, f = (x) => x) => (Array.isArray(xs) ? xs.map(f) : []);
 const withLoc = (...xs) => ({ rawLocation: [...new Set(xs.flat().map((x) => String(x || '').trim()).filter(Boolean))].join(' | ') });
 // The first place of a list ("New York, NY • Remote"), cut at a separator outside brackets. A place with brackets stays whole:
 // its commas and bars list places ("Remote (United States | Canada)"), they do not split a city from a region.
-function splitPlace(loc) {
+export function splitPlace(loc) {
   const first = String(loc || '').split(/[•|;](?![^()]*\))/)[0].trim();
   if (/[()]/.test(first)) return { city: first, region: '' };
   const [city = '', region = ''] = first.split(',').map((s) => s.trim());
   return { city, region };
 }
-const isRemote = (...xs) => xs.some((x) => /remote/i.test(String(x || '')));
+export const isRemote = (...xs) => xs.some((x) => /remote/i.test(String(x || '')));
 
 // Greenhouse gives its pay box as data when asked (`pay_transparency=true`): `pay_input_ranges`, each with `min_cents`, `max_cents`,
 // `currency_type` and a `title`. The unit is only in the title: an hour ("Hourly Base Pay Range:"), else a year ("Annual Salary:",
@@ -279,14 +304,30 @@ export function normalizeBoard(ats, json, entry) {
   if (ats === 'greenhouse') return normalizeGreenhouse(json, entry);
   if (ats === 'lever') return normalizeLever(json, entry);
   if (ats === 'ashby') return normalizeAshby(json, entry);
+  if (systemOf(ats)) return systemOf(ats).normalize(json, entry, HELPERS);
   throw new Error(`unsupported ats: ${ats}`);
 }
 
+// What a file in lib/systems/ gets to build a job the way this module does.
+const HELPERS = { strip, payOf, payText, splitPlace, withLoc, isRemote };
+
 // Fetch one board. Returns {ok, jobs} or {ok:false, reason}.
-export async function fetchBoard(entry, fetchImpl) {
+export async function fetchBoard(entry, fetchImpl, { lookup } = {}) {
+  const system = systemOf(entry.ats);
+  if (system?.read) {
+    try {
+      // A read on an employer's own host names its one exact URL: the network door takes it only over HTTPS, never a listed platform,
+      // and only when the name resolves to public addresses.
+      const get = (url, accept, { ownHost } = {}) => inTurn(system, () => guardedFetch(url, { headers: { accept, ...(ownHost ? { 'user-agent': 'everjobs-job-search' } : {}) } }, fetchImpl, ownHost ? { allowUrl: url, lookup } : {}), ownHost);
+      return await system.read(entry, get, HELPERS);
+    } catch (e) {
+      return { ok: false, reason: `request failed: ${e.message}` };
+    }
+  }
   let res;
   try {
-    res = await guardedFetch(boardApiUrl(entry), {}, fetchImpl);
+    const get = () => guardedFetch(boardApiUrl(entry), {}, fetchImpl);
+    res = await (system ? inTurn(system, get) : get());
   } catch (e) {
     return { ok: false, reason: `request failed: ${e.message}` };
   }
@@ -298,12 +339,15 @@ export async function fetchBoard(entry, fetchImpl) {
   } catch {
     return { ok: false, reason: 'not json' };
   }
-  // An answer that is no list of jobs with ids is no read of the board: nothing may count as "not listed" from it.
+  // An answer that is no list of jobs with ids is no read of the board: nothing may count as "not listed" from it. A system of
+  // lib/systems/ has its own shape, and says `partial` when it left an entry out.
   const list = entry.ats === 'lever' ? json : json?.jobs;
-  if (!Array.isArray(list) || list.some((j) => !j?.id)) return { ok: false, reason: 'unexpected shape' };
+  if (!system && (!Array.isArray(list) || list.some((j) => !j?.id))) return { ok: false, reason: 'unexpected shape' };
   const jobs = normalizeBoard(entry.ats, json, entry);
+  // An answer of another shape is not a board with no jobs.
+  if (!jobs) return { ok: false, reason: 'unexpected answer shape' };
   if (!jobs.length) return { ok: false, reason: 'no postings returned' };
-  return { ok: true, jobs };
+  return { ok: true, jobs, partial: jobs.partial };
 }
 
 export { normalizeUrl };

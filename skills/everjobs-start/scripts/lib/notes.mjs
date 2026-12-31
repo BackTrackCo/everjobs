@@ -58,6 +58,10 @@ export const NOTES = [
     'Once a day I now check that the boards of your saved jobs still list them, and I take a job out if it closed. If you picked it or I asked you about it, I tell you why, and you can ask me to try it anyway.',
   ] },
   { id: 14, lines: [
+    'With paid job sources on, a round now also searches LinkedIn, for about 2¢ more. When the free search for an employer\'s page finds none, I may ask the posting for its apply link, about 0.3¢ a job.',
+    'The free search now downloads much more, often 200 to 400 MB on a new day and over 1 GB the first time with wide search words, so mind a phone hotspot.',
+  ] },
+  { id: 15, lines: [
     'With no saved job count, I now bring you 5 jobs at the start and 5 each round. At the start you pick from the first list. A full search runs each round, however many jobs are waiting. A number you saved, or your choice of no limit, stays in place.',
   ] },
 ];

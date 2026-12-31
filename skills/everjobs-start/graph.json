@@ -6,6 +6,10 @@
     "lever",
     "ashby"
   ],
+  "fileJobBoards": [
+    "arbetsformedlingen", "brightermonday", "builtin", "bundesagentur", "edjoin", "emploitic", "eures", "getonbrd", "jobbankca", "jobberman",
+    "jobs_cz", "jobsch", "manfred", "mercor", "programathor", "taiwanjobs", "teaching_vacancies", "wanted", "weworkremotely", "wellfound", "ycombinator"
+  ],
   "demoBoards": [
     "leverdemo-8",
     "leverdemo-60",
@@ -173,8 +177,10 @@
       "openwebninja-jsearch": {"kind": "job_postings", "fixed": {"num_pages": 20}, "maxQuery": 300},
       "anyapi-x-search": {"kind": "job_posts_x", "fixed": {"queryType": "Latest"}, "maxQuery": 500},
       "anyapi-linkedin-search-posts": {"kind": "job_posts_linkedin", "fixed": {}, "maxQuery": 300, "emptyOn404": true},
-      "anyapi-upwork-jobs": {"kind": "freelance_jobs", "fixed": {"sort": "newest", "preferQuality": "best_quality", "limit": 25}, "maxQuery": 100}
+      "anyapi-upwork-jobs": {"kind": "freelance_jobs", "fixed": {"sort": "newest", "preferQuality": "best_quality", "limit": 25}, "maxQuery": 100},
+      "linkedin-job-search": {"kind": "job_listings_linkedin", "fixed": {}, "maxQuery": 200, "priceKey": "job_listings_linkedin", "takes": ["location"]}
     },
+    "listingRead": {"tool": "linkedin-job-posting", "kind": "linkedin_posting", "priceNeed": "listing_read"},
     "postingRead": {"tool": "exa-contents", "kind": "posting_read", "fixed": {"text": true}, "warning": "posting not read"}
   },
   "needTemplates": {
@@ -209,6 +215,16 @@
       "job_posts_linkedin": {
         "via": "tool_id",
         "providerUsd": 0.0022,
+        "estimateCents": 0.3
+      },
+      "job_listings_linkedin": {
+        "via": "tool_id",
+        "providerUsd": 0.003,
+        "estimateCents": 0.3
+      },
+      "listing_read": {
+        "via": "tool_id",
+        "providerUsd": 0.00224,
         "estimateCents": 0.3
       },
       "freelance_jobs": {
@@ -266,6 +282,10 @@
         "minPerRound": 9,
         "allPerRound": 20,
         "basis": "measured: 12 searches for a need of 50 and 9 for a need of 10"
+      },
+      "linkedinShare": {
+        "value": 0.52,
+        "basis": "job searches were 43 of 81 and 44 of 85 planned paid searches in plans for six invented people, and a LinkedIn search goes beside each"
       },
       "applicationPageShare": {
         "value": 0.3,
