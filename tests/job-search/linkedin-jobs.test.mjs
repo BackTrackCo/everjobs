@@ -12,6 +12,7 @@ const store = await import(`${S}store.mjs`);
 const paid = await import(`${S}paid.mjs`);
 const router = await import(`${S}router.mjs`);
 const routed = await import(`${S}routed.mjs`);
+const searchstate = await import(`${S}searchstate.mjs`);
 const { maybeSame } = await import(`${S}dedupe.mjs`);
 const { graph } = await import(`${S}graph.mjs`);
 const NOW = Date.parse('2026-12-01T10:00:00Z');
@@ -74,7 +75,7 @@ test('each planned job search runs on LinkedIn too, after the planned ones, one 
 const flush = (f, at = NOW + 60000) => paid.runPaid({ entries: [], waited: paid.takeWaiting(), profile, fetch: fakeFetch({}), client: f.client, now: at });
 const spentCents = () => Math.round(history().filter((h) => h.paid).reduce((n, h) => n + toolCents(h.input.tool), 0) * 10) / 10;
 
-test('under a limit a twin waits until every paid file of the round has run, so planned and twins never pass it', async () => {
+test('under a limit a twin waits until every paid file of the round has run, so planned and added searches never pass it', async () => {
   reset();
   const limitCents = 2 * J + LICENTS;
   const one = fake([...jsearchRun('05')]);
@@ -113,11 +114,48 @@ test('J search round --done runs the twins that waited, keeps the round open unt
   fs.rmSync(bin, { recursive: true });
 });
 
-test('a limit of 0 lets every planned search run and no twin', async () => {
+const two = () => [planned(), planned('platform engineer jobs in Toronto')];
+const statuses = (res) => res.map((r) => `${r.tool === JS ? 'planned' : 'twin'} ${r.status}`);
+
+test('a planned search that does not fit in the limit is not paid and says so', async () => {
   reset();
-  const none = fake([...jsearchRun('10')]);
-  await round([planned()], none, { limitCents: 0 });
-  assert.deepEqual((await flush(fake([]))).map((r) => r.status), ['not_run']);
+  const f = fake([...jsearchRun('10')]);
+  const res = await round(two(), f, { limitCents: J });
+  assert.deepEqual(statuses(res), ['planned ok', 'planned not_run', 'twin waits', 'twin waits']);
+  assert.match(res[1].reason, /no room left under the spend limit of .* cents: not sent/);
+  assert.equal(toolCalls(f).length, 1);
+  assert.equal(spentCents(), J);
+  assert.deepEqual((await flush(fake([]))).map((r) => r.status), ['not_run', 'not_run']);
+  reset();
+  assert.deepEqual(statuses(await round(two(), fake([]), { limitCents: 0 })), ['planned not_run', 'planned not_run', 'twin waits', 'twin waits']);
+});
+
+test('a later file of the round, and one after the first --done, keep the limit; the next round has none', async () => {
+  reset();
+  await round([planned()], fake([...jsearchRun('11')]), { limitCents: J + LICENTS });
+  const second = await round([planned('platform engineer jobs in Toronto')], fake([...jsearchRun('12')]));
+  assert.deepEqual(statuses(second), ['planned ok', 'twin waits']);
+  await flush(fake([]));
+  const after = await round([planned('analytics engineer jobs in Toronto')], fake([]), { now: NOW + 120000 });
+  assert.deepEqual(statuses(after), ['planned not_run', 'twin waits']);
+  assert.equal(spentCents(), Math.round((J + LICENTS) * 10) / 10);
+  store.updateState((s) => searchstate.endRound(s, { now: NOW + 180000 }));
+  const next = await round([planned('ml engineer jobs in Toronto')], fake([...jsearchRun('13'), spec('14'), run('linkedin-jobs.json')]), { now: NOW + 240000 });
+  assert.deepEqual(statuses(next), ['planned ok', 'twin ok']);
+});
+
+test('a posting read counts against the same limit and is refused when no room is left', async () => {
+  reset([listing()]);
+  const at = { now: Date.now() };
+  await round([planned()], fake([...jsearchRun('15')]), { limitCents: J, ...at });
+  const f = fake([]);
+  assert.deepEqual(await routed.routeRead({ key: listing().key, profile, fetch: fakeFetch({}), client: f.client }), { spent: false, why: 'no room left under the spend limit of this round: not sent' });
+  assert.equal(f.calls().length, 0);
+  reset([listing()]);
+  await paid.runPaid({ entries: [], limitCents: 0.3, profile, fetch: fakeFetch({}), client: fake([]).client, ...at });
+  const g = fake([spec('16'), { status: 'fulfilled', result: JSON.stringify({ output: { found: true, data: { descriptionText: 'You build data pipelines for freight teams and own them on call. Five years of experience.' } } }) }]);
+  assert.equal((await routed.routeRead({ key: listing().key, profile, fetch: fakeFetch({}), client: g.client })).spent, true);
+  assert.deepEqual(statuses(await round([planned('platform engineer jobs in Toronto')], fake([]), at)), ['planned not_run', 'twin waits']);
 });
 
 test('a failed twin is answered by the second source, one time, and both calls stay on record', async () => {

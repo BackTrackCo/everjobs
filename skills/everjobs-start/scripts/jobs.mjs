@@ -2178,7 +2178,7 @@ const commands = {
       // the LinkedIn searches that waited under a spend limit run now, when every paid file of the round has run
       const waited = takeWaiting();
       const linkedin = waited.length && !tenjinReady() ? printedResults(await runPaid({ entries: [], waited, profile, fetch: globalThis.fetch })) : null;
-      if (linkedin && linkedin.some((x) => x.new > 0)) return out({ linkedin, next: 'these LinkedIn searches ran in what the spend limit left. The round is still open: judge the new jobs (J work --commit --groups), then run J search round --done again. Run no other paid search in this round: what the limit left went to these' });
+      if (linkedin && linkedin.some((x) => x.new > 0)) return out({ linkedin, next: 'these LinkedIn searches ran in what the spend limit left. The round is still open: judge the new jobs (J work --commit --groups), then run J search round --done again' });
       dropPages(); // the daily file pages only save a download between the sweeps of one round
       const r = updateState((st) => {
         const last = lastRoundAt(st) || 0;

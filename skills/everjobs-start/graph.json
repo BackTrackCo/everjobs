@@ -206,7 +206,7 @@
       "linkedin-job-search": {"kind": "job_listings_linkedin", "fixed": {}, "maxQuery": 200, "priceKey": "job_listings_linkedin", "second": "linkedin-job-index-search", "byCode": true},
       "linkedin-job-index-search": {"kind": "job_listings_linkedin", "fixed": {"limit": 25}, "maxQuery": 200, "priceKey": "job_listings_linkedin_index", "byCode": true}
     },
-    "listingRead": {"tool": "linkedin-job-posting", "kind": "linkedin_posting"},
+    "listingRead": {"tool": "linkedin-job-posting", "kind": "linkedin_posting", "priceNeed": "listing_read"},
     "postingRead": {"tool": "exa-contents", "kind": "posting_read", "fixed": {"text": true}, "warning": "posting not read"}
   },
   "needTemplates": {

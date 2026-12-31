@@ -9,8 +9,8 @@ import { loadOverlay } from './overlay.mjs';
 import { personalIn } from './personal.mjs';
 import { hostsOf } from './suppliers/rows.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
-import { searchCostCents, toolCents } from './prices.mjs';
-import { finishSearch, lastRoundAt, searchOf, startSearch } from './searchstate.mjs';
+import { toolCents } from './prices.mjs';
+import { finishSearch, fitsLimit, roundOpened, searchOf, startSearch } from './searchstate.mjs';
 
 // The paid searches of a round, called by catalog tool id through the router. The parent decides which searches run and how many; this
 // file only checks each one (an allowed tool, a query with no personal data), runs the allowed ones one after the other under the
@@ -168,10 +168,10 @@ export async function runPaid({ entries: given, profile, fetch, client = new Rou
   // The limit is the round's: the call that names it keeps it for every later call of the round, also one that names none.
   // The twins that waited keep the limit they waited under, also past midnight.
   const kept = waited.length ? searchOf(loadState()).limit : null;
-  const opened = kept ? kept.opened : Math.max(lastRoundAt(loadState()) || 0, since);
+  const opened = kept ? kept.opened : roundOpened(loadState(), frequencyOf(profile), now);
   const limit = updateState((st) => {
     const se = searchOf(st);
-    if (limitCents !== null) se.limit = { cents: limitCents, opened };
+    if (limitCents !== null) se.limit = { cents: limitCents, opened, ...(se.limit?.opened === opened && se.limit.reads ? { reads: se.limit.reads } : {}) };
     return se.limit && se.limit.opened === opened ? se.limit.cents : null;
   });
   for (const w of searchOf(loadState()).waiting || []) ran.add(roleAndPlace(w.input));
@@ -224,18 +224,19 @@ export async function runPaid({ entries: given, profile, fetch, client = new Rou
     const tool = graph().rows.tools[need.tool].second;
     if (tool) addCall({ ...need.entry, tool }, results[need.index].index, need.twin, true, needs.indexOf(need) + 1);
   };
-  // What is left of the limit is for a twin only: the planned searches are never held back by it.
-  const noRoom = (tool) => {
-    if (limit === null) return false;
-    const paid = searchOf(loadState()).history.filter((h) => h.kind === 'paid' && h.paid === true && Date.parse(h.at) > opened);
-    return searchCostCents(paid.map((h) => ({ paid: true, tool: h.input.tool }))) + toolCents(tool) > limit + 1e-6;
-  };
+  // Each search takes its room as it is sent (`reserved`), so two files run side by side cannot both take the last of it. The planned
+  // searches of a file come first; a call that was not paid gives its room back (`paid: false`).
+  const takeRoom = (need) => limit === null || updateState((st) => {
+    if (!fitsLimit(st, opened, toolCents(need.tool))) return false;
+    finishSearch(st, need.searchId, { reserved: true });
+    return true;
+  });
   for (const need of needs) {
     const i = need.index;
     if (stopped) { settle(i, { status: 'not_run', reason: 'an earlier search of this file needs the person\'s approval; not sent' }); continue; }
     if (need.twin && twinsDown && !need.second) { settle(i, { status: 'not_run', reason: 'the LinkedIn search before it could not be run: not sent' }); continue; }
     if (paid404.has(need.kind) && !need.second) { settle(i, { status: 'not_run', reason: `${need.kind} already answered 404 in this file; not sent` }); continue; }
-    if (need.twin && noRoom(need.tool)) { settle(i, { status: 'not_run', reason: `no room left under the spend limit of ${limit} cents: not sent` }); continue; }
+    if (!takeRoom(need)) { settle(i, { status: 'not_run', reason: `no room left under the spend limit of ${limit} cents: not sent` }); continue; }
     // the mark of a saved answer is kept the moment the answer arrives, before the router process closes
     let mark = null;
     const onResult = async (n, rr) => { if (rr.ok && rr.ingest.fullResultPath !== null) { mark = markOf(n, rr); keepMark(mark, update); } };

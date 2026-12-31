@@ -3,6 +3,8 @@ import { RouterClient, RouterError, runNeed, runRound, withRouterLock } from './
 import { ingest } from './ingest.mjs';
 import { maybeSame } from './dedupe.mjs';
 import { loadState, updateState } from './store.mjs';
+import { fitsLimit, roundOpened, searchOf } from './searchstate.mjs';
+import { frequencyOf } from './schedule.mjs';
 import { loadOverlay } from './overlay.mjs';
 import { recordPaidCall, sourcesOff } from './money.mjs';
 import { isNeverAutomated, lookupDue, listingId } from './platforms.mjs';
@@ -66,9 +68,16 @@ export async function routeRead({ key, profile, fetch, client = new RouterClient
   const listing = j.listingId || listingId(j.url);
   const page = { kind: read.kind, tool: read.tool, text: null, fields: { jobKey: key, url: j.url }, query: null, jobKey: key };
   const posting = { ...page, ...graph().rows.listingRead, fields: { jobKey: key, jobId: listing } };
+  // the read counts against the round's spend limit: its room is taken before the call and given back when nothing was paid
+  const cents = (need) => graph().prices.needs[need].estimateCents;
+  const asked = cents(listing ? graph().rows.listingRead.priceNeed : read.kind);
+  const opened = roundOpened(loadState(), frequencyOf(profile));
+  const count = (st, n) => { const l = searchOf(st).limit; if (l && l.opened === opened) l.reads = Math.round(((l.reads || 0) + n) * 10) / 10; };
+  if (!updateState((st) => fitsLimit(st, opened, asked) && (count(st, asked), true))) return { spent: false, why: 'no room left under the spend limit of this round: not sent' };
   let [r] = await runRound([listing ? posting : page], { client });
   if (listing && !j.listingId && !r.ok && r.prePay && !['tenjin_missing', 'wallet_unavailable', 'router_busy'].includes(r.status)) [r] = await runRound([page], { client });
   const paid = paidOf(r);
+  if (!paid) updateState((st) => count(st, -asked));
   if (paid) updateState((s) => { if (s.jobs[key]) (s.jobs[key].routedTried ||= {}).posting_read = true; });
   // the posting's own apply link, kept for the lookup of the employer's page (routePage), so it is not paid for twice
   if (r.ok && r.ingest.need === 'posting_read' && listing) updateState((s) => { if (s.jobs[key]) s.jobs[key].listingApply = r.ingest.applyUrl || null; });

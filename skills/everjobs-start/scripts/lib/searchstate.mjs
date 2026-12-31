@@ -53,6 +53,17 @@ export function endRound(state, { waves = null, now = Date.now(), frequency = 'd
   state.held = (state.held || []).filter((h) => !(h.search && h.at && Date.parse(h.at) < period));
   return r;
 }
+// The round's spend limit (`J search paid --limit-cents`) holds for every paid search of the round and for the review's posting reads.
+// The open round is named by when it began: after the last round, inside the period.
+export const roundOpened = (state, frequency, now = Date.now()) => Math.max(lastRoundAt(state) || 0, periodStart(now, frequency));
+// Whether `cents` more fit. A search that was sent and is not settled counts as spent. The caller takes the room in the same state change.
+export function fitsLimit(state, opened, cents) {
+  const se = searchOf(state);
+  const limit = se.limit;
+  if (!limit || limit.opened !== opened) return true;
+  const held = se.history.filter((h) => h.kind === 'paid' && (h.paid === true || (h.paid === undefined && h.reserved)) && Date.parse(h.at) > opened);
+  return searchCostCents(held.map((h) => ({ paid: true, tool: h.input.tool }))) + (limit.reads || 0) + cents <= limit.cents + 1e-6;
+}
 export const roundOfPeriod = (state, start) => searchOf(state).rounds.find((r) => Date.parse(r.period || r.at) === start) || null;
 // Takes back the entry of a search that was refused before it stored anything.
 export function dropSearch(state, id) {
