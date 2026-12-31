@@ -10,7 +10,7 @@ import { personalIn } from './personal.mjs';
 import { hostsOf } from './suppliers/rows.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 import { toolCents } from './prices.mjs';
-import { finishSearch, fitsLimit, roundOpened, searchOf, startSearch } from './searchstate.mjs';
+import { finishSearch, giveRoom, openRound, searchOf, startSearch, takeRoom } from './searchstate.mjs';
 
 // The paid searches of a round, called by catalog tool id through the router. The parent decides which searches run and how many; this
 // file only checks each one (an allowed tool, a query with no personal data), runs the allowed ones one after the other under the
@@ -67,11 +67,19 @@ export function validatePaidFile(raw, personal = []) {
 // The twin of a planned job search, on the tool its row names (`twin`): the same role words and the same place, nothing else. A place in the
 // words has the form "<role> jobs in <place>" (references/search.md); a search that names only a country takes the country's name.
 const countryName = (code) => new Intl.DisplayNames(['en'], { type: 'region' }).of(code.toUpperCase());
+// The country of the planned search goes with its place, unless the words name it already: "London" alone is another London.
+const ALIASES = { us: ['us', 'usa'], gb: ['uk', 'gb'] };
+function placeIn(place, code) {
+  if (!code) return place;
+  const name = countryName(code);
+  const words = place.toLowerCase().split(/[^a-z]+/);
+  return place.toLowerCase().includes(name.toLowerCase()) || (ALIASES[code] || []).some((a) => words.includes(a)) ? place : `${place}, ${name}`;
+}
 export function twinOf(e) {
   const tool = graph().rows.tools[e.tool].twin;
   if (!tool) return null;
   const m = /^(.+?)\s+jobs\s+in\s+(.+)$/i.exec(e.query);
-  const location = m ? m[2] : e.country ? countryName(e.country) : null;
+  const location = m ? placeIn(m[2], e.country) : e.country ? countryName(e.country) : null;
   return { tool, query: m ? m[1] : e.query, hosts: [], remote: e.remote, country: null, ...(location ? { location } : {}), days: e.days, daysGiven: e.daysGiven };
 }
 
@@ -130,8 +138,8 @@ export async function recoverPaid({ profile, fetch, now = Date.now() }) {
   return done;
 }
 
-// The twins that wait for the round's end, taken off the list so that they run one time.
-export const takeWaiting = () => updateState((s) => searchOf(s).waiting?.splice(0) || []);
+// The twins that wait for the open round's end.
+export const waitingSearches = () => searchOf(loadState()).open?.waiting || [];
 
 // What `J search paid` prints for each entry: the status fields, and counts in place of the lists of keys and refused postings.
 export const printedResults = (results) => results.map(({ keys, knownKeys, refused, ...r }) => ({ ...r, ...(keys ? { kept: keys.length } : {}), ...(knownKeys && knownKeys.length ? { known: knownKeys.length } : {}), ...(refused && refused.length ? { refused: refused.length } : {}) }));
@@ -156,39 +164,51 @@ export async function runPaid({ entries: given, profile, fetch, client = new Rou
     return { ...needOf(e, now, id), index: n, entry: e, ...(t.byCode ? { retried: true, twin } : {}) };
   };
   const needs = entries.map((e, i) => startNeed(e, i));
-  // The twins come after every planned search of the file. The same role and place run one time in a period.
+  // The twins come after every planned search of the file. The same role and place run one time in a period: a run, a run that was paid and
+  // then failed, and one that is on its way all count.
   const since = periodStart(now, frequencyOf(profile));
   const roleAndPlace = (q) => JSON.stringify([String(q.query).toLowerCase(), String(q.location || '').toLowerCase(), q.remote === true]);
-  const ran = new Set(searchOf(loadState()).history.filter((h) => h.twinOf && ['ok', 'empty'].includes(h.status) && Date.parse(h.at) >= since).map((h) => roleAndPlace(h.input)));
+  const taken = (h) => h.paid === true || (h.paid === undefined && h.reserved === true);
+  const pairsRun = (state, but) => new Set(searchOf(state).history.filter((h) => h.twinOf && h.id !== but && taken(h) && Date.parse(h.at) >= since).map((h) => roleAndPlace(h.input)));
   // `at`: its place in the order of the calls (a second source runs right after its first)
   const addCall = (e, index, twin, second, at = needs.length) => {
     const n = results.push({ index, tool: e.tool, twinOf: twin }) - 1;
     needs.splice(at, 0, { ...startNeed(e, n, twin), second });
   };
   // The limit is the round's: the call that names it keeps it for every later call of the round, also one that names none.
-  // The twins that waited keep the limit they waited under, also past midnight.
-  const kept = waited.length ? searchOf(loadState()).limit : null;
-  const opened = kept ? kept.opened : roundOpened(loadState(), frequencyOf(profile), now);
   const limit = updateState((st) => {
-    const se = searchOf(st);
-    if (limitCents !== null) se.limit = { cents: limitCents, opened, ...(se.limit?.opened === opened && se.limit.reads ? { reads: se.limit.reads } : {}) };
-    return se.limit && se.limit.opened === opened ? se.limit.cents : null;
+    const open = openRound(st);
+    if (limitCents !== null) open.limit = limitCents;
+    return open.limit ?? null;
   });
-  for (const w of searchOf(loadState()).waiting || []) ran.add(roleAndPlace(w.input));
+  const waits = (i, t, reason) => results.push({ index: i, tool: t.tool, twinOf: results[i].search, status: 'waits', reason });
+  const mine = new Set(); // one time in a file too
   for (const [i, e] of given.entries()) {
     const t = twinOf(e);
-    if (!t || ran.has(roleAndPlace(t))) continue;
-    ran.add(roleAndPlace(t));
-    // With a limit, what is left is known only when every paid file of the round has run, so the twin waits for `J search round --done`.
-    if (limit !== null) {
-      updateState((st) => { (searchOf(st).waiting ||= []).push({ of: results[i].search, input: t }); });
-      results.push({ index: i, tool: t.tool, twinOf: results[i].search, status: 'waits', reason: 'it runs at `J search round --done`, in what the spend limit leaves' });
-      continue;
-    }
-    addCall({ ...t, days: lookBack(loadState(), t, now) }, i, results[i].search, false);
+    if (!t || mine.has(roleAndPlace(t))) continue;
+    const pair = roleAndPlace(t);
+    mine.add(pair);
+    // One state change says whether this pair is new, so two files side by side cannot both add it.
+    const state = updateState((st) => {
+      const open = openRound(st);
+      if ((open.waiting || []).some((w) => roleAndPlace(w.input) === pair)) return 'waiting';
+      if (pairsRun(st).has(pair)) return 'ran';
+      // With a limit, what is left is known only when every paid file of the round has run, so the twin waits for `J search round --done`.
+      if (limit === null) return 'now';
+      (open.waiting ||= []).push({ of: results[i].search, input: t });
+      return 'added';
+    });
+    if (state === 'added' || state === 'waiting') waits(i, t, state === 'added' ? 'it runs at `J search round --done`, in what the spend limit leaves' : 'the same search already waits for `J search round --done`');
+    else if (state === 'now') addCall({ ...t, days: lookBack(loadState(), t, now) }, i, results[i].search, false);
   }
   // the twins that waited: this call is the round's end, and it runs them in the room that is left
-  for (const w of waited) addCall({ ...w.input, days: lookBack(loadState(), w.input, now) }, results.length, w.of, false);
+  for (const w of waited) {
+    addCall({ ...w.input, days: lookBack(loadState(), w.input, now) }, results.length, w.of, false);
+    needs.at(-1).waiting = w;
+  }
+  // one waiting search leaves the list when its call is sent, and comes back when nothing was sent
+  const drop = (w) => updateState((st) => { const open = openRound(st); open.waiting = (open.waiting || []).filter((x) => x.of !== w.of); });
+  const putBack = (w) => updateState((st) => { (openRound(st).waiting ||= []).push(w); });
   // nothing paid for a twin and for its second source: the other twins of this file are not sent either
   let twinsDown = false;
   const settle = (i, patch) => {
@@ -224,28 +244,32 @@ export async function runPaid({ entries: given, profile, fetch, client = new Rou
     const tool = graph().rows.tools[need.tool].second;
     if (tool) addCall({ ...need.entry, tool }, results[need.index].index, need.twin, true, needs.indexOf(need) + 1);
   };
-  // Each search takes its room as it is sent (`reserved`), so two files run side by side cannot both take the last of it. The planned
-  // searches of a file come first; a call that was not paid gives its room back (`paid: false`).
-  const takeRoom = (need) => limit === null || updateState((st) => {
-    if (!fitsLimit(st, opened, toolCents(need.tool))) return false;
+  // Each search takes its room as it is sent, and a twin its pair, in one state change: two files run side by side cannot both take the
+  // last of the room or run one pair. The planned searches of a file come first. Returns why it is not sent, or null.
+  const take = (need) => updateState((st) => {
+    if (need.twin && !need.second && pairsRun(st, need.searchId).has(roleAndPlace(need.entry))) return 'the same search ran already in this period: not sent';
+    if (!takeRoom(st, toolCents(need.tool))) return `no room left under the spend limit of ${openRound(st).limit} cents: not sent`;
     finishSearch(st, need.searchId, { reserved: true });
-    return true;
+    return null;
   });
+  const free = (need) => updateState((st) => giveRoom(st, toolCents(need.tool)));
   for (const need of needs) {
     const i = need.index;
     if (stopped) { settle(i, { status: 'not_run', reason: 'an earlier search of this file needs the person\'s approval; not sent' }); continue; }
     if (need.twin && twinsDown && !need.second) { settle(i, { status: 'not_run', reason: 'the LinkedIn search before it could not be run: not sent' }); continue; }
     if (paid404.has(need.kind) && !need.second) { settle(i, { status: 'not_run', reason: `${need.kind} already answered 404 in this file; not sent` }); continue; }
-    if (!takeRoom(need)) { settle(i, { status: 'not_run', reason: `no room left under the spend limit of ${limit} cents: not sent` }); continue; }
+    const refused = take(need);
+    if (refused) { if (need.waiting) drop(need.waiting); settle(i, { status: 'not_run', reason: refused }); continue; }
+    if (need.waiting) drop(need.waiting);
     // the mark of a saved answer is kept the moment the answer arrives, before the router process closes
     let mark = null;
     const onResult = async (n, rr) => { if (rr.ok && rr.ingest.fullResultPath !== null) { mark = markOf(n, rr); keepMark(mark, update); } };
     const [r] = await runRound([need], { client, lock, onResult });
     if (r.ok) { await ingestOne(need, r, mark); continue; }
-    if (r.needsApproval) { stopped = true; settle(i, { status: 'needs_approval', reason: r.reason }); continue; }
+    if (r.needsApproval) { stopped = true; free(need); settle(i, { status: 'needs_approval', reason: r.reason }); continue; }
     // a fault of the router on this computer would meet the second source too
     const local = ['wallet_unavailable', 'tenjin_missing', 'router_busy'].includes(r.status);
-    if (r.prePay || r.unpaid || local) { settle(i, { status: 'not_run', reason: `${r.status}: ${r.reason}` }); if (need.second || local) twinsDown = twinsDown || Boolean(need.twin); else trySecond(need); continue; }
+    if (r.prePay || r.unpaid || local) { free(need); if (need.waiting && local) putBack(need.waiting); settle(i, { status: 'not_run', reason: `${r.status}: ${r.reason}` }); if (need.second || local) twinsDown = twinsDown || Boolean(need.twin); else trySecond(need); continue; }
     if (isPaid404(r)) paid404.add(need.kind);
     heldLine(need.searchId, sigs[i], r.status, r.reason);
     settle(i, { status: 'held', paid: true, reason: `${r.status}: ${r.reason}` });

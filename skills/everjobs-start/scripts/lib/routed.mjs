@@ -3,8 +3,7 @@ import { RouterClient, RouterError, runNeed, runRound, withRouterLock } from './
 import { ingest } from './ingest.mjs';
 import { maybeSame } from './dedupe.mjs';
 import { loadState, updateState } from './store.mjs';
-import { fitsLimit, roundOpened, searchOf } from './searchstate.mjs';
-import { frequencyOf } from './schedule.mjs';
+import { giveRoom, takeRoom } from './searchstate.mjs';
 import { loadOverlay } from './overlay.mjs';
 import { recordPaidCall, sourcesOff } from './money.mjs';
 import { isNeverAutomated, lookupDue, listingId } from './platforms.mjs';
@@ -48,6 +47,9 @@ export function jobNeeds(state, profile, overlay, { kinds = ['people_search'], k
 }
 
 
+// A call for one listing counts against the open round's spend limit (searchstate.mjs): its room is taken before it is sent.
+const NO_ROOM = 'no room left under the spend limit of this round: not sent';
+const centsOf = (need) => graph().prices.needs[need].estimateCents;
 const hold = (r, now, { clock = false } = {}) => updateState((s) => {
   const entry = { reason: 'source_empty', detail: `routed:${r.need}: ${r.status}: ${r.reason}` };
   s.held = [...s.held.filter((h) => !String(h.detail).startsWith(`routed:${r.need}:`)), entry];
@@ -63,21 +65,16 @@ export async function routeRead({ key, profile, fetch, client = new RouterClient
   if ((j.routedTried || {}).posting_read) return { spent: false, why: 'the paid read was done for this job already' };
   if (!readDue(j)) return { spent: false, why: 'the slice read this posting: no paid read is due for it' };
   const read = graph().rows.postingRead;
-  // A LinkedIn listing is read by the catalog's posting tool, never by the page reader. A job of another source that has only a listing
-  // link keeps the page read while the catalog has no posting tool (nothing was sent, so nothing was paid).
+  // A LinkedIn listing is read by the catalog's posting tool, never by the page reader.
   const listing = j.listingId || listingId(j.url);
   const page = { kind: read.kind, tool: read.tool, text: null, fields: { jobKey: key, url: j.url }, query: null, jobKey: key };
   const posting = { ...page, ...graph().rows.listingRead, fields: { jobKey: key, jobId: listing } };
-  // the read counts against the round's spend limit: its room is taken before the call and given back when nothing was paid
-  const cents = (need) => graph().prices.needs[need].estimateCents;
-  const asked = cents(listing ? graph().rows.listingRead.priceNeed : read.kind);
-  const opened = roundOpened(loadState(), frequencyOf(profile));
-  const count = (st, n) => { const l = searchOf(st).limit; if (l && l.opened === opened) l.reads = Math.round(((l.reads || 0) + n) * 10) / 10; };
-  if (!updateState((st) => fitsLimit(st, opened, asked) && (count(st, asked), true))) return { spent: false, why: 'no room left under the spend limit of this round: not sent' };
-  let [r] = await runRound([listing ? posting : page], { client });
-  if (listing && !j.listingId && !r.ok && r.prePay && !['tenjin_missing', 'wallet_unavailable', 'router_busy'].includes(r.status)) [r] = await runRound([page], { client });
+  // A LinkedIn listing is never given to the page reader: with no posting tool it is not read.
+  const asked = centsOf(listing ? graph().rows.listingRead.priceNeed : read.kind);
+  if (!updateState((st) => takeRoom(st, asked))) return { spent: false, why: NO_ROOM };
+  const [r] = await runRound([listing ? posting : page], { client });
   const paid = paidOf(r);
-  if (!paid) updateState((st) => count(st, -asked));
+  if (!paid) updateState((st) => giveRoom(st, asked));
   if (paid) updateState((s) => { if (s.jobs[key]) (s.jobs[key].routedTried ||= {}).posting_read = true; });
   // the posting's own apply link, kept for the lookup of the employer's page (routePage), so it is not paid for twice
   if (r.ok && r.ingest.need === 'posting_read' && listing) updateState((s) => { if (s.jobs[key]) s.jobs[key].listingApply = r.ingest.applyUrl || null; });
@@ -105,11 +102,14 @@ export async function routePage({ key, profile = {}, client = new RouterClient()
   // search, once for a job; the lookup checks the link like any other, and the search runs when there is none.
   const listing = j.listingId || listingId(j.url);
   let linkPaid = false;
+  let applyLink = null; // why the apply link was not asked
   if (listing && !(j.routedTried || {}).apply_link) {
     let url = j.listingApply;
-    if (url === undefined) {
+    if (url === undefined && !updateState((s) => takeRoom(s, centsOf(graph().rows.listingRead.priceNeed)))) applyLink = NO_ROOM;
+    else if (url === undefined) {
       const [p] = await runRound([{ ...graph().rows.listingRead, text: null, fields: { jobKey: key, jobId: listing }, query: null, jobKey: key }], { client });
       linkPaid = paidOf(p);
+      if (!linkPaid) updateState((s) => giveRoom(s, centsOf(graph().rows.listingRead.priceNeed)));
       if (p.ok) url = p.ingest.applyUrl || null;
       updateState((s) => { if (!s.jobs[key]) return; if (linkPaid) (s.jobs[key].routedTried ||= {}).apply_link = true; if (p.ok) recordPaidCall(s, 'listing_read'); });
     } else updateState((s) => { if (s.jobs[key]) (s.jobs[key].routedTried ||= {}).apply_link = true; });
@@ -123,8 +123,8 @@ export async function routePage({ key, profile = {}, client = new RouterClient()
     if (paid && s.jobs[key]) (s.jobs[key].routedTried ||= {}).web_search = true;
     if (r.ok && !r.empty) recordPaidCall(s, 'page_search');
   });
-  if (!r.ok) return { spent: paid || linkPaid, why: `the paid search gave no links (${r.status})` };
-  return { spent: true, links: (r.ingest.results || []).filter((l) => /^https:\/\//.test(l.url) && !isNeverAutomated(l.url)).map((l) => ({ title: l.title || '', url: l.url })) };
+  if (!r.ok) return { spent: paid || linkPaid, ...(applyLink ? { applyLink } : {}), why: `the paid search gave no links (${r.status})` };
+  return { spent: true, ...(applyLink ? { applyLink } : {}), links: (r.ingest.results || []).filter((l) => /^https:\/\//.test(l.url) && !isNeverAutomated(l.url)).map((l) => ({ title: l.title || '', url: l.url })) };
 }
 
 // A LinkedIn profile link the person gave as their resume: one routed need, read once, saved as resume.txt with the raw

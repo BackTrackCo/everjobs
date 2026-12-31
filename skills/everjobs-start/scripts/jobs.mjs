@@ -57,7 +57,7 @@ import { openCount, openForms, referralCards } from './lib/facts.mjs';
 import { changeProfile, eeoTextOf, oldFieldError, oldFields, placesOf, readProfile, saveProfile } from './lib/profile.mjs';
 import { AUTO_ALLOW, AUTO_DEFAULT, MODES, allows } from './lib/modes.mjs';
 import { routeContacts, routeEvents, routePage, routeRead, routeWarmPaths } from './lib/routed.mjs';
-import { printedResults, recoverPaid, runPaid, takeWaiting, validatePaidFile } from './lib/paid.mjs';
+import { printedResults, recoverPaid, runPaid, validatePaidFile, waitingSearches } from './lib/paid.mjs';
 import { givenResumeText, personalOf, takeResumeFacts as personalTake } from './lib/personal.mjs';
 import { autoUpdateAnswer, autoUpdateAsk, formsFromBefore, oldCopyAnswer, stampChanged, updateBlock, upkeep, upkeepAttended } from './lib/upkeep.mjs';
 import { dropSearch, endRound, finishSearch, lastRoundAt, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
@@ -2156,7 +2156,7 @@ const commands = {
       }
       const v = validatePaidFile(raw, personalOf(profile));
       const limitCents = flags['limit-cents'] === undefined ? null : Number(flags['limit-cents']);
-      if (limitCents !== null && !(flags['limit-cents'] !== true && limitCents >= 0)) return out({ error: 'no search was run: --limit-cents is what this file may cost, in cents. Nothing was paid.' }, 2);
+      if (limitCents !== null && !(flags['limit-cents'] !== true && limitCents >= 0)) return out({ error: 'no search was run: --limit-cents is what the paid searches of the whole round may cost, in cents. Nothing was paid.' }, 2);
       if (v.faults) return out({ error: `no search was run: ${v.faults.join('; ')}. Nothing was paid: rewrite the file.` }, 2);
       // A paid answer that an earlier call kept and never ingested (killed between the answer and the ingest, or a state lock timeout) is
       // ingested first. It pays nothing, so it runs before the gate. This is the one place a paid search starts.
@@ -2176,9 +2176,12 @@ const commands = {
       // The search clock moves only when a search ran since the last round: later searches look back to it, so a round that ended with none
       // must not hide the days that nobody searched.
       // the LinkedIn searches that waited under a spend limit run now, when every paid file of the round has run
-      const waited = takeWaiting();
-      const linkedin = waited.length && !tenjinReady() ? printedResults(await runPaid({ entries: [], waited, profile, fetch: globalThis.fetch })) : null;
-      if (linkedin && linkedin.some((x) => x.new > 0)) return out({ linkedin, next: 'these LinkedIn searches ran in what the spend limit left. The round is still open: judge the new jobs (J work --commit --groups), then run J search round --done again' });
+      const waited = waitingSearches();
+      const gate = waited.length ? tenjinReady() : null;
+      const linkedin = waited.length && !gate ? printedResults(await runPaid({ entries: [], waited, profile, fetch: globalThis.fetch })) : null;
+      if (linkedin?.some((x) => x.status === 'needs_approval')) return out({ linkedin, next: 'a LinkedIn search needs the person\'s approval: it was not sent again, and the round is still open. Say so in the report and send no other paid search before the person answers. Then run J search round --done again' }, 4);
+      if (linkedin?.some((x) => x.new > 0)) return out({ linkedin, next: 'these LinkedIn searches ran in what the spend limit left. The round is still open: judge the new jobs (J work --commit --groups), then run J search round --done again' });
+      const unrun = gate ? `${waited.length} LinkedIn search(es) that waited did not run, because ${gate.tenjin === 'sources_off' ? 'paid sources are off' : `paid searches cannot run now (${gate.tenjin})`}. They are dropped with this round.` : null;
       dropPages(); // the daily file pages only save a download between the sweeps of one round
       const r = updateState((st) => {
         const last = lastRoundAt(st) || 0;
@@ -2187,7 +2190,7 @@ const commands = {
         if (ran) st.routed = { ...(st.routed || {}), lastSearchAt: e.at };
         return e;
       });
-      return out({ round: r, ...(linkedin ? { linkedin } : {}), next: 'the plan item for this period is closed; the history keeps what ran' });
+      return out({ round: r, ...(linkedin ? { linkedin } : {}), ...(unrun ? { unrun } : {}), next: 'the plan item for this period is closed; the history keeps what ran' });
     }
     if (sub === 'input') {
       // the full stored input of a search, so that a repeat is exact

@@ -51,7 +51,7 @@ const toolCalls = (f) => f.calls().filter((c) => c.tool).map((c) => c.tool);
 
 test('the twin takes the role and the place of the planned search, and nothing else', () => {
   const of = (input) => { const t = paid.twinOf(entries([{ tool: JS, input }])[0]); return [t.query, t.location || null, t.remote]; };
-  assert.deepEqual(of({ query: 'data engineer jobs in Toronto', country: 'ca' }), ['data engineer', 'Toronto', false]);
+  assert.deepEqual(of({ query: 'data engineer jobs in Toronto', country: 'ca' }), ['data engineer', 'Toronto, Canada', false]);
   assert.deepEqual(of({ query: 'data engineer', country: 'ca', remote: true }), ['data engineer', 'Canada', true]);
   assert.deepEqual(of({ query: 'data engineer' }), ['data engineer', null, false]);
   assert.equal(paid.twinOf(entries([{ tool: 'exa-search', input: { query: 'x' } }])[0]), null);
@@ -63,7 +63,7 @@ test('each planned job search runs on LinkedIn too, after the planned ones, one 
   const res = await round([planned(), planned('data engineer jobs in Toronto', { days: 14 })], f);
   assert.deepEqual(res.map((r) => [r.tool, r.index, r.status, r.twinOf || null]), [[JS, 0, 'ok', null], [JS, 1, 'ok', null], [LI.search, 0, 'ok', res[0].search]]);
   assert.deepEqual(toolCalls(f), [JS, JS, LI.search]);
-  assert.deepEqual(f.calls().at(-1).input, { query: 'data engineer', location: 'Toronto', date_posted: 'week' });
+  assert.deepEqual(f.calls().at(-1).input, { query: 'data engineer', location: 'Toronto, Canada', date_posted: 'week' });
   assert.deepEqual(history().map((h) => [h.input.tool, h.status, h.twinOf || null]), [[JS, 'ok', null], [JS, 'ok', null], [LI.search, 'ok', res[0].search]]);
   const rows = Object.values(store.loadState().jobs).filter((j) => j.listingId);
   assert.deepEqual(rows.map((j) => [j.listingId, j.url, j.applyLinks.length]), [['900000001', 'https://www.linkedin.com/jobs/view/900000001', 1], ['900000002', 'https://www.linkedin.com/jobs/view/900000002', 1]], 'kept on the listing; the row of August is left out, the undated one stays');
@@ -72,7 +72,7 @@ test('each planned job search runs on LinkedIn too, after the planned ones, one 
   assert.equal((await round([planned()], again)).length, 1, 'the same twin ran in this period');
 });
 
-const flush = (f, at = NOW + 60000) => paid.runPaid({ entries: [], waited: paid.takeWaiting(), profile, fetch: fakeFetch({}), client: f.client, now: at });
+const flush = (f, at = NOW + 60000) => paid.runPaid({ entries: [], waited: paid.waitingSearches(), profile, fetch: fakeFetch({}), client: f.client, now: at });
 const spentCents = () => Math.round(history().filter((h) => h.paid).reduce((n, h) => n + toolCents(h.input.tool), 0) * 10) / 10;
 
 test('under a limit a twin waits until every paid file of the round has run, so planned and added searches never pass it', async () => {
@@ -88,7 +88,7 @@ test('under a limit a twin waits until every paid file of the round has run, so 
   assert.deepEqual(res.map((r) => [r.tool, r.status, r.twinOf]), [[LI.search, 'ok', first[0].search], [LI.search, 'not_run', 's2']]);
   assert.match(res[1].reason, /no room left under the spend limit/);
   assert.equal(spentCents(), Math.round(limitCents * 10) / 10);
-  assert.deepEqual(paid.takeWaiting(), [], 'they run one time');
+  assert.deepEqual(paid.waitingSearches(), [], 'they run one time');
 });
 
 test('J search round --done runs the twins that waited, keeps the round open until their jobs are judged, and then closes it', async () => {
@@ -239,7 +239,7 @@ test('the paid read gives the list again, so the same ad under another name show
   assert.deepEqual(res.maybeSame.map((m) => m.company), ['Meridian Bank']);
 });
 
-test('while the router has no posting tool: a job of the new search is not read, and any other listing keeps the page read', async () => {
+test('while the router has no posting tool a listing is not read, and never by the page reader', async () => {
   reset([listing({ listingId: '900000009' })]);
   const f = fake([gone]);
   assert.deepEqual(await routed.routeRead({ key: listing().key, profile, fetch: fakeFetch({}), client: f.client }), { spent: false, why: 'the paid read gave no posting text' });
@@ -247,7 +247,7 @@ test('while the router has no posting tool: a job of the new search is not read,
   reset([listing()]);
   const g = fake([gone, gone]);
   await routed.routeRead({ key: listing().key, profile, fetch: fakeFetch({}), client: g.client });
-  assert.deepEqual(g.calls().map((c) => c.tool), [LI.posting, graph().rows.postingRead.tool]);
+  assert.deepEqual(g.calls().map((c) => c.tool), [LI.posting]);
 });
 
 // The shapes of the copies found by hand in a paid test: the company under another spelling, a word added to the title, the same ad under
@@ -288,3 +288,104 @@ test('a long list is cut and says how many are left out, with the strongest like
   const out = maybeSame(s, s.jobs.b);
   assert.deepEqual([out.maybeSame.length, out.maybeSameMore, out.maybeSame[0].company], [6, 3, 'Northwind']);
 });
+
+// ---- the round's limit across processes and days ----------------------------------------------------------------------------------
+const late = new Date(2026, 11, 1, 23, 50).getTime();
+const early = new Date(2026, 11, 2, 0, 10).getTime();
+
+test('a limit holds past midnight while the round is open, with the flag and without it', async () => {
+  reset();
+  await round([planned()], fake([...jsearchRun('41')]), { limitCents: J, now: late });
+  const without = await round([planned('platform engineer jobs in Toronto')], fake([]), { now: early });
+  assert.deepEqual(statuses(without), ['planned not_run', 'twin waits']);
+  const repeated = await round([planned('ml engineer jobs in Toronto')], fake([]), { now: early, limitCents: J });
+  assert.deepEqual(statuses(repeated), ['planned not_run', 'twin waits']);
+  const same = await round([planned()], fake([]), { now: early });
+  assert.match(same[1].reason, /already waits/);
+  assert.equal(spentCents(), J);
+});
+
+test('an apply link call counts against the limit and is not sent with no room', async () => {
+  reset([listing({ status: 'reviewed', desc: 'text', reviewRead: undefined })]);
+  await paid.runPaid({ entries: [], limitCents: 0, profile, fetch: fakeFetch({}), client: fake([]).client });
+  const f = fake([spec('42'), { status: 'fulfilled', result: JSON.stringify({ results: [] }) }]);
+  const res = await routed.routePage({ key: listing().key, profile, client: f.client });
+  assert.equal(res.applyLink, 'no room left under the spend limit of this round: not sent');
+  assert.ok(!f.calls().some((c) => c.tool === LI.posting), 'the posting was not asked');
+  assert.equal(store.loadState().jobs[listing().key].routedTried?.apply_link, undefined);
+});
+
+test('two files side by side share the last room and pay for one pair one time', async () => {
+  reset();
+  const now = Date.now();
+  const files = ['43', '44'].map((n) => fake([...jsearchRun(n), spec(`${n}`), run('linkedin-jobs.json')]));
+  const [a, b] = await Promise.all(files.map((f) => round([planned()], f, { now })));
+  assert.equal([...a, ...b].filter((r) => r.tool === LI.search && r.status === 'ok').length, 1);
+  assert.match([...a, ...b].find((r) => r.tool === LI.search && r.status === 'not_run').reason, /ran already/);
+  reset();
+  const three = await Promise.all(['45', '46', '47'].map((n) => round([planned(`role${n} engineer jobs in Toronto`)], fake([...jsearchRun(n)]), { now, limitCents: 2 * J })));
+  assert.deepEqual(three.map((r) => r[0].status).sort(), ['not_run', 'ok', 'ok']);
+  assert.match(three.flat().find((r) => r.status === 'not_run').reason, /limit of 0\.6 cents/);
+});
+
+test('an added search that was paid and then failed is not paid again in the period', async () => {
+  reset();
+  const bad = { status: 'failed', reason: 'the seller answered 500' };
+  await round([planned()], fake([...jsearchRun('48'), spec('49'), bad, spec('50'), bad]));
+  const again = await round([planned()], fake([...jsearchRun('51')]), { now: NOW + 60000 });
+  assert.deepEqual(statuses(again), ['planned ok']);
+});
+
+test('the country of the planned search goes with a place that does not name it', () => {
+  const at = (query, country) => paid.twinOf(entries([{ tool: JS, input: { query, country } }])[0]).location;
+  assert.equal(at('data engineer jobs in London', 'ca'), 'London, Canada');
+  assert.equal(at('data engineer jobs in Toronto, Canada', 'ca'), 'Toronto, Canada');
+  assert.equal(at('data engineer jobs in London, UK', 'gb'), 'London, UK');
+  assert.equal(at('data engineer jobs in Austin', 'us'), 'Austin, United States');
+});
+
+// ---- J itself ----------------------------------------------------------------------------------------------------------------------
+const cli = (args) => runJobs(home, args, { offline: true });
+const standIn = (f) => {
+  const bin = path.join(home, '.local', 'bin');
+  fs.mkdirSync(bin, { recursive: true });
+  fs.writeFileSync(path.join(bin, 'tenjin'), `#!/bin/sh\ncase "$1" in\n --version) echo 0.1.0-alpha.39;;\n install) echo "--fund";;\n balance) echo '{"ok":true,"data":{"balance":{"usd":"5"}}}';;\n mcp) exec "${f.client.bin}" "$@";;\n *) exit 1;;\nesac\n`, { mode: 0o755 });
+  return () => fs.rmSync(bin, { recursive: true });
+};
+const fileOf = (list) => { const p = path.join(home, `paid-${list.length}.json`); fs.writeFileSync(p, JSON.stringify(list)); return p; };
+
+test('--limit-cents through J holds for the next command, and its error names the round', async () => {
+  reset();
+  const off = standIn(fake([...jsearchRun('52')]));
+  assert.match(cli(['search', 'paid', '--file', fileOf([planned()]), '--limit-cents', 'abc']).json.error, /the paid searches of the whole round may cost/);
+  const first = cli(['search', 'paid', '--file', fileOf([planned()]), '--limit-cents', String(J)]);
+  assert.deepEqual(statuses(first.json.results), ['planned ok', 'twin waits'], first.stdout + first.stderr);
+  const second = cli(['search', 'paid', '--file', fileOf([planned('platform engineer jobs in Toronto')])]);
+  assert.deepEqual(statuses(second.json.results), ['planned not_run', 'twin waits']);
+  off();
+});
+
+test('--done with the paid searches unable to run names the waiting searches and closes the round', async () => {
+  reset();
+  await round([planned()], fake([...jsearchRun('53')]), { limitCents: 100 });
+  const done = cli(['search', 'round', '--done']);
+  assert.equal(done.code, 0, done.stdout + done.stderr);
+  assert.match(done.json.unrun, /1 LinkedIn search\(es\) that waited did not run, because paid searches cannot run now \(missing\)/);
+  assert.equal(store.loadState().search.rounds.length, 1);
+  assert.equal(store.loadState().search.open, undefined);
+});
+
+test('--done with an approval needed says so, keeps the round open, and the next --done closes it', async () => {
+  reset();
+  await round([planned()], fake([...jsearchRun('54')]), { limitCents: 100, now: Date.now() });
+  const off = standIn(fake([spec('55'), { status: 'needs_approval', reason: 'the limit of the person is reached' }]));
+  const done = cli(['search', 'round', '--done']);
+  assert.equal(done.code, 4, done.stdout + done.stderr);
+  assert.match(done.json.next, /needs the person's approval/);
+  assert.equal(done.json.linkedin[0].status, 'needs_approval');
+  assert.equal(store.loadState().search.rounds.length, 0);
+  assert.equal(cli(['search', 'round', '--done']).code, 0);
+  assert.equal(store.loadState().search.rounds.length, 1);
+  off();
+});
+

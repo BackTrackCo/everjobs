@@ -48,21 +48,25 @@ export function endRound(state, { waves = null, now = Date.now(), frequency = 'd
   const period = periodStart(claim > prevEnd ? claim : now, frequency);
   const r = { at: new Date(now).toISOString(), period: new Date(period).toISOString(), ...(Number.isInteger(waves) && waves >= 0 ? { waves } : {}), searches: se.history.length };
   se.rounds.push(r);
-  delete se.waiting; // a twin that never ran ends with its round
+  delete se.open; // the limit, what was spent and any search that still waits end with the round
   // a held line of a paid search ends with a later round: it is named in the report of its own period only
   state.held = (state.held || []).filter((h) => !(h.search && h.at && Date.parse(h.at) < period));
   return r;
 }
-// The round's spend limit (`J search paid --limit-cents`) holds for every paid search of the round and for the review's posting reads.
-// The open round is named by when it began: after the last round, inside the period.
-export const roundOpened = (state, frequency, now = Date.now()) => Math.max(lastRoundAt(state) || 0, periodStart(now, frequency));
-// Whether `cents` more fit. A search that was sent and is not settled counts as spent. The caller takes the room in the same state change.
-export function fitsLimit(state, opened, cents) {
-  const se = searchOf(state);
-  const limit = se.limit;
-  if (!limit || limit.opened !== opened) return true;
-  const held = se.history.filter((h) => h.kind === 'paid' && (h.paid === true || (h.paid === undefined && h.reserved)) && Date.parse(h.at) > opened);
-  return searchCostCents(held.map((h) => ({ paid: true, tool: h.input.tool }))) + (limit.reads || 0) + cents <= limit.cents + 1e-6;
+// The open round's paid calls, in `search.open`: {spent, limit?, waiting?}. It begins with the round's first paid search file and ends only
+// when the round closes, so a limit holds past midnight. A call takes its room as it is sent, in one state change; an unpaid one gives it back.
+export const openRound = (state) => (searchOf(state).open ||= { spent: 0 });
+const tenths = (cents) => Math.max(0, Math.round(cents * 10) / 10);
+export function takeRoom(state, cents) {
+  const open = searchOf(state).open;
+  if (!open) return true;
+  if (open.limit !== undefined && open.spent + cents > open.limit + 1e-6) return false;
+  open.spent = tenths(open.spent + cents);
+  return true;
+}
+export function giveRoom(state, cents) {
+  const open = searchOf(state).open;
+  if (open) open.spent = tenths(open.spent - cents);
 }
 export const roundOfPeriod = (state, start) => searchOf(state).rounds.find((r) => Date.parse(r.period || r.at) === start) || null;
 // Takes back the entry of a search that was refused before it stored anything.
