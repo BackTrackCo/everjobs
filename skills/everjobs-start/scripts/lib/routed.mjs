@@ -107,7 +107,7 @@ export async function routePage({ key, profile = {}, client = new RouterClient()
       const [p] = await runRound([{ ...graph().rows.listingRead, text: null, fields: { jobKey: key, jobId: listing }, query: null, jobKey: key }], { client });
       linkPaid = paidOf(p);
       if (p.ok) url = p.ingest.applyUrl || null;
-      updateState((s) => { if (!s.jobs[key]) return; if (linkPaid) (s.jobs[key].routedTried ||= {}).apply_link = true; if (p.ok) recordPaidCall(s, 'listing_read'); });
+      updateState((s) => { if (!s.jobs[key]) return; if (linkPaid) (s.jobs[key].routedTried ||= {}).apply_link = true; if (p.ok) recordPaidCall(s, 'listing_read', Date.now(), p.ingest.costCents); });
     } else updateState((s) => { if (s.jobs[key]) (s.jobs[key].routedTried ||= {}).apply_link = true; });
     if (url) return { spent: linkPaid, links: [{ title: j.title, url }] };
   }

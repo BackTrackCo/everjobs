@@ -235,7 +235,7 @@ export async function runNeed(client, need, opts = {}) {
   const r = await runNeedOnce(client, need, opts, sent);
   // A receipt confirms a charge whether or not the result can be used. A usable result is counted where it is ingested; a held one is
   // never ingested, so it is counted here, once.
-  if (!r.ok && sent.cents > 0) updateState((s) => recordPaidCall(s, need.kind, Date.now(), sent.cents));
+  if (!r.ok && sent.cents > 0) updateState((s) => recordPaidCall(s, need.priceNeed || need.kind, Date.now(), sent.cents));
   return !r.ok && !sent.yes ? { ...r, prePay: true } : r;
 }
 async function runNeedOnce(client, need, { save = saveResult } = {}, sent) {
