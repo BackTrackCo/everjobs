@@ -154,3 +154,28 @@ test('a resume the person attaches themselves: a form they submit is done withou
     } finally { process.env.CLAUDE_PROJECT_DIR = home; }
   }
 });
+
+test('fields the person fills themselves: a named form they submit is filled without them, and one the skill submits never starts', () => {
+  const open = [{ id: 'letter', label: 'Cover letter', file: true }, { id: 'policy', label: 'I have read the policy', ack: 'legal' }];
+  for (const fillOnly of [true, false]) {
+    const job = setup(proj());
+    store.updateState((s) => {
+      s.approvals[job.key] = { sheetHash: 'h' };
+      const j = s.jobs[job.key];
+      Object.assign(j, { fillOnly, status: 'prepared', parked: { key: job.key, reasons: ['needs_facts'] } });
+      Object.assign(j.sheet, { passed: false, unanswered: open });
+    });
+    try {
+      J('batch', 'open');
+      assert.equal(J('apply', 'next', '--all').json.handout, null, 'nobody said to go on without them');
+      const h = J('apply', 'next', job.key).json.handout;
+      if (!fillOnly) { assert.equal(h, null); continue; }
+      const page = ['--tab', 't1', '--url', h.url, '--read', '[]'];
+      assert.equal(J('sheet', 'check', job.key, '--live', '[]', '--step', h.step, '--tab', 't1').code, 0);
+      assert.equal(J('fill', 'done', h.step, ...page).code, 0);
+      const now = store.loadState().jobs[job.key];
+      assert.deepEqual([now.fillReady.blank, now.parked], [['Resume/CV', 'Cover letter', 'I have read the policy'], null]);
+      assert.equal(J('ask', 'facts').json.count, 0, 'they are not asked for what they kept');
+    } finally { process.env.CLAUDE_PROJECT_DIR = home; }
+  }
+});

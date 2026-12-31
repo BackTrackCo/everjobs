@@ -16,6 +16,7 @@ import { ruleValue } from './overlay.mjs';
 import { allows } from './modes.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
 import { placesUsed } from './sends.mjs';
+import { checkSheet } from './sheet.mjs';
 
 
 // ---- unattended consent -------------------------------------------------
@@ -137,7 +138,8 @@ export function aloneFailure({ job, state, profile, overlay, now, taken }) {
 }
 
 // ---- apply next -----------------------------------------------------------
-// Pure. ctx: {state, profile, overlay, now, batchOpen}. A job is handed out only in an open batch.
+// Pure. ctx: {state, profile, overlay, now, batchOpen, keys}. With `keys`, only those jobs; one that is only filled then goes out with fields
+// still open (`blanks`), which the person fills themselves. A job is handed out only in an open batch.
 // Returns {handout} or {refused} plus the jobs that must wait, each with its reason. A reason in STOPS is stored on the job as its stop
 // (`J apply next`); every other one ends by itself or with the person's yes.
 export const STOPS = ['open_only_mode', 'site_path', 'where_needs_answer', 'no_apply_link', 'platform_url', 'host_not_allowed', 'needs_resume_file', 'applied_to_company_title_within_90_days', 'already_applied', 'company_excluded', 'referral_pending'];
@@ -165,7 +167,7 @@ export function pausedSites(state, now = Date.now()) {
 export const toFill = (f) => ({ id: f.id, label: f.label, ...(f.parent ? { after: f.parent } : {}), value: f.value, ...(f.parts ? { parts: f.parts } : {}) });
 const applyPage = (job) => ({ hosts: systemHostsOf(job.employerPosting.url), fields: (job.sheet.fields || []).map(toFill) });
 export function applyNext(ctx) {
-  const { state, profile, overlay, now = Date.now(), batchOpen, all = false, workingFolder: folder } = ctx;
+  const { state, profile, overlay, now = Date.now(), batchOpen, all = false, keys = [], workingFolder: folder } = ctx;
   const queue = [];
   const out = (o) => ({ handout: null, handouts: [], refused: null, queue, ...o });
   if (!batchOpen) return out({ refused: 'no_batch' });
@@ -180,10 +182,12 @@ export function applyNext(ctx) {
   const paused = pausedSites(state, now);
   const handouts = [];
   for (const job of cands) {
+    if (keys.length && !keys.includes(job.key)) continue;
     if (inFlight(job, now) || job.mayAt) continue; // already handed out and still running, or past its last check: never twice
     const fillOnly = isFillOnly(job, overlay, profile);
     const alone = !hasYes(state, job) && (!fillOnly || guardNearMatch(job, overlay) || !wantsForm(job)); // a fill sends nothing, so it needs no yes
-    const why = jobFailure({ job, state, profile, overlay, now }) || (alone ? aloneFailure({ job, state, profile, overlay, now, taken }) || (testForm ? 'test_form_waits' : null) : null);
+    const blanks = fillOnly && keys.length > 0 && !job.sheet?.passed;
+    const why = jobFailure({ job, state, profile, overlay, now, blanks }) || (alone ? aloneFailure({ job, state, profile, overlay, now, taken }) || (testForm ? 'test_form_waits' : null) : null);
     if (why) {
       queue.push({ key: job.key, reason: why });
       continue;
@@ -202,7 +206,7 @@ export function applyNext(ctx) {
     // The file a form takes is staged in the working folder just before the upload (`J uploads stage <key>`); the handout names that path.
     const source = (job.sheet.fields || []).some((f) => f.tag === 'upload') ? resumeSourceFor(job, profile) : null;
     const resume = source ? stagedPathFor(source, folder, job.key) : null;
-    handouts.push({ key: job.key, url: job.employerPosting.url, host, sheetHash: job.sheet.hash, dryRun, fillOnly, submit: !dryRun && !fillOnly, ...(resume ? { resume, stage: `J uploads stage ${job.key}`, unstage: `J uploads unstage ${job.key}` } : {}), ...(job.submitNow ? { fromFilled: true, ...((job.fillReady || {}).tab ? { tab: job.fillReady.tab } : {}) } : {}), ...applyPage(job) });
+    handouts.push({ key: job.key, url: job.employerPosting.url, host, sheetHash: job.sheet.hash, dryRun, fillOnly, ...(blanks ? { blanks } : {}), submit: !dryRun && !fillOnly, ...(resume ? { resume, stage: `J uploads stage ${job.key}`, unstage: `J uploads unstage ${job.key}` } : {}), ...(job.submitNow ? { fromFilled: true, ...((job.fillReady || {}).tab ? { tab: job.fillReady.tab } : {}) } : {}), ...applyPage(job) });
     busy.add(slot);
     taken += 1;
     testForm ||= dryRun;
@@ -245,7 +249,7 @@ export function withPerson(state, job, profile = {}, overlay = { rules: [] }) {
 }
 
 // What stops a job in every case, its yes or their permission aside.
-export function jobFailure({ job, state, profile, overlay, now }) {
+export function jobFailure({ job, state, profile, overlay, now, blanks = false }) {
   if (profile.applyMode === 'open_only') return 'open_only_mode'; // the page is opened for the person, never filled or submitted
   const path = applyPathOf(job, profile);
   if (path === 'site') return 'site_path'; // opened for the person, who applies there
@@ -255,9 +259,9 @@ export function jobFailure({ job, state, profile, overlay, now }) {
   if (!ep) return 'no_apply_link';
   if (isNeverAutomated(ep.url)) return 'platform_url';
   if (!/^https:\/\//.test(String(ep.url || ''))) return 'host_not_allowed';
-  if (parkedNow(job, profile, overlay)) return 'parked';
+  if (parkReasons(job, profile, overlay).some((r) => !(blanks && ['needs_facts', 'unknown_field'].includes(r)))) return 'parked';
   if (job.noChromeTools) return 'no_chrome_tools';
-  if (!job.sheet || !job.sheet.passed) return 'sheet_not_checked';
+  if (!job.sheet || !(job.sheet.passed || (blanks && checkSheet(job.sheet).fillable))) return 'sheet_not_checked';
   // A resume given as text only has no file: a form that requires one holds this job, which asks once for the file.
   if ((job.sheet.fields || []).some((f) => f.tag === 'upload') && profile.resumeSource && !(resumeSourceFor(job, profile) && fs.existsSync(resumeSourceFor(job, profile)))) return 'needs_resume_file';
   if (duplicateWithin(state, job, now, graph().unattendedWindow.duplicateDays)) return 'applied_to_company_title_within_90_days';

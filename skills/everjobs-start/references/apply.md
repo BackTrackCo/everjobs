@@ -43,7 +43,7 @@ After the click it only reports, except a bot check or a code request, which it 
 A job counts as submitted only on their word: `J submitted <key>`.
 
 - **Open only:** `J open <key...>` opens the page in their own browser, also on a host of the deny list, because nothing is read or filled there. When the job has a sheet, show its answers as text so they can copy them.
-- **Fill only** (the mode, `J fillonly <key> on`, or a `fill_only` rule): the helper leaves the filled tab open. The person presses submit.
+- **Fill only** (the mode, `J fillonly <key> on`, or a `fill_only` rule): the helper leaves the filled tab open. The person presses submit. `J apply next <key>` also fills a form with open questions: the person fills those in the tab.
 - **A job site** (`where` is `site`): `J site show <key>` opens the job there and prints their answers and the link; show both. The skill does nothing on that site. With no employer form, give their facts and a short note from the resume. On their next visit, ask once if they applied (`J ask applied --key <job>`).
 - **"Submit it now"** requires that choice on `J ask approval --key <job>`. Run `J approve <key> --submit-now` and follow its `next`. A pending referral, a CAPTCHA or a code request blocks this option.
 

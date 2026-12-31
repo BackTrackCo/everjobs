@@ -39,7 +39,7 @@ export const fileStamp = (file) => ({ name: path.basename(file), sha: shaOf(file
 // What a field holds on the page, as text: '' for a blank one (no pick, an unticked box), null when nobody could read it.
 const shown = (r) => ((r.value ?? null) === null ? null : r.value === true ? 'checked' : r.value === false ? '' : [].concat(r.value).join(', ').trim());
 // What the helper found on the filled form that is not as the sheet has it: a field that is blank, reads differently or could not be read. A field
-// it does not name holds its answer, except a file box that got no file in this step. `blank` are the required ones with nothing in them: the
+// it does not name holds its answer, except one with no answer and a file box that got no file in this step. `blank` are the required ones with nothing in them: the
 // sheet or the page marks them so, or nobody knew of the field and nobody saw its mark.
 export function readBack({ sheet, questions, inFlight }, read) {
   const known = [...sheet.fields, ...(questions || []).filter((q) => !sheet.fields.some((f) => f.id === q.id))];
@@ -49,7 +49,8 @@ export function readBack({ sheet, questions, inFlight }, read) {
     const asked = sheet.fields.includes(f);
     return { id: (f || r).id || null, label: String((f || r).label ?? ''), value: shown(r), required: Boolean((asked && f.required) || r.required === true || (!f && r.required !== false)), asked };
   });
-  if (!inFlight?.file) for (const f of sheet.fields) if (f.value === RESUME_VALUE && !form.some((x) => x.id === f.id)) form.push({ id: f.id, label: f.label, value: '', required: Boolean(f.required), asked: true });
+  const empty = [...sheet.fields.filter((f) => f.value === RESUME_VALUE && !inFlight?.file), ...(sheet.unanswered || []).map((u) => ({ ...u, required: true }))];
+  for (const f of empty) if (!form.some((x) => x.id === f.id)) form.push({ id: f.id, label: f.label, value: '', required: Boolean(f.required), asked: true });
   return { form, blank: form.filter((x) => x.required && !x.value).map((x) => ({ id: x.id, label: x.label, why: x.value === null ? 'not read' : x.asked ? 'blank' : 'blank, and nobody was asked' })) };
 }
 

@@ -320,7 +320,8 @@ export function checkSheet(sheet, live = null) {
       if (!was || reworded(f, was)) problems.push(`live form has a required field the sheet lacks: ${f.label}`);
     }
   }
-  return { ok: problems.length === 0, problems, unclear };
+  // `fillable`: only answers are missing, which the person can put in the open tab themselves.
+  return { ok: problems.length === 0, fillable: problems.length <= (sheet.unanswered.length ? 1 : 0), problems, unclear };
 }
 
 // A complete sheet before any fill. A required field that only the live page has, or that asks something else than before, joins the job's questions

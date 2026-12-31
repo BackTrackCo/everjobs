@@ -14,7 +14,7 @@ import { reviewPerson, roleOf, verdictStale, wantsForm, wantsVersion } from './l
 import { guardHits, guardNear, guardOf, nearHold } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
 import { markShown, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, showPick, gettingReady, checkSet, closeJob, takeOutUnlisted, closedLine, untoldClosed } from './lib/work.mjs';
-import { applyForms, checkJobSheet, otherHolds, prepareInCode, rereadForms, syncReferralState } from './lib/prepare.mjs';
+import { applyForms, checkJobSheet, liftSheetHolds, otherHolds, prepareInCode, rereadForms, syncReferralState } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
 import * as rs from './lib/resume.mjs';
@@ -400,7 +400,7 @@ function refreshSheets(state, profile, keys = null, { always = false } = {}) {
     if ((keys && !keys.includes(job.key)) || job.mayAt || !['shortlisted', 'prepared', 'apply_ready'].includes(job.status) || !job.sheet || !job.questions || !(always || (job.sheet.unanswered || []).length)) continue;
     const before = job.sheet.hash;
     const sheet = buildSheet({ job, questions: job.questions, profile, answers });
-    if (filledCheck(job) || sheet.readAgain) continue; // the person may have submitted it in the open tab, or the writer has it (rereadForms)
+    if (filledCheck(job) || sheet.readAgain || (job.fillReady && sheet.hash === before)) continue; // the person may have submitted it in the open tab, or the writer has it (rereadForms)
     job.sheet = { ...sheet, passed: false };
     checkJobSheet(job, null, profile);
     // A yes covers the sheet the person saw: a changed sheet asks again, never parks with an old yes. A tab filled from the old sheet
@@ -559,7 +559,7 @@ const USAGE = {
   review: 'review show <key...> | <JSON list of keys> | --file <file with a JSON list>: up to 20 job keys',
   prefs: 'prefs show | set --file <file> [--wants changed|same] | history',
   sheet: 'sheet build <key> --questions f [--url page] | check <key> [--live f [--step s --tab t]]',
-  apply: 'apply next [--unattended] [--all]',
+  apply: 'apply next [--unattended] [--all | <key>...]: a named job that is only filled goes out with its open fields left for the person',
   consent: 'consent record unattended | record email | revoke unattended|email',
   writing: 'writing approve <key> [--edits file.json] | writing rules [add --words "<rule>"] | writing sample add|preview|approve|skip|show|remove | writing on|off',
   answer: 'answer add --key <job> --label <the question, or its field id> --value V. What holds for every form: J fact set <name> "<what they said>"',
@@ -1023,7 +1023,7 @@ const commands = {
           park(job, [...otherHolds(job), 'needs_facts']);
           job.awaitingApproval = false;
           const asks = unattendedTurn ? null : qs.approvalQuestions(job, 'employer', { chromeOff: s.chrome === 'off', near: nearHold(job, loadOverlay()) });
-          return { ...r, held: 'needs_facts', ...(asks ? { ask: asks, next: 'do what `ask` says next; nothing is filled before the sheet is complete' } : { next: NOBODY_ASKED }) };
+          return { ...r, held: 'needs_facts', ...(asks ? { ask: asks, next: 'do what `ask` says next' } : { next: NOBODY_ASKED }) };
         }
         // A live field the sheet answers itself (an agreement the person agreed to) joins the
         // sheet and changes its hash. The handout moves to the checked sheet, so the browser fills those fields too and the last check
@@ -1041,7 +1041,7 @@ const commands = {
     return out({ error: USAGE.sheet }, 2);
   },
 
-  apply([sub], flags) {
+  apply([sub, ...keys], flags) {
     if (sub !== 'next') return out({ error: USAGE.apply }, 2);
     const mode = flags.unattended ? 'unattended' : 'attended';
     // A staging folder left by a crash is removed first, by its exact name; nothing else in the working folder is touched.
@@ -1051,7 +1051,7 @@ const commands = {
     if (batch.isActive(Date.now(), loadState())) batch.touchBatch();
     const profile = readProfile();
     const overlay = loadOverlay();
-    const ctx = { profile, overlay, all: flags.all === true, workingFolder: workingFolder() };
+    const ctx = { profile, overlay, all: flags.all === true || keys.length > 0, keys, workingFolder: workingFolder() };
     let res;
     let batchClosed = false;
     let told = null;
@@ -1074,7 +1074,8 @@ const commands = {
         h.step = newStep();
         (s.handouts ||= []).push({ key: h.key, step: h.step, at, counted: Boolean(h.submit || h.fillOnly) });
         const file = h.fromFilled && (s.jobs[h.key].fillReady || {}).file; // the filled tab has it already
-        s.jobs[h.key].inFlight = { step: h.step, at, host: h.host, submit: h.submit, ...(h.dryRun ? { dryRun: true } : {}), sheetHash: h.sheetHash, ...(file ? { file } : {}) };
+        s.jobs[h.key].inFlight = { step: h.step, at, host: h.host, submit: h.submit, ...(h.dryRun ? { dryRun: true } : {}), ...(h.blanks ? { blanks: true } : {}), sheetHash: h.sheetHash, ...(file ? { file } : {}) };
+        if (h.blanks) liftSheetHolds(s.jobs[h.key]);
         // A send the person is here for gets the line after a send; one in a woken round shows up in the morning message.
         if (h.submit && mode === 'attended') s.jobs[h.key].tellSent = true;
         else delete s.jobs[h.key].tellSent;
