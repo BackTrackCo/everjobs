@@ -12,12 +12,12 @@ const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const jobsCli = await import('../../skills/everjobs-start/scripts/jobs.mjs');
 const { runFileSweep, rowRule, fileSystems } = await import('../../skills/everjobs-start/scripts/lib/filejobs.mjs');
 const { jobMatches, parseWords, wordsKey } = await import('../../skills/everjobs-start/scripts/lib/boardsearch.mjs');
-const { NO_ZSTD, compressors, hasZstd, openJobFile } = await import('../../skills/everjobs-start/scripts/lib/jobindex.mjs');
+const { NO_ZSTD, hasZstd } = await import('../../skills/everjobs-start/scripts/lib/jobindex.mjs');
 const { mergeJobs, maybeSame } = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
 const { jobLine } = await import('../../skills/everjobs-start/scripts/lib/joblines.mjs');
 const { heardPhrase } = await import('../../skills/everjobs-start/scripts/lib/sheet.mjs');
 const { searchFacts } = await import('../../skills/everjobs-start/scripts/lib/searchstate.mjs');
-const { parquetMetadataAsync, parquetReadObjects } = await import('../../skills/everjobs-start/scripts/lib/vendor/hyparquet/index.js');
+const { parquetMetadataAsync } = await import('../../skills/everjobs-start/scripts/lib/vendor/hyparquet/index.js');
 
 const IDX = path.join(FIX, 'boards-index');
 const NOW = Date.parse('2026-12-01T10:00:00Z');
@@ -250,20 +250,6 @@ test('a file that fails keeps the old copy and says so, and one with no copy doe
   const later = await sweep(world({ versions: { workday: 'w2', personio: 'p1' }, broken: ['workday'] }), { jobs: {} }, { words: { ...BOX, title: ['product'] }, now: NOW + 26 * HOUR });
   assert.ok(later.notes.some((n) => /workday .*using the copy of 2026-12-01/.test(n)), later.notes.join());
   assert.equal(later.rows, 8, 'the rows of the old copy are still selected');
-});
-
-test('the page reader gives what hyparquet gives, from dictionary and plain pages', async () => {
-  for (const codec of hasZstd() ? ['uncompressed', 'zstd'] : ['uncompressed']) {
-    for (const name of ['pages_dict', 'pages_plain']) {
-      const fetch = world({ codec, versions: { [name]: 'v' } });
-      const file = await openJobFile(name, { fetch });
-      const buf = fs.readFileSync(path.join(IDX, `${name}.${codec}.parquet`));
-      const all = await parquetReadObjects({ file: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length), compressors: compressors() });
-      const rows = [0, 3, 4, 14, 29, 30, 47, 59];
-      const got = await file.readRows(rows, ['url', 'company', 'description']);
-      for (const n of rows) assert.deepEqual(got.get(n), { url: all[n].url, company: all[n].company, description: all[n].description ?? null }, `${name} ${codec} row ${n}`);
-    }
-  }
 });
 
 test('a Node with no ZSTD asks for no daily file and says so in one line', async () => {

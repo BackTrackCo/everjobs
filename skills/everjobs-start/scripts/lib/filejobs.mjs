@@ -65,18 +65,6 @@ const manifestFile = () => path.join(dir(), 'manifest.json');
 const failedFile = () => path.join(dir(), 'failed.json');
 const copyFile = (host) => path.join(dir(), `${host}.rows`);
 const doneFile = () => path.join(dir(), 'done.json');
-// The dictionary pages of the day (jobindex.mjs). Older ones are removed by the next sweep.
-const pagesDir = () => path.join(dir(), 'pages');
-const prunePages = (now) => {
-  let names = [];
-  try { names = fs.readdirSync(pagesDir()); } catch { return; }
-  for (const n of names) { const f = path.join(pagesDir(), n); if (now - fs.statSync(f).mtimeMs > DAY) fs.rmSync(f, { force: true }); }
-};
-
-// The pages only save a download between the boxes of one search: each stored job has its text in the store.
-// When they cannot be removed, the read goes on all the same.
-export const dropPages = () => { try { fs.rmSync(pagesDir(), { recursive: true, force: true }); } catch { /* the next read tries again */ } };
-
 // A copy is a run of blocks, each a length and a gzip of one JSON value: a head, then the rows of one row group as columns. So a
 // reader holds one block at a time.
 function* blocksOf(file) {
@@ -238,7 +226,6 @@ export async function runFileSweep({ words, state, profile, overlay, fetch, now 
   const manifest = await loadManifest({ fetch, now, notes });
   if (!manifest.systems) return done();
   const systems = fileSystems(Object.keys(manifest.systems));
-  prunePages(now);
   if (onSystems) onSystems(systems.length);
 
   // step 1: the light columns, then the rows that the box takes
@@ -327,7 +314,7 @@ export async function runFileSweep({ words, state, profile, overlay, fetch, now 
     const list = winners.get(host).sort((a, b) => a.n - b.n);
     let file;
     try {
-      file = await openJobFile(host, { fetch, keep: pagesDir() });
+      file = await openJobFile(host, { fetch });
       if (file.etag !== selected.get(host).etag) throw new Error('the file changed during the read');
       const texts = await file.readRows(list.map((x) => x.n), ['description', ...PAY_COLUMNS]);
       const jobs = [];

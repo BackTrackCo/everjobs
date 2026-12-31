@@ -49,7 +49,7 @@ import * as qs from './lib/questions.mjs';
 import { frequencyOf, intervalWords, parseInterval, periodStart } from './lib/schedule.mjs';
 import { ingest, joinLeads, leadKey } from './lib/ingest.mjs';
 import { addAndStore, boardsOf, persistBox, readBoardFacts, runBoxSweep } from './lib/boardsearch.mjs';
-import { dropPages, runFileSweep } from './lib/filejobs.mjs';
+import { runFileSweep } from './lib/filejobs.mjs';
 import { mergeJobs, maybeSame } from './lib/dedupe.mjs';
 import { candidateEvents, clearEventPages, confirmedEvents, dedupeEvents, eventsDue, eventsRouteDue, filterEvents, matchTargets, pendingEventPages, planTargets, runEvents, saveEvents, windowDays } from './lib/events.mjs';
 import { MESSAGE_MAX, bestJobAt, delayDays, followUpQuestion, mayBeRecordOf, messageOf, referralEntry, referralKey, referralListAnswered, referralListOf, referralNote, referralWaiting } from './lib/referral.mjs';
@@ -2173,7 +2173,6 @@ const commands = {
       if (flags.waves !== undefined && !/^\d+$/.test(String(flags.waves))) return out({ error: '--waves is a whole number' }, 2);
       // The search clock moves only when a search ran since the last round: later searches look back to it, so a round that ended with none
       // must not hide the days that nobody searched.
-      dropPages(); // the daily file pages only save a download between the sweeps of one round
       const r = updateState((st) => {
         const last = lastRoundAt(st) || 0;
         const ran = searchOf(st).history.some((h) => Date.parse(h.at) >= last);

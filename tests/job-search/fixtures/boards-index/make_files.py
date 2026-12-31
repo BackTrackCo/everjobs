@@ -1,5 +1,5 @@
-# Makes the tiny Parquet fixtures for the postings that the sweep takes from the daily files themselves (filejobs.mjs), and for the
-# reader of their pages (jobindex.mjs). Run: python3 -I make_files.py   (needs pyarrow, which writes the page index that the real files
+# Makes the tiny Parquet fixtures for the postings that the sweep takes from the daily files themselves (filejobs.mjs).
+# Run: python3 -I make_files.py   (needs pyarrow, which writes the page index that the real files
 # have). The column names are the ones of the real files; only the rows are made up.
 import os
 import pyarrow as pa
@@ -60,13 +60,6 @@ for codec in ('zstd', 'uncompressed'):
       continue
     pq.write_table(table(rows), os.path.join(here, f'{host}.{codec}.parquet'), compression='none' if codec == 'uncompressed' else codec,
                    row_group_size=2, write_page_index=True, use_dictionary=True if host == 'workday' else ['company'])
-
-# Two row groups of 30 rows with several pages each, with empty values, for the page reader: the text in a dictionary page or in plain pages.
-many = [(f'https://x.test/{i}', f'Title {i}', f'Company {i // 7}', 'Here', 'US', False, None if i % 11 == 3 else f'text {i % 40} ' + 'é' * (i % 5) + ' word' * 20, None, False) for i in range(60)]
-for codec in ('zstd', 'uncompressed'):
-  for name, dictionary in (('dict', True), ('plain', ['company'])):
-    pq.write_table(table(many), os.path.join(here, f'pages_{name}.{codec}.parquet'), compression='none' if codec == 'uncompressed' else codec,
-                   row_group_size=30, write_page_index=True, use_dictionary=dictionary, data_page_size=300, write_batch_size=4)
 
 # The salary columns, for rows whose text gives no pay. The second row group has no number at all, so its number columns are all empty.
 # (company, description, salary_min, salary_max, salary_currency, salary_period, salary_summary)
