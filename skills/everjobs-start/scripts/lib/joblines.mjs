@@ -11,7 +11,7 @@ export function payShort(text) {
   if (signs.length !== 1 || !signs[0]) return null;
   const nums = (t.match(/\d[\d,.]*\s?[kK]?/g) || []).map((n) => (/k$/i.test(n.trim()) ? parseFloat(n) * 1000 : Number(n.replace(/[,\s]/g, '').replace(/\.(?=\d{3}\b)/g, ''))));
   if (nums.length !== 2 || !nums.every((n) => Number.isFinite(n) && n >= 1000)) return null;
-  return nums.map((n) => `${signs[0]}${Math.round(n / 1000)}K`).join('–');
+  return `${nums.map((n) => `${signs[0]}${Math.round(n / 1000)}K`).join('–')}${t.includes('(period not given)') ? ' (period not given)' : ''}`;
 }
 
 // Where the job is, in a few words: the city (else the region or the country), and remote when the job is remote.

@@ -11,7 +11,7 @@ import { SYSTEM_NAMES } from './systems/index.mjs';
 // The daily job files. This module is the only code that reads them, so a different reader can replace it. It asks for the columns it
 // needs by HTTP range. For a system with a live reader (`INDEX_HOSTS`) the file is an index only (`readJobIndex`): the job comes from
 // the board. For any other system the file is the source (filejobs.mjs): `openJobFile` reads the light columns of every row, then
-// the link and the posting text of the selected rows only (the `description` column is most of the bytes).
+// the link, the posting text and the salary columns of the selected rows only (the `description` column is most of the bytes).
 export const INDEX_BASE = 'https://storage.stapply.ai/jobs/v1';
 export const INDEX_HOSTS = ['greenhouse', 'ashby', 'lever', ...SYSTEM_NAMES];
 export const MANIFEST_URL = `${INDEX_BASE}/manifest.json`;
@@ -300,6 +300,8 @@ export async function openJobFile(host, { fetch = globalThis.fetch, footerFetch 
           const mine = numbers.filter((n) => n >= group.start && n < group.start + group.rows);
           if (!mine.length) continue;
           const chunk = group.chunks.find((c) => c.meta_data.path_in_schema[0] === column);
+          // a column that the file says is all empty here costs no request
+          if (Number(chunk.meta_data.statistics?.null_count) === group.rows) { for (const n of mine) out.get(n)[column] = null; continue; }
           const keepFile = (offset) => (keep && file.etag ? path.join(keep, `${host}-${tag}-${offset}`) : null);
           const got = await readValues(file, group, chunk, schema.get(column).repetition_type === 'OPTIONAL', mine.map((n) => n - group.start), keepFile);
           const whole = got ? null : await read([column], mine[0], mine[mine.length - 1] + 1);

@@ -63,3 +63,22 @@ for codec in ('zstd', 'uncompressed'):
   for name, dictionary in (('dict', True), ('plain', ['company'])):
     pq.write_table(table(many), os.path.join(here, f'pages_{name}.{codec}.parquet'), compression='none' if codec == 'uncompressed' else codec,
                    row_group_size=30, write_page_index=True, use_dictionary=dictionary, data_page_size=300, write_batch_size=4)
+
+# The salary columns, for rows whose text gives no pay. The second row group has no number at all, so its number columns are all empty.
+# (company, description, salary_min, salary_max, salary_currency, salary_period, salary_summary)
+PAY_ROWS = [
+  ('Range', TEXT, 20.0, 22.5, 'USD', 'HOUR', '$20.00 - $22.50 Hourly'),
+  ('NoPeriod', TEXT, 60000.0, 70000.0, 'USD', None, None),
+  ('OneEnd', TEXT, None, 90000.0, None, 'YEAR', None),
+  ('Text', PAY + TEXT, 1.0, 2.0, 'EUR', 'YEAR', 'one to two'),
+  ('Summary', TEXT, None, None, None, None, '<p>$28-$30/hr DOE</p>'),
+  ('SummaryPeriod', TEXT, None, None, 'USD', 'YEAR', '$100,000 and up'),
+  ('Nothing', TEXT, None, None, 'USD', 'YEAR', None),
+]
+PAY_COLS = ['salary_min', 'salary_max', 'salary_currency', 'salary_period', 'salary_summary']
+for codec in ('zstd', 'uncompressed'):
+  t = table([(f'https://paycom.example.com/jobs/{n}', 'Product Manager', r[0], 'Austin', 'US', False, r[1], '2026-11-20T00:00:00', False) for n, r in enumerate(PAY_ROWS)])
+  for i, (c, kind) in enumerate(zip(PAY_COLS, [pa.float64(), pa.float64(), pa.string(), pa.string(), pa.string()])):
+    t = t.append_column(c, pa.array([r[2 + i] for r in PAY_ROWS], kind))
+  pq.write_table(t, os.path.join(here, f'paycom.{codec}.parquet'), compression='none' if codec == 'uncompressed' else codec,
+                 row_group_size=4, write_page_index=True, use_dictionary=['salary_currency', 'salary_period'])

@@ -19,6 +19,7 @@ import { screenJob } from './verify.mjs';
 export const FILE_SOURCE = 'company career sites, from a public daily list';
 export const FILES_AT_ONCE = 3;
 const SHORT_TEXT = 200;
+const PAY_COLUMNS = ['salary_min', 'salary_max', 'salary_currency', 'salary_period', 'salary_summary'];
 const DAY = 86400000;
 
 // Every system of the manifest but those with a live reader and the job boards and public job services (graph.json): those repeat
@@ -29,6 +30,20 @@ export const fileSystems = (names) => names.filter((n) => !INDEX_HOSTS.includes(
 // that "join us" is no country. The code itself is not looked for: "CA" and "DE" are also US states.
 const namedBy = (code) => ['long', 'short'].map((style) => new Intl.DisplayNames(['en'], { type: 'region', style, fallback: 'none' }).of(code)).filter(Boolean)
   .map((name) => new RegExp(`(?<!\\p{L})${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\p{L})`, name.length > 2 ? 'iu' : 'u'));
+
+// The pay of a row's salary columns as the file holds it, or null: its numbers, else its own summary text. For a posting whose text
+// gives no pay. Nothing is converted, and a number with no period says so.
+export function filePay(row) {
+  const [min, max] = [row.salary_min, row.salary_max].map((v) => (Number.isFinite(v) ? v : null));
+  const { salary_currency: currency, salary_period: period } = row;
+  if (min !== null || max !== null) {
+    const range = min === null ? `max ${max}` : max === null ? `min ${min}` : min === max ? `${min}` : `${min}-${max}`;
+    return `${[range, currency].filter(Boolean).join(' ')}${period ? `/${period}` : ' (period not given)'}`;
+  }
+  const summary = strip(row.salary_summary).slice(0, 300);
+  const columns = [currency, period].filter(Boolean).join('/');
+  return summary ? `${summary}${columns ? ` (${columns})` : ''}` : null;
+}
 
 // ---- which rows the box takes ----------------------------------------------------------------------------------------------------
 // A row is {title, location, country, remote}. Returns a function of a row: does the box take it.
@@ -332,12 +347,12 @@ export async function runFileSweep({ words, state, profile, overlay, fetch, now 
     try {
       file = await openJobFile(host, { fetch, keep: pagesDir() });
       if (file.etag !== selected.get(host).etag) throw new Error('the file changed during the read');
-      const texts = await file.readRows(list.map((x) => x.best.n), ['description']);
+      const texts = await file.readRows(list.map((x) => x.best.n), ['description', ...PAY_COLUMNS]);
       const jobs = [];
       for (const { best, others } of list) {
         const desc = strip(texts.get(best.n).description);
         if (w.text.length && !w.text.some((t) => desc.toLowerCase().includes(t))) { out.textNotMatched++; continue; }
-        const job = { ...jobOf(best, others), desc, salary: payOf(desc) };
+        const job = { ...jobOf(best, others), desc, salary: payOf(desc) || filePay(texts.get(best.n)) };
         job.warnings = [...new Set([FILE_WARNINGS[0], ...(desc.length < SHORT_TEXT ? [FILE_WARNINGS[1]] : []), ...screenJob(job, eff, overlay, now, { source: 'watched' }).warnings])];
         jobs.push(job);
       }

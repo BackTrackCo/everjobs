@@ -14,6 +14,7 @@ const { runFileSweep, rowRule, fileSystems } = await import('../../skills/everjo
 const { jobMatches, parseWords, wordsKey } = await import('../../skills/everjobs-start/scripts/lib/boardsearch.mjs');
 const { NO_ZSTD, compressors, hasZstd, openJobFile } = await import('../../skills/everjobs-start/scripts/lib/jobindex.mjs');
 const { mergeJobs, maybeSame } = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
+const { jobLine } = await import('../../skills/everjobs-start/scripts/lib/joblines.mjs');
 const { heardPhrase } = await import('../../skills/everjobs-start/scripts/lib/sheet.mjs');
 const { searchFacts } = await import('../../skills/everjobs-start/scripts/lib/searchstate.mjs');
 const { parquetMetadataAsync, parquetReadObjects } = await import('../../skills/everjobs-start/scripts/lib/vendor/hyparquet/index.js');
@@ -122,6 +123,25 @@ test('the sweep stores the selected postings, marked as not confirmed open', asy
   assert.match(a.desc, /Alpha in Austin\./);
   assert.ok(jobs.Delta.warnings.includes('short posting text') && jobs.Delta.warnings.includes('listed over 60 days'));
   assert.equal(heardPhrase(a), 'Company careers page', 'not a job board');
+});
+
+test('a posting text with no pay takes the pay of the salary columns as the file holds it', async () => {
+  reset();
+  const state = { jobs: {} };
+  await sweep(world({ versions: { paycom: 'c1' } }), state);
+  const jobs = byCompany(state);
+  assert.deepEqual(Object.fromEntries(Object.entries(jobs).map(([company, j]) => [company, j.salary])), {
+    Range: '20-22.5 USD/HOUR',
+    NoPeriod: '60000-70000 USD (period not given)',
+    OneEnd: 'max 90000/YEAR',
+    Text: '$150,000 - $180,000',
+    Summary: '$28-$30/hr DOE',
+    SummaryPeriod: '$100,000 and up (USD/YEAR)',
+    Nothing: null,
+  });
+  // the line the person reads keeps the missing period too
+  assert.match(jobLine(jobs.NoPeriod), /\$60K–\$70K \(period not given\)/);
+  assert.doesNotMatch(jobLine(jobs.Text), /period/);
 });
 
 test('one posting under two employer spellings is stored once; two titles on one page are both kept', async () => {
