@@ -59,12 +59,12 @@ test('a pick that waited in the old setup still waits, and a finished one never 
   const h = pending();
   h.must('status');
   read(h);
-  assert.deepEqual([h.must('next').jobs, h.must('next').waiting], [[], { first_pick: 1 }], 'before the document is written');
+  assert.deepEqual([h.next().jobs, h.next().waiting], [[], { first_pick: 1 }], 'before the document is written');
   assert.match(h.check({}).say, /First list: you pick/);
   assert.match(h.check({ send: 'paused' }).say, /First list: you pick/, 'a pause is no pick');
   assert.equal(h.check({ extra: 'First list: you pick' }).ok, true);
-  assert.equal(h.must('next').waiting.first_pick, 1);
-  assert.equal(h.must('next', url(1)).jobs.length, 1);
+  assert.equal(h.next().waiting.first_pick, 1);
+  assert.equal(h.next(url(1)).jobs.length, 1);
   const seeOnly = pending({ profile: { ...PROFILE, applyMode: 'open_only' } });
   seeOnly.must('status');
   assert.equal(seeOnly.check({}).ok, true);
@@ -76,7 +76,7 @@ test('a pick that waited in the old setup still waits, and a finished one never 
   done.must('status');
   assert.equal(done.check({}).ok, true);
   read(done);
-  assert.equal(done.must('next').jobs.length, 1);
+  assert.equal(done.next().jobs.length, 1);
 });
 
 test('a file that cannot be read: never on my own', () => {
@@ -232,14 +232,14 @@ test('a job that they chose to apply for on a job site is shown first', () => {
   }
 });
 
-test('J next, J start and J check bring a send that an old session made after the move', () => {
-  for (const args of [['next'], ['start', url(1)], ['check', 'x']]) {
+test('J list, J pick, J start and J check bring a send that an old session made after the move', () => {
+  for (const args of [['list'], ['pick', '-asked'], ['start', url(1)], ['check', 'x']]) {
     const st = state({ jobs: jobs(job(1), job(2)) });
     const h = old({ st });
     h.move();
     st.jobs[url(1)] = { ...st.jobs[url(1)], status: 'submitted', send: { at: AT, outcome: 'sent' } };
     h.put('state.json', st);
-    h.j(...args, ...(args[0] === 'check' ? [h.file({})] : []));
+    h.j(...args.filter((a) => a !== '-asked'), ...(args[0] === 'check' ? [h.file({})] : args[0] === 'pick' ? [h.file({ go: [] })] : []));
     assert.equal(h.job(1).end?.outcome, 'sent', args[0]);
   }
 });

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { blockSay, wantsForm } from './block.mjs';
 import { noteText, sectionText } from './content.mjs';
 import { evenGroups, packGroups, postFacts, postTextOf, READ_POST_MAX } from './postinfo.mjs';
-import { isShut, needsPage as noPage } from './results.mjs';
+import { needsPage as noPage } from './results.mjs';
 import { holdsOf, look, needsYes, oldScore, periodStart, personNow, wantsNow, wantsOf, yes } from './gates.mjs';
 import { isNever, companyMatch, NEVER_HOSTS } from './sites.mjs';
 import { documentFile, hashOf, loadState, readOr, Refused, resumeText, textFile } from './store.mjs';
@@ -49,6 +49,7 @@ function alone(j, ctx) {
   if (j.left) return [`left out: ${j.left.why}`];
   if (j.filled) return ['filled, waits for you in its tab'];
   if (j.stop) return [`stopped: ${j.stop.kind}. ${j.stop.words}`];
+  if (j.hold) return [`held: ${j.hold}`];
   if (!block.ok) return [block.say || blockSay(block)];
   if (!j.form && isNever(j.url)) return ['only on a site I never open'];
   const named = block.never.find((e) => companyMatch(e, j) === 'same');
@@ -57,6 +58,9 @@ function alone(j, ctx) {
   const open = [...(block.send === 'paused' ? ['sending is paused'] : []), ...(j.reread ? [j.reread] : []), ...(yes(j) ? why.filter((w) => !j.ok.told.includes(w)) : [...shown, ...why])];
   return open.length ? open : true;
 }
+
+// One job as J list <key> prints it.
+export const full = (j, ctx) => ({ key: j.key, mark: j.mark, action: j.action, office: j.office, alone: alone(j, ctx), ...(oldScore(j, ctx.wants) ? { olderWishes: true } : {}), company: short(j.company), title: short(j.title), place: j.place, pay: j.salary, posted: j.posted, url: j.url, ...(ctx.block.jobSites && j.siteLinks?.length ? { siteLinks: j.siteLinks } : {}), fit: j.fit, line: j.line, warnings: [...new Set([...(j.warnings || []), ...holdsOf(j)])], found: j.found });
 
 const wrap = (t) => {
   const out = [];
@@ -195,6 +199,7 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
     delete job.handed;
     delete job.handedOut;
     delete job.reread;
+    delete job.hold; // a hold rests on the answer before
   }
 
   function score(o) {
@@ -235,22 +240,8 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
     });
   }
 
-  function list(o) {
-    if (o.mark !== undefined && !['fit', 'possible', 'no'].includes(o.mark)) throw usage('--mark is fit, possible or no.');
-    const from = o.days === undefined ? null : periodStart(Date.now(), 'day') - (count(o.days, 'days') - 1) * 86400000;
-    const state = loadState();
-    const ctx = look(state);
-    const found = Object.values(state.jobs).filter((j) => from === null || Date.parse(j.firstSeen) >= from);
-    const all = found.filter((j) => !isShut(j)); // a closed job is not offered again
-    const closed = found.filter(isShut).slice(-40).map((j) => ({ key: j.key, company: short(j.company), title: short(j.title), why: j.stop.words }));
-    const match = all.filter((j) => o.mark === undefined || j.mark === o.mark).sort((a, b) => (b.fit ?? -1) - (a.fit ?? -1));
-    const jobs = (o.count === undefined ? match : match.slice(0, count(o.count, 'count'))).map((j) => ({ key: j.key, mark: j.mark, action: j.action, office: j.office, alone: alone(j, ctx), ...(oldScore(j, ctx.wants) ? { olderWishes: true } : {}), company: short(j.company), title: short(j.title), place: j.place, pay: j.salary, posted: j.posted, url: j.url, ...(ctx.block.jobSites && j.siteLinks?.length ? { siteLinks: j.siteLinks } : {}), fit: j.fit, line: j.line, warnings: [...new Set([...(j.warnings || []), ...holdsOf(j)])], found: j.found }));
-    return { ok: true, jobs, counts: { ...marks(all.filter((j) => !j.left)), shown: jobs.length, more: match.length - jobs.length }, ...(closed.length ? { closed, back: 'J ok <key> --again --words "<their words>" keeps one' } : {}) };
-  }
-
   return {
     read: (o) => (o.person !== undefined ? person(o.person) : o.file !== undefined ? show(o.file) : cut(o)),
     score,
-    list,
   };
 };

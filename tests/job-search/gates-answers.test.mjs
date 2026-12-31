@@ -79,7 +79,7 @@ test('G58 two wishes: old answers are refused in either order', () => {
     const r = h.start('a');
     assert.equal(r.why, 'words_changed', JSON.stringify(r));
     assert.equal(r.step, undefined);
-    assert.match(JSON.stringify(h.must('next').jobs), /"key":"a"[^}]*"need":"answers"/);
+    assert.match(JSON.stringify(h.next().jobs), /"key":"a"[^}]*"need":"answers"/);
     assert.equal(h.answers('a').ok, true);
     assert.ok(h.begin('a').step);
   }
@@ -298,7 +298,7 @@ test('a text that we wrote from the old resume goes back to the writer after a n
   h.ready('b', { fields: [FIELDS[0], letter], answers: [ANSWERS[0], { id: 'letter', kind: 'file', by: 'letter', value: 'Dear team, I build Go services.', name: PERSON.name }] });
   h.must('resume', h.file('new file', 'pdf'), '--text', h.file(RESUME.replace('Built billing services in Go.', 'Ran a help desk of nine.'), 'txt'));
   for (const key of ['a', 'b']) assert.equal(h.start(key).why, 'resume_changed', key);
-  assert.equal(h.must('next').jobs.find((x) => x.key === 'a').need, 'answers');
+  assert.equal(h.next().jobs.find((x) => x.key === 'a').need, 'answers');
   assert.equal(h.answers('a', ANSWERS.filter((x) => x.id !== 'resume')).ok, true);
   assert.equal(h.start('a').ok, true);
 });

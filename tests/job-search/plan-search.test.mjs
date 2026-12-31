@@ -184,7 +184,7 @@ test('G23 and S35 a posting that now asks for a clearance is marked, not offered
   h.must('add', h.file([{ key: 'a', company: 'Company 0', title: 'Backend Engineer', desc: 'Go services. The role needs a clearance.' }]));
   assert.equal(h.job('a').reread, 'posting changed after it was read');
   assert.equal(h.must('status').postingChanged, 1);
-  assert.deepEqual(h.must('next').jobs, []);
+  assert.deepEqual(h.next().jobs, []);
   assert.equal(h.read().jobs, 1);
 });
 

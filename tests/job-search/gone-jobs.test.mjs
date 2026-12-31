@@ -32,7 +32,8 @@ const closed = (h, key) => (job(h, key).stop?.kind === 'closed' ? job(h, key).st
 const saved = (h, key, n, { token = 'acme', ...more } = {}) => h.add(key, { company: `Co${n}`, title: `Engineer ${n}`, url: url(n, token), board: `greenhouse:${token}`, sourceId: String(n), ats: 'greenhouse', ...more });
 const older = (h, ...keys) => h.change((s) => { for (const k of keys) s.jobs[k].firstSeen = ago(200); });
 const nextDay = (h) => h.change((s) => { for (const j of Object.values(s.jobs)) if (j.boardSays) j.boardSays.at = ago(2); });
-const listed = (h) => J(h, 'list').jobs.map((j) => j.key).sort();
+const keys = (r) => r.jobs.map((line) => line.split(' | ').at(-1));
+const listed = (h) => keys(J(h, 'list')).sort();
 
 test('J list reads the boards of saved jobs and closes the one its board no longer lists, once a day', () => {
   const h = home();
@@ -42,7 +43,7 @@ test('J list reads the boards of saved jobs and closes the one its board no long
   network(board(2));
   const r = J(h, 'list');
   assert.equal(calls(h).length, 1, 'one free read for both jobs');
-  assert.deepEqual(r.jobs.map((j) => j.key), ['b']);
+  assert.deepEqual(keys(r), ['b']);
   assert.deepEqual(r.closed.map((j) => [j.key, j.why]), [['a', 'its board no longer lists it']]);
   assert.deepEqual([job(h, 'b').boardSays.says, job(h, 'b').stop], ['listed', undefined]);
   J(h, 'list');
@@ -82,17 +83,19 @@ test('one link still listed keeps a job, a job on two boards is not judged by on
   assert.equal(job(h, 'none').boardSays, undefined);
 });
 
-test('J next closes a gone job before it hands jobs out, says so for a picked one, and J ok --again brings it back', () => {
+test('J pick closes a gone job before it hands jobs out, says so for a picked one, and J ok --again brings it back', () => {
   const h = home();
   saved(h, 'a', 1);
   saved(h, 'b', 2);
   older(h, 'a', 'b');
   network(board(2));
-  const r = J(h, 'next', 'a', 'b');
+  const r = J(h, 'pick', h.file({ asked: ['a', 'b'] }));
   assert.deepEqual(r.jobs.map((j) => j.key), ['b']);
   assert.deepEqual(r.closed.map((j) => j.key), ['a']);
   assert.match(r.say, /Engineer 1 at Co1/);
   assert.equal(job(h, 'a').kept, undefined);
+  const again = J(h, 'pick', h.file({ go: ['a'], hold: { a: 'closed anyway' } }));
+  assert.deepEqual([again.jobs, again.closed.map((j) => j.key), again.held, job(h, 'a').hold], [[], ['a'], 0, undefined], 'a chosen closed job is named and not held');
   assert.equal(J(h, 'form', 'a', h.file({ orders: 'no', fields: [] }), '--url', url(1)).why, 'stopped');
   J(h, 'ok', 'a', '--again', '--words', 'try it anyway');
   nextDay(h);
@@ -199,10 +202,10 @@ test('a helper that reads "closed" on the page closes the job, on a first read a
   const h = home();
   network([]);
   h.add('first');
-  h.must('next', 'first');
+  h.next('first');
   h.must('form', 'first', '--stop', 'closed', '--words', 'This job is closed');
   h.ready('fill');
-  h.must('next', 'fill');
+  h.next('fill');
   const step = h.begin('fill');
   h.must('result', step.step, 'stopped', '--kind', 'closed', '--words', 'No longer accepting applications');
   assert.deepEqual(J(h, 'list').jobs, []);

@@ -322,7 +322,7 @@ test('filled forms and sends that the person reports count toward Most', () => {
   fill('a');
   fill('b');
   no(h.start('c', 'tc'), 'most');
-  assert.equal(h.must('next').room, 0);
+  assert.equal(h.next().room, 0);
   h.must('result', 'a', 'sent', '--person', 'I sent that one');
   no(h.start('c', 'tc'), 'most');
   const own = home({ document: doc({ send: 'you press submit', most: '1 a day' }) });
@@ -349,7 +349,7 @@ test('a company where they press submit themselves: filled, and sent only after 
 test('J list does not call a job alone that is only on a site the skill never opens', () => {
   const h = home();
   h.add('a', { url: 'https://www.linkedin.com/jobs/view/456' });
-  assert.deepEqual(h.must('list').jobs[0].alone, ['only on a site I never open']);
+  assert.deepEqual(h.must('list', 'a').jobs[0].alone, ['only on a site I never open']);
 });
 
 test('J searches does not count a closed or sent job as waiting to be read', () => {

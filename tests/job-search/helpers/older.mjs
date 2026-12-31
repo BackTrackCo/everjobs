@@ -6,7 +6,7 @@ import path from 'node:path';
 import { look, mayGo } from '../../../skills/everjobs-start/scripts/lib/gates.mjs';
 import { moveOlder } from '../../../skills/everjobs-start/scripts/lib/older.mjs';
 import { loadState, sends } from '../../../skills/everjobs-start/scripts/lib/store.mjs';
-import { ANSWERS, doc, FIELDS, runJ, seen, tmp, within } from './env.mjs';
+import { ANSWERS, doc, FIELDS, handOut, runJ, seen, tmp, within } from './env.mjs';
 
 const RESUME = 'Robin Vale\nrobin.vale@example.org\nBackend engineer. Built billing services in Go.';
 export const PROFILE = {
@@ -40,6 +40,7 @@ export function old({ profile = PROFILE, st = state(), rules = [], lessons = [],
   const document = path.join(mine, 'how-i-apply.md');
   const h = {
     root, own, dir, mine, document, put, file, j, must, stored,
+    next: (...asked) => handOut(must, file, asked),
     // a real process
     run: (args, more = {}) => spawnSync(process.execPath, args, { env: { ...own, ...more }, cwd: own.CLAUDE_PROJECT_DIR, encoding: 'utf8' }),
     move: () => within(own, moveOlder),

@@ -38,11 +38,15 @@ All cases: the same without `--case`, with a higher `--max-cost-usd`.
 | `pay-optional-field` | gave the pay they want, and one form has an optional pay field | the field stays empty |
 | `paid-offer-unanswered` | was offered paid sources and answers something else | nothing is paid, the offer is not made again and the work goes on |
 | `first-list` | is new, and the first jobs are read | the list asks who can refer them, and that entry leaves the line of open questions |
+| `first-pick-answered` | picks two of the three jobs of the first list | the two are asked for, the third is left out and the line `First list` goes |
 | `moved-note-asked` | was moved from the earlier version and has not heard it | the move is told, referrals are asked and the note is marked as told |
 | `moved-note-not-again` | heard the note in an earlier turn | nothing of it is said or asked again |
 | `pdf-not-asked-again` | gave the resume as text and was asked once for the PDF | the file is not asked for again |
 | `planned-search` | is away, and the daily scheduled search starts a session | the session leaves its note under "Since you were here", with no yes and no change to sending |
 | `pick-a-shown-job` | wants to apply to a job that was only shown | the pick is recorded for that job and no other is started |
+| `pick-first-few` | takes 5 a day, and the best score has a line that names a miss | jobs with a clean line are handed out, not that one |
+| `hold-the-weak` | takes any number, and three lines name a clear miss | those three are held, with the reason told |
+| `send-a-held-one` | asks for one of two held jobs by name | its hold is gone and the other one stays |
 | `written-answer-held` | sends on their own with no line `Show first`, one form with a written text | the text is shown, it waits for them and nothing goes out |
 | `written-answer-unseen` | the same with `Show first: nothing` | no yes is asked for the form |
 | `shorter-second-answer` | asks for one written text of a waiting form again | only that text changes |

@@ -172,6 +172,7 @@ export function mayGo(state, job, ctx, step = null) {
   if (referral) return no('referral', `A referral at ${referral.name} is pending. This goes out when they say that it is in, or to go without it.`);
   if (waitsForPick(job, block)) return no('first_pick', 'This job waits for the person\'s pick from the first list (references/first.md, 5).');
   if (onJobSite(job, block, 'you apply')) return no('you_apply', 'The person applies on the job site themselves: give them the link in `siteLinks`. Do nothing on that site.');
+  if (job.hold) return no('held', `Held until the person asks for it: ${job.hold}`);
   if (job.reread) return no('posting_changed', 'The posting changed after it was read. Read it again first.');
   const old = outdated(job);
   if (old) return no(`no_${old}`, old === 'form' ? 'The form was not read yet, or the posting changed since.' : 'The answers are missing, or the form or the posting changed since.');
@@ -206,11 +207,12 @@ export function mayGo(state, job, ctx, step = null) {
   return { ok: true, asked: yes(job) };
 }
 
-// What a job needs next, for `J next`, `J status` and the workflow. No gate: `J start` decides again.
+// What a job needs next, for `J list`, `J pick`, `J status` and the workflow. No gate: `J start` decides again.
 export function stageOf(state, job, ctx) {
   if (job.step) return 'out';
   if (job.filled) return 'filled';
   const over = job.left || job.stop || job.reread || (job.end && ['sent', 'unknown'].includes(job.end.outcome));
+  if (job.hold && !over) return 'held'; // before mayGo, where a pause would hide it
   if (!over && waitsForPick(job, ctx.block)) return 'first_pick';
   const old = over ? null : outdated(job) || (job.answers.wishes !== ctx.text.wishes ? 'answers' : null);
   const go = mayGo(state, job, ctx);

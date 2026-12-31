@@ -50,6 +50,15 @@ export function runJ(own, args, env = own) {
   } finally { process.exitCode = exitCode; }
 }
 
+// The key of a line of J list: the last part.
+export const keyOf = (line) => line.slice(line.lastIndexOf(' | ') + 3);
+// One hand-out as a session makes it: what J list shows, picked in that order. `asked`: the jobs that the person named.
+export function handOut(must, file, asked) {
+  if (asked.length) must('pick', file({ asked }));
+  const list = must('list');
+  return { ...list, ...must('pick', file({ go: list.jobs.filter(canGo).map(keyOf) })), waiting: list.waiting };
+}
+export const canGo = (line) => / \| can go(,[^|]*)? \| [^|]*$/.test(line);
 export const PERSON = { name: 'Robin Vale', email: 'robin.vale@example.org' };
 export const RESUME = `${PERSON.name}\n${PERSON.email}\nBackend engineer. Built billing services in Go.\nBased in Toronto.\n`;
 export const FREE = 'I like small teams. I want to work on developer tools.';
@@ -107,7 +116,7 @@ export function home({ document = doc(), resume = true } = {}) {
     ready(key, { fields, answers, flags = [], ...job } = {}) {
       h.add(key, job);
       // a job to skip, only to show or with no action gets a form only when the person picks it
-      if (['show', 'skip'].includes(job.action) || ('action' in job && job.action === undefined)) must('next', key);
+      if (['show', 'skip'].includes(job.action) || ('action' in job && job.action === undefined)) must('pick', file({ asked: [key] }));
       h.form(key, fields);
       const r = h.answers(key, answers, ...flags);
       assert.equal(r.ok, true, `answers ${key} => ${JSON.stringify(r)}`);
@@ -143,6 +152,7 @@ export function home({ document = doc(), resume = true } = {}) {
       return step;
     },
     sends: () => must('sent').sends,
+    next: (...asked) => handOut(must, file, asked),
     // ---- moving times into the past (there is no clock option) ----
     age: (key, ms) => within(own, () => {
       const back = (v) => (typeof v === 'number' ? v - ms : new Date(Date.parse(v) - ms).toISOString());

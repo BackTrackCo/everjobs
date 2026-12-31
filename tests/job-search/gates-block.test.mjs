@@ -33,7 +33,7 @@ test('G49 block: unreadable, reads and writing go on', () => {
   const h = home(); h.ready('a');
   h.write(doc({ most: 'a lot' }));
   h.add('b');                       // search (J add stands in)
-  h.must('next');
+  h.next();
   h.must('show', 'a', 'b');
   h.form('b');
   const r = h.answers('b');
@@ -84,23 +84,23 @@ test('G51 with no document, and with the template as it stands, it is show first
   const { send, most, paid } = h.must('status').block;
   assert.deepEqual([send, most, paid], ['show you first', five, 'free only']);
   h.write(fs.readFileSync(h.must('status').template, 'utf8'));
-  assert.deepEqual([h.must('status').block.most, h.must('status').block.send, h.must('next').room], [five, 'show you first', 20]);
+  assert.deepEqual([h.must('status').block.most, h.must('status').block.send, h.next().room], [five, 'show you first', 20]);
   // the next day, with jobs of the day before, the number is the one after "then"
   h.add('a');
   h.change((s) => { s.jobs.a.addedAt = s.jobs.a.firstSeen = new Date(Date.now() - 86400e3).toISOString(); });
-  assert.equal(h.must('next').room, 5);
+  assert.equal(h.next().room, 5);
   h.write(doc({ most: 'no number' }));
-  assert.equal(h.must('next').room, undefined);
+  assert.equal(h.next().room, undefined);
 });
 
 const LIST = 'First list: you pick';
 test('the first list waits for the pick: no job of it is handed out, prepared or started before, and a picked one is', () => {
   const h = home(); h.ready('a'); h.add('b');
   h.write(doc({ send: 'show you first', extra: LIST }));
-  assert.deepEqual([h.must('next').jobs, h.must('next').waiting], [[], { first_pick: 2 }]);
+  assert.deepEqual([h.next().jobs, h.next().waiting], [[], { first_pick: 2 }]);
   assert.equal(h.j('form', 'b', h.file(seen(FIELDS)), '--url', h.url.b).why, 'first_pick');
   assert.equal(h.start('a').why, 'first_pick');
-  assert.deepEqual(h.must('next', 'b').jobs.map((x) => x.key), ['b']);
+  assert.deepEqual(h.next('b').jobs.map((x) => x.key), ['b']);
   h.form('b');
   assert.equal(h.answers('b').next, 'yes');
   assert.equal(h.start('a').why, 'first_pick', 'the pick of one job is no pick of the other');
@@ -110,9 +110,9 @@ test('no pick is asked once the line First list is gone, and while it stands it 
   const h = home(); h.ready('a'); h.add('b');
   for (const lines of [{ send: 'show you first' }, {}, { send: 'you press submit' }]) {
     h.write(doc(lines));
-    assert.ok(h.must('next').jobs.some((x) => x.key === 'b'), JSON.stringify(lines));
+    assert.ok(h.next().jobs.some((x) => x.key === 'b'), JSON.stringify(lines));
   }
-  for (const send of ['on my own', 'you press submit']) { h.write(doc({ send, extra: LIST })); assert.deepEqual(h.must('next').jobs, [], send); }
+  for (const send of ['on my own', 'you press submit']) { h.write(doc({ send, extra: LIST })); assert.deepEqual(h.next().jobs, [], send); }
   h.write(doc({}));
   h.begin('a');
 });
@@ -122,10 +122,10 @@ test('the first list still waits when its line cannot be read, and with no docum
   for (const extra of ['First list: maybe later', 'First list : you pick', '- First list: you pick', '**First list:** you pick', 'First list - you pick']) {
     h.write(doc({ send: 'show you first', extra }));
     assert.equal(h.must('status').block.line, extra);
-    assert.deepEqual(h.must('next').jobs, [], extra);
+    assert.deepEqual(h.next().jobs, [], extra);
   }
   h.removeDocument();
-  assert.deepEqual(h.must('next').jobs, []);
+  assert.deepEqual(h.next().jobs, []);
 });
 
 test('a document with the earlier first line, which named payments too, is still read', () => {

@@ -247,7 +247,7 @@ test('a name with no letter or digit is dropped, and a bare legal form is told t
   assert.equal(h.check({ send: 'show you first', text: 'Never AG.' }).ok, true);
 });
 
-test('the note comes with --done, J told ends it, and a second --done changes nothing', () => {
+test('the note comes with --done, J older --told ends it, and a second --done changes nothing', () => {
   const h = old({ st: state({ jobs: jobs(job(1, { status: 'submitted' })), leads: [{}] }), profile: { ...PROFILE, applyMode: 'attended', resumePath: '/nowhere/resume.pdf' } });
   h.move();
   assert.equal(h.must('status').notes, undefined);
@@ -256,14 +256,14 @@ test('the note comes with --done, J told ends it, and a second --done changes no
   assert.equal(more.length, 0);
   assert.deepEqual([note.counts.jobs, note.counts.sent, note.notMoved.resume, note.why], [1, 1, 'missing', []]);
   assert.equal(h.must('older', '--done').older, 'done');
-  const told = h.must('told', note.id); // closes the note, so it hands out all of it
+  const told = h.must('older', '--told', note.id); // closes the note, so it hands out all of it
   assert.deepEqual(told.note, note);
   assert.match(told.say, /asks them/);
   assert.equal(h.must('status').notes, undefined);
 });
 
 test('the note asks who can refer them, unless the document or their earlier answer has it', () => {
-  const note = (profile, lines = {}) => { const h = old({ profile: { ...PROFILE, ...profile } }); h.move(); const r = h.check(lines); assert.equal(r.ok, true, JSON.stringify(r)); return h.must('told', r.note.id); };
+  const note = (profile, lines = {}) => { const h = old({ profile: { ...PROFILE, ...profile } }); h.move(); const r = h.check(lines); assert.equal(r.ok, true, JSON.stringify(r)); return h.must('older', '--told', r.note.id); };
   assert.match(note({}).note.ask, /refer/);
   for (const r of [note({ referralList: { answeredAt: AT, words: 'nobody' } }), note({}, { ask: 'Globex (Sam can refer me)' })]) assert.deepEqual([r.note.ask, /asks them/.test(r.say)], [undefined, false]);
 });
@@ -283,7 +283,7 @@ test('while the gate stands, nothing is sent, with a yes in hand', () => {
   assert.deepEqual([r.ok, r.why], [false, 'older_setup']);
   assert.match(r.say, /J older/);
   assert.equal(h.j('ok', ref, '--words', 'send it').jobs[0].why, 'older_setup');
-  assert.match(h.must('next').send, /J older/);
+  assert.match(h.must('list').send, /J older/);
   assert.equal(fs.existsSync(path.join(h.mine, 'sent')), false);
   assert.equal(h.j('older', '--done').why, 'wider'); // the document that the person already had gets the same check
   assert.equal(h.check({}).ok, true);
@@ -380,7 +380,7 @@ test('a session of this version that guesses an old name, or asks help on one, g
   h.move();
   const all = () => JSON.stringify([h.old(), h.state()]);
   const was = all();
-  for (const [args, use] of [[['answer', '--help'], 'answers'], [['help', 'answer'], 'answers'], [['answer'], 'answers'], [['answer', 'a', '-', '--wishes', 'w'], 'answers'], [['approve', '--help'], 'ok'], [['approve', 'a#0', '--words', 'send it'], 'ok'], [['submitted', 's', '--words', 'sent'], 'result'], [['search'], 'searches'], [['report'], 'sent'], [['batch', '--help'], null]]) {
+  for (const [args, use] of [[['answer', '--help'], 'answers'], [['help', 'answer'], 'answers'], [['answer'], 'answers'], [['answer', 'a', '-', '--wishes', 'w'], 'answers'], [['approve', '--help'], 'ok'], [['approve', 'a#0', '--words', 'send it'], 'ok'], [['submitted', 's', '--words', 'sent'], 'result'], [['search'], 'searches'], [['report'], 'sent'], [['next'], 'pick'], [['help', 'next'], 'pick'], [['told', 'x'], 'older --told'], [['batch', '--help'], null]]) {
     const said = JSON.parse(h.run([J, ...args]).stdout);
     assert.notEqual(said.why, 'updated', args.join(' '));
     if (use) assert.ok(said.say.includes(`\`J ${use}\``), `${args.join(' ')}: ${said.say}`);
@@ -392,8 +392,8 @@ test('nothing goes out while the earlier version has applications in work', () =
   const h = going(old());
   inWork(h);
   assert.equal(h.start('a').why, 'older_batch');
-  assert.ok(h.must('next').waits);
-  assert.deepEqual(h.must('next').jobs, []);
+  assert.ok(h.must('list').waits);
+  assert.deepEqual(h.must('list').jobs.filter((l) => / \| can go \| /.test(l)), []);
   assert.ok(h.must('status').waits);
   inWork(h, new Date(Date.now() - 119 * 60000).toISOString());
   assert.equal(h.start('a').why, 'older_batch');
@@ -634,7 +634,7 @@ test('saved hiring posts come over, with their drafts, and can be emailed', () =
   const jobs = h.must('read', '--file', call.file).jobs;
   h.must('score', h.file(jobs.map((j) => ({ op: 'rank', key: j.key, rev: j.rev, action: 'skip', fit: 20, line: 'x' }))));
   assert.deepEqual(['hn:1', 'hn:2'].map((k) => h.state().jobs[k].action), ['show', 'show']);
-  h.must('next', 'hn:1'); // their pick, as for every job that is only shown
+  h.next('hn:1'); // their pick, as for every job that is only shown
   assert.equal(h.must('form', 'hn:1', '--email', 'jobs1@hire1.example').ok, true);
 });
 
@@ -703,7 +703,7 @@ test('their choice for job site listings comes over, and sending on their own go
     h.ready('a', { siteLinks: links });
     assert.equal(h.start('a').why, why, String(line));
     if (why === 'needs_yes') assert.ok(h.start('a').reasons.some((r) => /job site/.test(r)));
-    const listed = h.must('list').jobs.find((j) => j.key === 'a');
+    const listed = h.must('list', 'a').jobs[0];
     assert.deepEqual(listed.siteLinks, line ? links : undefined);
   }
 });
@@ -716,7 +716,7 @@ test('a pending referral holds a near name, and no yes lifts it', () => {
   assert.equal(h.start('a').why, 'referral');
   assert.equal(h.start('b').why, 'needs_yes');
   h.must('show', 'a');
-  assert.equal(h.must('next').jobs.some((j) => j.key === 'a'), false);
+  assert.equal(h.next().jobs.some((j) => j.key === 'a'), false);
   h.write(doc({ send: 'on my own' }));
   assert.equal(h.start('a').why, undefined);
   h.write(doc({ send: 'you press submit', ask: 'Meta (referral: Sam, pending)' }));

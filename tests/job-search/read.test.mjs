@@ -96,16 +96,16 @@ test('one bad op lands nothing', () => {
 test('a warning with hold stays with the job', () => {
   const h = readJobs(['a']);
   h.score([rank('a', 80), { op: 'warn', key: 'a', warning: 'recruiter post', hold: true }]);
-  assert.deepEqual([h.job('a').warnings, h.job('a').readHolds, h.must('list').jobs[0].warnings], [undefined, ['recruiter post'], ['recruiter post']]);
+  assert.deepEqual([h.job('a').warnings, h.job('a').readHolds, h.must('list', 'a').jobs[0].warnings], [undefined, ['recruiter post'], ['recruiter post']]);
 });
-test('after a changed wish the job is read again, is held in J next, and counts as older', () => {
+test('after a changed wish the job is read again, is left out of J list, and counts as older', () => {
   const h = readJobs(['a']);
   h.score([rank('a', 80)]);
   assert.equal(h.read().jobs, 0);
   h.write(fitting('Only remote work.'));
   h.person();
   assert.equal(h.must('status').found.olderWishes, 1);
-  assert.deepEqual(h.must('next').waiting, { 'its score is for older words': 1 });
+  assert.deepEqual(h.next().waiting, { 'its score is for older words': 1 });
   assert.equal(h.read().jobs, 1);
 });
 test('a skip for a job with a form stays possible', () => {
@@ -132,13 +132,15 @@ test('posts and jobs with no page to apply on get files of their own', () => {
   assert.equal(file('pages').paid, 'at most 1 USD a week on searches');
   assert.deepEqual([h.must('status').found.posts, h.must('status').found.noPage], [1, 1]);
 });
-test('J list gives the best first, with counts and what is not shown', () => {
+test('J list gives the best first, a line each with the key last, and other jobs by mark or days', () => {
   const h = setup();
   h.add('a', { fit: 55, mark: 'possible' }); h.add('b', { fit: 90, found: 'LinkedIn' }); h.add('c', fresh);
   h.add('d', { fit: 10, mark: 'no', firstSeen: '2020-01-01T00:00:00.000Z' });
-  const r = h.must('list', '--count', '2');
-  assert.deepEqual(r.jobs.map((j) => j.company), ['Company b', 'Company a']);
-  assert.deepEqual([r.jobs[0].found, r.counts], ['LinkedIn', { fit: 1, possible: 1, no: 1, unread: 1, shown: 2, more: 2 }]);
+  const r = h.must('list');
+  assert.deepEqual([r.jobs.map((l) => l.split(' | ').slice(0, 2).join(' ')), r.more], [['90 Company b', '55 Company a', '10 Company d', '- Company c'], 0]);
+  assert.match(r.jobs[0], / \| b$/);
+  assert.equal(h.must('list', 'b').jobs[0].found, 'LinkedIn');
   assert.equal(h.must('list', '--mark', 'no').jobs.length, 1);
   assert.equal(h.must('list', '--days', '7').jobs.length, 3);
+  assert.equal(h.j('list', '--mark', 'all').why, 'usage');
 });

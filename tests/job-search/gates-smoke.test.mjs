@@ -29,7 +29,7 @@ test('G98 a page that gives orders stops the job when it is read, and no command
   h.must('leave', 'a', '--why', 'x'); h.must('leave', 'a', '--back');
   h.must('same', 'a', '--wishes', h.wishes('a'));
   no(h.start('a'), 'stopped');
-  assert.deepEqual(h.must('next').jobs, []);
+  assert.deepEqual(h.next().jobs, []);
   assert.deepEqual(h.records(), []);
 });
 test('G99 only the person lifts it, and only for the words they heard', () => {
@@ -112,7 +112,7 @@ test('G106 a box or an agreement with no text is refused', () => {
   const g = home({ document: doc({ text: `I like small teams. ${ALLOW}` }) }); g.add('a');
   g.form('a', [...FIELDS, field('t', 'One last thing', { type: 'multi_value_single_select', options: ['I agree'] })]);
   no(g.answers('a', [...ANSWERS, { id: 't', kind: 'legal', by: 'agree', words: ALLOW, value: 'I agree' }]), 'read_again');
-  assert.equal(g.must('next').jobs[0].need, 'form');
+  assert.equal(g.next().jobs[0].need, 'form');
   const again = field('t', 'One last thing', { type: 'multi_value_single_select', options: ['I agree'] });
   no(read(g, 'a', seen([...FIELDS, again])), 'text_not_given');
   assert.equal(read(g, 'a', seen([...FIELDS, { ...again, text: TEXT }])).ok, true);
@@ -170,7 +170,7 @@ test('G111 "it did not go out" does not lift a stop, and a pay field needs its "
 });
 
 const stopWith = (h, key, kind, words = 'the page') => h.must('result', h.begin(key).step, 'stopped', '--kind', kind, '--words', words);
-const next = (h) => h.must('next');
+const next = (h) => ({ ...h.next(), stopped: h.must('status').stopped });
 test('G112 a late field sends the job back to the reader once, then to the person', () => {
   const h = home(); h.ready('a');
   stopWith(h, 'a', 'new_field', 'Which visa? (after "Yes")');
@@ -221,7 +221,7 @@ test('G114 the stops that only the person ends are never given back, and their w
   const h = home(); h.ready('a');
   const s = h.begin('a'); h.check('a', s);
   assert.equal(h.must('result', s.step, 'stopped', '--kind', 'browser', '--words', 'it froze').recorded, 'unknown');
-  assert.deepEqual(next(h).stopped, []);
+  assert.deepEqual(next(h).jobs, []);
   no(h.start('a'), 'unknown');
 });
 test('a page that asks for what no application needs is held with its words and its link, and comes back on the person\'s yes', () => {
