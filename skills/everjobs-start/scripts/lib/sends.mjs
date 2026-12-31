@@ -193,18 +193,15 @@ export function markFillReady(state, key, now = Date.now()) {
 // Applied already: submitted, or the skill's own entry in the ledger.
 export const alreadyApplied = (state, j) => j.status === 'submitted' || (state.applications || []).some((a) => a.source !== 'import' && a.key === j.key);
 
-// "I submitted it": the job becomes applied. Said again for a job already applied, it changes nothing and returns 'already'. A job past
-// its last submit check may be going out in Chrome now: nothing is recorded ('sending'), so Chrome's result can still be. When no result
-// ever came (`unknownSend`), the person's word is the result.
-export function markSubmitted(state, key, now = Date.now()) {
+// "I submitted it", on the open form, on a job site or through a referral link (`via`): the job becomes applied on their word, whatever its
+// status was. Said again, it changes nothing and returns 'already'. A form that the skill filled takes their word as its result.
+export function markSubmitted(state, key, via = {}, now = Date.now()) {
   const j = state.jobs[key];
   if (j && alreadyApplied(state, j)) return 'already';
-  if (j && sendingNow(j)) return 'sending';
   if (!j) throw new Error(`there is no job with the key ${key}`);
   const at = new Date(now).toISOString();
-  // Applied is recorded on their word, whatever the job's status was: a filled form they completed in its tab can still have an answer open here.
-  const filled = Boolean(j.fillReady || j.unknownSend);
-  Object.assign(j, { inFlight: null, parked: null, fillReady: null, submitNow: null, status: 'submitted', statusAt: at, applied: { source: 'person', via: filled ? 'filled form' : 'open', at } });
+  const filled = Boolean(j.fillReady || j.mayAt);
+  Object.assign(j, { inFlight: null, parked: null, fillReady: null, submitNow: null, status: 'submitted', statusAt: at, applied: { source: 'person', via: filled ? 'filled form' : 'open', ...via, at } });
   state.applications.push({ key: j.key, companyKey: companyTitleKey(j), at, source: 'person' });
   if (filled) markSent(state, j, { by: 'person', now });
   bump(j);

@@ -6,13 +6,13 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { graph } from './lib/graph.mjs';
 import { SKILL_DIR, ensureDir, writingRulesPath, writingSamplesPath, writingStylePath } from './lib/paths.mjs';
-import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, companyTitleKey, holdsOf, loadState, pickPending, readRev, recordWriting, updateState, view, reopen } from './lib/store.mjs';
+import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, holdsOf, loadState, pickPending, readRev, recordWriting, updateState, view, reopen } from './lib/store.mjs';
 
 import { addRule, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule } from './lib/overlay.mjs';
 import { READ_POST_MAX, chunkCalls } from './lib/postinfo.mjs';
 import { reviewPerson, roleOf, verdictStale, wantsForm, wantsVersion } from './lib/wants.mjs';
 import { guardHits, guardNear, guardOf, nearHold } from './lib/guards.mjs';
-import { NOTE_WORD_CAP, WANTS_WORDS, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
+import { WANTS_WORDS, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
 import { markShown, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, showPick, gettingReady, checkSet, closeJob, takeOutUnlisted, untoldClosed } from './lib/work.mjs';
 import { applyForms, checkJobSheet, liftSheetHolds, otherHolds, prepareInCode, rereadForms, syncReferralState } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
@@ -31,7 +31,7 @@ import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/
 import { partsProblems } from './lib/parts.mjs';
 import { WANTED_PAY, buildSheet, checkSheet, completeFromLive, isFile, kindOf, parseGreenhouseQuestions, placeText, formStale, restsOn, several, unknownIsRequired } from './lib/sheet.mjs';
 import { byId, fieldOf, fieldsOf, forget, reworded, withIds } from './lib/fields.mjs';
-import { alreadyApplied, authorize, checkFilled, fileStamp, fillAgain, jobOfStep, lastStep, leaveFilled, markFillReady, markNotSent, markSent, markSubmitted, markUnknown, newStep, openStep, pauseSends, readRecord, sendingNow, sentList, sendsToSettle, settleSends } from './lib/sends.mjs';
+import { authorize, checkFilled, fileStamp, fillAgain, jobOfStep, lastStep, leaveFilled, markFillReady, markNotSent, markSent, markSubmitted, markUnknown, newStep, openStep, pauseSends, readRecord, sendingNow, sentList, sendsToSettle, settleSends } from './lib/sends.mjs';
 import { FORMATS, readSamples, samplePreview } from './lib/samples.mjs';
 import { DEFAULT_RULES, activeDefaults, removeDefault, buildContactMessageRequest, buildIntroRequest, buildLeadIntroRequest, buildReferralRequest, companyContextFor, parseIntroResult, promptExtraTokens, readWritingRules } from './lib/writing.mjs';
 import { pruneResults } from './lib/router.mjs';
@@ -406,8 +406,8 @@ function refreshSheets(state, profile, keys = null, { always = false } = {}) {
     // A yes covers the sheet the person saw: a changed sheet asks again, never parks with an old yes. A tab filled from the old sheet
     // holds the old values, so the job is filled again before any submit.
     if (state.approvals[job.key] && state.approvals[job.key].sheetHash !== job.sheet.hash) delete state.approvals[job.key];
-    // A yes to submit the filled tab (`submitNow`) that still waits for Chrome was for the old sheet too: the next handout fills the form again, never the old tab.
-    if (job.sheet.hash !== before) { job.fillReady = null; job.submitNow = null; }
+    // A yes to submit the filled tab (`submitNow`) that still waits for Chrome was for the old sheet too, and so was a handout that is being filled: the next handout fills the form again, never the old tab.
+    if (job.sheet.hash !== before) { job.fillReady = null; job.submitNow = null; job.inFlight = null; }
   }
 }
 // A switch into or out of the fill_only mode changes who says yes to a form's attestation (that mode has no approval for each job), and a
@@ -574,7 +574,7 @@ const USAGE = {
   routed: 'routed skip <reason>',
   leads: 'leads save --result file | mark <url> done|not_interested',
   hn: 'hn --words <word...>: one or more search words, for example --words go "machine learning" platform',
-  site: 'site show <key> | applied <key> yes|not_yet|skip',
+  site: 'site show <key> | applied <key> yes|not_yet',
   'may-submit': `may-submit <step> <sheet hash> ${READ_BACK}`,
   sending: 'sending pause ["<their words>"] | resume',
   uploads: 'uploads stage <key> | unstage <key>',
@@ -869,7 +869,7 @@ const commands = {
   },
   // The person's note: what they want and what they refuse, read by the check with each job. Rewritten whole, with the old version kept.
   prefs([sub], flags) {
-    if (sub === 'show') { const p = loadPrefs(); return out({ note: p.note, updatedAt: p.updatedAt, words: p.note ? p.note.trim().split(/\s+/).length : 0, cap: NOTE_WORD_CAP, versions: p.history.length + (p.note ? 1 : 0) }); }
+    if (sub === 'show') { const p = loadPrefs(); return out({ note: p.note, updatedAt: p.updatedAt, words: p.note ? p.note.trim().split(/\s+/).length : 0, versions: p.history.length + (p.note ? 1 : 0) }); }
     if (sub === 'history') return out({ versions: noteHistory() });
     if (sub === 'set') {
       if (!flags.file || flags.file === true) return out({ error: 'prefs set --file <file>: the whole note, as plain text (use - for stdin)' }, 2);
@@ -1820,24 +1820,13 @@ const commands = {
       return out(res);
     }
     if (sub === 'applied') {
-      if (!['yes', 'not_yet', 'skip'].includes(answer)) return out({ error: 'site applied <key> yes|not_yet|skip' }, 2);
+      if (!['yes', 'not_yet'].includes(answer)) return out({ error: USAGE.site }, 2);
       return out(updateState((s) => {
         const job = s.jobs[key];
-        if (!job || !job.siteShownAt) throw new Error('its job-site page was not shown yet');
-        const site = ((job.siteLinks || [])[0] || {}).site || 'a job site';
-        // A second "yes" (an old tab, or the chat after the board) is the same answer: no second entry, and a later status stays.
-        if (answer === 'yes' && alreadyApplied(s, job)) return { key, recorded: answer, already: true };
-        if (answer === 'yes') {
-          const at = new Date().toISOString();
-          job.status = 'submitted';
-          job.statusAt = at;
-          job.applied = { source: 'person', via: 'site', site, at };
-          s.applications.push({ key: job.key, companyKey: companyTitleKey(job), at, source: 'person' });
-          bump(job);
-        } else if (answer === 'skip') {
-          applyOp(s, { op: 'transition', key, to: 'skipped', reason: `the person skipped it after its ${site} page` });
-        } else job.siteAskedV = itemVersion(job);
-        return { key, recorded: answer };
+        if (!job) throw new Error(`unknown job: ${key}`);
+        const again = answer === 'yes' && markSubmitted(s, key, { via: 'site', site: ((job.siteLinks || [])[0] || {}).site || 'a job site' }) === 'already';
+        if (answer === 'not_yet') job.siteAskedV = itemVersion(job);
+        return { key, recorded: answer, ...(again ? { already: true } : {}) };
       }));
     }
     return out({ error: USAGE.site }, 2);
@@ -1996,24 +1985,7 @@ const commands = {
   // The person says they submitted it.
   submitted([key], flags) {
     releaseStage(key);
-    if (flags && flags['referral-link'] === true) {
-      // The person applied through a link their referrer sent: recorded on their word, whatever the job's status was.
-      return out(updateState((s) => {
-        const j = s.jobs[key];
-        if (!j) throw new Error(`unknown job: ${key}`);
-        const at = new Date().toISOString();
-        j.status = 'submitted';
-        j.statusAt = at;
-        j.inFlight = null;
-        j.applied = { source: 'person', via: 'referral_link', at };
-        s.applications.push({ key: j.key, companyKey: companyTitleKey(j), at, source: 'person' });
-        markSent(s, j, { by: 'person' });
-        bump(j);
-        return { submitted: key, via: 'referral link' };
-      }));
-    }
-    const r = updateState((s) => markSubmitted(s, key));
-    if (r === 'sending') return out({ error: 'This application is being sent right now. Look again after the result is in.', why: 'sending' }, 4);
+    const r = updateState((s) => markSubmitted(s, key, flags && flags['referral-link'] === true ? { via: 'referral_link' } : {}));
     return out(r === 'already' ? { submitted: key, already: true } : { submitted: key });
   },
 

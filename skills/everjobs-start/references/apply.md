@@ -27,7 +27,7 @@ Gates 1 to 8 of SKILL.md hold here. Apply only on the page that `J apply next` h
 3. `J apply next --all [--unattended]` hands out one job per company board. Start one browser helper for each, all in one message, each in its own tab. Run it again as boards free up, and once more after the last one ends: it then names what went out (`wentOut`). Other work goes on meanwhile.
 4. `J batch close` ends an attended batch. Code closes an unattended one at the end of its round, and any batch when Chrome is gone.
 
-A sheet that lacks an answer (`needs_facts`) or a choice between two fields nobody can tell apart (`same_label`) holds that job. In an open batch, let the other jobs finish, close it, then save the answer.
+A sheet that lacks an answer (`needs_facts`) or a choice between two fields nobody can tell apart (`same_label`) holds that job. In an unattended batch, let the other jobs finish, then save the answer.
 
 ## The browser helper
 

@@ -11,7 +11,7 @@ const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
 
 const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, resumePath: path.join(home, 'resume.pdf'), facts: { first_name: 'Ada' }, applyMode: 'auto_no_new', places: ['Berlin'] };
 
-// Every command that changes what a submit may do. With no hook, the CLI is the line that holds.
+// Every command that changes what a submit may do. With no hook, the CLI is the line that holds when nobody is there.
 const LIMIT_COMMANDS = [
   ['rules', 'add', '--effect', 'period_max', '--value', '9', '--words', 'more'],
   ['rules', 'remove', 'r1'],
@@ -27,7 +27,7 @@ const LIMIT_COMMANDS = [
   ['intros', 'save', 'k1', '--result', '/tmp/x'],
 ];
 
-test('each of those commands refuses while a batch is open, changes nothing, and exits 4', () => {
+test('each of those commands refuses while an unattended batch is open, changes nothing, and exits 4', () => {
   runJobs(home, ['profile', 'set', JSON.stringify(profile)]);
   const file = path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json');
   const before = fs.readFileSync(file, 'utf8');
@@ -73,4 +73,16 @@ test('end to end: in an unattended batch, a new-writing job reaches no submit by
   assert.deepEqual(ans.loadAnswers().entries, []);
   // the person, outside the batch, approves the text: now it is an earlier answer
   assert.equal(runJobs(home, ['writing', 'approve', j.key]).code, 0);
+});
+
+test('with the person there, an open batch saves what they say and refuses only a yes', () => {
+  b.openBatch({ mode: 'attended', uploadPath: profile.resumePath });
+  const YES = ['consent record', 'writing approve', 'dryrun confirm', 'batch open'];
+  for (const c of LIMIT_COMMANDS) {
+    const yes = YES.includes(c.slice(0, 2).join(' ')) || c.includes('auto_no_new');
+    assert.equal(/refused while a batch is open/.test(runJobs(home, c).stdout), yes, c.join(' '));
+  }
+  assert.equal(runJobs(home, ['start', 'record', '--mode', 'attended']).code, 0);
+  assert.equal(runJobs(home, ['contacts', 'count', '0']).code, 0);
+  b.closeBatch();
 });
