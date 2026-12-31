@@ -268,11 +268,11 @@ test('a job they only want to see: the report names it once with its reason and 
   say('Just show me jobs in New York.');
   assert.equal(answer(key, show(key), { action: 'show', line: 'New York: you only want to see it' }).code, 0);
   const first = J('report').stdout;
-  assert.match(first, /For you to look at \(1\)\n- .*New York: you only want to see it \| https/);
+  assert.match(first, /For you to look at \(1\)\n- \[.*\]\(https.*\n   - New York: you only want to see it\n/);
   assert.doesNotMatch(first, /Need your yes|waiting for your yes|Planned to apply to \([1-9]/);
   assert.deepEqual(J('ask', 'approve').json.pages || [], []);
   assert.match(J('report').stdout, /1 more from earlier is still in your list/, 'named once');
-  assert.match(J('report', '--all').stdout, /For you to look at \(1\)\n- .*New York/, 'the full report names it again');
+  assert.match(J('report', '--all').stdout, /For you to look at \(1\)\n- .*\n   - New York/, 'the full report names it again');
   assert.equal(J('keep', key).code, 0);
   assert.equal(goes(), false);
   const kept = J('report').stdout;
@@ -381,7 +381,7 @@ test('a person who only wants to find jobs gets the list with links, and a picke
   assert.equal(answer(j.key, show(j.key), { action: 'show', line: 'Go and Postgres, Toronto' }).code, 0);
   assert.deepEqual([items(), asked()], [[], false]);
   const report = J('report').stdout;
-  assert.match(report, /For you to look at \(1\)\n- .*Go and Postgres, Toronto \| https/);
+  assert.match(report, /For you to look at \(1\)\n- \[.*\]\(https.*\n   - Go and Postgres, Toronto\n/);
   assert.doesNotMatch(report, /go after|your yes|security clearance/);
   assert.equal(J('keep', j.key).code, 0);
   assert.deepEqual([items(), asked()], [['open_ready'], false], 'only its page to open, also with an old form that has a question open');
@@ -399,10 +399,10 @@ test('the first search of a person who only wants to find jobs ends with the who
   assert.match(J('start', 'record', '--mode', 'open_only').json.next, /There is no pick/);
   say('Backend roles in Toronto.');
   assert.equal(answer(j.key, show(j.key), { action: 'show', line: 'Go, Toronto' }).code, 0);
-  assert.match(J('report').stdout, /For you to look at \(1\)\n- .*Go, Toronto \| https/);
+  assert.match(J('report').stdout, /For you to look at \(1\)\n- \[.*\]\(https.*\n   - Go, Toronto\n/);
   assert.equal(J('submitted', j.key).code, 0);
   assert.equal(job(j.key).status, 'submitted');
-  for (const full of [[], ['--all']]) assert.doesNotMatch(J('report', ...full).stdout, /still in your list|Go, Toronto \| https/);
+  for (const full of [[], ['--all']]) assert.doesNotMatch(J('report', ...full).stdout, /still in your list|- Go, Toronto/);
 });
 
 test('a job their words now refuse is in no pick, and brings no paid contact search and no email; a job that is only shown takes no place of a form', async () => {
@@ -440,6 +440,7 @@ test('a round that the parent ends with no search is over for its period only, a
     const jobs = Array.from({ length: 20 }, (_, i) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${i}`, company: `Co${i}`, status: 'reviewed', fit: 92, mark: 'fit', action: 'show' }));
     store.updateState((s) => {
       s.jobs = Object.fromEntries(jobs.map((j) => [j.key, j]));
+      s.start = { firstAt: '2026-11-01T00:00:00Z' };
       s.routed = { ...s.routed, lastSearchAt: last };
       if (tenjin) s.money = { answer: 'pick', features: ['sources'] };
       else s.held = [{ reason: 'tenjin_missing', detail: 'missing' }];

@@ -5,12 +5,11 @@ import { FROM_THEIR_WORDS } from './modes.mjs';
 // check, or what the skill does for them, add a note with the next id.
 export const NOTES = [
   { id: 1, lines: [
-    'I now answer visa and work-permit questions for each job using your note and the job’s location. Answers about the right to work or a visa now hold for one job only; I removed any saved ones that were reused across jobs.',
+    'I now answer visa and work-permit questions for each job using your note and the job’s location.',
     'Minimum pay is no longer a setting. Tell me your minimum pay and I’ll add it to your note, which I read when I review each job.',
     'When I send applications on my own, I agree to privacy notices and terms, arbitration too, only if you said I can.',
   ] },
   { id: 2, lines: [
-    'I now apply in sets of 10, best first, so the first goes in early. The sets only pace the work; the total stays the same.',
     'I now write intros and emails only to people hiring for your kind of role.',
   ] },
   { id: 3, lines: [
@@ -48,7 +47,6 @@ export const NOTES = [
   { id: 11, lines: [
     'With no saved job count, I look for up to 20 jobs in the first round and 5 each round after that. If you saw 24 and 8 before, that default is 20 and 5 again. These numbers also limit how many applications I can send automatically. A number you saved, or your choice of no limit, stays in place.',
     'Hiring managers start at your 5 best jobs each week. If you saw 8 before, that default is 5 again. A weekly number that is already saved stays, also an 8 I saved for you as the default. Tell me the number you want to change it.',
-    'I still apply in sets of 8, best first.',
   ] },
   { id: 12, lines: [
     'Your own words now decide what I do with each job: apply on my own, get it ready for your review, only show it to you, or skip it. Say it as you would to a person, such as "apply in Toronto, prepare San Francisco for my review, just show me New York". Before I apply on my own to a job I saved earlier, I read it again with your words.',
@@ -58,6 +56,10 @@ export const NOTES = [
   ] },
   { id: 13, lines: [
     'Once a day I now check that the boards of your saved jobs still list them, and I take a job out if it closed. If you picked it or I asked you about it, I tell you why, and you can ask me to try it anyway.',
+  ] },
+  { id: 14, lines: [
+    'With paid job sources on, a round now also searches LinkedIn, for about 2¢ more. When the free search for an employer\'s page finds none, I may ask the posting for its apply link, about 0.3¢ a job.',
+    'The free search now downloads much more, often 200 to 400 MB on a new day and over 1 GB the first time with wide search words, so mind a phone hotspot.',
   ] },
 ];
 export const LATEST_NOTE = NOTES[NOTES.length - 1].id;

@@ -61,7 +61,7 @@ const wakesByPeriod = async (reason, periodDays, finish = () => {}) => {
 const freeSearch = () => {
   reset();
   J('profile', 'set', JSON.stringify({ search: { role: 'engineer' }, places: ['Berlin'] }));
-  store.updateState((s) => { s.tenjin = { status: 'missing' }; });
+  store.updateState((s) => { s.tenjin = { status: 'missing' }; s.start = { firstAt: '2026-11-01T00:00:00Z' }; });
 };
 
 test('a free daily search that never finishes wakes again in each later period', async () => {

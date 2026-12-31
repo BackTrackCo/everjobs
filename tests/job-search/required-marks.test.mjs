@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { TEST_SOURCES, formRead, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const J = (...a) => runJobs(home, a);
@@ -16,7 +16,7 @@ const job = (profile = {}) => {
   store.updateState((s) => { Object.assign(s, store.emptyState()); });
   fs.mkdirSync(path.dirname(pf()), { recursive: true });
   fs.writeFileSync(pf(), JSON.stringify({ facts: { first_name: 'Ada', email: 'ada@example.test' }, ...profile }));
-  const j = mkJob({ key: 'https://jobs.ashbyhq.com/acme/1', ats: 'ashby', status: 'prepared', company: 'Acme' });
+  const j = mkJob({ key: 'https://jobs.ashbyhq.com/acme/1', ats: 'ashby', status: 'prepared', company: 'Acme', form: formRead({ ...TEST_SOURCES, [VISA]: 'none' }) });
   store.updateState((s) => { s.jobs[j.key] = j; });
   return j;
 };
@@ -32,20 +32,16 @@ test('a field read with no mark, or null, counts as required, so a blank one is 
   const j = job();
   J('sheet', 'build', j.key, '--questions', file([F('First name', { required: true })]));
   const r = J('sheet', 'check', j.key, '--live', file([F('First name'), F(VISA)]));
-  assert.equal(r.json.held, 'needs_facts', r.stdout);
-  assert.deepEqual(open(j), [VISA]);
+  assert.deepEqual([r.json.readAgain, saved(j).sheet.unmapped.map((u) => u.label)], [[j.key], [VISA]], 'one that only the live page has goes to the writer first');
 });
 
-test('a saved sheet with every field not required is corrected by the next live read: the job holds and asks', () => {
+test('a saved sheet with every field not required is corrected by the next live read: the writer reads what the page requires', () => {
   const j = job();
   J('sheet', 'build', j.key, '--questions', file([F('First name', { required: false }), F('Email', { required: false }), F(VISA, { required: false })]));
   assert.deepEqual(open(j), []);
   assert.equal(J('sheet', 'check', j.key).json.ok, true, 'the saved sheet alone passes');
   const r = J('sheet', 'check', j.key, '--live', file([F('First name', { required: true }), F('Email', { required: true }), F(VISA, { required: true })]));
-  assert.equal(r.json.held, 'needs_facts', r.stdout);
-  assert.ok(r.json.ask, r.stdout);
-  assert.deepEqual(open(j), [VISA]);
-  assert.deepEqual(saved(j).parked.reasons, ['needs_facts']);
+  assert.deepEqual([r.code, r.json.readAgain, saved(j).needsWriting, saved(j).sheet.unmapped.map((u) => u.label)], [4, [j.key], true, [VISA]], r.stdout);
 });
 
 test('the terms setting never ticks a box whose mark nobody saw: it is asked', () => {
@@ -69,13 +65,6 @@ test('an AI use box with no seen mark and a "never" still holds the job, and no 
   assert.deepEqual(saved(j).sheet.aiUseNever, [AI]);
   assert.equal(saved(j).sheet.fields.length, 0);
   assert.match(J('sheet', 'check', j.key).json.problems.join(' '), /may require/);
-});
-
-test('a never-filled field with no seen mark waits for the person: it is never filled and never passed over', () => {
-  const j = job();
-  J('sheet', 'build', j.key, '--questions', file([F('Date of birth')]));
-  assert.deepEqual(saved(j).sheet.forbidden, ['Date of birth']);
-  assert.equal(saved(j).sheet.fields.length, 0);
 });
 
 test('a field whose question could not be read holds the form and is never put to the person', () => {

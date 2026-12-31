@@ -1,6 +1,6 @@
 import { graph } from './graph.mjs';
 import { recordPaidCall } from './money.mjs';
-import { boardTarget, fetchBoard } from './boards.mjs';
+import { boardTarget, fetchBoard, payText } from './boards.mjs';
 import { employerName } from './employer.mjs';
 import { companyNames, nameMatches } from './company.mjs';
 import { applyOp, bump, normLabel } from './store.mjs';
@@ -95,7 +95,6 @@ export function validateIngest(o) {
       seen.add(x.url);
     }
     if (o.leads !== undefined && !Array.isArray(o.leads)) return 'leads must be a list';
-    if (o.freelanceOffer !== undefined && typeof o.freelanceOffer !== 'boolean') return 'freelanceOffer must be true or false';
   }
   // each fault of the file is named in one answer
   const bad = [];
@@ -151,8 +150,6 @@ export function resultKind(url) {
   return { board, x, reddit, linkedin, post: x || reddit || linkedin, platform: isNeverAutomated(url) };
 }
 
-const salaryText = (s) => (s ? `${s.min !== null && s.min === s.max ? s.min : `${s.min ?? ''}-${s.max ?? ''}`} ${s.currency}/${s.period}` : null);
-
 // Pure with respect to state: reads a snapshot, returns what to persist.
 // `foundBy` names the search that found each job (the job record keeps it), `windowDays` is the search's own look-back.
 export async function planIngest({ obj: given, state, profile, overlay, fetch, now = Date.now(), foundBy = null, windowDays = null, noClock = false }) {
@@ -160,13 +157,15 @@ export async function planIngest({ obj: given, state, profile, overlay, fetch, n
   if (obj && obj.need === 'post_review') obj.need = 'hn_hiring_posts'; // the name of the step is read as the need of its file
   // the query of a file is what code knows: a field that the writer left out is filled (the role, no place, not remote, no date)
   if (obj && typeof obj === 'object' && ['hn_hiring_posts', 'job_postings', 'web_search'].includes(obj.need)) obj.query = { role: ((profile.search || {}).role) || 'jobs', place: '', remote: false, since: null, ...(obj.query && typeof obj.query === 'object' ? obj.query : {}) };
+  // a model may write null for the place of a search that named none: that is the same as a place left out
+  if (obj && obj.query && obj.query.place === null) obj.query = { ...obj.query, place: '' };
   // a model may write null for a remote flag that it does not know: that is false (the check reads the place text)
   if (obj && Array.isArray(obj.postings)) for (const p of obj.postings) if (p && p.remote === null) p.remote = false;
   // a model may write "" for a date that it does not know: that is null
   if (obj && Array.isArray(obj.postings)) for (const p of obj.postings) if (p && p.postedAt === '') p.postedAt = null;
   const reason = validateIngest(obj);
   const need = obj && NEEDS.includes(obj.need) ? obj.need : 'unknown';
-  const plan = { need, foundBy, noClock, held: [], jobs: [], unresolved: 0, careers: null, posts: [], dropped: (obj && obj.droppedRaw) || 0, droppedItems: [], refused: [], closed: 0, cost: obj && obj.cost !== undefined ? String(typeof obj.cost === 'object' ? JSON.stringify(obj.cost) : obj.cost).slice(0, 80) : null, costCents: obj && typeof obj.costCents === 'number' ? obj.costCents : null };
+  const plan = { need, foundBy, noClock, held: [], jobs: [], unresolved: 0, careers: null, posts: [], dropped: (obj && obj.droppedRaw) || 0, droppedItems: [], refused: [], closed: 0, priceAs: (obj && obj.priceAs) || null, cost: obj && obj.cost !== undefined ? String(typeof obj.cost === 'object' ? JSON.stringify(obj.cost) : obj.cost).slice(0, 80) : null, costCents: obj && typeof obj.costCents === 'number' ? obj.costCents : null };
   if (reason) {
     plan.held.push({ reason: 'source_empty', detail: `routed:${need}: ${reason}` });
     return plan;
@@ -213,7 +212,7 @@ export async function planIngest({ obj: given, state, profile, overlay, fetch, n
   // The postings are read at the same time, 10 at a time, as the box sweep reads boards (each posting's board probes stay in order).
   const slots = postings.map(() => []);
   await pool(postings.map((p, i) => [p, i]), 10, async ([p, i]) => {
-    const asJob = { title: p.title, company: p.employer, city: p.city, region: p.region, country: p.country, ...(isStr(p.rawLocation) ? { rawLocation: p.rawLocation } : {}), remote: p.remote, posted: p.postedAt, type: p.employmentType, salary: salaryText(p.salary), desc: p.description };
+    const asJob = { title: p.title, company: p.employer, city: p.city, region: p.region, country: p.country, ...(isStr(p.rawLocation) ? { rawLocation: p.rawLocation } : {}), remote: p.remote, posted: p.postedAt, type: p.employmentType, salary: payText(p.salary), desc: p.description };
     const screen = screenJob(asJob, eff, overlay, now);
     // A routed posting older than the window stays only when its board confirms that it is open.
     // A Hacker News post is dated from its own comment, so its age says nothing about the job: the board decides whether it is open.
@@ -230,7 +229,7 @@ export async function planIngest({ obj: given, state, profile, overlay, fetch, n
     // A project on a freelance marketplace has no employer name and no employer board: no probe, no careers lookup. It is keyed by its
     // own link and stays "apply yourself": the person opens it and answers on the site.
     if (isStr(p.marketplace)) {
-      slots[i].push({ url: p.applyLinks[0].url, ats: null, board: null, title: p.title, company: p.employer, city: p.city, region: p.region, country: p.country, remote: p.remote, posted: p.postedAt, type: p.employmentType, salary: salaryText(p.salary), desc: p.description, applyLinks: p.applyLinks.map((l) => l.url), siteLinks: siteLinksOf(p.applyLinks), place: `${p.city}|${p.region}`, warnings: [...screen.warnings, ...(tooOld && p.postedAt ? [`posted ${String(p.postedAt).slice(0, 10)}`] : [])], via, employerPosting: null, platformLinks: cl.platform, employerWebsite: null, sourceUrl: p.sourceUrl, openConfirmed: false, marketplace: p.marketplace });
+      slots[i].push({ url: p.applyLinks[0].url, ats: null, board: null, title: p.title, company: p.employer, city: p.city, region: p.region, country: p.country, remote: p.remote, posted: p.postedAt, type: p.employmentType, salary: payText(p.salary), desc: p.description, applyLinks: p.applyLinks.map((l) => l.url), siteLinks: siteLinksOf(p.applyLinks), place: `${p.city}|${p.region}`, warnings: [...screen.warnings, ...(tooOld && p.postedAt ? [`posted ${String(p.postedAt).slice(0, 10)}`] : [])], via, employerPosting: null, platformLinks: cl.platform, employerWebsite: null, sourceUrl: p.sourceUrl, openConfirmed: false, marketplace: p.marketplace });
       plan.unresolved++;
       return;
     }
@@ -255,7 +254,7 @@ export async function planIngest({ obj: given, state, profile, overlay, fetch, n
     }
     if (tooOld && ep) screen.warnings.push(`posted ${String(p.postedAt).slice(0, 10)}, still open`);
     if (ep) {
-      slots[i].push({ ...boardJob, siteLinks: siteLinksOf(p.applyLinks), openConfirmed: true, company: boardJob.company && boardJob.company !== ep.token ? boardJob.company : p.employer, salary: boardJob.salary || salaryText(p.salary), posted: boardJob.posted || p.postedAt, warnings: screen.warnings, via, employerPosting: ep, employerWebsite: p.employerWebsite || null, ...(p.employerWebsite ? { employerWebsiteSource: 'posting' } : {}), fromPost: p.sourceUrl });
+      slots[i].push({ ...boardJob, siteLinks: siteLinksOf(p.applyLinks), openConfirmed: true, company: boardJob.company && boardJob.company !== ep.token ? boardJob.company : p.employer, salary: boardJob.salary || payText(p.salary), posted: boardJob.posted || p.postedAt, warnings: screen.warnings, via, employerPosting: ep, employerWebsite: p.employerWebsite || null, ...(p.employerWebsite ? { employerWebsiteSource: 'posting' } : {}), fromPost: p.sourceUrl });
       return;
     }
     // No board link: the job is kept with a warning and goes to the browser at its own link (a link off the deny list), or to the lookup.
@@ -265,7 +264,7 @@ export async function planIngest({ obj: given, state, profile, overlay, fetch, n
     // only when the posting belongs to the outcome of that same post: a posting never gets the text of another post
     const src = (obj.outcomes || []).some((o) => o.url === p.sourceUrl && o.outcome === 'job') ? (state.posts || []).find((x) => x.url === p.sourceUrl) : null;
     const sourceText = src ? String(src.body || src.text || '').replace(/\s+/g, ' ').trim() : '';
-    slots[i].push({ url: key, ats: null, board: null, title: p.title, company: p.employer, city: p.city, region: p.region, country: p.country, ...(isStr(p.rawLocation) ? { rawLocation: p.rawLocation } : {}), remote: p.remote, posted: p.postedAt, type: p.employmentType, salary: salaryText(p.salary), desc: sourceText.length > String(p.description || '').length ? sourceText : p.description, applyLinks: p.applyLinks.map((l) => l.url), siteLinks: siteLinksOf(p.applyLinks), place: `${p.city}|${p.region}`, warnings: [...screen.warnings, unconfirmedWarn], via, employerPosting: null, fromPost: p.sourceUrl, platformLinks: cl.platform, employerWebsite: p.employerWebsite || null, ...(p.employerWebsite ? { employerWebsiteSource: 'posting' } : {}), sourceUrl: p.sourceUrl, openConfirmed: false });
+    slots[i].push({ url: key, ats: null, board: null, title: p.title, company: p.employer, city: p.city, region: p.region, country: p.country, ...(isStr(p.rawLocation) ? { rawLocation: p.rawLocation } : {}), remote: p.remote, posted: p.postedAt, type: p.employmentType, salary: payText(p.salary), ...(p.listingId ? { listingId: p.listingId } : {}), desc: sourceText.length > String(p.description || '').length ? sourceText : p.description, applyLinks: p.applyLinks.map((l) => l.url), siteLinks: siteLinksOf(p.applyLinks), place: `${p.city}|${p.region}`, warnings: [...screen.warnings, unconfirmedWarn], via, employerPosting: null, fromPost: p.sourceUrl, platformLinks: cl.platform, employerWebsite: p.employerWebsite || null, ...(p.employerWebsite ? { employerWebsiteSource: 'posting' } : {}), sourceUrl: p.sourceUrl, openConfirmed: false });
     plan.unresolved++;
   });
   for (const j of slots.flat()) {
@@ -284,7 +283,6 @@ function planPosts({ obj, state, plan }) {
   const leads = new Map((obj.leads || []).map((l) => [l.url, l]));
   plan.outcomes = [];
   plan.leads = [];
-  plan.freelanceOffer = obj.freelanceOffer === true;
   const bad = [];
   for (const o of obj.outcomes) { const why = (() => {
     const first = [];
@@ -529,13 +527,12 @@ export function persistIngest(plan, now = Date.now()) {
         (state.leads ||= []).push(l);
       }
       joinLeads(state);
-      if (plan.freelanceOffer && !state.freelanceOfferAt) state.freelanceOfferAt = at; // the freelance question waits for this report
     }
     if ((plan.droppedItems || []).length) {
       state.lastIngestDrops = [...(state.lastIngestDrops || []), ...plan.droppedItems.map((d) => ({ ...d, at }))].slice(-200);
     }
     state.held = [...state.held.filter((h) => !String(h.detail).startsWith(`routed:${plan.need}`)), ...plan.held];
-    if (plan.cost) recordPaidCall(state, plan.need, Date.now(), plan.costCents);
+    if (plan.cost) recordPaidCall(state, plan.priceAs || plan.need, Date.now(), plan.costCents);
     state.routed = { ...(state.routed || {}), skipReason: null, lastSearchAt: plan.noClock || plan.need === 'people_search' ? (state.routed || {}).lastSearchAt || null : at, lastCost: plan.cost || (state.routed || {}).lastCost || null };
     return { added: added.length, keys: added, ...(knownKeys.length ? { knownKeys } : {}), contacts: plan.people ? plan.people.contacts.length : undefined, noBoardLink: plan.unresolved, careers: plan.careers ? (plan.careers.applyUrl ? 'page' : 'none') : undefined, posts: plan.posts.length, closedOnBoard: plan.closed, dropped: plan.dropped, ...((plan.refused || []).length ? { refused: plan.refused.slice(0, 50) } : {}), held: plan.held.map((h) => h.detail) };
   });

@@ -1,5 +1,4 @@
-// One job as one short line for a message to the person: "Company, Title · Place · Pay". The first report's pick lists the jobs this
-// way.
+// One job in a list for the person: the company and title with the link, the place and the pay, and the reason on its own line below.
 
 // A yearly pay range in US dollars, euros or pounds, as "$200K–$320K". Anything else (one amount, an hourly or monthly pay, another
 // currency, more than two amounts) is null and the line leaves pay out: a short pay that is wrong is worse than none.
@@ -12,7 +11,7 @@ export function payShort(text) {
   if (signs.length !== 1 || !signs[0]) return null;
   const nums = (t.match(/\d[\d,.]*\s?[kK]?/g) || []).map((n) => (/k$/i.test(n.trim()) ? parseFloat(n) * 1000 : Number(n.replace(/[,\s]/g, '').replace(/\.(?=\d{3}\b)/g, ''))));
   if (nums.length !== 2 || !nums.every((n) => Number.isFinite(n) && n >= 1000)) return null;
-  return nums.map((n) => `${signs[0]}${Math.round(n / 1000)}K`).join('–');
+  return `${nums.map((n) => `${signs[0]}${Math.round(n / 1000)}K`).join('–')}${t.includes('(period not given)') ? ' (period not given)' : ''}`;
 }
 
 // Where the job is, in a few words: the city (else the region or the country), and remote when the job is remote.
@@ -22,4 +21,8 @@ const placeShort = (j) => {
   return at ? `${at} or remote` : 'Remote';
 };
 
-export const jobLine = (j) => [`${j.company}, ${j.title}`, placeShort(j), payShort(j.salary)].filter(Boolean).join(' · ');
+export const jobLine = (j) => {
+  const name = `${j.company}, ${j.title}`;
+  const facts = [j.url ? `[${name}](${j.url})` : name, placeShort(j), payShort(j.salary), j.status === 'closed' ? 'closed now' : ''].filter(Boolean).join(' · ');
+  return j.fitLine ? `${facts}\n   - ${j.fitLine}` : facts;
+};

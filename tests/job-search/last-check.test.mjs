@@ -11,7 +11,7 @@ const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const sheets = await import(`${S}sheet.mjs`);
-const { questionKey } = await import(`${S}answers.mjs`);
+const { questionKey } = await import(`${S}fields.mjs`);
 const { park, unpark } = await import(`${S}work.mjs`);
 const { IN_FLIGHT_MS } = await import(`${S}apply.mjs`);
 const { placesUsed } = await import(`${S}sends.mjs`);
@@ -35,7 +35,7 @@ async function jobOn(n, fields = FIELDS, answers = ANSWERS, facts = FACTS) {
   const form = await testForm(fields);
   open.push(form);
   const questions = fields.map((f) => ({ required: false, type: f.options ? 'multi_value_single_select' : 'input_text', options: [], ...f }));
-  const job = mkJob({ key: `https://jobs.site${n}.test/${n}`, ats: 'employer_site', company: `Co${n}`, status: 'prepared', fit: 95, mark: 'fit', action: 'send', verifiedAt: new Date().toISOString(), questions, form: { email: { is: 'email', from: 'ask' }, phone: { is: 'phone', from: 'ask' }, bonus: { is: 'other_pay', from: 'ask' }, location: { is: 'location', from: 'ask' } } });
+  const job = mkJob({ key: `https://jobs.site${n}.test/${n}`, ats: 'employer_site', company: `Co${n}`, status: 'prepared', fit: 95, mark: 'fit', action: 'send', verifiedAt: new Date().toISOString(), questions, form: { ...Object.fromEntries(fields.map((f) => [f.id, { from: 'ask' }])), email: { is: 'email' }, phone: { is: 'phone' }, location: { is: 'location' } } });
   job.employerPosting = { url: form.url, system: 'employer_site', token: null, jobId: null, source: 'careers_page', confidence: 'confirmed' };
   const typed = fields.filter((f) => answers[f.id]).map((f) => ({ q: questionKey(f), field: f.id, how: 'typed', ...(answers[f.id].answer ? answers[f.id] : { answer: answers[f.id] }), type: f.options ? 'multi_value_single_select' : 'input_text', source: job.key, perJob: true }));
   job.sheet = sheets.buildSheet({ job, questions, profile: { facts }, answers: typed });
@@ -166,7 +166,7 @@ test('the form as the page script gives it: a required field with no text, no pi
   assert.deepEqual(blank({ resume: undefined }), [['resume', 'not read']]);
 });
 
-test('a question that comes up after the live check: a blank one that the form requires, or may require, is not sent, and the next live check asks for it; an optional one stays blank', async () => {
+test('a question that comes up after the live check: a blank one that the form requires, or may require, is not sent, and the next live check gives it to the writer; an optional one stays blank', async () => {
   const { form, job } = await jobOn(40);
   load([job]);
   J('batch', 'open');
@@ -187,8 +187,9 @@ test('a question that comes up after the live check: a blank one that the form r
   const t2 = await fillIn(h2);
   t2.add({ id: 'month', label: 'Which month can you start?', required: true });
   const again = runJobs(home, ['sheet', 'check', h2.key, '--live', '-', '--step', h2.step, '--tab', t2.id], { input: JSON.stringify(t2.live()) });
-  assert.equal(again.json.held, 'needs_facts', again.stdout);
-  assert.deepEqual(jobNow(job2).sheet.unanswered.map((u) => u.label), ['Which month can you start?']);
+  assert.deepEqual([again.code, again.json.readAgain], [4, [job2.key]], again.stdout);
+  const back = jobNow(job2);
+  assert.deepEqual([back.status, back.inFlight, back.parked, back.sheet.unmapped.map((u) => u.label)], ['shortlisted', null, null, ['Which month can you start?']], 'the writer reads it before anyone is asked');
   assert.equal(form2.received.length, 0);
   J('batch', 'close');
   const { job: job3 } = await jobOn(42);
@@ -216,16 +217,16 @@ test('a control that the page gives no id, or another id than the board\'s list,
   J('batch', 'close');
 });
 
-const TWICE = (ids) => [
+const TWICE = ({ ids = true, after = true } = {}) => [
   { id: 'email', label: 'Email', required: true },
   { id: 'q1', label: 'Have you worked here before?', required: true, options: ['Yes', 'No'] },
-  { ...(ids ? { id: 'q1b' } : {}), label: 'If yes, please explain', parent: 'Have you worked here before?', required: true },
-  { ...(ids ? { id: 'q2b' } : {}), label: 'If yes, please explain', parent: 'Do you know anyone here?', required: true },
+  { ...(ids ? { id: 'q1b' } : {}), label: 'If yes, please explain', ...(after ? { parent: 'Have you worked here before?' } : {}), required: true },
+  { ...(ids ? { id: 'q2b' } : {}), label: 'If yes, please explain', ...(after ? { parent: 'Do you know anyone here?' } : {}), required: true },
 ];
 
-test('two fields with one name: with the page\'s own ids each gets its own answer; without ids the form waits for the person', async () => {
+test('two fields with one name: the page\'s own ids, or the question before each, say which is which; with neither the form waits for the person', async () => {
   const answers = { q1: 'Yes', q1b: 'An internship in 2024.', q2b: 'Sam, from school.' };
-  const { form, job } = await jobOn(3, TWICE(true), answers);
+  const { form, job } = await jobOn(3, TWICE(), answers);
   load([job]);
   J('batch', 'open');
   const h = nextHandout();
@@ -236,9 +237,18 @@ test('two fields with one name: with the page\'s own ids each gets its own answe
   await t.submit();
   assert.deepEqual([form.received.length, form.received[0].q1b, form.received[0].q2b], [1, 'An internship in 2024.', 'Sam, from school.']);
   J('batch', 'close');
-  // the same page with no ids on the two: nobody can tell which is which
-  const other = await jobOn(4, TWICE(true), answers);
-  other.form.fields = TWICE(false);
+  // the same page with no ids on the two: the question before each one says which it is
+  const named = await jobOn(5, TWICE(), answers);
+  named.form.fields = TWICE({ ids: false });
+  load([named.job]);
+  J('batch', 'open');
+  const n = await openTab(nextHandout().url);
+  const told = runJobs(home, ['sheet', 'check', named.job.key, '--live', '-'], { input: JSON.stringify(n.live()) });
+  assert.equal(told.code, 0, told.stdout);
+  J('batch', 'close');
+  // with nothing before them either, nobody can tell
+  const other = await jobOn(4, TWICE(), answers);
+  other.form.fields = TWICE({ ids: false, after: false });
   load([other.job]);
   J('batch', 'open');
   const h2 = nextHandout();

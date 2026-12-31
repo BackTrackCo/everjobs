@@ -17,7 +17,7 @@ import { finishSearch, searchOf, startSearch } from './searchstate.mjs';
 const DAY = 86400000;
 const isStr = (v) => typeof v === 'string' && v.trim() !== '';
 const ENTRY_KEYS = ['tool', 'input'];
-const INPUT_KEYS = ['query', 'host', 'remote', 'country', 'days'];
+const INPUT_KEYS = ['query', 'host', 'remote', 'country', 'location', 'days'];
 const HOST_RE = /^[a-z0-9][a-z0-9.-]*(\/[^\s]*)?$/i;
 const foundOf = (obj) => (obj.results || obj.postings || obj.posts || []).length;
 export const TOOL_IDS = () => Object.keys(graph().rows.tools);
@@ -50,14 +50,23 @@ export function validatePaidFile(raw, personal = []) {
       else hosts = [...new Set(list.map((h) => h.trim().toLowerCase()))];
     }
     if (f.remote !== undefined && typeof f.remote !== 'boolean') faults.push(`${at}.input.remote must be true or false`);
+    // the fields that only some tools take, named in each tool's row (`takes`)
+    const takers = (field) => Object.entries(graph().rows.tools).filter(([, x]) => (x.takes || []).includes(field)).map(([id]) => id);
+    const wrong = (field) => !(t.takes || []).includes(field) && faults.push(`${at}.input.${field} only goes with ${takers(field).join(' and ')}`);
     let country = null;
     if (f.country !== undefined) {
       if (e.tool !== 'openwebninja-jsearch') faults.push(`${at}.input.country only goes with openwebninja-jsearch`);
       else if (!/^[a-z]{2}$/i.test(String(f.country))) faults.push(`${at}.input.country is a two-letter country code`);
       else country = String(f.country).toLowerCase();
     }
+    let location = null;
+    if (f.location !== undefined && !wrong('location')) {
+      if (!isStr(f.location) || f.location.length > 100) faults.push(`${at}.input.location is one place name`);
+      else if (personalIn(f.location, personal)) faults.push(`${at}.input.location holds the person's ${personalIn(f.location, personal)}: a place is a place name`);
+      else location = f.location.replace(/\s+/g, ' ').trim();
+    }
     if (f.days !== undefined && !(Number.isInteger(f.days) && f.days >= 1)) faults.push(`${at}.input.days is a whole number of days, 1 or more`);
-    entries.push({ tool: e.tool, query, hosts, remote: f.remote === true, country, days: f.days || graph().rows.firstSinceDays, daysGiven: Number.isInteger(f.days) });
+    entries.push({ tool: e.tool, query, hosts, remote: f.remote === true, country, ...(location ? { location } : {}), days: f.days || graph().rows.firstSinceDays, daysGiven: Number.isInteger(f.days) });
   }
   return faults.length ? { faults } : { entries };
 }
@@ -65,14 +74,14 @@ export function validatePaidFile(raw, personal = []) {
 const needOf = (e, now, searchId) => {
   const since = new Date(now - e.days * DAY).toISOString().slice(0, 10);
   const kind = graph().rows.tools[e.tool].kind;
-  return { kind, tool: e.tool, text: null, searchId, windowDays: e.days, fields: { query: e.query, hosts: e.hosts, remote: e.remote, country: e.country, days: e.days, since }, query: { role: e.query, place: '', remote: e.remote, since } };
+  return { kind, tool: e.tool, text: null, searchId, windowDays: e.days, fields: { query: e.query, hosts: e.hosts, remote: e.remote, country: e.country, ...(e.location ? { location: e.location } : {}), days: e.days, since }, query: { role: e.query, place: '', remote: e.remote, since } };
 };
 // The same search again (the same tool, query and hosts) reads only what is new: its look-back starts at its last good run, one day at least.
-const sigOf = (tool, query, hosts = [], remote = false, country = null) => JSON.stringify([tool, String(query).toLowerCase(), [...hosts].sort(), remote === true, country || null]);
+const sigOf = (tool, query, hosts = [], remote = false, country = null, location = null) => JSON.stringify([tool, String(query).toLowerCase(), [...hosts].sort(), remote === true, country || null, ...(location ? [location.toLowerCase()] : [])]);
 function lookBack(state, e, now) {
   if (e.daysGiven) return e.days;
-  const want = sigOf(e.tool, e.query, e.hosts, e.remote, e.country);
-  const last = searchOf(state).history.filter((h) => h.kind === 'paid' && ['ok', 'empty'].includes(h.status) && sigOf(h.input.tool, h.input.query, [].concat(h.input.host || []), h.input.remote, h.input.country) === want).map((h) => Date.parse(h.at)).sort().pop();
+  const want = sigOf(e.tool, e.query, e.hosts, e.remote, e.country, e.location);
+  const last = searchOf(state).history.filter((h) => h.kind === 'paid' && ['ok', 'empty'].includes(h.status) && sigOf(h.input.tool, h.input.query, [].concat(h.input.host || []), h.input.remote, h.input.country, h.input.location) === want).map((h) => Date.parse(h.at)).sort().pop();
   return last ? Math.max(1, Math.ceil((now - last) / DAY) + 1) : e.days; // from one day before the last good run, so a daily repeat does not send "today"
 }
 // A held paid search names its search id and its own signature: only a later good run of the same search removes the line.
@@ -128,12 +137,13 @@ export async function runPaid({ entries: given, profile, fetch, client = new Rou
   const entries = given.map((e) => ({ ...e, days: lookBack(loadState(), e, now) }));
   const results = entries.map((e, i) => ({ index: i, tool: e.tool }));
   const sigs = [];
-  const needs = entries.map((e, i) => {
-    sigs[i] = sigOf(e.tool, e.query, e.hosts, e.remote, e.country);
-    const id = updateState((s) => startSearch(s, { kind: 'paid', input: { tool: e.tool, query: e.query, ...(e.hosts.length ? { host: e.hosts } : {}), ...(e.remote ? { remote: true } : {}), ...(e.country ? { country: e.country } : {}), days: e.days }, tool: e.tool, now }));
-    results[i].search = id;
-    return { ...needOf(e, now, id), index: i };
-  });
+  const startNeed = (e, n) => {
+    sigs[n] = sigOf(e.tool, e.query, e.hosts, e.remote, e.country, e.location);
+    const id = updateState((s) => startSearch(s, { kind: 'paid', input: { tool: e.tool, query: e.query, ...(e.hosts.length ? { host: e.hosts } : {}), ...(e.remote ? { remote: true } : {}), ...(e.country ? { country: e.country } : {}), ...(e.location ? { location: e.location } : {}), days: e.days }, tool: e.tool, now }));
+    results[n].search = id;
+    return { ...needOf(e, now, id), index: n };
+  };
+  const needs = entries.map(startNeed);
   const settle = (i, patch) => {
     Object.assign(results[i], patch);
     updateState((s) => finishSearch(s, results[i].search, { status: patch.status, found: patch.found || 0, new: patch.new || 0, ...(patch.posts ? { posts: patch.posts } : {}), paid: patch.paid === true, ...(patch.reason ? { reason: String(patch.reason).slice(0, 200) } : {}) }));
@@ -166,7 +176,7 @@ export async function runPaid({ entries: given, profile, fetch, client = new Rou
   for (const need of needs) {
     const i = need.index;
     if (stopped) { settle(i, { status: 'not_run', reason: 'an earlier search of this file needs the person\'s approval; not sent' }); continue; }
-    if (paid404.has(need.kind)) { settle(i, { status: 'not_run', reason: `${need.kind} already answered 404 in this file; not sent` }); continue; }
+    if (paid404.has(need.tool)) { settle(i, { status: 'not_run', reason: `${need.tool} already answered 404 in this file; not sent` }); continue; }
     // the mark of a saved answer is kept the moment the answer arrives, before the router process closes
     let mark = null;
     const onResult = async (n, rr) => { if (rr.ok && rr.ingest.fullResultPath !== null) { mark = markOf(n, rr); keepMark(mark, update); } };
@@ -174,7 +184,7 @@ export async function runPaid({ entries: given, profile, fetch, client = new Rou
     if (r.ok) { await ingestOne(need, r, mark); continue; }
     if (r.needsApproval) { stopped = true; settle(i, { status: 'needs_approval', reason: r.reason }); continue; }
     if (r.prePay || r.unpaid || ['wallet_unavailable', 'tenjin_missing', 'router_busy'].includes(r.status)) { settle(i, { status: 'not_run', reason: `${r.status}: ${r.reason}` }); continue; }
-    if (isPaid404(r)) paid404.add(need.kind);
+    if (isPaid404(r)) paid404.add(need.tool);
     heldLine(need.searchId, sigs[i], r.status, r.reason);
     settle(i, { status: 'held', paid: true, reason: `${r.status}: ${r.reason}` });
   }

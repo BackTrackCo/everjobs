@@ -9,7 +9,7 @@ const store = await import(`${S}store.mjs`);
 const work = await import(`${S}work.mjs`);
 const prep = await import(`${S}prepare.mjs`);
 const writing = await import(`${S}writing.mjs`);
-const { buildSheet } = byLabelSheet(await import(`${S}sheet.mjs`));
+const { buildSheet, restsOn } = byLabelSheet(await import(`${S}sheet.mjs`));
 const NOW = Date.parse('2026-11-24T20:00:00Z');
 const empty = { rules: [], lessons: [] };
 const reset = (jobs = [], extra = {}) => {
@@ -52,7 +52,7 @@ test('one writer call per round covers the sheets, the new leads and the contact
   assert.equal((req.prompt.match(/<data>/g) || []).length, 1, 'one call');
   const result = writing.parseRoundResult(JSON.stringify({ forms: { [b.key]: { 'Why do you want to work here?': { from: 'wrote', answer: 'I like building careful systems.' } } }, leads: { 'https://x.com/someone/status/1': { text: 'Hi, I saw your post.' } }, intros: { [b.key]: { 'Person A': { text: 'Hello Person A.' } } } }));
   const out = store.updateState((s) => {
-    const r = prep.applyForms(s, result.forms, profile, [{ key: b.key, saw: {}, fields: sheet.unmapped }]);
+    const r = prep.applyForms(s, result.forms, profile, [{ key: b.key, saw: restsOn(b, profile), fields: sheet.unmapped }]);
     store.applyOp(s, { op: 'intro', key: b.key, name: 'Person A', text: result.intros[b.key]['Person A'].text });
     return r;
   });

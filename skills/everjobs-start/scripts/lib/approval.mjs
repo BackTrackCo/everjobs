@@ -12,7 +12,7 @@ export function stateLine(state, profile, overlay, keys) {
   const names = (ks) => [...new Set(ks.map((k) => state.jobs[k].company))].join(', ');
   const filling = keys.filter((k) => isFillOnly(state.jobs[k], overlay, profile));
   const applying = keys.filter((k) => !filling.includes(k));
-  const parts = ['Submitted: none.'];
+  const parts = keys.length ? [] : ['Submitted: none.'];
   if (filling.length) parts.push(`Filling, never submitting: ${names(filling)}.`);
   if (applying.length) parts.push(`Applying next: ${names(applying)}.`);
   if (state.chrome === 'off' && keys.length) parts.push(`Waiting: Claude in Chrome is off in this session, so nothing fills or submits yet. ${CHROME_STEPS}`);

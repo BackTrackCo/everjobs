@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as wantsLib from '../../skills/everjobs-start/scripts/lib/wants.mjs';
-import { mkJob, runJobs, tmpHome, endFill, lastCheck, stepOf } from './helpers/env.mjs';
+import { formRead, mkJob, runJobs, tmpHome, endFill, lastCheck, stepOf } from './helpers/env.mjs';
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
@@ -188,7 +188,7 @@ test('a form the site refused stays held through an unrelated edit and a rebuild
     ]));
     return file;
   };
-  const a = ready(1, { status: 'prepared', sheet: null });
+  const a = ready(1, { status: 'prepared', sheet: null, form: formRead({ Email: 'email', [WHERE]: 'none' }) });
   reset([a], { ...BASE, facts: { email: 'ada@example.test' }, applyMode: 'auto_no_new' });
   const job = () => store.loadState().jobs[a.key];
   const handouts = () => J('apply', 'next', '--all', '--unattended').json.handouts || [];
@@ -222,12 +222,12 @@ test('a form the site refused stays held through an unrelated edit and a rebuild
   // The helper's full list with the named field marked, through the usual build and check: one card, and it lasts.
   assert.equal(J('sheet', 'build', a.key, '--questions', form(true)).code, 0);
   J('sheet', 'check', a.key, '--live', form(true));
-  const cards = () => J('ask', 'facts').json.cards || [];
-  assert.equal(cards().length, 1);
-  assert.match(cards()[0].questions[0].question, /location/);
+  const open = () => J('ask', 'facts').json.forms.flatMap((f) => f.open);
+  assert.equal(open().length, 1);
+  assert.match(open()[0].question, /location/);
   unrelatedEdit('always');
-  assert.equal(cards().length, 1);
-  assert.equal(J('facts', 'answer', cards()[0].ids[0], 'Berlin').code, 0);
+  assert.equal(open().length, 1);
+  assert.equal(J('answer', 'add', '--key', a.key, '--label', open()[0].id, '--value', 'Berlin').code, 0);
   assert.equal(J('sheet', 'build', a.key, '--questions', form(true)).code, 0);
   assert.equal(J('sheet', 'check', a.key, '--live', form(true)).json.ok, true);
   J('batch', 'open', '--unattended');

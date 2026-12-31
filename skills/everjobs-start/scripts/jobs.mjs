@@ -6,15 +6,15 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { graph } from './lib/graph.mjs';
 import { SKILL_DIR, ensureDir, stateDir, writingRulesPath, writingSamplesPath, writingStylePath } from './lib/paths.mjs';
-import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, companyTitleKey, holdsOf, loadState, normLabel, passedCheck, pickPending, readRev, recordWriting, reopen, updateState, view } from './lib/store.mjs';
+import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, companyTitleKey, holdsOf, loadState, passedCheck, pickPending, readRev, recordWriting, updateState, view, reopen } from './lib/store.mjs';
 
 import { addRule, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule } from './lib/overlay.mjs';
 import { READ_POST_MAX, chunkCalls, evenGroups, packGroups } from './lib/postinfo.mjs';
 import { reviewPerson, roleOf, verdictStale, wantsForm, wantsVersion } from './lib/wants.mjs';
 import { guardHits, guardNear, guardOf, nearHold } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
-import { markShown, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady, checkSet, closeJob, takeOutUnlisted, closedLine, untoldClosed } from './lib/work.mjs';
-import { applyForms, checkJobSheet, prepareInCode, rereadForms, syncReferralState } from './lib/prepare.mjs';
+import { markShown, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickRest, pickShown, gettingReady, checkSet, closeJob, takeOutUnlisted, closedLine, untoldClosed } from './lib/work.mjs';
+import { applyForms, checkJobSheet, otherHolds, prepareInCode, rereadForms, syncReferralState } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
 import * as rs from './lib/resume.mjs';
@@ -25,12 +25,12 @@ import { runWatcher } from './lib/watcher.mjs';
 import { applyLinkOf, applySystemOf, isNeverAutomated } from './lib/platforms.mjs';
 import { samePosting } from './lib/boards.mjs';
 import { STOPS, applyNext, applyPathOf, consentStatus, hasYes, inFlight, periodLimit, confirmDryRun, dryRunDone, toFill, keepTestFill, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, unattendedProblems, yesNeeded } from './lib/apply.mjs';
-import { addAnswer, approveWriting, dropAnswers, earlierAnswers, loadAnswers, ownAnswer } from './lib/answers.mjs';
+import { addAnswer, answerFor, approveWriting, dropAnswers, loadAnswers, ownAnswer, takes } from './lib/answers.mjs';
 import * as batch from './lib/batch.mjs';
 import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
 import { partsProblems } from './lib/parts.mjs';
-import { CONTACT, WANTED_PAY, buildSheet, checkSheet, completeFromLive, isEeo, isFile, isWork, kindOf, parseGreenhouseQuestions, placeText, formStale, restsOn, unknownIsRequired } from './lib/sheet.mjs';
-import { byId, fieldOf, fieldsOf, keepField, withIds } from './lib/fields.mjs';
+import { WANTED_PAY, buildSheet, checkSheet, completeFromLive, isFile, kindOf, parseGreenhouseQuestions, placeText, formStale, restsOn, several, unknownIsRequired } from './lib/sheet.mjs';
+import { byId, fieldOf, fieldsOf, forget, reworded, withIds } from './lib/fields.mjs';
 import { alreadyApplied, authorize, checkFilled, fileStamp, fillAgain, jobOfStep, lastStep, leaveFilled, markFillReady, markNotSent, markSent, markSubmitted, markUnknown, newStep, openStep, pauseLine, pauseSends, readRecord, sendingNow, sentList, sendsToSettle, settleSends } from './lib/sends.mjs';
 import { FORMATS, readSamples, samplePreview } from './lib/samples.mjs';
 import { DEFAULT_RULES, activeDefaults, removeDefault, buildContactMessageRequest, buildIntroRequest, buildLeadIntroRequest, buildReferralRequest, companyContextFor, parseIntroResult, promptExtraTokens, readWritingRules } from './lib/writing.mjs';
@@ -41,7 +41,7 @@ import { CHROME_STEPS, LATER_FLOOR, approvedSent, maySubmit, sentToTell, stateLi
 import { openPage, checkOpenUrl, openUrlOf } from './lib/open.mjs';
 import { pushSettings } from './lib/pushsettings.mjs';
 import { dollars, writerJobCents } from './lib/prices.mjs';
-import { checkMessage, checkWriterDraft, recordOf } from './lib/message.mjs';
+import { checkMessage, recordOf } from './lib/message.mjs';
 import { copyJobResume, copyToUploads, removeJobStage, removeStage, resumeSourceFor, stageUpload, workingFolder } from './lib/uploads.mjs';
 import { importApplied, inLedger, listImports, undoImport } from './lib/import.mjs';
 import { FALLBACK_REASONS, FEATURES, NOT_READY, PAYMENT_LINE, costChange, partMonths, runningMonth, limitAsk, budgetRaise, dayOf, featuresOf, hasChoice, paidSourcesReady, paymentUnfinished, runningFeatures, installInfo, markWritingLines, moneyLines, moneyOf, moneyQuestion, monthCents, parseFeatures, recordAnswer, recordSpend, runwayAsk, runwayOf, setupDue, sourcesOff, writingLines } from './lib/money.mjs';
@@ -49,9 +49,11 @@ import * as qs from './lib/questions.mjs';
 import { frequencyOf, intervalWords, parseInterval, periodStart } from './lib/schedule.mjs';
 import { ingest, joinLeads, leadKey } from './lib/ingest.mjs';
 import { addAndStore, boardsOf, persistBox, readBoardFacts, runBoxSweep } from './lib/boardsearch.mjs';
+import { runFileSweep } from './lib/filejobs.mjs';
+import { mergeJobs, maybeSame } from './lib/dedupe.mjs';
 import { candidateEvents, clearEventPages, confirmedEvents, dedupeEvents, eventsDue, eventsRouteDue, filterEvents, matchTargets, pendingEventPages, planTargets, runEvents, saveEvents, windowDays } from './lib/events.mjs';
 import { MESSAGE_MAX, bestJobAt, delayDays, followUpQuestion, mayBeRecordOf, messageOf, referralEntry, referralKey, referralListAnswered, referralListOf, referralNote, referralWaiting } from './lib/referral.mjs';
-import { CARD_PAGES, applyFactAnswer, cardsOf, collectFacts, factPages, factValueOf, mergeFacts, openToGroup, referralPages, splitByOptions, splitShowable } from './lib/facts.mjs';
+import { openCount, openForms, referralCards } from './lib/facts.mjs';
 import { changeProfile, eeoTextOf, oldFieldError, oldFields, placesOf, readProfile, saveProfile } from './lib/profile.mjs';
 import { AUTO_ALLOW, AUTO_DEFAULT, MODES, allows } from './lib/modes.mjs';
 import { routeContacts, routeEvents, routePage, routeRead, routeWarmPaths } from './lib/routed.mjs';
@@ -59,7 +61,6 @@ import { printedResults, recoverPaid, runPaid, validatePaidFile } from './lib/pa
 import { givenResumeText, personalOf, takeResumeFacts as personalTake } from './lib/personal.mjs';
 import { autoUpdateAnswer, autoUpdateAsk, formsFromBefore, oldCopyAnswer, stampChanged, updateBlock, upkeep, upkeepAttended } from './lib/upkeep.mjs';
 import { dropSearch, endRound, finishSearch, lastRoundAt, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
-import { resumeHeld } from './lib/held.mjs';
 import { handover } from './lib/handover.mjs';
 import { instructionsOf, passCall } from './lib/updates.mjs';
 import { DEFAULT_BUDGET_MS, cleanWords, hnOff, runHn } from './lib/hn.mjs';
@@ -70,7 +71,7 @@ function loopStatus(st, missing = [], now = Date.now()) {
   const ws = watcherStatus(st, now);
   if (ws.running) return { running: true, state: 'running', pid: ws.pid, detail: 'Loop is running in the background (J watch).' };
   if (missing.length) return { running: false, state: 'setup_incomplete', why: ws.why, detail: `Loop is not running yet (setup still needs ${missing.join(', ')}).` };
-  return { running: false, state: 'stopped', why: ws.why, detail: 'Loop is not running yet (no background watcher active; start J watch in Claude Code, or run manual rounds / set up a recurring schedule).' };
+  return { running: false, state: 'stopped', why: ws.why, detail: 'Loop is not running yet (no background watcher active; start J watch).' };
 }
 // The setup task list, named word for word while setup is not finished.
 const SETUP_STEPS = ['Read your resume', 'Your preferences', 'Find your first jobs', 'You pick the jobs'];
@@ -387,10 +388,15 @@ function releaseStage(key) {
 }
 
 const PAY_IN_NOTE = 'the pay the person wants lives in the note, in their words: J prefs set --wants <changed|same> --file <file>. A pay for one job only: J answer add --key <job> --label <the question> --value V';
-// What they say about where they can and will work is kept once, as the words the main model writes. The writer answers every form from it.
-const workInWords = () => ({ recorded: 0, work_status: (readProfile().facts || {}).work_status || null, next: 'nothing is saved yet. work_status holds what the person says about where they can and will work. Save it again whole, with what they just said and the place that is about: J fact set work_status "<their words>"' });
 const READ_NEXT = 'the writer reads these forms again. First hand in every writer part that is still out, since a new prompt orders its forms again. Then run J write-prompt --round and follow its next';
+const REWORDED = 'these controls have other words than on the sheet. Where `now` asks the same as `before`, give the field `before` as its label. Where it asks something else, add "new": true to it. Then run this again';
+// The same control with other words: the reader of the page says whether it still asks the same.
+const otherWords = (list, known) => {
+  const changed = withIds(list || [], known).filter((f) => !f.new).map((f) => [f, known.find((x) => x.id === f.id)]).filter(([f, was]) => reworded(f, was));
+  return changed.length ? { ok: false, reworded: changed.map(([f, was]) => ({ id: f.id, before: was.label, now: f.label })), next: REWORDED } : null;
+};
 const NO_PAY = `a form needs the pay they want, and the note gives none, or only a minimum, or no clear currency. When only the currency is missing, put its code beside their words in the note (J prefs set --wants same --file <file>). Else the person answers once (J ask facts), and with nobody there the form waits`;
+const FACTS_NEXT = 'fill in what you already know from the person, and ask them only the rest, in your own words. Save what they say once, as what it means for every form: J fact set <name> "<what they said>" (work_status for a visa or sponsorship; the pay they want goes in the note, demographic answers in J eeo add). Then do its next, and run J ask facts again. An answer for one form only: J answer add --key <key> --label <id> --value <answer>, with a JSON list for a question with `several` and [{"name","value"}] for one with `parts`';
 const YES_NEXT = 'these jobs have the person\'s yes and have not gone out. Take back each one their new words rule out: J approve <key> --withdraw --skip "<reason>". Ask only when it is unclear';
 // The person said something new: the forms with an answer that rests on it go back to the writer.
 const formsAgain = () => {
@@ -454,6 +460,12 @@ function dropFeature(s, feature) {
   const m = moneyOf(s);
   const next = runningFeatures(s).filter((f) => f !== feature);
   s.money = { ...m, features: next, featuresAt: { ...(m.featuresAt || {}), [feature]: new Date().toISOString() }, ...(feature === 'sources' ? { sourcesOff: true } : {}) };
+}
+// The message that ends setup: what everjobs understood, and that it is looking now.
+function setupSay() {
+  const st = loadState();
+  const profile = readProfile();
+  return qs.planSay({ profile, overlay: loadOverlay(), first: true, pick: Boolean((st.start || {}).pick), testForm: profile.applyMode === 'auto_no_new' && !dryRunDone(st), reminder: qs.rcReminder({ rc: st.rc || 'unknown', pushSent: st.pushSent === true, settings: pushSettings() }) });
 }
 // The payment for the paid extras a pick just turned on: the install or the fund step is printed for the parent. The amount is for `features`; the limits a fresh install sets are Job Search's own,
 // sized for every feature that runs. When it needs a payment, the search goes on with the free sources and the paid ones join once J tenjin
@@ -565,7 +577,7 @@ const USAGE = {
   apply: 'apply next [--unattended] [--all]',
   consent: 'consent record unattended | record email | revoke unattended|email',
   writing: 'writing approve <key> [--edits file.json] | writing rules [add --words "<rule>"] | writing sample add|preview|approve|skip|show|remove | writing on|off',
-  answer: 'answer add --label <the question, or its field id> --value V [--key jobkey]',
+  answer: 'answer add --key <job> --label <the question, or its field id> --value V. What holds for every form: J fact set <name> "<what they said>"',
   dryrun: `dryrun record <step> ${READ_BACK} | confirm`,
   contacts: 'contacts request [key...] | count <n|all|0> | route [key...]',
   'write-result': 'write-result --round --result <file> --part-id <id> [--writer neon|opus] [--spent <atomic>] [--fallback <cause>] | write-result <key> --result <file> --part-id <id> (J write-prompt --round, or J write-prompt <key> for one job, prints the id)',
@@ -578,16 +590,15 @@ const USAGE = {
   sending: 'sending pause ["<their words>"] | resume',
   uploads: 'uploads stage <key> | unstage <key>',
   open: 'open <key...>',
-  eeo: 'eeo question [--key job] | set <text> | add <text> | skip <key> <optional field id> | answer <key> <field id> <option>',
+  eeo: 'eeo set|add "<the person\'s own words>"',
   agree: 'agree <key> <the acknowledgment\'s field id, or its label> [--decline]',
   fill: `fill done <step> ${READ_BACK}`,
   search: 'search facts | paid --file <file> | input <id> | round --done | plan',
-  ask: 'ask plan [--part mode|frequency|positions|where] | start | auto | freelance | place --json {guess,remote} | role --json {guess} | acknowledge --json {company,text,link} | resume --json {header,question,guess,next} | money | contacts | writing-sample | writing-excerpts | facts | after-pick [--done] | referral | fact --json {label,options} | yes --json {company,title} | applied --key <job> | email | email-mode | old-copy | auto-update | approve [--group n] | approval --key <job> | dryrun | later | contacts-offer',
+  ask: 'ask plan [--part mode|frequency|positions|where] | start | auto | place --json {guess,remote} | role --json {guess} | acknowledge --json {company,text,link} | resume --json {header,question,guess,next} | money | contacts | writing-sample | writing-excerpts | facts | after-pick [--done] | referral | yes --json {company,title} | applied --key <job> | email | email-mode | old-copy | auto-update | approve [--group n] | approval --key <job> | dryrun | later | contacts-offer',
   frequency: 'frequency set daily|twice_daily|weekly|<an interval from every hour to every 30 days, for example "every 3 hours">',
   freelance: 'freelance get | set off|also|only | read',
   events: 'events on|off | run | route | plan | add --json f | page --html f --company c | judge <id> yes|no | open <id> | list',
   referral: 'referral list [set --words "<their words>"] | add <company> [--referrer <name>] --words w | remove <company> --words w | name <company> <name> | asked|in|notyet|without <company> | message <company> | draft <company> | draft-save <company> --text file',
-  facts: 'facts answer <id> <value> | skip <id>',
   fact: 'fact set <name> <value> | unset <name>',
   boards: 'boards list | add --file <file> | sweep --words <file>',
   intros: 'intros save <key> --result file',
@@ -670,14 +681,15 @@ const commands = {
       const { features, unrecognized } = parseFeatures(words);
       if (unrecognized.length) return out({ error: `not a feature ID: ${unrecognized.join(', ')}; nothing was recorded`, why: 'not_ids', next: 'pass the IDs of the picked options: "More job sources" is sources, "Hiring managers" is contacts, "Better writing" is writing. For typed text, pass only the features the person picked, never one they declined; if the answer is unclear, ask them once' }, 2);
       const now = Date.now();
-      if (!features.length) {
-        updateState((s) => { s.money = { ...moneyOf(s), answer: 'free', answeredAt: new Date(now).toISOString(), noDay: dayOf(now), features: [], sourcesOff: false, amount: null }; s.tenjinSetup = null; clearQueuedLookups(s); });
-        return out({ recorded: 'none', features: [], next: 'the free search runs' });
-      }
       // The setup pick comes before the first search, so the free search starts right after it; a later pick ("add paid extras") says only that the extras join.
       const searchNow = !hasChoice(loadState());
+      if (!features.length) {
+        updateState((s) => { s.money = { ...moneyOf(s), answer: 'free', answeredAt: new Date(now).toISOString(), noDay: dayOf(now), features: [], sourcesOff: false, amount: null }; s.tenjinSetup = null; clearQueuedLookups(s); });
+        return out({ recorded: 'none', features: [], ...(searchNow ? { say: setupSay(), next: 'say the `say` as printed, then run the free search' } : { next: 'the free search runs' }) });
+      }
       featureOn(features, { replace: true });
-      return out(payFor(features, { searchNow }));
+      const paid = payFor(features, { searchNow });
+      return out(searchNow ? { say: setupSay(), ...paid, next: `say the \`say\` as printed, then ${paid.next}` } : paid);
     }
     if (sub === 'budget') {
       // After the person turns on a feature that spends more: print the raise (if any) for the parent to run in this attended turn.
@@ -729,7 +741,7 @@ const commands = {
       let prev;
       const next = saveProfile((cur) => { prev = cur; return Object.fromEntries(Object.entries({ ...cur, ...given }).filter(([k]) => !gone.includes(k))); });
       if (ackFlip(prev, next)) updateState((s) => refreshSheets(s, readProfile(), null, { always: true }));
-      return out({ saved: Object.keys(next), resumed: resumeHeld() });
+      return out({ saved: Object.keys(next), resumed: updateState((s) => syncReferralState(s, readProfile()).unparked) });
     }
     return out({ error: USAGE.profile }, 2);
   },
@@ -861,7 +873,7 @@ const commands = {
     // rev: the version of the text and the wants written; the rank sends it back, so the review counts for what it read
     // a posting past READ_POST_MAX is read on its first READ_POST_MAX characters and says so; the state keeps all of it
     const st2 = loadState();
-    const jobs = keys.map((k) => { const v = reviewView(st2.jobs[k]); return { ...v, text: wrapText(v.text.slice(0, READ_POST_MAX)), ...(v.text.length > READ_POST_MAX ? { textCutAt: READ_POST_MAX, textChars: v.text.length } : {}), rev: readRev(st2.jobs[k].hash, wv) }; });
+    const jobs = keys.map((k) => { const v = reviewView(st2.jobs[k]); return { ...v, ...maybeSame(st2, st2.jobs[k]), text: wrapText(v.text.slice(0, READ_POST_MAX)), ...(v.text.length > READ_POST_MAX ? { textCutAt: READ_POST_MAX, textChars: v.text.length } : {}), rev: readRev(st2.jobs[k].hash, wv) }; });
     const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'job-search-review-')), 'review.json');
     const body = JSON.stringify({ read: REVIEW_READ, ...head, jobs }, null, 2);
     fs.writeFileSync(file, body);
@@ -949,17 +961,17 @@ const commands = {
       const grouped = new Set(waiting);
       wl.items = wl.items.filter((i) => !((i.reason === 'new_job' || i.reason === 'review_due') && grouped.has(i.key)));
     }
-    // Each post review batch (up to 100 whole posts, fewer when they are long) goes to a file (with the freelance check, until the person answers it), and the item names the file:
+    // Each post review batch (up to 100 whole posts, fewer when they are long) goes to a file, and the item names the file:
     // the output stays small enough to be read whole, and the Agent prompt of a post review subagent is one line.
     if (wl.items.some((i) => i.reason === 'post_review')) {
       if (!dir) dir = fs.mkdtempSync(path.join(os.tmpdir(), 'job-search-posts-'));
       let n = 0;
       wl.items = wl.items.map((it) => {
         if (it.reason !== 'post_review') return it;
-        const { posts, freelanceCheck, ...rest } = it;
+        const { posts, ...rest } = it;
         const file = path.join(dir, `post-review-${++n}.json`);
         // in lines, each post's text too, so that a large batch can be read in parts (the Read tool splits a file by lines)
-        const body = JSON.stringify({ read: POSTS_READ, person: roleOf(readProfile()), ...(freelanceCheck ? { freelanceCheck } : {}), posts: posts.map((p) => ({ ...p, text: wrapText(p.text) })) }, null, 2);
+        const body = JSON.stringify({ read: POSTS_READ, person: roleOf(readProfile()), posts: posts.map((p) => ({ ...p, text: wrapText(p.text) })) }, null, 2);
         fs.writeFileSync(file, body);
         return { ...rest, file, lines: body.split('\n').length, count: posts.length };
       });
@@ -1002,19 +1014,19 @@ const commands = {
         // A field read before keeps its id, so its answers stay with it. A list the page draws itself, or one too long to hand on, comes
         // without its options on a later read: the ones read before stay.
         const before = fieldsOf(job);
-        const questions = withIds(read, before).map((q) => {
-          const had = (q.drawn || q.many) && !(q.options || []).length && before.find((f) => f.id === q.id);
-          return had && (had.options || []).length ? { ...q, options: had.options } : q;
+        const other = otherWords(read, before);
+        if (other) return other;
+        const questions = withIds(read, before).map(({ new: asksElse, ...q }) => {
+          if (asksElse) { forget(job, q.id); return q; }
+          const was = (q.drawn || q.many) && !q.options?.length && before.find((f) => f.id === q.id);
+          return was?.options?.length ? { ...q, options: was.options } : q;
         });
         const sheet = buildSheet({ job, questions, profile, answers: loadAnswers().entries });
         job.questions = questions;
         job.sheet = { ...sheet, passed: false };
         return sheet;
       });
-      // An optional demographic field that the person's saved words may answer: the model maps them with J eeo answer. It holds nothing.
-      const toMap = eeoTextOf(profile) ? (built.eeoFields || []).filter((f) => !f.required && !f.noText).map((f) => `${f.label} (${f.id})`) : [];
-      const res = { ...built, ...(fromResume ? { resumeFacts: fromResume } : {}), ...(toMap.length ? { eeoToMap: toMap, eeoToMapNext: `optional fields the saved words may answer (${toMap.join('; ')}): match the words to the form's own options with J eeo answer ${key} <field id> <option>, or leave one empty. The job waits for none of this.` } : {}) };
-      return out(res);
+      return out({ ...built, ...(fromResume ? { resumeFacts: fromResume } : {}) });
     }
     if (sub === 'check') {
       let live = flags.live ? unknownIsRequired(readFields(flags.live)) : null;
@@ -1036,28 +1048,29 @@ const commands = {
         // saved answers, the resume or drafted writing). One without is asked in the session first, and the job waits as needs_facts
         // with no fill; in a turn the watcher wakes nobody is asked: the job holds with one notification. The person may be on the
         // phone and cannot fill anything in Chrome.
+        const other = otherWords(live, fieldsOf(job));
+        if (other) return other;
         const before = job.sheet.hash;
         const had = new Map((job.sheet.fields || []).map((f) => [f.id, f.value]));
-        const missing = completeFromLive(job, live, profile, loadOverlay());
+        if (live) completeFromLive(job, live, profile, loadAnswers().entries, loadOverlay());
         const open = new Set((job.sheet.unanswered || []).map((u) => u.id));
         const onPage = live && withIds(live, fieldsOf(job));
         const r = checkJobSheet(job, onPage && onPage.filter((f) => !open.has(f.id)), profile);
+        if (job.sheet.readAgain) return { ...r, readAgain: [key], next: READ_NEXT };
         if (r.ok && step) Object.assign(job.inFlight, { tab: String(flags.tab), live: onPage.map((f) => ({ id: f.id, label: f.label, ...(f.parts ? { parts: f.parts.map(({ name }) => ({ name })) } : {}) })) });
         // Two fields nobody can tell apart: no answer settles that, so nothing is asked and the form waits for the person.
         if (!r.ok && ((job.parked && job.parked.reasons) || []).includes('same_label')) return { ...r, held: 'same_label', next: unattendedTurn ? NOBODY_ASKED : parkNext(['same_label'], key) };
         // A required AI use box the person said not to confirm, with no decline to give: no other answer lets the form go out, so the
         // job holds as ai_use_never before anything else is asked. A woken turn only holds it: the choice and the skip are the person's.
         if (!r.ok && ((job.parked && job.parked.reasons) || []).includes('ai_use_never')) return { ...r, held: 'ai_use_never', next: unattendedTurn ? NOBODY_ASKED : parkNext(['ai_use_never'], key) };
-        if (!r.ok && (job.sheet.unanswered || []).some((u) => u.live || u.ack)) {
+        if (!r.ok && (job.sheet.unanswered || []).some((u) => live || u.ack)) {
           // needs_facts, never a fill; an unattended turn is never asked
-          park(job, ['needs_facts']);
+          park(job, [...otherHolds(job), 'needs_facts']);
           job.awaitingApproval = false;
           const asks = unattendedTurn ? null : qs.approvalQuestions(job, 'employer', { chromeOff: s.chrome === 'off', near: nearHold(job, loadOverlay()) });
-          const nameGap = (job.sheet.unanswered || []).some((u) => u.factKey === 'first_name' || u.factKey === 'last_name' || u.factKey === 'full_name');
-          const NAME_FIRST = nameGap ? 'The name is missing: read it from the saved resume first (J resume show), save it with J fact set first_name <name> and J fact set last_name <name>, tell the person in one line which name you use, and ask for the name only when the resume has none. Then: ' : '';
-          return { ...r, held: 'needs_facts', ...(asks ? { ask: asks, next: NAME_FIRST + `ask these first, save the answers (J answer add --key ${job.key}, J agree, and for the AI use page J rules add --effect ai_use: its first option --value always, its second --value never), rebuild the sheet from the live form (J sheet build <key> --questions <live file>) and check it again; nothing is filled before the sheet is complete` } : { next: NOBODY_ASKED }) };
+          return { ...r, held: 'needs_facts', ...(asks ? { ask: asks, next: 'do what `ask` says next; nothing is filled before the sheet is complete' } : { next: NOBODY_ASKED }) };
         }
-        // A live field the sheet answers itself (an agreement the person agreed to, a saved EEO answer) joins the
+        // A live field the sheet answers itself (an agreement the person agreed to) joins the
         // sheet and changes its hash. The handout moves to the checked sheet, so the browser fills those fields too and the last check
         // reads the same hash. A yes covers only the sheet the person saw: the old yes is dropped, so the job is asked again.
         if (r.ok && job.sheet.hash !== before) {
@@ -1218,28 +1231,6 @@ const commands = {
       if (flags.via === 'site') return out({ key: keys[0], via: 'site', next: 'J site show <key>: it opens the job\'s page in the person\'s Chrome and prints the answers; you do nothing on the site' });
       st = loadState();
     }
-    // A fact the form needed and the profile lacked is answered in the approval itself: `--facts '{"name":"value"}'` saves it,
-    // completes the sheet, and the yes covers the completed sheet.
-    if (flags.facts !== undefined) {
-      if (keys.length !== 1) return out({ error: 'approve <key> --facts <json> takes one job' }, 2);
-      const all = readJsonArg(String(flags.facts));
-      const given = all && typeof all === 'object' && !Array.isArray(all) ? all : {};
-      if (given[WANTED_PAY]) return out({ error: PAY_IN_NOTE }, 2);
-      saveProfile((cur) => ({ ...cur, facts: { ...(cur.facts || {}), ...given } }));
-      const r = updateState((s) => {
-        const profile = readProfile();
-        rereadForms(s, profile);
-        const job = s.jobs[keys[0]];
-        if (!job || !job.questions) throw new Error('no prepared sheet for that job');
-        const sheet = buildSheet({ job, questions: job.questions, profile, answers: loadAnswers().entries });
-        job.sheet = { ...sheet, passed: false };
-        return checkJobSheet(job, null, profile);
-      });
-      if (!r.ok) return out({ error: `the sheet is still not complete: ${r.problems.join('; ')}` }, 4);
-      // The facts are saved and the sheet is complete. The approval comes in its own call after them, with the completed sheet:
-      // one click never both answers a fact and approves.
-      return out({ saved: Object.keys(given), sheetComplete: true, next: `ask the approval now: J ask approval --key ${keys[0]}` });
-    }
     if (flags.all === true || flags['no-new'] === true) {
       // Bound to what was shown: only the sheets the last `ask approve` listed, and only while each still has the shown hash.
       // "All" means the forms that were just shown. With none shown, nothing is approved: the person sees the forms first.
@@ -1275,7 +1266,7 @@ const commands = {
     if (flags['submit-now'] === true) {
       updateState((s) => { for (const k of list) { s.jobs[k].submitNow = { sheetHash: s.jobs[k].sheet.hash, fillRules: fillRulesKey(loadOverlay()), at: new Date().toISOString() }; s.jobs[k].fillOnly = false; bump(s.jobs[k]); } });
       const fin = loadState();
-      return out({ submitNow: list.length, state: `Submitted: none yet. Submitting after one last check: ${[...new Set(list.map((k) => fin.jobs[k].company))].join(', ')}.${fin.chrome === 'off' ? ` Waiting: Claude in Chrome is off in this session. ${CHROME_STEPS}` : ''}`, next: 'start the browser subagent with J apply next --all (fromFilled): it checks the live form again in the filled tab, reads it back, runs J may-submit, then presses submit, or fills again and submits when the tab is gone' });
+      return out({ submitNow: list.length, state: `Submitting after one last check: ${[...new Set(list.map((k) => fin.jobs[k].company))].join(', ')}.${fin.chrome === 'off' ? ` Waiting: Claude in Chrome is off in this session. ${CHROME_STEPS}` : ''}`, next: 'start the browser subagent with J apply next --all (fromFilled): it checks the live form again in the filled tab, reads it back, runs J may-submit, then presses submit, or fills again and submits when the tab is gone' });
     }
     // "Fill it, I submit": the yes for that sheet hash, with fill-only on for these jobs only (the existing fill-only path).
     if (flags['fill-only'] === true) updateState((s) => { for (const k of list) { s.jobs[k].fillOnly = true; bump(s.jobs[k]); } });
@@ -1419,16 +1410,20 @@ const commands = {
       return { approved: approved.length, tags: sheet.fields.filter((f) => f.tag === 'new_writing').length, passed: j.sheet.passed };
     }));
   },
+  // An answer for one form ("Change something" on its page, or a question that is only about that job).
   answer([sub], flags) {
-    if (sub !== 'add') return out({ error: USAGE.answer }, 2);
-    const job = flags.key ? loadState().jobs[flags.key] : null;
-    const q = (job && fieldOf(job, flags.label)) || { label: flags.label };
-    if (job && isWork(job, q)) return out(workInWords());
-    // An answer given for one job ("Change something" on its page) holds for that job only; with no job it holds for every form.
-    const entry = addAnswer({ question: q.label, parent: q.parent, field: q.id, answer: flags.value, how: 'typed', source: flags.key || null, office: job?.office, type: q.type || 'input_text', options: q.options && q.options.length ? q.options : null, perJob: Boolean(job) });
+    const job = loadState().jobs[flags.key];
+    if (sub !== 'add' || !job) return out({ error: USAGE.answer }, 2);
+    const q = fieldOf(job, flags.label);
+    if (!q) return out({ error: `this form has no field "${flags.label}"` }, 2);
+    let { value } = flags;
+    if (several(q) || q.parts?.length) try { value = JSON.parse(value); } catch {}
+    const given = answerFor(q, value);
+    if (!given) return out({ error: 'the form cannot take this answer', takes: takes(q) }, 2);
+    const entry = addAnswer({ question: q.label, parent: q.parent, field: q.id, ...given, how: 'typed', source: job.key, office: job.office, type: q.type || 'input_text', options: q.options?.length ? q.options : null });
     // The job's sheet is built and checked again with the answer, a complete sheet too (a correction), so the next approval shows it
     // and a yes given to the old sheet no longer counts.
-    if (job) updateState((s) => refreshSheets(s, readProfile(), [flags.key], { always: true }));
+    updateState((s) => refreshSheets(s, readProfile(), [job.key], { always: true }));
     return out(entry);
   },
   dryrun([sub, step], flags) {
@@ -1577,11 +1572,10 @@ const commands = {
       const profile = readProfile();
       const { sheets, leads, intros } = roundWork(st, profile);
       const waits = namePending(st, profile);
-      const earlier = earlierAnswers(st);
       const outN = (o) => emit(waits && o.writer ? { ...o, next: o.next ? `${o.next}. Also: ${NAME_NEXT}` : NAME_NEXT } : o);
       try {
         if (waits && !sheets.length) return emit({ nothing: true, note: 'the messages wait for the first name of the person', next: NAME_NEXT });
-        const req = buildRoundRequest({ sheets, leads, intros, profile, earlier });
+        const req = buildRoundRequest({ sheets, leads, intros, profile });
         // Writing off: today's Opus call. Writing on with Tenjin ready: the Tenjin subagent tool's `neon` door, in parts that each fit 80% of the per-call
         // limit, with the same prompt and the same JSON result; Opus is the fallback for any part that does not come back written.
         // Every prompt gets an id, a single Opus call too: two can be out at once, and each answer counts only against what its own prompt showed.
@@ -1595,7 +1589,7 @@ const commands = {
         const split = splitRound({ sheets, leads, intros }, limit);
         if (split.some((w) => w.estimateCents > limit)) return opus('needs_approval', 'the smallest part of this round is over 80% of your per-call limit, so the paid writer cannot take it: ');
         const ids = issueParts(split);
-        const parts = split.map((w, i) => { const r = buildRoundRequest({ sheets: w.sheets, leads: w.leads, intros: w.intros, profile, earlier }); return { part: i + 1, id: ids[i], of: split.length, description: split.length > 1 ? `${r.description} (part ${i + 1} of ${split.length})` : r.description, prompt: r.prompt, counts: r.counts, estimateCents: w.estimateCents }; });
+        const parts = split.map((w, i) => { const r = buildRoundRequest({ sheets: w.sheets, leads: w.leads, intros: w.intros, profile }); return { part: i + 1, id: ids[i], of: split.length, description: split.length > 1 ? `${r.description} (part ${i + 1} of ${split.length})` : r.description, prompt: r.prompt, counts: r.counts, estimateCents: w.estimateCents }; });
         return outN({ writer: 'neon', parts, opus: { model: 'opus', description: req.description }, next: 'call the Tenjin or EverVerb subagent tool once for each part with {neon: {prompt, description}} and no other field, all in one message; for each part write its result to a file and run J write-result --round --result <file> --part-id <id of that part> --writer neon --spent <actualAtomic>; a part that is not completed or whose result does not parse goes to one Agent model opus call with that part\'s prompt, then J write-result --round --result <file> --part-id <id of that part> --writer opus --fallback <refused|needs_approval|stopped|payment|parse> [--spent <actualAtomic>]; no follow-up message to a worker' });
       } catch (e) {
         return outN({ nothing: true, note: e.message });
@@ -1631,7 +1625,7 @@ const commands = {
     if (!fields.length) return emit({ nothing: true, next: `${flags.again === undefined ? 'every field of this form has an answer' : 'this form has no such field'}. To write one again: J write-prompt ${key} --again "<the question, or its field id>"` }, 2);
     const own = again && ownAnswer(again, loadAnswers().entries, job);
     const sheets = [{ job, fields, saw: restsOn(job, profile), context: companyContextFor(s, job), ...(again ? { again: { id: again.id, was: own ? own.answer : null } } : {}) }];
-    const req = buildRoundRequest({ sheets, profile, earlier: earlierAnswers(s) });
+    const req = buildRoundRequest({ sheets, profile });
     const [id] = issueParts([{ sheets, leads: [], intros: [] }], key);
     return emit({ ...chooseWriter(req, { applications: 1, forms: formFormats(fields) }), id, result: `J write-result ${key}${flags.questions ? ` --questions ${flags.questions}` : ''} --result <file> --part-id ${id}` });
   },
@@ -1715,7 +1709,7 @@ const commands = {
     const left = roundGaps(loadState(), { forms: { [key]: given } }, { sheets: [{ key, fields }], leads: [], intros: [] });
     if (wf.writer === 'neon' && left.length) return out({ ...unreadWriterResult(wf), incomplete: left.slice(0, 10) }, 4);
     // Only an answer that the form can take changes it. For any other field the form stays as it was, and the reason is printed.
-    const r = readForm(fields, given, profile);
+    const r = readForm(fields, given);
     const answers = Object.fromEntries(Object.entries(r.form).filter(([, w]) => w.answer));
     // The answer that they wanted written again gives way, unless they gave another one while the writer worked.
     const old = again && answers[again.id] && ownAnswer(fields[0], loadAnswers().entries, job);
@@ -1738,7 +1732,7 @@ const commands = {
     const s = loadState();
     const all = flags.all === true;
     // While the first-run pick waits for the person, the report is the pick and nothing else rides on it: the jobs, how many more are
-    // saved, and the question, with the key of every job it counts for `J keep`. The list is saved the first time it is shown, so its
+    // saved, and the question, with the keys of the jobs shown, for `J keep`. The list is saved the first time it is shown, so its
     // numbers stay fixed. Nothing that passed the check: say so and suggest one change. `J report --all` still gives the full report.
     if (!all && pickPending(s)) {
       const list = pickShown(s);
@@ -1747,8 +1741,7 @@ const commands = {
         const pick = st.start.pick;
         if (!pick.shown) Object.assign(pick, { shown: list.map((j) => j.key), shownAt: new Date().toISOString() });
       });
-      const jobs = pickJobs(s);
-      return out({ say: pickMessage(s, list, jobs), keys: jobs.map((j) => j.key) });
+      return out({ say: pickMessage(list, pickRest(s)), keys: list.map((j) => j.key) });
     }
     const money = moneyLines(s, readProfile(), loadOverlay(), Date.now());
     const writerLines = writingLines(s);
@@ -1799,7 +1792,7 @@ const commands = {
       const pick = (s.start || {}).pick;
       const afterPick = (s.start || {}).afterPick || {};
       const pickCard = pickPending(s) || since(afterPick.askedAt) || (Boolean(pick) && pick.how !== 'none' && since(pick.doneAt) && !afterPick.saidAt);
-      const otherAsk = updateAsk || money.lines.length || testForm || pickCard || readySheets(s, profile).length || collectFacts(s).length
+      const otherAsk = updateAsk || money.lines.length || testForm || pickCard || readySheets(s, profile).length || openForms(s).length
         || referralWaiting(s, profile, loadOverlay()).due.length || ((s.start || {}).contactsOffer && s.start.contactsOffer.offered && since(s.start.contactsOffer.at));
       if (laterSaved && !laterSaved.doneAt && (profile.applyMode || 'attended') === 'attended' && sent.unchanged >= LATER_FLOOR && attendedTurn(flags) && !otherAsk) {
         process.stdout.write(`\nlater (for you, not the person): ${JSON.stringify({ words: laterSaved.words, approved: sent.approved, approvedUnchanged: sent.unchanged, ask: 'J ask later' })}\n`);
@@ -2066,56 +2059,12 @@ const commands = {
     }
     return out({ opened: res.filter((x) => x.opened).length, results: res, next: 'show each sheet that has answers as text; the outcome is the person\'s word: J submitted <key>' });
   },
-  // The voluntary demographic fields are never a choice question. `question` builds the one plain question that names this form's
-  // fields; `set` and `add` save the person's own words as text; `answer` records, per job and field, which of the form's own options
-  // the saved text means (that match is judgment in the skill; code keeps it and checks the value is one of the options).
-  eeo([sub, ...rest], flags) {
-    const profile = readProfile();
-    if (sub === 'question') {
-      const job = flags.key ? loadState().jobs[flags.key] : null;
-      const fields = job && job.sheet ? (job.sheet.eeoFields || []) : [];
-      const open = fields.filter((f) => !f.noText);
-      const q = qs.eeoPlainQuestion({ fields: fields.length ? (eeoTextOf(profile) ? open : fields) : [], company: job ? job.company : '' });
-      return out({ ...q, saved: Boolean(eeoTextOf(profile)), fields: fields.map((f) => ({ id: f.id, label: f.label, options: f.options })), next: 'ask it as a plain question, then J eeo set "<their words>" (or J eeo add for one more field)' });
-    }
-    if (sub === 'set' || sub === 'add') {
-      const text = rest.join(' ').trim();
-      if (!text) return out({ error: 'eeo set|add "<the person\'s own words>"' }, 2);
-      saveProfile(({ eeo, ...cur }) => ({ ...cur, eeoText: sub === 'add' && eeoTextOf(cur) ? `${eeoTextOf(cur)}\n${text}` : text }));
-      return out({ saved: true, resumed: resumeHeld(), next: 'match the saved text to each field of the form\'s own options and record each with J eeo answer <key> <field id> <option>; a field it does not answer is asked again as a plain question and added with J eeo add' });
-    }
-    // A skip of an optional field: it stays empty, and is saved with the person's text so a later form does not ask about it again.
-    // A required field is never skipped this way.
-    if (sub === 'skip') {
-      const [key, ...lab] = rest;
-      const label = lab.join(' ').trim();
-      if (!key || !label) return out({ error: 'eeo skip <key> <optional field id>' }, 2);
-      const job = loadState().jobs[key];
-      if (!job) return out({ error: `unknown job: ${key}` }, 2);
-      const field = fieldOf(job, label);
-      if (!field) return out({ error: `${label} is not a voluntary demographic field of this form` }, 2);
-      if (field.required && !(field.requiredUnknown && isEeo(field, kindOf(job, field)))) return out({ error: `${label} is required on this form, or may be required (the read saw no mark): it cannot be skipped, answer it in your own words or say decline` }, 4);
-      saveProfile((cur) => ({ ...cur, eeoSkipped: [...new Set([...(cur.eeoSkipped || []), normLabel(field.label)])] }));
-      return out({ skipped: label, next: `rebuild and check the sheet: J sheet build ${key} --questions <file>, then J sheet check ${key} --live <file>` });
-    }
-    if (sub === 'answer') {
-      const [key, label, ...val] = rest;
-      const value = val.join(' ').trim();
-      if (!key || !label || !value) return out({ error: 'eeo answer <key> <field id> <the form\'s option or the person\'s words>' }, 2);
-      return out(updateState((s) => {
-        const job = s.jobs[key];
-        if (!job) throw new Error(`unknown job: ${key}`);
-        const field = fieldOf(job, label);
-        if (!field) throw new Error(`this form has no field "${label}"`);
-        const options = field.options || [];
-        if (options.length && !options.includes(value)) throw new Error(`${value} is not one of the form's options for ${label}: ${options.join('; ')}`);
-        keepField(job, field);
-        (job.eeoAnswers ||= {})[field.id] = value;
-        bump(job);
-        return { recorded: label, next: `rebuild and check the sheet: J sheet build ${key} --questions <file>, then J sheet check ${key} --live <file>` };
-      }));
-    }
-    return out({ error: USAGE.eeo }, 2);
+  // The person's own words for voluntary demographic questions, for the writer of every form.
+  eeo([sub, ...rest]) {
+    const text = rest.join(' ').trim();
+    if (!['set', 'add'].includes(sub) || !text) return out({ error: USAGE.eeo }, 2);
+    saveProfile(({ eeo, ...cur }) => ({ ...cur, eeoText: sub === 'add' && eeoTextOf(cur) ? `${eeoTextOf(cur)}\n${text}` : text }));
+    return out({ saved: true, ...formsAgain() });
   },
   fillonly([key, onoff]) {
     return out(updateState((s) => {
@@ -2139,7 +2088,6 @@ const commands = {
       const [to, from] = flags.decline === true ? ['declined', 'acks'] : ['acks', 'declined'];
       const field = fieldOf(job, label.join(' '));
       if (!field) throw new Error(`this form has no field "${label.join(' ')}"`);
-      keepField(job, field);
       (job[to] ||= {})[field.id] = new Date().toISOString();
       if (job[from]) delete job[from][field.id];
       // The sheet is rebuilt in the same change, so a sheet approved with the old choice no longer matches and its yes no longer counts.
@@ -2148,7 +2096,7 @@ const commands = {
       const given = (s.approvals || {})[key];
       if (given && (!job.sheet || given.sheetHash !== job.sheet.hash)) delete s.approvals[key];
       bump(job);
-      return { [flags.decline === true ? 'declined' : 'acknowledged']: field.label, next: `rebuild and check the sheet against the live form: J sheet build ${key} --questions <live file>, then J sheet check ${key} --live <file>` };
+      return { [flags.decline === true ? 'declined' : 'acknowledged']: field.label };
     }));
   },
   fill([sub, step], flags) {
@@ -2243,7 +2191,7 @@ const commands = {
   },
 
   // The start: the resume (a file, a link or the text), then two plain messages (`J ask plan`: the quick questions, then what the skill
-  // can do and how many jobs), then `J start record`. Its `say` is the message after setup, with the `/rc` tip. Remote Control is not a question.
+  // can do and how many jobs), then `J start record`. The message after setup, with the `/rc` tip, comes with the money choice (setupSay). Remote Control is not a question.
   start([sub, ...rest], flags) {
     const profile = readProfile();
     const st = loadState();
@@ -2254,15 +2202,16 @@ const commands = {
       const tenjin = (st.tenjin || {}).status || 'unknown';
       const loop = loopStatus(st, missing);
       const afterStart = paidSourcesReady(st)
-        ? 'plan the search round (J search facts) and the report (Tenjin is funded and paid sources are on; do not offer a free-only search first), start J watch last (or state manual / schedule loop status in Codex), and tell the person whether the loop is running'
+        ? 'plan the search round (J search facts) and the report (Tenjin is funded and paid sources are on; do not offer a free-only search first), start J watch last, and tell the person whether the loop is running'
         : tenjin === 'ready' && hasChoice(st)
-          ? 'run the free search (J search plan) and the report (paid job sources are off), start J watch last (or state manual / schedule loop status in Codex), and tell the person whether the loop is running'
+          ? 'run the free search (J search plan) and the report (paid job sources are off), start J watch last, and tell the person whether the loop is running'
           : ['ready', 'missing', 'outdated', 'unfunded'].includes(tenjin)
             ? 'before any search, make the money choice once (J ask money, then J money pick <features>), then run the search (J search facts if paid sources are on, else J search plan) and the report, and tell the person whether the loop is running'
             : 'run J tenjin, make the money choice once if unanswered, then plan the search round (J search facts) if ready with paid sources on (else run free search via J search plan) and the report, and tell the person whether the loop is running';
       // A saved plan is shown once at the start of a session, as information: no question, no wait. The lines come from what setup recorded.
+      // Not in the first run: until the first list was shown, the person has just said it, and `J money pick` says it back.
       const unattendedNow = flags.unattended === true || (batch.isActive() && batch.batchMode() === 'unattended');
-      const showPlan = !missing.length;
+      const showPlan = !missing.length && Boolean(st.lastReportAt || ((st.start || {}).pick || {}).shownAt);
       const planLines = showPlan ? qs.savedPlanFacts(profile, loadOverlay()) : null;
       const planNext = showPlan
         ? (unattendedNow
@@ -2273,7 +2222,7 @@ const commands = {
       upkeepChecked = true;
       // A session that still holds the old SKILL.md gets the new text, once the new version has taken over its calls.
       const handed = process.env.JOB_SEARCH_HANDED_OVER ? { instructions: instructionsOf(), instructionsNext: `Job Search was updated and the new version now answers this session. The text in \`instructions\` replaces the SKILL.md you hold: follow it from now on. Its references are in ${path.join(SKILL_DIR, 'references')}.` } : {};
-      return out({ missing, tenjin, loop, ...(upkeepNow ? { upkeep: upkeepNow } : {}), ...handed, next: missing[0] === 'resume' ? HELLO : missing.length ? 'Do not stop mid-setup: run J ask plan, say its two messages one at a time, then J start record (references/setup.md).' : `${afterStart}.${planNext}`, ...(missing.length ? { steps: SETUP_STEPS } : {}), ...(planLines ? { plan: planLines } : {}), start: st.start || null });
+      return out({ missing, tenjin, loop, ...(upkeepNow ? { upkeep: upkeepNow } : {}), ...handed, next: missing[0] === 'resume' ? HELLO : missing.length ? 'Setup is not finished: go on with the first step of references/setup.md that is not done. J profile get shows what they already answered.' : `${afterStart}.${planNext}`, ...(missing.length ? { steps: SETUP_STEPS } : {}), ...(planLines ? { plan: planLines } : {}), start: st.start || null });
     }
     if (sub === 'later') {
       // Setup saves when to offer sending on their own (`J start record --later`); this marks it offered.
@@ -2295,7 +2244,6 @@ const commands = {
     const askedEvery = flags.frequency !== undefined ? flags.frequency : flags.every;
     const parsedEvery = askedEvery === undefined || askedEvery === true ? null : parseInterval(askedEvery);
     if (askedEvery !== undefined && !parsedEvery) return out({ error: 'frequency must be daily, twice_daily, weekly or an interval from every hour to every 30 days, for example --every "3 hours"' }, 2);
-    if (flags.freelance !== undefined && !['off', 'also', 'only'].includes(flags.freelance)) return out({ error: 'freelance must be off, also or only' }, 2);
     // A later record changes only the parts it is given: the rest stay as the person set them (the first record fills in the defaults).
     const mode = flags.mode || profile.applyMode || 'attended';
     // The switch into sending automatically is the one record that turns it on: the person's yes ("Apply for me from the start", or
@@ -2327,8 +2275,7 @@ const commands = {
     }
     // No answer to where means the employer's site, recorded as the person's own setting.
     const where = flags.where || (profile.apply || {}).where || 'employer';
-    // The referral question is a page of the card after the pick (J ask after-pick), in every apply mode. The freelance question comes
-    // after a post review reports a freelance or contract offer (J work carries askFreelance). Neither is asked at setup. `--later` keeps
+    // The referral question is a page of the card after the pick (J ask after-pick), in every apply mode, not asked at setup. `--later` keeps
     // the person's words about doing more later (for the offer that comes after the first jobs). The first record opens the first-run
     // pick: the first search stops at the list, and only the jobs the person keeps (`J keep`) are worked on. With --no-pick (they want to
     // fill or send from the start) there is no pick: the first search is worked on as every later one. "Find the jobs" has none either: the
@@ -2337,7 +2284,7 @@ const commands = {
     const noPick = flags['no-pick'] === true || mode === 'open_only';
     // The yes to the offer to send on their own (J ask later) turns on the J ask auto card's default answer with it.
     const fromOffer = switching && !first && Boolean((st.start || {}).later && !st.start.later.doneAt);
-    const chosen = { applyMode: mode, frequency, frequencySource: 'person', apply: { where, source: 'person' }, ...(flags.freelance !== undefined ? { freelance: flags.freelance } : {}), ...(also ? { autoAllow: also } : fromOffer ? { autoAllow: AUTO_DEFAULT } : {}) };
+    const chosen = { applyMode: mode, frequency, frequencySource: 'person', apply: { where, source: 'person' }, ...(also ? { autoAllow: also } : fromOffer ? { autoAllow: AUTO_DEFAULT } : {}) };
     const now = new Date().toISOString();
     const overlay = loadOverlay();
     let consent = null;
@@ -2361,16 +2308,16 @@ const commands = {
     const loop = loopStatus(stAfter, []);
     const auto = mode === 'auto_no_new';
     const consentNow = auto ? consentStatus(stAfter) : null;
-    // What the person reads after setup (after the money choice), or after a later change: what everjobs understood, in their words. The
-    // yes to the offer to send on their own gets the way's own line.
+    // What the person reads after setup, or after a later change: what everjobs understood, in their words. Setup's own comes with the last
+    // answer, the money choice (`J money pick`), where it is said. The yes to the offer to send on their own gets the way's own line.
     const testForm = auto && !dryRunDone(stAfter);
-    const say = fromOffer ? MODES.auto.back({ pick: null, testForm, allow: nextProfile.autoAllow }) : qs.planSay({ profile: nextProfile, overlay, first, pick: first ? !noPick : null, testForm, reminder: first ? qs.rcReminder({ rc: st.rc || 'unknown', pushSent: st.pushSent === true, settings: pushSettings() }) : null });
+    const say = first ? (hasChoice(stAfter) ? setupSay() : null) : fromOffer ? MODES.auto.back({ pick: null, testForm, allow: nextProfile.autoAllow }) : qs.planSay({ profile: nextProfile, overlay, testForm });
     // An auto mode whose consent is off (taken back) sends nothing on its own until the rules are shown back.
     const rulesBack = auto && !consentNow.ok ? ', then show back what sending automatically does for a clear yes, then J consent record unattended (references/apply.md, "Sending automatically"): nothing goes out on its own until then' : '';
     const next = (first
-      ? `Do not stop after recording start choices: make the money choice if it is unanswered (J ask money), then say the \`say\` text as printed${rulesBack}, run the first search and J report, start J watch last (or state manual / schedule loop status in Codex), and end the report reply with one Loop status line.`
+      ? `Do not stop after recording start choices: ${say ? 'say the `say` text as printed' : 'make the money choice (J ask money), then say the `say` of J money pick as printed'}${rulesBack}, run the first search and J report, and start J watch last.`
       : `The change is saved. Say the \`say\` line${rulesBack}.`) + (first && noPick ? " There is no pick: mark the task 'You pick the jobs' done." : '');
-    return out({ ...budgetNote(), recorded: { mode, frequency, positions, where, ...(nextProfile.freelance !== undefined ? { freelance: nextProfile.freelance } : {}), ...(auto ? { also: nextProfile.autoAllow || [] } : {}) }, ...(consent ? { consent } : {}), say, loop, next, note: !auto ? 'no consent is needed for this mode' : consentNow.ok ? 'sending automatically is on: the first form it fills on its own waits for the person\'s yes unless 3 applications they okayed already went out (J ask dryrun)' : `sending automatically is off until the rules are shown back and J consent record unattended (${consentNow.reason})` });
+    return out({ ...budgetNote(), recorded: { mode, frequency, positions, where, ...(nextProfile.freelance !== undefined ? { freelance: nextProfile.freelance } : {}), ...(auto ? { also: nextProfile.autoAllow || [] } : {}) }, ...(consent ? { consent } : {}), ...(say ? { say } : {}), loop, next, note: !auto ? 'no consent is needed for this mode' : consentNow.ok ? 'sending automatically is on: the first form it fills on its own waits for the person\'s yes unless 3 applications they okayed already went out (J ask dryrun)' : `sending automatically is off until the rules are shown back and J consent record unattended (${consentNow.reason})` });
   },
   // The payload for Claude Code's question tool, so the questions are asked as choices, never as a list in prose.
   ask([kind], flags) {
@@ -2393,11 +2340,9 @@ const commands = {
       }
     }
     if (kind === 'facts' || kind === 'after-pick') {
-      // One card for the moment, built by code: `facts` holds the missing form answers of every job prepared now; `after-pick` (the card
-      // after the pick) also holds the Referrals page first, while the person has not said which companies can refer them. A question
-      // several jobs ask is one page naming them; the likely answer comes first; a card holds 4 pages and the rest come in the next card.
-      // Nobody is asked in a turn the watcher woke: the jobs wait, one push says so, and the card is ready when the person is back.
-      if (!attendedTurn(flags)) return out({ asked: false, waiting: collectFacts(loadState()).flatMap(splitByOptions).length, next: 'nobody is asked in this turn: the jobs wait and one push says how many questions wait' });
+      // What the forms of every job prepared now still have open (facts.mjs). `after-pick` also gives the Referrals card first, while the
+      // person has not said which companies can refer them. Nobody is asked in a turn the watcher woke: the jobs wait and one push says so.
+      if (!attendedTurn(flags)) return out({ asked: false, waiting: openCount(loadState()), next: 'nobody is asked in this turn: the jobs wait and one push says how many questions wait' });
       const profile = readProfile();
       const overlay = loadOverlay();
       updateState((s) => refreshSheets(s, profile));
@@ -2407,43 +2352,21 @@ const commands = {
         const after = (st.start || {}).afterPick || {};
         if (!after.askedAt || after.saidAt) return out({ say: null, next: 'nothing to say: no card after the pick waits for its answer' });
         const ready = gettingReady(st, profile, overlay);
-        const waits = new Set(collectFacts(st).flatMap((g) => g.jobs.map((j) => j.key)));
+        const waits = new Set(openForms(st).map((f) => f.key));
         const say = afterCardSay(profile, overlay, ready, waits);
         updateState((s) => { s.start.afterPick = { ...after, saidAt: new Date().toISOString() }; });
         return out({ say, next: 'say the say line as printed' });
       }
-      // More open questions than one card holds: the model groups the ones that ask the same thing first ("Have you ever worked at Acme?"
-      // and "... at Beta?" are one question), so each meaning is asked once.
-      const toGroup = openToGroup(st);
-      if (toGroup.length > CARD_PAGES) {
-        return out({
-          group: toGroup.map((g) => [g.id, [...new Set(g.jobs.map((j) => j.company))].join('; ')]),
-          count: toGroup.length,
-          next: `group the questions that ask the same thing, by meaning: [id, companies] for each open question. Run J facts merge --json \'[{"label":"<one question for all of them>","ids":["<id>","<id>"]}]\' (a file path works too; [] when none ask the same thing), then J ask ${kind} again (the same call). A question that differs in meaning stays out of every group.`,
-        });
-      }
-      const answers = factPages(collectFacts(st));
+      const forms = openForms(st);
       const ready = kind === 'after-pick' ? gettingReady(st, profile, overlay) : [];
       const companies = [...new Set(ready.map((j) => j.company).filter(Boolean))];
-      const referrals = kind === 'after-pick' && !referralListAnswered(profile) && companies.length ? referralPages(companies, { sends: !['fill_only', 'open_only'].includes(profile.applyMode) }) : [];
-      // A page that cannot be shown (the employer's own wording breaks the question tool's shape) is set aside, and every other page is
-      // asked. Its jobs keep waiting, and its question is asked in plain words, so one odd question never blocks the rest.
-      const { shown, setAside } = splitShowable([...referrals, ...answers], (p) => qs.validateAsk({ questions: [p.question] }, { marker: false, own: referrals.includes(p) }));
-      const pages = shown;
-      const cards = cardsOf(pages);
-      updateState((s) => {
-        s.factPlan = Object.fromEntries(answers.map((p) => [p.id, p.plan])); // a set-aside page keeps its plan too, so J facts answer works on it
-        if (kind === 'after-pick' && cards.length) s.start = { ...(s.start || {}), afterPick: { askedAt: new Date().toISOString() } };
-      });
-      const referralIds = referrals.length ? 'the Referrals pages: run J referral list set --words "<their answer>" --json \'[{"company","referrer"}]\' once for all of them, with each company they picked or typed and any referrer name they gave ([] for "None of them"); ' : '';
+      const cards = kind === 'after-pick' && !referralListAnswered(profile) ? referralCards(companies, { sends: !['fill_only', 'open_only'].includes(profile.applyMode) }) : [];
+      if (kind === 'after-pick' && (forms.length || cards.length)) updateState((s) => { s.start = { ...(s.start || {}), afterPick: { askedAt: new Date().toISOString() } }; });
       return out({
-        count: pages.length,
-        ...(setAside.length ? { setAside, setAsideNext: 'these questions could not go through the question tool: ask each in plain words, then record the answer with J facts answer <id> <their answer>, or J facts skip <id>' } : {}),
-        ...(cards.length ? { intro: answers.length ? 'The forms need a few answers from you. Answer in any order:' : 'One question first:' } : {}),
-        cards,
-        next: cards.length
-          ? `${cards.some((c) => c.covers) ? 'A merged page names only some of its companies: before that card, say every company of its `covers` in one line, and ask whether any of them is a company where the person has worked, so that one is answered on its own with --except. ' : ''}say intro as one line, then make each card with the question tool, one after another (a second card right after the first). Record: ${referralIds}each other page with J facts answer <id> <the chosen label, or their own words>; "Not now" leaves its jobs waiting, and a "Skip" label is J facts skip <id>.${kind === 'after-pick' ? ' Then run J ask after-pick --done and say its say line.' : ''}`
-          : setAside.length ? 'only the set-aside questions wait: ask each in plain words (setAsideNext)' : 'nothing to ask',
+        ...(cards.length ? { cards, cardsNext: 'ask these first, then run J referral list set --words "<their answer>" --json \'[{"company","referrer"}]\' once for all of them, with each company they picked or typed and any referrer name they gave ([] for "None of them")' } : {}),
+        count: openCount(st),
+        forms,
+        next: forms.length || cards.length ? `${forms.length ? FACTS_NEXT : 'only the referral card is asked'}${kind === 'after-pick' ? '. Then run J ask after-pick --done and say its say line' : ''}` : 'nothing to ask',
       });
     }
     if (kind === 'referral') {
@@ -2524,7 +2447,6 @@ const commands = {
       if (!job || !job.siteShownAt) return out({ error: 'ask applied --key <job>: its job-site page was not shown yet' }, 2);
       return out(qs.appliedQuestion(job));
     }
-    if (kind === 'eeo') return out({ error: 'EEO is never a choice question and never goes through the question tool: ask the plain question J eeo question --key <job> prints, then save the answer with J eeo set' }, 2);
     if (kind === 'plan') {
       if (batch.isActive() && batch.batchMode() === 'unattended') return out({ error: 'no questions in an unattended turn: nobody can answer; hold the job and notify' }, 4);
       const chromeOff = loadState().chrome === 'off';
@@ -2556,7 +2478,7 @@ const commands = {
       const bad = qs.validateAsk(p);
       return bad.length ? out({ error: bad.join('; ') }, 2) : out(p);
     }
-    const make = { start: () => qs.startQuestions({ chromeOff: loadState().chrome === 'off', rc: loadState().rc || 'unknown', pushSent: loadState().pushSent === true, settings: pushSettings() }), freelance: () => qs.freelanceQuestion(), place: () => qs.placeQuestion(arg), role: () => qs.roleQuestion(arg), acknowledge: () => qs.acknowledgeQuestion(arg), resume: () => qs.resumeChoiceQuestion(arg), contacts: () => withEventsQuestion(qs.contactsCountQuestion(), readProfile()), 'writing-sample': () => qs.writingSampleQuestion(readProfile()), 'writing-excerpts': () => qs.writingExcerptsQuestion(), fact: () => qs.factQuestion(arg), yes: () => qs.sheetYesQuestion(arg), email: () => qs.emailBatchQuestion(em.pending(loadState()), flags.group === undefined ? null : Number(flags.group)), 'email-mode': () => qs.emailModeQuestion(), 'old-copy': () => qs.oldCopyQuestion(), 'auto-update': () => qs.autoUpdateQuestion(), auto: () => qs.autoQuestion() }[kind];
+    const make = { start: () => qs.startQuestions({ chromeOff: loadState().chrome === 'off', rc: loadState().rc || 'unknown', pushSent: loadState().pushSent === true, settings: pushSettings() }), place: () => qs.placeQuestion(arg), role: () => qs.roleQuestion(arg), acknowledge: () => qs.acknowledgeQuestion(arg), resume: () => qs.resumeChoiceQuestion(arg), contacts: () => withEventsQuestion(qs.contactsCountQuestion(), readProfile()), 'writing-sample': () => qs.writingSampleQuestion(readProfile()), 'writing-excerpts': () => qs.writingExcerptsQuestion(), yes: () => qs.sheetYesQuestion(arg), email: () => qs.emailBatchQuestion(em.pending(loadState()), flags.group === undefined ? null : Number(flags.group)), 'email-mode': () => qs.emailModeQuestion(), 'old-copy': () => qs.oldCopyQuestion(), 'auto-update': () => qs.autoUpdateQuestion(), auto: () => qs.autoQuestion() }[kind];
     if (!make) return out({ error: USAGE.ask }, 2);
     if (batch.isActive() && batch.batchMode() === 'unattended') return out({ error: 'no questions in an unattended turn: nobody can answer; hold the job and notify' }, 4);
     if ((kind === 'old-copy' || kind === 'auto-update') && !attendedTurn(flags)) return out({ error: 'no questions in an unattended turn: nobody can answer' }, 4);
@@ -2799,71 +2721,11 @@ const commands = {
     if (wf.error) return out({ error: wf.error }, 2);
     const text = String(fs.readFileSync(flags.text, 'utf8')).trim();
     if (wf.writer === 'neon' && (!text || /^\{[\s\S]*\}$/.test(text))) return out(unreadWriterResult(wf), 4);
-    if (!text || text.length > MESSAGE_MAX || /\[[^\]]*\]|\bTODO\b|lorem ipsum|\{\{/i.test(text)) return out({ error: `the draft must be plain text of at most ${MESSAGE_MAX} characters, with no placeholder` }, 2);
-    // Only this job's own link is allowed in a referral request.
+    if (!text || text.length > MESSAGE_MAX) return out({ error: `the draft must be plain text of at most ${MESSAGE_MAX} characters` }, 2);
     const job = bestJobAt(loadState(), profile, key);
-    const problems = checkWriterDraft(job ? text.replace(job.employerPosting.url, '') : text, { profile });
-    if (problems.length) return out({ error: problems.join(', ') }, 2);
     save((p) => { p.referrals[key] = { ...p.referrals[key], draft: { text, at: nowIso, jobKey: job ? job.key : null } }; });
     updateState((s) => { noteWriter(s, wf, { intros: 1 }); });
     return out({ saved: true, draft: text, next: 'show it as a draft; it replaces the built message (J referral message <company>) while the job it names is still planned. The person sends it themselves, in any channel (LinkedIn, a text, Slack, email). The skill never sends it.' });
-  },
-  // The answer to one merged fact question, recorded for every job it names (and as the profile fact when it is one).
-  facts([sub, id, ...rest], flags = {}) {
-    if (sub === 'merge') {
-      // The model's grouping of open questions by meaning: ask each meaning once. Code checks that every id is an open question.
-      if (flags.json === undefined || flags.json === true) return out({ error: 'facts merge --json \'[{"label":"<one question for all of them>","ids":["<id>","<id>"]}]\' ([] when none ask the same thing)' }, 2);
-      try {
-        const list = readJsonArg(String(flags.json));
-        return out(updateState((st) => ({ grouped: mergeFacts(st, list), next: 'run the same J ask call again (J ask facts, or J ask after-pick when that was the call)' })));
-      } catch (e) { return out({ error: e.message }, 2); }
-    }
-    const plan = loadState().factPlan || {};
-    if (!['answer', 'skip'].includes(sub) || !id) return out({ error: USAGE.facts }, 2);
-    if (!Object.hasOwn(plan, id)) return out({ error: `no such question: ${id}; run J ask facts again` }, 2);
-    const given = rest.join(' ').trim();
-    // "Not now" on a page: nothing is saved and its jobs wait for the answer. The page's "Skip" label is the skip.
-    if (sub === 'answer' && plan[id].laterLabel && given === plan[id].laterLabel) return out({ recorded: 0, waiting: plan[id].jobs.map((x) => x.key), next: 'nothing saved: these jobs wait for the answer, and the person can give it anytime' });
-    if (sub === 'skip' || (plan[id].skipLabel && given === plan[id].skipLabel)) {
-      return out(updateState((s) => {
-        for (const jb of plan[id].jobs) { try { applyOp(s, { op: 'transition', key: jb.key, to: 'skipped', reason: 'the person skipped it at a missing fact' }); } catch {} }
-        delete s.factPlan[id];
-        return { skipped: plan[id].jobs.map((x) => x.key) };
-      }));
-    }
-    const value = given;
-    if (!value) return out({ error: 'facts answer <id> <value>' }, 2);
-    if (plan[id].factKey === WANTED_PAY) return out({ recorded: 0, next: PAY_IN_NOTE });
-    if (plan[id].work) return out(workInWords());
-    // `--except <company or job key>[,...]`: a grouped question's answer covers all but these jobs. They stay asked, each on its own.
-    let except = [];
-    if (flags.except !== undefined) {
-      if (!plan[id].merged) return out({ error: '--except applies to a grouped question only' }, 2);
-      const names = String(flags.except).split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
-      except = plan[id].jobs.filter((x) => names.includes(String(x.key).toLowerCase()) || names.includes(String(x.company).toLowerCase())).map((x) => x.key);
-      const unknown = names.filter((n) => !plan[id].jobs.some((x) => String(x.key).toLowerCase() === n || String(x.company).toLowerCase() === n));
-      if (unknown.length) return out({ error: `not in this question: ${unknown.join(', ')}` }, 2);
-      if (except.length === plan[id].jobs.length) return out({ error: 'every job is an exception: answer them one by one, or skip them' }, 2);
-      plan[id] = { ...plan[id], jobs: plan[id].jobs.filter((x) => !except.includes(x.key)) };
-      updateState((st) => { const m = ((st.factGroups || {}).merges || {})[String(id).split('#')[0]]; if (m) m.except = [...new Set([...(m.except || []), ...except])]; });
-    }
-    // The fact kept for later forms: a likely answer's own words ("In 2 weeks", not one job's date).
-    const keep = factValueOf(plan[id], value);
-    if (plan[id].factKey && keep) saveProfile((cur) => ({ ...cur, facts: { ...(cur.facts || {}), [plan[id].factKey]: keep } }));
-    // A field made of several controls (a date): the model gives each part as one of its options, `--parts '[{"name":"Month","value":"March"}]'`.
-    let givenParts = null;
-    if (flags.parts !== undefined) {
-      try { givenParts = JSON.parse(flags.parts); } catch { return out({ error: '--parts is a JSON list: [{"name": "<the part>", "value": "<one of its options>"}]' }, 2); }
-      if (!Array.isArray(givenParts)) return out({ error: '--parts is a JSON list: [{"name": "<the part>", "value": "<one of its options>"}]' }, 2);
-    }
-    const r = applyFactAnswer(loadState(), readProfile(), plan, id, value, addAnswer, givenParts);
-    const left = updateState((s) => {
-      rereadForms(s, readProfile());
-      refreshSheets(s, readProfile());
-      delete s.factPlan[id];
-      return r.jobs.map((k) => ({ key: k, missing: ((s.jobs[k] && s.jobs[k].sheet && s.jobs[k].sheet.unanswered) || []).length }));
-    });
-    return out({ recorded: r.jobs.length, jobs: left, ...(except.length ? { except } : {}), needsMapping: r.needsMapping, ...(r.needsMapping.length ? { note: 'these forms do not offer that option word for word: the browser step maps the answer to the form\'s own options, or ask them on their own' } : {}) });
   },
   fact([sub, name, ...rest]) {
     if (sub === 'unset' && name) return out({ removed: name, facts: Object.keys(saveProfile((cur) => { const { [name]: gone, ...facts } = cur.facts || {}; return { ...cur, facts }; }).facts) });
@@ -2876,16 +2738,9 @@ const commands = {
       facts[name] = name === 'account' ? [...new Set([...words(facts.account), ...words(rest.join(' '))])].join(' ') : rest.join(' ');
       return { ...cur, facts };
     });
-    // Said out of the blue, a new fact can make an answer on a form wrong, so every form is read again. How to reach them is copied by code, and
-    // the sites they have an account on are no answer.
-    if (![...CONTACT, 'account'].includes(name)) updateState((s) => {
-      const out = ((s.roundParts || {}).issued || []).flatMap((p) => p.work.sheets.map((x) => x.saw));
-      for (const m of [...Object.values(s.jobs).map((j) => j.readFrom), ...out]) if (m) m[name] ??= null;
-    });
     const again = formsAgain();
-    const resumed = resumeHeld();
     updateState((s) => refreshSheets(s, readProfile(), null, { always: true })); // a form that waits holds the old value
-    return out({ saved: name, resumed, ...again });
+    return out({ saved: name, ...again });
   },
   // The watcher: a background command that exits when work is due. It takes no word.
   async watch([sub]) {
@@ -2917,6 +2772,15 @@ const commands = {
       let added = 0;
       const wordsObj = readJsonArg(flags.words);
       const prof = readProfile();
+      // The second part of the sweep: the daily file postings that no live board read gives (filejobs.mjs). A failure there is a
+      // note, never the end of the sweep.
+      const files = async (opts) => {
+        try {
+          return await runFileSweep({ words: wordsObj, state: loadState(), profile: prof, overlay: loadOverlay(), fetch, onSystems: (n) => process.stderr.write(`boards sweep: the daily files of ${n} hiring systems\n`), ...opts });
+        } catch (e) {
+          return { notes: [`the daily files could not be searched: ${e.message}`] };
+        }
+      };
       // `--only <file>`: the boards of the named companies, and no others (the same file shape as `boards add`).
       let only = null;
       let onlyNames = null;
@@ -2941,11 +2805,23 @@ const commands = {
       const p = await runBoxSweep({ state: loadState(), profile: prof, overlay: loadOverlay(), words: wordsObj, fetch, only, pastLimit: flags['past-limit'] === true, skipReadSince: only ? null : periodStart(Date.now(), frequencyOf(prof)), onSelected: (e) => process.stderr.write(`boards sweep: ${e.boards} boards selected, about ${e.minutes[0]} to ${e.minutes[1]} minutes of reads\n`), onBatch: (part) => { const id = idOf(); added += updateState((st) => persistBox(st, { ...part, foundBy: id })).length; } });
       if (p.stopped) return out({ stopped: p.stopped, selected: p.estimate.boards, estimateMinutes: p.estimate.minutes, read: 0, ...(p.line ? { line: p.line } : {}) }, 4);
       if (sid) updateState((st) => finishSearch(st, sid, { found: p.jobs.length, new: added, boardsRead: p.boardsRead, selected: p.estimate.boards, unread: p.unread.length, skipped: p.skipped || 0 }));
+      // live boards first, then the files, so a posting that a board gave is never stored from a file
+      let fileResult = null;
+      if (!only) {
+        let fid = null;
+        const fileId = () => (fid ||= updateState((st) => startSearch(st, { kind: 'files', input: { words: wordsObj } })));
+        fileResult = await files({ store: (jobs) => { const id = fileId(); return updateState((st) => mergeJobs(st, jobs.map((j) => ({ ...j, foundBy: id })), new Date().toISOString())); } });
+        if (fileResult.systems) {
+          const id = fileId(); // before the lock below: with no new job it starts the search here, under a lock of its own
+          updateState((st) => finishSearch(st, id, { found: fileResult.added + fileResult.alreadyStored, new: fileResult.added }));
+        }
+        fileResult = { ...(fid ? { search: fid } : {}), ...fileResult };
+      }
       const SHOW_UNREAD = 5;
       return out({
         ...(sid ? { search: sid } : {}), ...(only ? { onlyBoards: only.length, noBoard } : {}), selected: p.estimate.boards, skipped: p.skipped || 0, estimateMinutes: p.estimate.minutes, read: p.boardsRead, asked: p.boardsAsked, rowsInFile: p.fileRowsMatched, unmappedRows: p.unmappedRows, kept: p.jobs.length, added, seconds: Math.round((Date.now() - t0) / 100) / 10,
         ...(p.line ? { line: p.line } : {}), boards: p.counts, boardsWithNoMatch: p.noMatch,
-        unread: { count: p.unread.length, first: p.unread.slice(0, SHOW_UNREAD) }, dropped: p.droppedTotal,
+        unread: { count: p.unread.length, first: p.unread.slice(0, SHOW_UNREAD) }, dropped: p.droppedTotal, ...(fileResult ? { files: fileResult } : {}),
       });
     }
     return out({ error: USAGE.boards }, 2);

@@ -8,16 +8,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { codeHash, readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { loadState, normLabel, stateFile, updateState } from './store.mjs';
-import { addRule, isOldRule, loadOverlay, removeRule } from './overlay.mjs';
+import { addRule, isOldRule, loadOverlay } from './overlay.mjs';
 import { guardOf, isResolved } from './guards.mjs';
 import { missingFromResume, takeResumeFacts } from './personal.mjs';
-import { dropAnswers, loadAnswers } from './answers.mjs';
+import { answersFile, dropAnswers, loadAnswers } from './answers.mjs';
 import { unclearLabels, withIds } from './fields.mjs';
 import { markUnknown } from './sends.mjs';
 import { questionsUrl, siteLinksOf } from './platforms.mjs';
-import { resumeHeld } from './held.mjs';
 import { checkJobSheet } from './prepare.mjs';
-import { buildSheet } from './sheet.mjs';
+import { buildSheet, placeText } from './sheet.mjs';
 import { placesOf, readProfile, remoteOf, saveProfile } from './profile.mjs';
 import { listWords } from './questions.mjs';
 import { AUTO_ALLOW } from './modes.mjs';
@@ -35,13 +34,13 @@ const jobsOf = (raw) => Object.values((raw && raw.jobs) || {}).filter((j) => j &
 const excludedInSettings = (p) => (((p || {}).unattended || {}).excludeCompanies || []).map((x) => String(x).trim()).filter(Boolean);
 const normName = (s) => String(s).toLowerCase().replace(/\s+/g, ' ').trim();
 const unresolvedGuards = (o) => ((o && o.rules) || []).filter((r) => ['exclude_company', 'fill_only'].includes(r.effect) && guardOf(r) && !isResolved(r));
-// A job's due mark of the layoff check and its follow-up question, which are gone: nothing waits for them.
-const DEAD_JOB_FIELDS = ['layoffDue', 'followUpAsked'];
+// A job's due mark of the layoff check, its follow-up question and its own demographic answers, which are gone: nothing reads them.
+const DEAD_JOB_FIELDS = ['layoffDue', 'followUpAsked', 'eeoAnswers'];
 // The statuses after `submitted`, which are gone: a job in one of them is applied, so it is `submitted`.
 const OLD_STATUSES = ['confirmed', 'interview', 'offer', 'rejected', 'withdrawn'];
 const staleJobFields = (raw) => jobsOf(raw).some((j) => DEAD_JOB_FIELDS.some((k) => j[k] !== undefined) || j.linkedinUrl !== undefined || Object.keys(JOB_MOVES).some((k) => j[k] !== undefined) || j.applyVia === 'linkedin' || OLD_STATUSES.includes(j.status));
 // Stops that older versions stored on a job: what they checked is the reader's answer now, or is asked with the form's yes.
-const GONE_HOLDS = ['lesson_host_attended', 'writing_needs_yes', 'new_answer_needs_yes', 'sheet_changed_needs_new_yes', 'guard_near_match', 'lesson_company_attended', 'place_not_in_rules', 'level_excluded', 'score_below_rule', 'host_not_in_rules'];
+const GONE_HOLDS = ['lesson_host_attended', 'writing_needs_yes', 'new_answer_needs_yes', 'sheet_changed_needs_new_yes', 'guard_near_match', 'lesson_company_attended', 'place_not_in_rules', 'level_excluded', 'score_below_rule', 'host_not_in_rules', 'eeo_missing'];
 const goneHeld = (j) => ((j.parked && j.parked.reasons) || []).some((r) => GONE_HOLDS.includes(r));
 const offerHeld = (j) => Boolean((j.routedTried || {}).people_search) && (j.contactsStatus || {}).reason === 'the search was held (offer)';
 const stateNeedsCode = (raw) => DEAD_STATE_FIELDS.some((k) => raw && raw[k] !== undefined) || staleJobFields(raw);
@@ -61,6 +60,7 @@ const profileCodeFixes = (p) => {
   const fixes = [];
   if (p && p.careerOps !== undefined) fixes.push('careerOps');
   if (p && p.watch !== undefined) fixes.push('watch');
+  if (p && p.eeoSkipped !== undefined) fixes.push('eeoSkipped');
   if (p && p.apply && p.apply.where === 'linkedin') fixes.push('apply.where');
   // Fully auto apply (auto_write) is now Send automatically with both permissions on, so it does for that person what it did before.
   if (p && p.applyMode === 'auto_write') fixes.push('applyMode');
@@ -97,10 +97,10 @@ const oldLimits = (p) => {
   ].filter(Boolean);
 };
 
-// The pay for forms was a fact, one number for every form. Before answers were kept per job, a pay typed on one form was saved as that number too.
+// The pay for forms was a fact, one number for every form.
 const payFact = (profile) => String(((profile || {}).facts || {}).salary_expectation ?? '').trim();
-const PAY_Q = /salary|pay|compensation|remuneration/i;
-const oneFormPay = (pay, answers) => answers.some((e) => e && e.how === 'typed' && !e.perJob && e.source && PAY_Q.test(String(e.q)) && String(e.answer).trim() === pay);
+// An answer that an older version kept for every form, beside the facts.
+const forEveryForm = (e) => e.how === 'typed' && !e.perJob;
 // A form from before each field had its own id: its answers, drafts and yeses are keyed by the label. They move to the ids, and the sheet
 // is built again.
 const LIVE = ['shortlisted', 'prepared', 'apply_ready'];
@@ -112,7 +112,7 @@ const oldRead = (j) => LIVE.includes(j.status) && !j.unknownSend && !j.mayAt && 
 export const formsFromBefore = (raw) => jobsOf(raw).some((j) => oldForm(j) || oldRead(j));
 function moveForm(s, j) {
   const read = Object.keys(j.fieldMap || {}).length > 0;
-  for (const k of ['fieldMap', 'drafts', 'mappedAt', 'oldOffice']) delete j[k];
+  for (const k of ['fieldMap', 'drafts', 'mappedAt']) delete j[k];
   if (!read) return;
   const ours = s.approvals[j.key] ? ((j.sheet || {}).fields || []).filter((f) => f.tag === 'new_writing') : [];
   j.form = Object.fromEntries(ours.map((f) => [f.id, { from: 'wrote', answer: f.value, yes: j.office || '' }]));
@@ -141,7 +141,7 @@ function rebuildForm(s, j, profile, answers) {
   }
   j.questions = withIds(j.questions || []);
   const byField = (m, key) => Object.fromEntries(j.questions.filter((q) => m && m[key(q.label)] !== undefined).map((q) => [q.id, m[key(q.label)]]));
-  for (const k of ['acks', 'declined', 'eeoAnswers']) if (j[k]) j[k] = byField(j[k], normLabel);
+  for (const k of ['acks', 'declined']) if (j[k]) j[k] = byField(j[k], normLabel);
   moveForm(s, j);
   if (!j.sheet) return;
   const filled = said(j.sheet);
@@ -197,7 +197,6 @@ export const ITEMS = [
     needed: ({ profile }) => declineAll(profile),
     run: () => {
       if (!saveProfile((cur) => { const { eeo, ...rest } = cur; return declineAll(cur) ? { ...rest, eeoText: DECLINE_TEXT } : null; })) return null;
-      resumeHeld();
       return 'I kept your choice to decline EEO questions in the current format.';
     },
   },
@@ -206,7 +205,6 @@ export const ITEMS = [
     needed: ({ profile }) => Boolean(eeoAnswersText(profile)),
     run: () => {
       if (!saveProfile((cur) => { const { eeo, ...rest } = cur; const eeoText = eeoAnswersText(cur); return eeoText ? { ...rest, eeoText } : null; })) return null;
-      resumeHeld();
       return 'I kept your saved EEO answers in the current format.';
     },
   },
@@ -292,9 +290,22 @@ export const ITEMS = [
     },
   },
   {
+    // What the person said has one home, the facts: the old answers join them as they are, each named by its question and the form that asked it.
+    id: 'old_answers', kind: 'code',
+    needed: () => loadAnswers().entries.some(forEveryForm),
+    run: () => {
+      const { entries, ...store } = loadAnswers();
+      const { jobs } = loadState();
+      const said = Object.fromEntries(entries.filter(forEveryForm).map((e) => [jobs[e.source] ? `${e.q} (on the form of ${jobs[e.source].company}, ${placeText(jobs[e.source])})` : e.q, e.answer]));
+      saveProfile((cur) => ({ ...cur, facts: { ...said, ...cur.facts } }));
+      writeJsonAtomic(answersFile(), { ...store, entries: entries.filter((e) => !forEveryForm(e)) });
+      return null;
+    },
+  },
+  {
     id: 'old_pay', kind: 'agent',
     needed: ({ profile }) => Boolean(payFact(profile)),
-    words: ({ profile }) => `The pay for forms is an old saved fact: ${payFact(profile)}, by the year${oneFormPay(payFact(profile), loadAnswers().entries) ? ', typed on one form' : ''}. Put the pay they want into the note with J prefs set --file <file>, then remove the fact with J fact unset salary_expectation.`,
+    words: ({ profile }) => `The pay for forms is an old saved fact: ${payFact(profile)}, by the year. Put the pay they want into the note with J prefs set --file <file>, then remove the fact with J fact unset salary_expectation.`,
   },
   {
     // Forms from before each field had its own id. Every live form is built again, so an old yes covers nothing and a half-filled tab is

@@ -10,7 +10,6 @@ import { dollars, fmt, searchCostCents, featureMonths, featureDays, withContacts
 export const DAY = 86400000;
 // The money pick is a list of features. Each runs on its own, has its own month and its own stop.
 export const FEATURES = ['sources', 'contacts', 'writing'];
-const FEATURE_NAMES = { sources: 'more job sources', contacts: 'hiring managers', writing: 'better writing' };
 export const AMOUNT_MONTHS = 3;
 export const MIN_FUND = 5;
 // A test machine from before the features keeps its meaning: add5 is sources, add10 is sources and hiring managers, free is none.
@@ -363,7 +362,7 @@ export function moneyLines(state, profile, overlay, now = Date.now()) {
 }
 
 // ---- a paid call, for the measured figure ----------------------------------------------------------------------------------
-const SEARCH_KINDS = ['board_search', 'job_postings', 'job_posts_x', 'job_posts_linkedin']; // these are kept in the search history
+const SEARCH_KINDS = ['board_search', 'job_postings', 'job_posts_x', 'job_posts_linkedin', 'job_listings_linkedin']; // these are kept in the search history
 // `actual` is what a routed run's receipt says was paid, in cents; without one the estimate is recorded.
 export function recordPaidCall(state, need, now = Date.now(), actual = null) {
   const e = graph().prices.needs[need];

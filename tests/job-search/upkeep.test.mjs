@@ -153,7 +153,7 @@ test('an update frees the jobs that a deleted check stopped, and a stop that sti
   assert.deepEqual(['a', 'b', 'c', 'd', 'e'].map((k) => (store.loadState().jobs[k].parked || {}).reasons), [undefined, ['captcha'], ['needs_facts'], undefined, ['captcha']]);
 });
 
-test('an install from before answers were kept per job: the main session is told the saved pay was typed on one form, and a ready form filled from another job is built again', () => {
+test('an install from before: what they typed on a form joins the facts, once, and a ready form filled from another job is built again', () => {
   reset();
   writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera', salary_expectation: '90000' } });
   const PAY = 'Expected salary in euros';
@@ -163,11 +163,15 @@ test('an install from before answers were kept per job: the main session is told
     sheet: { hash: 'old', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: WHY, value: 'For Acme.', tag: 'answer', required: true }] } });
   fs.writeFileSync(path.join(dir, 'answers.json'), JSON.stringify({ entries: [
     { q: 'expected salary in euros', answer: '90000', how: 'typed', type: 'input_text', source: acme.key },
+    { q: 'when can you start', answer: 'In May', how: 'typed', type: 'input_text', source: 'gone' },
     { q: 'why us', answer: 'For Acme.', how: 'approved', type: 'textarea', source: acme.key },
   ] }));
   store.updateState((s) => { s.jobs = { [acme.key]: acme, [beta.key]: beta }; s.approvals = { [beta.key]: { sheetHash: 'old' } }; });
   const r = J('start', 'status');
-  assert.match(r.json.upkeep.todo.find((t) => t.id === 'old_pay').do, /90000, by the year, typed on one form/);
+  assert.match(r.json.upkeep.todo.find((t) => t.id === 'old_pay').do, /90000, by the year/);
+  const { facts } = JSON.parse(fs.readFileSync(path.join(dir, 'profile.json'), 'utf8'));
+  assert.deepEqual([facts['expected salary in euros (on the form of Acme, Berlin)'], facts['when can you start']], ['90000', 'In May']);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'answers.json'), 'utf8')).entries.map((e) => e.how), ['approved']);
   const st = store.loadState();
   assert.equal(st.jobs[beta.key].sheet.fields.some((f) => f.value === 'For Acme.'), false, 'Acme\'s answer is gone from Beta\'s form');
   assert.equal(st.approvals[beta.key], undefined, 'the yes was for the old form');
@@ -401,6 +405,7 @@ test('a job left under the released hash stays left on the first command after t
     const a = leftJob(1);
     const b = leftJob(2, { employerWebsite: 'https://leftco2.example.test' });
     seed([[a, 'no_match'], [b, 'no_careers_page']]);
+    store.updateState((s) => { s.start = { firstAt: '2026-11-01T00:00:00Z' }; });
     assert.equal(store.loadState().upkeepStamp || null, null, 'an update: the stamp is not the installed one');
     const before = leftOf([a, b]);
     await run();

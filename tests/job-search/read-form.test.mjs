@@ -128,7 +128,7 @@ test('a value from the page is never taken in as an answer, and the last check r
   J('sheet', 'build', job.key, '--questions', file(read(form).result));
   assert.ok(!store.loadState().jobs[job.key].questions.some((q) => 'n' in q || 'shows' in q));
   assert.deepEqual(J('fact', 'set', 'work_status', 'No sponsorship needed.').json.readAgain, [job.key]); // the writer answers this one from what they said
-  assert.equal(J('write-result', '--round', '--result', file({ forms: { [job.key]: { visa: { is: 'work', from: 'said', answer: 'No' } } } }), ...partId(home, { prompt: true })).code, 0);
+  assert.equal(J('write-result', '--round', '--result', file({ forms: { [job.key]: { visa: { from: 'said', answer: 'No' } } } }), ...partId(home, { prompt: true })).code, 0);
   assert.equal(store.loadState().jobs[job.key].sheet.fields.length, 5);
   const live = J('sheet', 'check', job.key, '--live', file(filled())).json;
   assert.ok(live.ok, JSON.stringify(live));
@@ -177,6 +177,24 @@ test('a list that the page draws itself is named as one, and what stands in it i
     ['veteran', 'multi_value_single_select', true, 'I do not Select...', false],
     ['city', 'multi_value_single_select', true, 'Toronto, Canada', false],
   ]);
+});
+
+test('words typed in a list that still stands open are no pick, and every other filled field reads as before', { skip }, () => {
+  // As react-select draws it: typed words take the place of the prompt, and a picked value stands beside the empty input.
+  const drawn = (id, label, held, typed = '', open = false) => `<div><label for="${id}">${label}</label><div><div>${held}<div><input id="${id}" role="combobox" aria-expanded="${open}" value="${typed}"></div></div><div><button type="button"><svg></svg></button></div></div></div>`;
+  const chip = '<div>German</div>';
+  const fields = byLabel(readFields(`<form>${drawn('school', 'School *', '', 'Maple Code Bootcamp', true)}${drawn('degree', 'Degree *', '<div>Bachelor</div>')}${drawn('lang', 'Languages *', chip, 'Fre', true)}
+    <label for="city">City *</label><input id="city" role="combobox" aria-expanded="false" value="Toronto, Canada">
+    <label for="where">Office *</label><select id="where"><option value="">Choose</option><option value="1" selected>London</option></select>
+    <label for="uni">University *</label><select id="uni">${Array.from({ length: 3302 }, (_, i) => `<option value="${i}" ${i === 7 ? 'selected' : ''}>University of Example ${i}</option>`).join('')}</select>
+    <label for="cv">Resume *</label><input type="file" id="cv"><label for="why">Why us? *</label><textarea id="why">Because.</textarea></form>
+    <script>const files = new DataTransfer(); files.items.add(new File(['x'], 'cv.pdf')); document.querySelector('#cv').files = files.files;</script>`));
+  const got = Object.values(fields).map((f) => [f.id, f.shows, f.value]);
+  assert.deepEqual(got, [
+    ['school', '', ''], ['degree', 'Bachelor', undefined], ['lang', 'German', undefined], ['city', 'Toronto, Canada', undefined],
+    ['where', undefined, 'London'], ['uni', undefined, 'University of Example 7'], ['cv', undefined, ['cv.pdf']], ['why', undefined, 'Because.'],
+  ]);
+  assert.equal(fields.University.many, 3302);
 });
 
 test('a long form with a long school list is read whole, with the questions after the list', { skip }, () => {

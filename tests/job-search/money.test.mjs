@@ -225,7 +225,7 @@ test('J contacts count 0 stops the weekly picks: before the next batch, and with
 
 test('J sources off keeps the search on its free paths, also with Tenjin ready, and J sources on brings the paid sources back', async () => {
   const work = await import(`${S}work.mjs`);
-  reset({ tenjin: { status: 'ready', balanceCents: 500 }, money: { answer: 'pick', features: ['sources', 'writing'] } });
+  reset({ start: { firstAt: '2026-11-01T00:00:00Z' }, tenjin: { status: 'ready', balanceCents: 500 }, money: { answer: 'pick', features: ['sources', 'writing'] } });
   plain();
   const prof = { search: { role: 'backend engineer', place: 'Berlin' }, frequency: 'daily' };
   const search = (state) => work.buildWorkList(state, empty, NOW, prof).items.find((i) => i.reason === 'search_due');
@@ -307,7 +307,7 @@ const dailyOwn = (features, { balance = 50000, budget, money = {} } = {}) => {
 
 test('no choice yet is all off: the free paths run, nothing paid runs, and the next attended turn asks', async () => {
   const work = await import(`${S}work.mjs`);
-  reset({ tenjin: { status: 'ready', balanceCents: 50000 }, contactsPlan: { on: true, since: '2026-11-01T00:00:00Z', lastAt: null } });
+  reset({ start: { firstAt: '2026-11-01T00:00:00Z' }, tenjin: { status: 'ready', balanceCents: 50000 }, contactsPlan: { on: true, since: '2026-11-01T00:00:00Z', lastAt: null } });
   const s = store.loadState();
   assert.equal(money.hasChoice(s), false);
   assert.deepEqual(money.runningFeatures(s), [], 'the weekly plan does not turn contacts on');

@@ -22,7 +22,7 @@ import { liveRules } from './overlay.mjs';
 import { jobsAwaiting } from './searchstate.mjs';
 import { fmt, searchCostCents } from './prices.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
-import { placesOf, remoteOf } from './profile.mjs';
+import { freelanceWords, placesOf, remoteOf } from './profile.mjs';
 
 // The score a list line shows: a possible job says so, because the line above it is a fit job with the same kind of number.
 const scoreOf = (j) => (j.mark === 'possible' ? `${j.fit ?? '?'} possible` : j.fit ?? '?');
@@ -60,18 +60,17 @@ const REASON_WORDS = { employer_page: 'employer page', search_due: 'search', pos
 export const itemWords = (reason, n) => { const w = REASON_WORDS[reason] || reason.replace(/_due$/, '').replace(/_/g, ' '); return `${n} ${w}${n > 1 ? (/(s|ch|sh|x)$/.test(w) ? 'es' : 's') : ''}`; };
 
 // ---- the first-run pick and the messages after it ----------------------------------------------------------------------------------
-// The pick message, and nothing else: the numbered jobs (company, title, place, pay; no scores), how many more are saved, and the
-// question. `list` is the frozen list (`pick.shown`), so a job that closed since keeps its number and says so; `jobs` is every job the
-// pick counts (work.mjs pickJobs), so "all" names as many jobs as the keys `J report` gives.
-export function pickMessage(state, list, jobs) {
-  const rest = jobs.slice(list.length);
+// The pick message, and nothing else: the numbered jobs (no scores), how many more are saved, and the question. `list` is the frozen list
+// (`pick.shown`), so a job that closed since keeps its number and says so; `rest` is the saved jobs. "All" is the list, never a job the
+// person has not seen.
+export function pickMessage(list, rest) {
   const fits = rest.filter((j) => j.mark === 'fit').length;
   const maybe = rest.filter((j) => j.mark === 'possible').length;
   const L = [list.length === 1 ? 'Done. Here is the job I like most for you:' : `Done. Here are the ${list.length} jobs I like most for you:`];
-  list.forEach((j, i) => L.push(`${i + 1}. ${jobLine(j)}${j.status === 'closed' ? ' (closed now)' : ''}`));
+  list.forEach((j, i) => L.push(`${i + 1}. ${jobLine(j)}`));
   const saved = [fits ? `${fits} more strong fit${fits === 1 ? '' : 's'}` : '', maybe ? `${maybe} possible one${maybe === 1 ? '' : 's'}` : ''].filter(Boolean);
   if (saved.length) L.push('', `${saved.join(' and ')} ${fits + maybe === 1 ? 'is' : 'are'} saved. Ask to see them anytime.`);
-  L.push('', jobs.length === 1 ? 'Should I go after it? Say "yes", or "no".' : `Which ones should I go after? Say "all" for all ${jobs.length}, or name them.`);
+  L.push('', list.length === 1 ? 'Should I go after it? Say "yes", or "no".' : `Which ones should I go after? Say "all" for all ${list.length}, or name them.`);
   return L.join('\n');
 }
 // Nothing passed the check: say so and suggest one change. What most of the skipped jobs were, and the change, are the agent's to fill
@@ -127,7 +126,7 @@ export function afterCardSay(profile, overlay, jobs, waitingFacts = new Set()) {
   if (factWait.length) L.push(`${names(factWait)} wait${factWait.length === 1 ? 's' : ''} for an answer you left for later. Tell me anytime.`);
   return L.join(' ');
 }
-export const ALL_LINE = 'That is the short report. `J report --all`, or ask for the full report, shows everything else.';
+export const ALL_LINE = 'That is the short report. Ask for the full report, or to see any saved job.';
 const placeOf = (j) => j.office || [j.city, j.region].filter(Boolean).join(', ') || (j.remote ? 'remote' : '');
 const holdWords = (j, reasons) => j.parked?.codePending
   ? `${UNKNOWN_WORDS}. ${filledCheck(j).error}`
@@ -151,7 +150,7 @@ const loopLine = (state, profile, now) => {
   const ws = watcherStatus(state, now);
   if (ws.running) return 'Loop: running in the background (J watch).';
   if (!(state.start && state.start.modeAt) && !(profile && profile.applyMode)) return 'Loop: not running yet (setup is not complete; run J ask plan and J start record).';
-  return 'Loop: not running (no background watcher active; start J watch in Claude Code, or run manual rounds / set up a schedule).';
+  return 'Loop: not running (no background watcher active; start J watch).';
 };
 
 // Under a sheet that waits for a yes: its new written answers, the ones worked out from the person's words, and each box the same yes ticks (an attestation, "the information is
@@ -159,9 +158,6 @@ const loopLine = (state, profile, now) => {
 // covers one the person did not see.
 const ACK_WORD = { legal: 'terms', ai_use: 'AI use' };
 const yesLines = (j) => ((j.sheet && j.sheet.fields) || []).flatMap((f) => (f.tag === 'new_writing' || f.src === 'said' ? [`  - ${f.src === 'said' ? 'from what you told me' : 'new answer'}, "${f.label}": ${String(f.value).replace(/\n/g, ' ')}`] : f.tag === 'ack' ? [`  - ${ACK_WORD[f.src] || 'attestation'}, "${f.label}": ${f.value === 'checked' ? 'ticked' : f.value}`] : []));
-// The freelance question waits once a post review reported an offer; the report shows it, so the push does not repeat it.
-const FREELANCE_LINE = 'One question waits for your answer: whether to look for freelance and contract work too.';
-const freelanceWaits = (state, profile) => Boolean(state.freelanceOfferAt) && (profile || {}).freelance === undefined;
 // Where the search looked, after its role: the places and the remote choice as setup saves them (" in Berlin, Munich and remote", ", remote").
 const searchedWhere = (profile) => { const places = placesOf(profile).join(', '); const remote = remoteOf(profile) === true; return places ? ` in ${places}${remote ? ' and remote' : ''}` : remote ? ', remote' : ''; };
 // The jobs the person's words ask only to see, each once with its reason and its link. The ones an earlier report named are counted; the full
@@ -172,7 +168,7 @@ function toSeeLines(state, profile, since) {
   const now = all.filter((j) => !since || !(Date.parse(j.actionAt) < Date.parse(since)));
   const old = all.length - now.length;
   return [
-    ...(now.length ? ['', `## For you to look at (${now.length})`, ...now.map((j) => `- ${jobLine(j)}: ${j.fitLine} | ${j.url}`), '', `I leave these to you.${profile.applyMode === 'open_only' ? '' : ' Tell me which ones I should go after.'}`] : []),
+    ...(now.length ? ['', `## For you to look at (${now.length})`, ...now.map((j) => `- ${jobLine(j)}`), '', `I leave these to you.${profile.applyMode === 'open_only' ? '' : ' Tell me which ones I should go after.'}`] : []),
     ...(old ? ['', `${old} more from earlier ${old === 1 ? 'is' : 'are'} still in your list. Say "show them" to see them again.`] : []),
   ];
 }
@@ -183,8 +179,7 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   if (state.sendPause) L.push(pauseLine(state), '');
   if (profile.search && profile.search.role) {
     const sr = profile.search;
-    const fl = profile.freelance === 'only' ? ' (freelance and contract only)' : profile.freelance === 'also' ? ' (including freelance and contract work)' : '';
-    L.push(`Searched for ${sr.role}${searchedWhere(profile)}${fl}.`, '');
+    L.push(`Searched for ${sr.role}${searchedWhere(profile)}${freelanceWords(profile)}.`, '');
   }
   const fresh = jobs.filter((j) => j.status === 'new' || j.status === 'reviewed').filter((j) => !since || Date.parse(j.firstSeen) >= Date.parse(since));
   const planned = plannedJobs(state, profile, overlay, now);
@@ -235,7 +230,6 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
     for (const j of stuck) L.push(`- ${j.company}, ${j.title}: ${holdWords(j, parkReasons(j, profile, overlay))}`);
   }
   if (referralListWaiting(state, profile)) L.push('', REFERRAL_LIST_LINE);
-  if (freelanceWaits(state, profile)) L.push('', FREELANCE_LINE);
   const held = state.held.filter((h) => PERSON_HELD.includes(h.reason));
   if (held.length) { L.push('', '## Needs you'); for (const h of held) L.push(`- ${h.reason.replace(/_/g, ' ')}${h.detail ? `: ${h.detail}` : ''}`); }
   const mail = pendingEmails(state, profile || {});
@@ -277,8 +271,6 @@ export function firstApplicationHosts(state) {
 export function renderReport(state, overlay, { since = null, now = Date.now(), profile = {}, short = false, moneyLines: moneyText = [] } = {}) {
   if (short) return renderShort(state, overlay, { since, now, profile: profile || {}, moneyText });
   const jobs = Object.values(state.jobs);
-  const fresh = jobs.filter((j) => j.status === 'new' || j.status === 'reviewed').filter((j) => !since || Date.parse(j.firstSeen) >= Date.parse(since));
-  fresh.sort(byMarkThenScore);
   const L = [];
   L.push(`# Job Search report, ${new Date(now).toISOString().slice(0, 10)}`);
   L.push('');
@@ -288,16 +280,12 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
     const sr = profile.search;
     const src = (k) => (sr.sources && sr.sources[k]) || 'person';
     const words = (sr.roleWords || []).length ? ` (${sr.roleWords.join(', ')})` : '';
-    const fl = profile.freelance === 'only' ? ' (freelance and contract only)' : profile.freelance === 'also' ? ' (including freelance and contract work)' : '';
-    L.push(`Searched for ${sr.role}${words}${searchedWhere(profile)}${fl}, from ${src('role') === 'resume' ? 'your resume' : 'what you told me'}; tell me to change it.`, '');
+    L.push(`Searched for ${sr.role}${words}${searchedWhere(profile)}${freelanceWords(profile)}, from ${src('role') === 'resume' ? 'your resume' : 'what you told me'}; tell me to change it.`, '');
   }
-  L.push(`## New jobs (${fresh.length})`);
-  for (const j of fresh.slice(0, 20)) L.push(`- ${scoreOf(j)} | ${j.title}, ${j.company}, ${[j.city, j.region].filter(Boolean).join(', ') || (j.remote ? 'remote' : '')}${j.salary ? ` | pay: ${j.salary}` : ''}${j.fitLine ? ` | ${j.fitLine}` : ''}${warningsOf(j).length ? ` | warnings: ${warningsOf(j).join('; ')}` : ''} | ${j.url}`);
-  if (fresh.length > 20) L.push(`- and ${fresh.length - 20} more`);
   const okEp = (j) => Boolean(j.employerPosting);
   const ready = jobs.filter((j) => ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && okEp(j));
   const waiting = jobs.filter((j) => j.status === 'new');
-  L.push('', `${ready.length} reviewed job${ready.length === 1 ? ' has' : 's have'} an apply page ready (${[...new Set(ready.map((j) => j.board).filter(Boolean))].join(', ') || 'no board yet'}); ${waiting.length} new job${waiting.length === 1 ? ' still waits' : 's still wait'} for review.`);
+  L.push(`${ready.length} reviewed job${ready.length === 1 ? ' has' : 's have'} an apply page ready (${[...new Set(ready.map((j) => j.board).filter(Boolean))].join(', ') || 'no board yet'}); ${waiting.length} new job${waiting.length === 1 ? ' still waits' : 's still wait'} for review.`);
   const codeDrops = state.lastIngestDrops || [];
   if (codeDrops.length) {
     L.push('', `## Dropped by code (${codeDrops.length})`);
@@ -323,7 +311,7 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
   for (const j of found) L.push(`- ${j.title}, ${j.company}: ${j.employerPosting.url} (${j.employerPosting.source})`);
   const ay = jobs.filter((j) => !j.employerPosting && (j.marketplace || (j.lookup && j.lookup.done === 'none')) && !notForThem(j) && !['skipped', 'closed'].includes(j.status));
   L.push('', `## Apply yourself (${ay.length})`);
-  for (const j of ay.slice(-20)) {
+  for (const j of ay) {
     const links = (j.applyLinks || [j.url]).filter((u) => typeof u === 'string');
     L.push(`- ${j.title}, ${j.company}: ${j.marketplace ? REASONS.marketplace : REASONS.no_page}. ${links.join(' | ')}`);
   }
@@ -372,7 +360,6 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
     for (const j of stuck) L.push(`- ${j.company}, ${j.title}: ${why(j).length ? holdWords(j, why(j)) : 'needs your yes'}`);
   }
   if (referralListWaiting(state, profile)) L.push('', REFERRAL_LIST_LINE);
-  if (freelanceWaits(state, profile)) L.push('', FREELANCE_LINE);
   const leads = (state.leads || []).filter((l) => l.status === 'new' && !l.joinedJob);
   if (leads.length) {
     L.push('', `## People hiring (${leads.length})`);

@@ -8,9 +8,9 @@ const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const sends = await import('../../skills/everjobs-start/scripts/lib/sends.mjs');
-const facts = await import(`${S}facts.mjs`);
 const sheet = await import(`${S}sheet.mjs`);
 const parts = await import(`${S}parts.mjs`);
+const { readForm } = await import(`${S}writing.mjs`);
 const J = (...a) => runJobs(home, a);
 const LIVE = JSON.parse(fs.readFileSync(path.join(FIX, 'live-date-parts.json'), 'utf8'));
 const file = (v) => { const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dp-')), 'x.json'); fs.writeFileSync(f, JSON.stringify(v)); return f; };
@@ -21,27 +21,22 @@ const reset = () => {
 };
 const job = (n, extra = {}) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${n}`, status: 'prepared', company: `Acme Placeholder ${n}`, ...extra });
 
-test('J facts answer records each part as the form spells it, the sheet field carries the parts, and an unmatched answer goes to needsMapping', () => {
+test('a date in parts: the answer is recorded as the form spells it, and one that does not match fills nothing', () => {
   reset();
   const j = job(3);
   store.updateState((s) => { s.jobs[j.key] = j; });
   J('sheet', 'build', j.key, '--questions', file(LIVE));
-  J('ask', 'facts');
-  const id = Object.keys(store.loadState().factPlan)[0];
-  assert.equal(id, 'fact:start_date');
-  const bad = J('facts', 'answer', id, 'sometime next year');
-  assert.deepEqual(bad.json.needsMapping, [j.key]);
-  assert.equal(loadAnswers().length, 0, 'nothing is guessed');
-  J('ask', 'facts');
-  assert.equal(J('facts', 'answer', id, 'March 2027', '--parts', 'not json').code, 2);
-  const ok = J('facts', 'answer', id, 'March 2027', '--parts', JSON.stringify([{ name: 'Month', value: 'March' }, { name: 'Year', value: '2027' }]));
-  assert.deepEqual(ok.json.needsMapping, []);
-  const entry = loadAnswers()[0];
-  assert.deepEqual(entry.parts, [{ name: 'Month', value: 'March' }, { name: 'Year', value: '2027' }]);
+  const [{ id, parts }] = J('ask', 'facts').json.forms[0].open;
+  assert.deepEqual(parts.map((p) => p.name), ['Month', 'Year']);
+  const add = (value) => J('answer', 'add', '--key', j.key, '--label', id, '--value', value);
+  assert.deepEqual([add('sometime next year').json.takes, loadAnswers().length], [parts, 0], 'nothing is guessed');
+  const given = [{ name: 'Month', value: 'March' }, { name: 'Year', value: '2027' }];
+  assert.equal(add(JSON.stringify(given)).code, 0);
   const f = store.loadState().jobs[j.key].sheet.fields.find((x) => x.label === 'When can you start a new role?');
-  assert.deepEqual(f.parts, entry.parts);
-  assert.equal(f.value, 'March 2027');
-  assert.equal(store.loadState().jobs[j.key].sheet.unanswered.length, 0);
+  assert.deepEqual([f.parts, f.value, store.loadState().jobs[j.key].sheet.unanswered.length], [given, 'March 2027', 0]);
+  // the writer fills it the same way
+  const q = store.loadState().jobs[j.key].questions.find((x) => x.id === id);
+  assert.deepEqual(readForm([q], { [id]: { is: 'start_date', from: 'said', answer: given } }).form[id], { is: 'start_date', from: 'said', answer: 'March 2027', parts: given });
 });
 
 function loadAnswers() {

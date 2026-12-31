@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as wantsLib from '../../skills/everjobs-start/scripts/lib/wants.mjs';
-import { mkJob, runJobs, tmpHome, byLabelSheet } from './helpers/env.mjs';
+import { formRead, mkJob, runJobs, tmpHome, byLabelSheet } from './helpers/env.mjs';
 const home = tmpHome();
 const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
 const ans = await import('../../skills/everjobs-start/scripts/lib/answers.mjs');
@@ -23,7 +23,8 @@ const Q = [
   { label: 'Preferred start date', required: true, type: 'select', options: ['Immediately', 'In a month'] },
 ];
 const DRAFTS = { 'Why do you want to work here?': 'I enjoy building developer tools.', 'Anything else?': 'Happy to talk.' };
-const build = (over = {}) => sheet.buildSheet({ job: mkJob({ key: 'k1', eeoAnswers: { gender: 'Decline to self-identify' } }), questions: Q, profile, drafts: DRAFTS, answers: [], ...over });
+const READ = { ...formRead(), gender: { from: 'said', answer: 'Decline to self-identify' } };
+const build = (over = {}) => sheet.buildSheet({ job: mkJob({ key: 'k1', form: READ }), questions: Q, profile, drafts: DRAFTS, answers: [], ...over });
 
 test('a required field with no tag fails sheet check', () => {
   const sh = build();
@@ -78,7 +79,7 @@ test('identical cover letter fields at different employers never exchange approv
 });
 
 test('revoking the consent stops every send with no yes', () => {
-  const fact = readyJob(sheet.buildSheet({ job: mkJob({ key: 'k5', eeoAnswers: { gender: 'Decline to self-identify' } }), questions: [Q[0], Q[1]], profile, answers: [], drafts: {} }), { key: 'k5' });
+  const fact = readyJob(sheet.buildSheet({ job: mkJob({ key: 'k5', form: READ }), questions: [Q[0], Q[1]], profile, answers: [], drafts: {} }), { key: 'k5' });
   const s = consentedState(fact);
   assert.equal(next(s).handout.key, 'k5');
   ap.revokeConsent(s, 'unattended');
@@ -88,7 +89,7 @@ test('revoking the consent stops every send with no yes', () => {
 
 test('approving the text, as it is or edited, makes each field an earlier answer', () => {
   runJobs(home, ['profile', 'set', JSON.stringify(profile)]);
-  const j = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/77', url: 'https://boards.greenhouse.io/acme/jobs/77', status: 'apply_ready', company: 'Acme', fit: 90, eeoAnswers: { gender: 'Decline to self-identify' } });
+  const j = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/77', url: 'https://boards.greenhouse.io/acme/jobs/77', status: 'apply_ready', company: 'Acme', fit: 90, form: READ });
   store.updateState((s) => { Object.assign(s, store.emptyState()); s.jobs[j.key] = j; });
   const q = path.join(home, 'q.json');
   fs.writeFileSync(q, JSON.stringify(Q));

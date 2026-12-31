@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mkJob, partId, runJobs, tmpHome, writerSays } from './helpers/env.mjs';
+import { formRead, mkJob, partId, readFromNow, runJobs, tmpHome, writerSays } from './helpers/env.mjs';
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
@@ -10,7 +10,7 @@ const reset = () => { fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-se
 
 // ---- facts and EEO hold at their trigger ---------------------------------
 test('a missing form fact holds only its job as needs_facts, names what is missing, and resumes after the answer', () => {
-  const j = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/60', status: 'prepared', company: 'Globex' });
+  const j = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/60', status: 'prepared', company: 'Globex', form: formRead({ 'First Name': 'first_name', Phone: 'phone', 'Are you legally authorized to work in the US?': 'none' }) });
   const other = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/61', status: 'prepared' });
   reset();
   store.updateState((s) => { s.jobs[j.key] = j; s.jobs[other.key] = other; });
@@ -27,20 +27,21 @@ test('a missing form fact holds only its job as needs_facts, names what is missi
   assert.match(w.json.notify, /2 questions wait for your answers/, 'one push says how many questions wait');
   assert.equal(runJobs(home, ['work', '--commit']).json.notify, null, 'one notification');
   // the answer comes, and the job goes back in the queue by itself
+  readFromNow(store, j);
   runJobs(home, ['fact', 'set', 'work_status', 'I can work in the US.']);
   const right = held.questions.at(-1).id;
+  runJobs(home, ['fact', 'set', 'phone', '(416) 555-0123']);
   runJobs(home, ['write-prompt', '--round']);
-  fs.writeFileSync(path.join(home, 'round.json'), JSON.stringify(writerSays({ [j.key]: { 'First Name': ['first_name'], [right]: ['work', 'Yes'], phone: ['phone'] } })));
+  fs.writeFileSync(path.join(home, 'round.json'), JSON.stringify(writerSays({ [j.key]: { 'First Name': ['first_name'], [right]: { from: 'said', answer: 'Yes' }, phone: ['phone'] } })));
   assert.equal(runJobs(home, ['write-result', '--round', '--result', path.join(home, 'round.json'), ...partId(home)]).code, 0);
-  assert.equal(runJobs(home, ['fact', 'set', 'phone', '(416) 555-0123']).json.resumed, 1);
   assert.equal(store.loadState().jobs[j.key].parked, null);
-  // a form that waits takes a changed fact
   const phone = () => store.loadState().jobs[j.key].sheet.fields.find((f) => f.label === 'Phone').value;
   assert.equal(phone(), '(416) 555-0123');
-  runJobs(home, ['fact', 'set', 'phone', '+49 151 00000000']);
+  // a changed fact goes on the form that waits, once the writer read it again
+  assert.deepEqual(runJobs(home, ['fact', 'set', 'phone', '+49 151 00000000']).json.readAgain, [j.key]);
+  runJobs(home, ['write-prompt', '--round']);
+  assert.equal(runJobs(home, ['write-result', '--round', '--result', path.join(home, 'round.json'), ...partId(home)]).code, 0);
   assert.equal(phone(), '+49 151 00000000');
-  runJobs(home, ['sheet', 'build', j.key, '--questions', qf]);
-  assert.equal(runJobs(home, ['sheet', 'check', j.key]).code, 0);
 });
 
 test('no question can only be answered inside an open batch: every answer command works outside, and the batch closes first', () => {

@@ -8,7 +8,7 @@ const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', applyMode: 'auto_no_new', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, resumePath: '/r.pdf', places: ['Berlin'], search: { role: 'engineer', place: 'Berlin' } };
 const hasSearch = () => runJobs(home, ['work']).json.items.some((i) => i.reason === 'search_due');
 const setup = (jobs = []) => {
-  store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; });
+  store.updateState((s) => { Object.assign(s, store.emptyState(), { start: { firstAt: '2026-11-01T00:00:00Z' } }); for (const j of jobs) s.jobs[j.key] = j; });
   runJobs(home, ['profile', 'set', JSON.stringify(profile)]);
 };
 const open = (mode) => runJobs(home, ['batch', 'open', ...(mode === 'unattended' ? ['--unattended'] : []), '--upload', '/r.pdf']);

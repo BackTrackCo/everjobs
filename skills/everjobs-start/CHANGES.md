@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- With paid sources on, a job search can also search LinkedIn, about 0.3¢ a search, when the router has that search. When the free search for an employer's page finds none, the posting is asked for its apply link, about 0.3¢. A LinkedIn listing is read by the posting tool, and by the page reader only while the router does not offer it. The month estimate counts the added searches, and an older setup is told once. The review lists saved jobs and past applications that could be the same job.
+- The search of company boards also reads Teamtailor, Workable, Recruitee and Pinpoint.
+- The free search can also read unemployment.center, a job search site.
+- The free search also stores postings from company career sites on about 100 more hiring systems (Workday, SuccessFactors, Personio and others), from a public daily list. They are marked "not confirmed open". The free search downloads more: a first one about 300 to 360 MB with narrow search words and about 1.3 GB with wide ones, and one on a later day about 200 to 400 MB, where it was about 50 to 175 MB. Node 20 cannot read that list.
+- A list on a form that still holds your typed words, with nothing picked, now reads as empty, so the form is not sent with that list blank.
 - A saved job is closed when its board no longer lists it or its application page says it is closed. Boards are read once a day, when the work list runs, and a board that is down removes nothing. A job that its board lists again comes back when a search or a pasted link finds it there, or the daily read does for one you picked or were asked about. You can also ask for it. The report names one you picked or were asked about, with the reason. A form that is being filled, or may be out, is left alone.
 - Work with a CLI that answers a search with a list of operations: the hiring-manager search, the LinkedIn profile read and the X event posts run the first one and record what its receipt says was paid.
 - The routing fee estimate is 5% for a routed search, and the paid extras card says the fee one time, above the options.
@@ -17,16 +22,18 @@
 - Two changes to your profile at the same moment are both kept: a fact you give while your resume link loads is no longer lost.
 - Ask for "6 jobs for now" and only this round changes: later rounds keep your number, or the usual 5.
 - With no saved number, the first round takes up to 20 jobs and each round after it up to 5 (not 24 and 8), and hiring managers start at the 5 best jobs each week (not 8). The setup choices are 20 and 5, 40 and 10, and 80 and 20. A saved number stays. Applications still go in sets of 8.
-- While you wait for a search, see good matches with their links as each group of jobs is checked, before the full list.
+- Setup starts with your resume, with no checks before it, and asks nothing you already answered. The jobs come in one list when the search is done, each with its link and a short reason, and "all" means the jobs you see there. The others stay saved: ask to see them on any later day, also the ones it dropped, and pick any of them.
+- What you say once is used on every form, also the ones that already wait: a visa, moving, a start date, your words for voluntary demographic questions. You get the whole question with every choice, and only when what you said does not settle it.
+- No question or answer on a form is blocked for its words. A form that needs your driver's license, birth date or an ID number asks you like any other question.
+- Setup offers freelance and contract work, off unless you ask for it, and no question about it comes later. Ask for it at any time.
 - A form that is filled, or that stopped for you (a login, a missing fact), no longer uses up a place in the next rounds, so new forms keep being prepared, and sending automatically keeps going until your number is sent.
 - The watcher no longer wakes your session every 20 minutes for the same unchanged work.
 - A hiring post is no longer dropped for its words: "my DMs are open" or "for hire" in a real job offer hid it from you. One post missed in a review no longer sends the whole batch back.
 - A form that shows an error after submit is reported as not sent and held, also through later rebuilds, and a required question the page names is asked. Only a clear success page counts as submitted.
-- Read forms with one fixed read-only page script: see the required star on forms that draw it with styling only, such as Ashby, get long questions and options whole, ask about a field whose mark could not be seen (a choice question with no star counts as optional once another choice question on the form shows one), except a voluntary demographic one, which stays empty unless your saved words answer it. Every check now compares the whole question: an answer saved under a question that was cut at 100 characters no longer counts for it, so it is asked once more.
+- Read forms with one fixed read-only page script: see the required star on forms that draw it with styling only, such as Ashby, get long questions and options whole, ask about a field whose mark could not be seen (a choice question with no star counts as optional once another choice question on the form shows one), except a voluntary demographic one, which stays empty unless your saved words answer it.
 - Both writers use the same five removable defaults and guidance for each type of writing. The bundled rewriting guide and separate style summary call are gone.
 - Letters can end on the contribution. Outreach makes one simple request. Project stories stop at the result, and technical answers focus on one example and how you checked it.
 - Review the actual words a writer can see before sharing any sample, including one saved in a previous version.
-- Check generated answers and messages for unsupported figures and copied passages.
 - Read every filled form back in its own tab before it is sent. A required field that is still blank stops the send, and so does a page that is not this job's own posting.
 - Keep a record of each application that went out: every field with its source, the file, the letter and the employer's confirmation. An application with an unknown outcome is said as unknown and never sent again on its own. "Pause" stops all sending, intro emails too.
 - Take your yes only for forms that were on a card: "send all" covers the cards shown so far, not the rest.
