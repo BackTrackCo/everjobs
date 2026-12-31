@@ -67,7 +67,7 @@ export const linkedinPosts = {
   mapper: (f) => ({ query: need(f, 'anyapi-linkedin-search-posts'), ...tool('anyapi-linkedin-search-posts').fixed, datePosted: (f.days || 30) <= 1 ? 'last-day' : (f.days || 30) <= 7 ? 'last-week' : 'last-month' }),
 };
 
-// The two LinkedIn job searches of the catalog and the read of one posting by its link. Each block is the whole input mapping of one tool.
+// The LinkedIn job search of the catalog and the read of one posting by its link. Each block is the whole input mapping of one tool.
 // The answers' field names are in reads.json. The tool ids name no seller: the router's row fixes that.
 const listingSearch = (id, mapper) => ({ HOST: null, ANY_HOST: true, KIND: 'job_listings_linkedin', TOOL: id, RECORDED: false, NO_CACHE: true, mapper });
 // The smallest of the tool's posting-age values that covers the look-back; none for a longer one.
@@ -80,16 +80,6 @@ export const linkedinSearch = listingSearch('linkedin-job-search', (f) => ({
   ...(f.location ? { location: f.location } : {}),
   ...(windowOf(DATE_POSTED, f.days || 30) ? { date_posted: windowOf(DATE_POSTED, f.days || 30) } : {}),
   ...(f.remote === true ? { remote_jobs_only: true } : {}),
-}));
-
-// Run once when the first search fails. It gives no posting text and pages by a cursor, so it gives its first page.
-const POSTED_LIMIT = [[1, '24h'], [7, 'week'], [31, 'month']];
-export const linkedinIndexSearch = listingSearch('linkedin-job-index-search', (f) => ({
-  query: need(f, 'linkedin-job-index-search'),
-  ...tool('linkedin-job-index-search').fixed,
-  ...(f.location ? { location: f.location } : {}),
-  ...(f.remote === true ? { workplaceType: 'remote' } : {}),
-  ...(windowOf(POSTED_LIMIT, f.days || 30) ? { postedLimit: windowOf(POSTED_LIMIT, f.days || 30) } : {}),
 }));
 
 export const linkedinPosting = {

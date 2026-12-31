@@ -20,7 +20,7 @@ const ENTRY_KEYS = ['tool', 'input'];
 const INPUT_KEYS = ['query', 'host', 'remote', 'country', 'location', 'days'];
 const HOST_RE = /^[a-z0-9][a-z0-9.-]*(\/[^\s]*)?$/i;
 const foundOf = (obj) => (obj.results || obj.postings || obj.posts || []).length;
-export const TOOL_IDS = () => Object.entries(graph().rows.tools).filter(([, t]) => !t.secondOnly).map(([id]) => id);
+export const TOOL_IDS = () => Object.keys(graph().rows.tools);
 
 // Checks the shape and says each fault by name. Returns {faults} or {entries}.
 export function validatePaidFile(raw, personal = []) {
@@ -32,7 +32,7 @@ export function validatePaidFile(raw, personal = []) {
     if (!e || typeof e !== 'object' || Array.isArray(e)) { faults.push(`${at} must be an object {tool, input}`); continue; }
     for (const k of Object.keys(e)) if (!ENTRY_KEYS.includes(k)) faults.push(`${at}.${k} is not a field of an entry (the fields are ${ENTRY_KEYS.join(', ')})`);
     const t = graph().rows.tools[e.tool];
-    if (!t || t.secondOnly) { faults.push(`${at}.tool must be one of ${TOOL_IDS().join(', ')}`); continue; }
+    if (!t) { faults.push(`${at}.tool must be one of ${TOOL_IDS().join(', ')}`); continue; }
     const f = e.input;
     if (!f || typeof f !== 'object' || Array.isArray(f)) { faults.push(`${at}.input must be an object`); continue; }
     for (const k of Object.keys(f)) if (!INPUT_KEYS.includes(k)) faults.push(`${at}.input.${k} is not a field of the input (the fields are ${INPUT_KEYS.join(', ')})`);
@@ -51,7 +51,7 @@ export function validatePaidFile(raw, personal = []) {
     }
     if (f.remote !== undefined && typeof f.remote !== 'boolean') faults.push(`${at}.input.remote must be true or false`);
     // the fields that only some tools take, named in each tool's row (`takes`)
-    const takers = (field) => Object.entries(graph().rows.tools).filter(([, x]) => !x.secondOnly && (x.takes || []).includes(field)).map(([id]) => id);
+    const takers = (field) => Object.entries(graph().rows.tools).filter(([, x]) => (x.takes || []).includes(field)).map(([id]) => id);
     const wrong = (field) => !(t.takes || []).includes(field) && faults.push(`${at}.input.${field} only goes with ${takers(field).join(' and ')}`);
     let country = null;
     if (f.country !== undefined) {
@@ -137,14 +137,11 @@ export async function runPaid({ entries: given, profile, fetch, client = new Rou
   const entries = given.map((e) => ({ ...e, days: lookBack(loadState(), e, now) }));
   const results = entries.map((e, i) => ({ index: i, tool: e.tool }));
   const sigs = [];
-  // `n` is the call's place in the results: an entry's own call, or one added after them for its second source
   const startNeed = (e, n) => {
     sigs[n] = sigOf(e.tool, e.query, e.hosts, e.remote, e.country, e.location);
     const id = updateState((s) => startSearch(s, { kind: 'paid', input: { tool: e.tool, query: e.query, ...(e.hosts.length ? { host: e.hosts } : {}), ...(e.remote ? { remote: true } : {}), ...(e.country ? { country: e.country } : {}), ...(e.location ? { location: e.location } : {}), days: e.days }, tool: e.tool, now }));
     results[n].search = id;
-    // a tool with a second source, and that source, are each sent one time: the second source is the only retry
-    const t = graph().rows.tools[e.tool];
-    return { ...needOf(e, now, id), index: n, entry: e, ...(t.second || t.secondOnly ? { retried: true } : {}) };
+    return { ...needOf(e, now, id), index: n };
   };
   const needs = entries.map(startNeed);
   const settle = (i, patch) => {
@@ -176,29 +173,20 @@ export async function runPaid({ entries: given, profile, fetch, client = new Rou
     clearHeld(sigs[i]);
     settle(i, { status: 'ok', found: foundOf(r.ingest), new: out.added, keys: out.keys || [], knownKeys: out.knownKeys || [], posts: out.posts, paid: true, cost: r.cost || null, ...(out.held && out.held.length ? { held: out.held } : {}), ...(out.refused && out.refused.length ? { refused: out.refused } : {}) });
   };
-  const trySecond = (need) => {
-    const tool = graph().rows.tools[need.tool].second;
-    if (!tool) return;
-    const n = results.push({ index: results[need.index].index, tool }) - 1;
-    needs.splice(needs.indexOf(need) + 1, 0, startNeed({ ...need.entry, tool }, n));
-  };
   for (const need of needs) {
     const i = need.index;
     if (stopped) { settle(i, { status: 'not_run', reason: 'an earlier search of this file needs the person\'s approval; not sent' }); continue; }
-    if (paid404.has(need.tool)) { settle(i, { status: 'not_run', reason: `${need.tool} already answered 404 in this file; not sent` }); trySecond(need); continue; }
+    if (paid404.has(need.tool)) { settle(i, { status: 'not_run', reason: `${need.tool} already answered 404 in this file; not sent` }); continue; }
     // the mark of a saved answer is kept the moment the answer arrives, before the router process closes
     let mark = null;
     const onResult = async (n, rr) => { if (rr.ok && rr.ingest.fullResultPath !== null) { mark = markOf(n, rr); keepMark(mark, update); } };
     const [r] = await runRound([need], { client, lock, onResult });
     if (r.ok) { await ingestOne(need, r, mark); continue; }
     if (r.needsApproval) { stopped = true; settle(i, { status: 'needs_approval', reason: r.reason }); continue; }
-    // a fault of the router on this computer would meet the second source too
-    const local = ['wallet_unavailable', 'tenjin_missing', 'router_busy'].includes(r.status);
-    if (r.prePay || r.unpaid || local) { settle(i, { status: 'not_run', reason: `${r.status}: ${r.reason}` }); if (!local) trySecond(need); continue; }
+    if (r.prePay || r.unpaid || ['wallet_unavailable', 'tenjin_missing', 'router_busy'].includes(r.status)) { settle(i, { status: 'not_run', reason: `${r.status}: ${r.reason}` }); continue; }
     if (isPaid404(r)) paid404.add(need.tool);
     heldLine(need.searchId, sigs[i], r.status, r.reason);
     settle(i, { status: 'held', paid: true, reason: `${r.status}: ${r.reason}` });
-    trySecond(need);
   }
   // an entry that no answer reached (it cannot happen unless the round ended early) is not run
   for (const r of results) if (!r.status) settle(r.index, { status: 'not_run', reason: 'the round ended before this search' });

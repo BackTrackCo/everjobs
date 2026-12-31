@@ -18,7 +18,7 @@ const { graph } = await import(`${S}graph.mjs`);
 const NOW = Date.parse('2026-12-01T10:00:00Z');
 const profile = { places: ['Toronto'], includeOld: true, hn: false, yc: false, sweepHour: 0, search: { role: 'data engineer', place: 'Toronto' } };
 const FAKE = path.join(import.meta.dirname, 'helpers', 'fake-tenjin.mjs');
-const LI = { search: 'linkedin-job-search', second: 'linkedin-job-index-search', posting: graph().rows.listingRead.tool };
+const LI = { search: 'linkedin-job-search', posting: graph().rows.listingRead.tool };
 const reset = (jobs = [], applications = []) => {
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search'), { recursive: true, force: true });
   store.updateState((s) => { Object.assign(s, store.emptyState(), { money: { answer: 'pick', features: ['sources'] }, applications }); for (const j of jobs) s.jobs[j.key] = j; });
@@ -59,38 +59,36 @@ test('the LinkedIn job search is planned like any paid search, and its rows are 
   assert.deepEqual(rows.map((j) => /data pipelines/.test(j.desc || '')), [true, false], 'the text of the search answer is stored, so no text call is needed for that row');
 });
 
-test('a LinkedIn job search that fails is answered by the second source, one time, and both calls stay on record', async () => {
-  reset();
-  const busy = { status: 'failed', reason: 'the provider answered 503', providerError: '{"charged":false}' };
-  const f = fake([spec('10'), busy, spec('11'), run('linkedin-jobs-index.json')]);
-  const res = await round([search({ location: 'Canada', remote: true })], f);
-  assert.deepEqual(res.map((r) => [r.tool, r.index, r.status]), [[LI.search, 0, 'not_run'], [LI.second, 0, 'ok']]);
-  assert.deepEqual(f.calls().at(-1).input, { query: 'data engineer', limit: 25, location: 'Canada', workplaceType: 'remote', postedLimit: 'week' });
-  assert.deepEqual(history().map((h) => h.input.tool), [LI.search, LI.second]);
-  assert.match(history()[0].reason, /503/);
+const busy = { status: 'failed', reason: 'the provider answered 503', providerError: '{"charged":false}' };
+const paid404 = { status: 'failed', reason: 'The endpoint answered 404 on the paid request; whether it settled is unknown.', cost: ['provider price 0.003 USD'] };
+
+test('a LinkedIn job search that fails is named in the search facts, and the other searches run', async () => {
+  for (const [answer, status, reason, later] of [[busy, 'not_run', /503/, 'ok'], [paid404, 'held', /404/, 'not_run']]) {
+    reset();
+    const f = fake([spec('10'), answer, ...jsearchRun('11'), ...(later === 'ok' ? [spec('13'), run('linkedin-jobs.json')] : [])]);
+    const res = await round([search(), planned(), search({ query: 'analytics engineer' })], f);
+    assert.deepEqual(res.map((r) => [r.tool, r.status]), [[LI.search, status], [JS, 'ok'], [LI.search, later]]);
+    const facts = searchstate.searchFacts(store.loadState(), profile, { rules: [], lessons: [] }, NOW);
+    assert.match(JSON.stringify(facts.history.filter((h) => h.status === status)), reason);
+  }
 });
 
-test('there is no third call: a 429 is not sent again, on the first LinkedIn tool or the second', async () => {
+test('an empty LinkedIn answer is an empty search, and the other searches run', async () => {
   reset();
-  const tooMany = { status: 'failed', reason: '429 too many requests', providerError: '{"charged":false}' };
-  const f = fake([spec('12'), tooMany, spec('13'), tooMany]);
-  const res = await round([search()], f);
-  assert.deepEqual(res.map((r) => r.status), ['not_run', 'not_run']);
-  assert.deepEqual(toolCalls(f), [LI.search, LI.second]);
-});
-
-test('a router with neither LinkedIn tool pays nothing for it, and the other searches run', async () => {
-  reset();
-  const f = fake([gone, gone, ...jsearchRun('16')]);
+  const f = fake([spec('14'), { status: 'fulfilled', result: JSON.stringify({ status: 'OK', data: [] }) }, ...jsearchRun('15')]);
   const res = await round([search(), planned()], f);
-  assert.deepEqual(res.map((r) => [r.tool, r.status, r.paid === true]), [[LI.search, 'not_run', false], [JS, 'ok', true], [LI.second, 'not_run', false]]);
+  assert.deepEqual(res.map((r) => [r.tool, r.status]), [[LI.search, 'empty'], [JS, 'ok']]);
+});
+
+test('a router without the LinkedIn job search pays nothing for it, and the other searches run', async () => {
+  reset();
+  const f = fake([gone, ...jsearchRun('16')]);
+  const res = await round([search(), planned()], f);
+  assert.deepEqual(res.map((r) => [r.tool, r.status, r.paid === true]), [[LI.search, 'not_run', false], [JS, 'ok', true]]);
   assert.deepEqual(store.loadState().held, [], 'no held line for a search that paid nothing');
 });
 
-test('the second source is not a tool to plan with, and a place goes only with the LinkedIn job search', () => {
-  assert.match(paid.validatePaidFile([{ tool: LI.second, input: { query: 'x' } }]).faults[0], /tool must be one of/);
-  assert.equal(paid.TOOL_IDS().includes(LI.second), false);
-  assert.equal(paid.TOOL_IDS().includes(LI.search), true);
+test('a place goes only with the LinkedIn job search', () => {
   assert.match(paid.validatePaidFile([planned('x', { location: 'Toronto' })]).faults[0], /location only goes with linkedin-job-search/);
 });
 
@@ -180,14 +178,4 @@ test('a long list is cut and says how many are left out, with the strongest like
   const s = state([...Array.from({ length: 8 }, (_, i) => saved(`t${i}`, { company: `Co${i}`, title: 'Data Engineer' })), saved('same', { company: 'Northwind', title: 'Data Engineer' }), saved('b', { company: 'Northwind', title: 'Data Engineer' })]);
   const out = maybeSame(s, s.jobs.b);
   assert.deepEqual([out.maybeSame.length, out.maybeSameMore, out.maybeSame[0].company], [6, 3, 'Northwind']);
-});
-
-const paid404 = { status: 'failed', reason: 'The endpoint answered 404 on the paid request; whether it settled is unknown.', cost: ['provider price 0.003 USD'] };
-
-test('after a 404 on the first LinkedIn tool, a later LinkedIn search of the file still goes to the second', async () => {
-  reset();
-  const f = fake([spec('27'), paid404, spec('28'), run('linkedin-jobs-index.json'), spec('29'), run('linkedin-jobs-index.json')]);
-  const res = await round([search({ location: 'Canada' }), search({ query: 'analytics engineer', location: 'Canada' })], f);
-  assert.deepEqual(res.map((r) => [r.index, r.tool, r.status]).sort(), [[0, LI.search, 'held'], [0, LI.second, 'ok'], [1, LI.search, 'not_run'], [1, LI.second, 'ok']].sort());
-  assert.deepEqual(toolCalls(f), [LI.search, LI.second, LI.second]);
 });
