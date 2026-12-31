@@ -69,7 +69,7 @@ function loopStatus(st, missing = [], now = Date.now()) {
   const ws = watcherStatus(st, now);
   if (ws.running) return { running: true, state: 'running', pid: ws.pid, detail: 'Loop is running in the background (J watch).' };
   if (missing.length) return { running: false, state: 'setup_incomplete', why: ws.why, detail: `Loop is not running yet (setup still needs ${missing.join(', ')}).` };
-  return { running: false, state: 'stopped', why: ws.why, detail: 'Loop is not running yet (no background watcher active; start J watch in Claude Code, or run manual rounds / set up a recurring schedule).' };
+  return { running: false, state: 'stopped', why: ws.why, detail: 'Loop is not running yet (no background watcher active; start J watch).' };
 }
 // The setup task list, named word for word while setup is not finished.
 const SETUP_STEPS = ['Read your resume', 'Your preferences', 'Find your first jobs'];
@@ -394,7 +394,7 @@ const otherWords = (list, known) => {
   return changed.length ? { ok: false, reworded: changed.map(([f, was]) => ({ id: f.id, before: was.label, now: f.label })), next: REWORDED } : null;
 };
 const NO_PAY = `a form needs the pay they want, and the note gives none, or only a minimum, or no clear currency. When only the currency is missing, put its code beside their words in the note (J prefs set --wants same --file <file>). Else the person answers once (J ask facts), and with nobody there the form waits`;
-const FACTS_NEXT = 'fill in what you already know from the person, and ask them only the rest, in your own words. Save what they say once, as what it means for every form: J fact set <name> "<what they said>" (work_status for a visa or sponsorship; the pay they want goes in the note, demographic answers in J eeo add). Then do its next, so the writer fills every form from it, and run J ask facts again. An answer for one form only: J answer add --key <key> --label <id> --value <answer>, with a JSON list for a question with `several` and [{"name","value"}] for one with `parts`';
+const FACTS_NEXT = 'fill in what you already know from the person, and ask them only the rest, in your own words. Save what they say once, as what it means for every form: J fact set <name> "<what they said>" (work_status for a visa or sponsorship; the pay they want goes in the note, demographic answers in J eeo add). Then do its next, and run J ask facts again. An answer for one form only: J answer add --key <key> --label <id> --value <answer>, with a JSON list for a question with `several` and [{"name","value"}] for one with `parts`';
 const YES_NEXT = 'these jobs have the person\'s yes and have not gone out. Take back each one their new words rule out: J approve <key> --withdraw --skip "<reason>". Ask only when it is unclear';
 // The person said something new: the forms with an answer that rests on it go back to the writer.
 const formsAgain = () => {
@@ -2189,9 +2189,9 @@ const commands = {
       const tenjin = (st.tenjin || {}).status || 'unknown';
       const loop = loopStatus(st, missing);
       const afterStart = paidSourcesReady(st)
-        ? 'plan the search round (J search facts) and the report (Tenjin is funded and paid sources are on; do not offer a free-only search first), start J watch last (or state manual / schedule loop status in Codex), and tell the person whether the loop is running'
+        ? 'plan the search round (J search facts) and the report (Tenjin is funded and paid sources are on; do not offer a free-only search first), start J watch last, and tell the person whether the loop is running'
         : tenjin === 'ready' && hasChoice(st)
-          ? 'run the free search (J search plan) and the report (paid job sources are off), start J watch last (or state manual / schedule loop status in Codex), and tell the person whether the loop is running'
+          ? 'run the free search (J search plan) and the report (paid job sources are off), start J watch last, and tell the person whether the loop is running'
           : ['ready', 'missing', 'outdated', 'unfunded'].includes(tenjin)
             ? 'before any search, make the money choice once (J ask money, then J money pick <features>), then run the search (J search facts if paid sources are on, else J search plan) and the report, and tell the person whether the loop is running'
             : 'run J tenjin, make the money choice once if unanswered, then plan the search round (J search facts) if ready with paid sources on (else run free search via J search plan) and the report, and tell the person whether the loop is running';
@@ -2298,7 +2298,7 @@ const commands = {
     // An auto mode whose consent is off (taken back) sends nothing on its own until the rules are shown back.
     const rulesBack = auto && !consentNow.ok ? ', then show back what sending automatically does for a clear yes, then J consent record unattended (references/apply.md, "Sending automatically"): nothing goes out on its own until then' : '';
     const next = (first
-      ? `Do not stop after recording start choices: ${say ? 'say the `say` text as printed' : 'make the money choice (J ask money), then say the `say` of J money pick as printed'}${rulesBack}, run the first search and J report, and start J watch last (or state manual / schedule loop status in Codex).`
+      ? `Do not stop after recording start choices: ${say ? 'say the `say` text as printed' : 'make the money choice (J ask money), then say the `say` of J money pick as printed'}${rulesBack}, run the first search and J report, and start J watch last.`
       : `The change is saved. Say the \`say\` line${rulesBack}.`);
     return out({ ...budgetNote(), recorded: { mode, frequency, positions, where, ...(nextProfile.freelance !== undefined ? { freelance: nextProfile.freelance } : {}), ...(auto ? { also: nextProfile.autoAllow || [] } : {}) }, ...(consent ? { consent } : {}), ...(say ? { say } : {}), loop, next, note: !auto ? 'no consent is needed for this mode' : consentNow.ok ? 'sending automatically is on: the first form it fills on its own waits for the person\'s yes unless 3 applications they okayed already went out (J ask dryrun)' : `sending automatically is off until the rules are shown back and J consent record unattended (${consentNow.reason})` });
   },

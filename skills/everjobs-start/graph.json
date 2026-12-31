@@ -136,31 +136,6 @@
     "approve",
     "intro"
   ],
-  "workReasons": [
-    "search_due",
-    "post_review",
-    "employer_page",
-    "fill_ready",
-    "new_job",
-    "review_due",
-    "contacts_requested",
-    "prepare_due",
-    "apply_ready",
-    "email_due",
-    "referral_list",
-    "referral_pending",
-    "events_due",
-    "open_ready",
-    "site_ready",
-    "site_applied"
-  ],
-  "heldReasons": [
-    "source_empty",
-    "tenjin_missing",
-    "chrome_disconnected",
-    "no_chrome_tools",
-    "stopped"
-  ],
   "ruleEffects": [
     "exclude_company",
     "place",

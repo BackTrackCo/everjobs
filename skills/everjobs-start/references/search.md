@@ -13,7 +13,7 @@ A round comes once each period, whatever already waits.
 
 Plan each round from what the sources hold. The person's number says how many jobs they are brought, never how far to search: good jobs that already wait do not shorten a round.
 
-When the person is there, say one line per wave. The jobs come in the report, once.
+When the person is there, say one line per wave.
 
 **Paid or free:** `search_plan` means paid sources are on. On `search_due`, or when they ask for free only, it is the same round with no `J search paid`, and one finder runs the web queries: write what `J search plan` prints to a file and give it the path.
 
