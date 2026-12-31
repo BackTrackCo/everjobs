@@ -13,7 +13,7 @@ A round comes once each period, whatever already waits.
 
 `need.need` is their number for the round (`need.sizeFrom` says where it comes from) less the good jobs that already wait. With `sizeFrom: "all"` there is no number: plan wide, and stop when searches find nothing new.
 
-When the person is there, say one line per wave. The jobs come in the report, once.
+When the person is there, say one line per wave.
 
 **Paid or free:** `search_plan` means paid sources are on. On `search_due`, or when they ask for free only, it is the same round with no `J search paid`, and one finder runs the web queries: write what `J search plan` prints to a file and give it the path.
 

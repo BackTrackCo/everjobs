@@ -36,4 +36,4 @@ Hand in your answers with `J ops`: one `rank` for every job you were shown, with
 
 ## Your reply
 
-One line with the count of each action, and nothing else: the results you handed in hold the rest.
+One line with the count of each action, and nothing else.

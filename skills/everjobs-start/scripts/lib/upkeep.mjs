@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { codeHash, readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { loadState, normLabel, stateFile, updateState } from './store.mjs';
-import { addRule, isOldRule, loadOverlay, removeRule } from './overlay.mjs';
+import { addRule, isOldRule, loadOverlay } from './overlay.mjs';
 import { guardOf, isResolved } from './guards.mjs';
 import { missingFromResume, takeResumeFacts } from './personal.mjs';
 import { answersFile, dropAnswers, loadAnswers } from './answers.mjs';
@@ -111,7 +111,7 @@ const oldRead = (j) => LIVE.includes(j.status) && !j.unknownSend && !j.mayAt && 
 export const formsFromBefore = (raw) => jobsOf(raw).some((j) => oldForm(j) || oldRead(j));
 function moveForm(s, j) {
   const read = Object.keys(j.fieldMap || {}).length > 0;
-  for (const k of ['fieldMap', 'drafts', 'mappedAt', 'oldOffice']) delete j[k];
+  for (const k of ['fieldMap', 'drafts', 'mappedAt']) delete j[k];
   if (!read) return;
   const ours = s.approvals[j.key] ? ((j.sheet || {}).fields || []).filter((f) => f.tag === 'new_writing') : [];
   j.form = Object.fromEntries(ours.map((f) => [f.id, { from: 'wrote', answer: f.value, yes: j.office || '' }]));
