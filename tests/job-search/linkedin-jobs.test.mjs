@@ -375,17 +375,61 @@ test('--done with the paid searches unable to run names the waiting searches and
   assert.equal(store.loadState().search.open, undefined);
 });
 
-test('--done with an approval needed says so, keeps the round open, and the next --done closes it', async () => {
+test('--done with an approval needed keeps the search waiting, and the --done after a yes sends it', async () => {
   reset();
   await round([planned()], fake([...jsearchRun('54')]), { limitCents: 100, now: Date.now() });
-  const off = standIn(fake([spec('55'), { status: 'needs_approval', reason: 'the limit of the person is reached' }]));
+  let off = standIn(fake([spec('55'), { status: 'needs_approval', reason: 'the limit of the person is reached' }]));
   const done = cli(['search', 'round', '--done']);
+  off();
   assert.equal(done.code, 4, done.stdout + done.stderr);
-  assert.match(done.json.next, /needs the person's approval/);
+  assert.match(done.json.next, /needs the person's approval.*yes or no, run J search round --done again/);
   assert.equal(done.json.linkedin[0].status, 'needs_approval');
   assert.equal(store.loadState().search.rounds.length, 0);
-  assert.equal(cli(['search', 'round', '--done']).code, 0);
-  assert.equal(store.loadState().search.rounds.length, 1);
+  assert.equal(paid.waitingSearches().length, 1);
+  const yes = fake([spec('56'), run('linkedin-jobs.json')]);
+  off = standIn(yes);
+  const sent = cli(['search', 'round', '--done']);
   off();
+  assert.equal(sent.json.linkedin[0].status, 'ok', sent.stdout);
+  assert.deepEqual(toolCalls(yes), [LI.search]);
+  assert.deepEqual(paid.waitingSearches(), []);
 });
 
+test('a waiting search that needs the approval a second time is dropped, and the round closes', async () => {
+  reset();
+  const two = [planned(), planned('platform engineer jobs in Toronto')];
+  await round(two, fake([...jsearchRun('57'), ...jsearchRun('58')]), { limitCents: 100, now: Date.now() });
+  const no = () => standIn(fake([spec('59'), { status: 'needs_approval', reason: 'the limit of the person is reached' }]));
+  let off = no();
+  assert.equal(cli(['search', 'round', '--done']).code, 4);
+  off();
+  off = no();
+  const second = cli(['search', 'round', '--done']);
+  off();
+  assert.equal(second.code, 0, second.stdout + second.stderr);
+  assert.match(second.json.unrun, /approval a second time/);
+  assert.equal(store.loadState().search.rounds.length, 1);
+});
+
+test('a listing read that falls back to the page reader and pays nothing gives back only what it took', async () => {
+  reset([listing()]);
+  const now = Date.now();
+  await round([planned()], fake([...jsearchRun('71')]), { limitCents: 2 * J, now });
+  const held = () => searchstate.searchOf(store.loadState()).open.spent;
+  assert.equal(held(), J);
+  for (let k = 0; k < 2; k += 1) {
+    const f = fake([gone, spec('72'), { status: 'failed', reason: 'provider refused', providerError: '{"charged":false}' }]);
+    assert.equal((await routed.routeRead({ key: listing().key, profile, fetch: fakeFetch({}), client: f.client })).spent, false);
+    assert.equal(held(), J);
+  }
+});
+
+test('a post search that ends as an unpaid "not found" gives its room back', async () => {
+  reset();
+  const nf = { status: 'failed', reason: 'the provider answered 404', providerStatus: 404, providerError: '{"code":"provider_rejected_request","message":"not found","charged":false}' };
+  const now = Date.now();
+  const [r] = await round([{ tool: 'anyapi-linkedin-search-posts', input: { query: 'x hiring' } }], fake([spec('73'), nf]), { limitCents: J, now });
+  assert.deepEqual([r.status, r.paid], ['empty', false]);
+  assert.equal(searchstate.searchOf(store.loadState()).open.spent, 0);
+  assert.equal((await round([planned()], fake([...jsearchRun('74')]), { now: now + 1000 }))[0].status, 'ok');
+});

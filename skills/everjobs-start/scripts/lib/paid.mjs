@@ -274,7 +274,8 @@ export async function runPaid({ entries: given, profile, fetch, client = new Rou
       free(need);
       // A search that waited stays, so the `--done` after a yes sends it. When it needs the approval a second time, the answer was no
       // (or none): every waiting search goes, so that the round can close.
-      if (need.waiting && !need.waiting.asked) putBack({ ...need.waiting, asked: true });
+      // It goes to the front: the next `--done` sends it first.
+      if (need.waiting && !need.waiting.asked) updateState((st) => { openRound(st).waiting.unshift({ ...need.waiting, asked: true }); });
       else if (need.waiting) updateState((st) => { openRound(st).waiting = []; });
       settle(i, { status: 'needs_approval', reason: r.reason });
       continue;
