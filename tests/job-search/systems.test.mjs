@@ -58,7 +58,7 @@ test('the next read of an unchanged Workable job in several places keeps its rev
 
 test('pay that a system gives as fields is kept', async () => {
   const offer = { ...fixture('recruitee-offers.json').offers[0], salary: { min: 4000, max: 5000, currency: 'EUR', period: 'month' } };
-  assert.equal((await read('recruitee', 'bunq', async () => answer({ offers: [offer] }))).jobs[0].salary, '4000-5000 EUR per month');
+  assert.equal((await read('recruitee', 'bunq', async () => answer({ offers: [offer] }))).jobs[0].salary, '4000-5000 EUR/month');
 });
 
 test('a failed read, another shape or a redirect is never a board with no jobs', async () => {

@@ -173,6 +173,20 @@ export const payOf = (raw) => {
   const all = [...new Set(hits.filter((h) => h.at - hits[0].at <= PAY_KEEP).map((h) => h.s))];
   return all.length ? all.reduce((a, s) => (a.length + s.length + 2 <= PAY_TEXT_KEEP ? `${a}; ${s}` : a)) : null;
 };
+
+// The one way that pay given as fields ({min, max, currency, period, summary}) is written, or null: the numbers, else the source's own
+// summary. Nothing is converted, and a number with no period says so.
+export function payText(pay) {
+  const { currency, period, summary } = pay || {};
+  const [min, max] = [pay?.min, pay?.max].map((v) => (Number.isFinite(v) ? v : null));
+  if (min !== null || max !== null) {
+    const range = min === null ? `max ${max}` : max === null ? `min ${min}` : min === max ? `${min}` : `${min}-${max}`;
+    return `${[range, currency].filter(Boolean).join(' ')}${period ? `/${period}` : ' (period not given)'}`;
+  }
+  const text = strip(summary).slice(0, 300);
+  const columns = [currency, period].filter(Boolean).join('/');
+  return text ? `${text}${columns ? ` (${columns})` : ''}` : null;
+}
 // A short cut of a posting, for the writers (writing.mjs): the start and the end, with a gap between them, and the pay line when the gap
 // holds it. The start and the end are short enough that the pay line and the gaps fit in `keep` too.
 export const cutEnds = (t, keep) => {
@@ -295,7 +309,7 @@ export function normalizeBoard(ats, json, entry) {
 }
 
 // What a file in lib/systems/ gets to build a job the way this module does.
-const HELPERS = { strip, payOf, splitPlace, withLoc, isRemote };
+const HELPERS = { strip, payOf, payText, splitPlace, withLoc, isRemote };
 
 // Fetch one board. Returns {ok, jobs} or {ok:false, reason}.
 export async function fetchBoard(entry, fetchImpl, { lookup } = {}) {

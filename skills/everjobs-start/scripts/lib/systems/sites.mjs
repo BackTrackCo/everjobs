@@ -18,14 +18,6 @@ const WORKABLE = 'apply.workable.com';
 const WORKABLE_TOKEN = /^[a-z0-9](?:[a-z0-9_-]{0,80})$/i;
 const CODE = /^[A-Za-z0-9]{6,16}$/;
 const pathParts = (u) => u.pathname.split('/').filter(Boolean);
-const payText = (s) => {
-  const min = Number(s?.min) || null;
-  const max = Number(s?.max) || null;
-  if (!min && !max) return null;
-  const range = min && max && min !== max ? `${min}-${max}` : `${min || max}`;
-  const period = String(s.period || '').toLowerCase();
-  return `${range} ${/^[A-Z]{3}$/.test(s.currency || '') ? s.currency : ''}`.trim() + (period && period !== 'year' ? ` per ${period}` : '');
-};
 
 const SITES = [
   {
@@ -52,7 +44,8 @@ const SITES = [
     posting: '/o/', jobId: (u) => (pathParts(u)[0] === 'o' ? pathParts(u)[1] || null : null),
     offBoard: (j) => j.status && j.status !== 'published',
     id: (j) => (SLUG.test(String(j.slug || '')) ? j.slug : null),
-    read([j]) {
+    read([j], json, h) {
+      const pay = j.salary;
       const list = Array.isArray(j.locations) && j.locations.length ? j.locations : [j];
       const all = list.map((l) => [l.city, l.state || l.state_name, l.country].filter(Boolean).join(', '));
       const first = list[0] || {};
@@ -60,7 +53,8 @@ const SITES = [
       return {
         company: j.company_name, city: first.city || '', region: first.state || first.state_name || '', country: first.country || '',
         remote: j.remote === true, posted: Number.isFinite(posted) ? new Date(posted).toISOString() : null, type: j.employment_type_code || '',
-        salary: payText(j.salary), text: [j.description, j.requirements].filter(Boolean).join(' '), places: [j.location, all],
+        salary: h.payText(pay && { min: Number(pay.min) || null, max: Number(pay.max) || null, currency: /^[A-Z]{3}$/.test(pay.currency || '') ? pay.currency : '', period: String(pay.period || '').toLowerCase() }),
+        text: [j.description, j.requirements].filter(Boolean).join(' '), places: [j.location, all],
       };
     },
   },

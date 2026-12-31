@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { graph } from './graph.mjs';
-import { parseBoardUrl, payOf, splitPlace, strip } from './boards.mjs';
+import { parseBoardUrl, payOf, payText, splitPlace, strip } from './boards.mjs';
 import { boardFinder, countryNames, loadLists, pool, titleHas, wordsKey, parseWords, RETRY_AFTER_MS } from './boardsearch.mjs';
 import { FILE_WARNINGS, fileImproves, mergeJobs, normalizeUrl } from './dedupe.mjs';
 import { effectiveProfile } from './overlay.mjs';
@@ -30,20 +30,6 @@ export const fileSystems = (names) => names.filter((n) => !graph().fileJobBoards
 // that "join us" is no country. The code itself is not looked for: "CA" and "DE" are also US states.
 const namedBy = (code) => ['long', 'short'].map((style) => new Intl.DisplayNames(['en'], { type: 'region', style, fallback: 'none' }).of(code)).filter(Boolean)
   .map((name) => new RegExp(`(?<!\\p{L})${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\p{L})`, name.length > 2 ? 'iu' : 'u'));
-
-// The pay of a row's salary columns as the file holds it, or null: its numbers, else its own summary text. For a posting whose text
-// gives no pay. Nothing is converted, and a number with no period says so.
-export function filePay(row) {
-  const [min, max] = [row.salary_min, row.salary_max].map((v) => (Number.isFinite(v) ? v : null));
-  const { salary_currency: currency, salary_period: period } = row;
-  if (min !== null || max !== null) {
-    const range = min === null ? `max ${max}` : max === null ? `min ${min}` : min === max ? `${min}` : `${min}-${max}`;
-    return `${[range, currency].filter(Boolean).join(' ')}${period ? `/${period}` : ' (period not given)'}`;
-  }
-  const summary = strip(row.salary_summary).slice(0, 300);
-  const columns = [currency, period].filter(Boolean).join('/');
-  return summary ? `${summary}${columns ? ` (${columns})` : ''}` : null;
-}
 
 // ---- which rows the box takes ----------------------------------------------------------------------------------------------------
 // A row is {title, location, country, remote}. Returns a function of a row: does the box take it.
@@ -350,7 +336,10 @@ export async function runFileSweep({ words, state, profile, overlay, fetch, now 
       for (const row of list) {
         const desc = strip(texts.get(row.n).description);
         if (w.text.length && !w.text.some((t) => desc.toLowerCase().includes(t))) { out.textNotMatched++; continue; }
-        const job = { ...jobOf(row), desc, salary: payOf(desc) || filePay(texts.get(row.n)) };
+        // the salary columns, for a posting whose text gives no pay
+        const t = texts.get(row.n);
+        const salary = payOf(desc) || payText({ min: t.salary_min, max: t.salary_max, currency: t.salary_currency, period: t.salary_period, summary: t.salary_summary });
+        const job = { ...jobOf(row), desc, salary };
         job.warnings = [...new Set([FILE_WARNINGS[0], ...(desc.length < SHORT_TEXT ? [FILE_WARNINGS[1]] : []), ...screenJob(job, eff, overlay, now, { source: 'watched' }).warnings])];
         jobs.push(job);
       }
