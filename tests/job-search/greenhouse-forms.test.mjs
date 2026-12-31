@@ -107,5 +107,5 @@ test('a job whose writer answer never reads is never stopped: it stays due, the 
   assert.equal(list.items.find((i) => i.key === j.key).reason, 'prepare_due');
   assert.equal(list.inventory.some((i) => i.key === j.key && i.stopped), false);
   assert.match(writerReads(J('write-prompt', '--round').json), /samsara\/jobs\/3/, 'the next round\'s writer call takes it');
-  assert.match(report.renderReport(st, { rules: [], lessons: [] }, { profile: readProfile(), short: true }), /Samsara.*\| being prepared: its answers are not written yet/);
+  assert.deepEqual(report.reportFacts(st, { rules: [], lessons: [] }, { profile: readProfile() }).planned.map((x) => [x.key, x.now]), [[j.key, 'is being prepared']]);
 });

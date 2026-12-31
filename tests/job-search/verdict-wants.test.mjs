@@ -77,7 +77,7 @@ test('an answer saved before the reader read the person\'s words for sending is 
     assert.equal(failure(store.loadState().jobs[j.key]), 'review_due');
     assert.ok(work.buildWorkList(store.loadState(), empty, NOW, profile(), { groups: true }).items.some((i) => i.key === j.key && i.reason === 'review_due'));
   }
-  const report = J('report').stdout;
-  assert.doesNotMatch(report, /Need your yes/);
-  assert.match(report, /being read again/);
+  const report = J('report').json;
+  assert.equal(report.needYes, undefined);
+  assert.ok(report.planned.length && report.planned.every((x) => x.now === 'is read again first'), JSON.stringify(report.planned));
 });

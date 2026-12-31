@@ -90,7 +90,7 @@ test('items that wait for the person never wake the model; they keep their one n
   const first = await tick({ sig: null }, NOW + 1000);
   assert.equal(first.length, 1);
   assert.match(first[0], /^Job Search round: run J work --commit --unattended /);
-  assert.match(first[0], /Due: waiting on you; notify: .*\.$/, 'the counts and the notify text still follow');
+  assert.match(first[0], /Due: waiting on you; `notify` has news for the person\.$/, 'the counts still follow');
   assert.doesNotMatch(first[0], /apply_ready|fill_ready/);
   work.workList({ now: NOW, commit: true });
   for (let i = 2; i < 6; i++) assert.deepEqual(await tick({ sig: null }, NOW + i * 3600000), [], 'never again');

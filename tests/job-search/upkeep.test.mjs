@@ -135,7 +135,7 @@ test('old limits for sending automatically stay saved, and the main session is t
   assert.deepEqual([own.kept.minScore, own.emails], [85, 85]);
   assert.equal(goes(), 'review_due', 'nothing goes out on its own before the limits are in the note');
   store.updateState((s) => { for (const j of Object.values(s.jobs)) Object.assign(j, { status: 'apply_ready', sheet: { hash: 'h', passed: true, fields: [] } }); });
-  assert.match(J('report').stdout, /being read again/, 'and the report does not say it goes next');
+  assert.ok(J('report').json.planned.every((x) => x.now === 'is read again first'), 'and the report does not say it goes next');
   assert.equal(J('profile', 'set', '{"unattended": null}').code, 0);
   assert.equal(goes(), null);
   patchState((s) => { delete s.upkeepStamp; });
@@ -249,7 +249,7 @@ test('an install from before: a form past its last check with no result is told 
   assert.deepEqual(store.loadState().jobs[beta.key].parked.reasons, ['sent_unknown']);
   J('batch', 'open');
   assert.equal(J('apply', 'next', '--all').json.handout, null);
-  assert.match(J('report').stdout, /Beta, Software Engineer: I can't tell if this application went out/);
+  assert.deepEqual(J('report').json.maybeSent.map((x) => x.key), [beta.key]);
   J('batch', 'close');
   assert.equal(J('unpark', beta.key).code, 0);
   J('batch', 'open');
@@ -328,20 +328,20 @@ test('a job that was in one of the five statuses still counts as applied after u
     assert.equal(ap.jobFailure({ job: twin, state: st, profile, overlay, mode: 'attended', now: Date.now() }), 'applied_to_company_title_within_90_days', `the duplicate check: ${j.company}`);
     assert.equal(approval.maySubmit(st, profile, overlay, j.key, 'h1', true).why, 'already_applied', `the approval check: ${j.company}`);
     assert.equal(fo.alreadyApplied(st, sent), true, `fill-only: ${j.company}`);
-    assert.equal(fo.markSubmitted(st, j.key, store.applyOp), 'already', `fill-only: ${j.company}`);
+    assert.equal(fo.markSubmitted(st, j.key), 'already', `fill-only: ${j.company}`);
     assert.equal(dedupe.markAppliedBefore(sent, { importId: 'imp1' }), false, `an import does not skip it: ${j.company}`);
     assert.equal(sent.status, 'submitted');
     delete st.jobs[twin.key];
   }
   assert.equal(approval.sentToTell({ jobs: Object.fromEntries(jobs.map((j) => [j.key, { ...st.jobs[j.key], tellSent: true }])) }).length, jobs.length, 'the sent line');
-  assert.match(J('report').stdout, /5 submitted/, 'the report counts them');
+  assert.equal(J('report').json.counts.sent, 5, 'the report counts them');
   const w = J('approve', jobs[1].key, '--withdraw');
   assert.deepEqual(w.json.alreadySent, [jobs[1].key], 'taking back a yes cannot take back the application');
   const skipped = J('approve', jobs[2].key, '--withdraw', '--skip', 'not for me');
   assert.equal(skipped.json.why, 'status', 'an applied job cannot be skipped');
 });
 
-// The window before upkeep: the command body runs first and upkeep maps the old statuses after it (a text command, `J report`, never runs it).
+// The window before upkeep: the command body runs first and upkeep maps the old statuses after it .
 // Every command that merges jobs (the sweep, a board read, an ingest, Hacker News, Y Combinator, freelance) reaches `reconcileImports`, as `J import` does.
 test('before upkeep maps the old statuses, no command that reads or writes jobs turns an applied job into a skipped one or drops its ledger entry', async () => {
   const dedupe = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
@@ -356,7 +356,7 @@ test('before upkeep maps the old statuses, no command that reads or writes jobs 
       s.applications.push(...jobs.map((j, i) => ({ key: j.key, companyKey: `elsewhere ${i}|role ${i}`, at: j.statusAt, source: 'import', importId: 'imp-test0001' })));
       dedupe.mergeJobs(s, jobs.map((j) => ({ ...j, status: 'new' })), new Date().toISOString());
     }),
-    'J report': () => { const r = J('report'); assert.equal(r.code, 0); assert.match(r.stdout, /0 for you to apply to yourself/, 'a job that went out is not listed for the person to apply to'); },
+    'J report': () => { const r = J('report'); assert.equal(r.code, 0); assert.equal(r.json.applyThemselves, undefined, 'a job that went out is not listed for the person to apply to'); },
     'J work': () => assert.equal(J('work').code, 0),
     'J work --commit': () => assert.equal(J('work', '--commit').code, 0),
     'J start status': () => assert.equal(J('start', 'status').code, 0),

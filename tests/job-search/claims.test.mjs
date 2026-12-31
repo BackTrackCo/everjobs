@@ -72,11 +72,13 @@ test('a free daily search that never finishes wakes again in each later period',
 test('claims hide nothing from the person: J work still lists claimed items, and items that wait for the person are never claimed', () => {
   reset(); // the jobs below are judged for the profile this saves
   const waiting = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/55', status: 'apply_ready', fit: 90, sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] }, v: 1 });
-  reset([fresh(8), waiting]);
-  const first = J('work', '--commit', '--groups').json;
-  assert.deepEqual([first.items.length, first.groups.length], [1, 1]);
-  assert.equal(J('work', '--groups').json.items.length, 1, 'the same list again');
+  const stale = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/8', status: 'apply_ready', fit: 88, mark: 'fit', reviewedHash: 'old', hash: 'new' });
+  reset([stale, waiting]);
+  const listed = (...f) => J('work', ...f).json.items.map((i) => i.reason).sort();
+  const first = listed('--commit');
+  assert.ok(first.includes('review_due') && first.includes('apply_ready'), first.join());
+  assert.deepEqual(listed(), first, 'the same list again');
   const claimed = Object.keys(store.loadState().claims);
   assert.equal(claimed.length, 1, 'only the item the model can act on');
-  assert.match(claimed[0], /new_job$/);
+  assert.match(claimed[0], /review_due$/);
 });

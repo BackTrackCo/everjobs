@@ -93,23 +93,15 @@ test('a text longer than the form takes goes back to the person on both routes w
 
 test('a round that is too large splits by job into parts that each fit the limit, with no work lost or doubled', () => {
   const sheets = Array.from({ length: 130 }, (_, i) => ({ job: mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${i}` }), fields: [], map: [] }));
-  const leads = Array.from({ length: 9 }, (_, i) => ({ url: `https://x.test/${i}` }));
-  const intros = Array.from({ length: 4 }, (_, i) => ({ job: mkJob({ key: `https://boards.greenhouse.io/acme/jobs/i${i}` }), contacts: [{ name: 'A' }, { name: 'B' }] }));
-  const parts = writing.splitRound({ sheets, leads, intros });
+  const parts = writing.splitRound(sheets);
   assert.ok(parts.length >= 3, 'about 40 applications fit one part');
   for (const p of parts) assert.ok(p.estimateCents <= writing.roundLimitCents(), `${p.estimateCents}`);
   assert.equal(parts.flatMap((p) => p.sheets).length, 130);
-  assert.equal(parts.flatMap((p) => p.leads).length, 9);
-  assert.equal(parts.flatMap((p) => p.intros).length, 4);
   assert.equal(new Set(parts.flatMap((p) => p.sheets.map((s) => s.job.key))).size, 130);
-  // Three applications and an intro. Count the extra posting once per contact job.
-  const job = mkJob({ desc: 'Ship the import tool. '.repeat(300) });
-  const one = writing.splitRound({ sheets: sheets.slice(0, 3), intros: [{ job, contacts: [{ name: 'A' }] }] });
+  const one = writing.splitRound(sheets.slice(0, 3));
   assert.equal(one.length, 1);
   const extra = writing.promptExtraTokens();
-  const context = Math.ceil(writing.posting(job).length / 4);
-  assert.equal(one[0].estimateCents, prices.writerJobCents({ applications: 3, intros: 1, extraInTokens: extra + context }));
-  assert.ok(one[0].estimateCents < 28 && one[0].estimateCents > 27);
+  assert.equal(one[0].estimateCents, prices.writerJobCents({ applications: 3, extraInTokens: writing.promptExtraTokens(undefined, { applications: 3, forms: [] }) }));
   // Keep the old live measurements as a check on the historical fit, separately from the new prompt estimate.
   for (const [applications, intros, measured, spread] of [[5, 13, 50.6, 2], [2, 1, 26.5, 1]]) {
     const previous = prices.writerJobCents({ applications, intros, extraInTokens: 8400 });
@@ -137,7 +129,7 @@ test('a paid writer result goes through J write-result as the Opus result does, 
   assert.equal(store.loadState().writing.rounds[1].writer, 'opus');
 });
 
-test('each fallback cause gives the Opus round, one report line with its cause, no waiting job, and the spend of a stopped job', async () => {
+test('each fallback cause gives the Opus round, its cause in one report, no waiting job, and the spend of a stopped job', async () => {
   const causes = { not_ready: /Tenjin is not set up and funded yet/, refused: /Tenjin could not start the writer/, needs_approval: /a limit stopped the writer call/, stopped: /the writer stopped before it finished/, payment: /the Tenjin balance ran out/, parse: /the writer's answer could not be read/ };
   for (const [cause, re] of Object.entries(causes)) {
     const j = await fresh('ready', ['writing']);
@@ -149,18 +141,13 @@ test('each fallback cause gives the Opus round, one report line with its cause, 
     assert.equal(s.writing.rounds[0].fallback, cause);
     assert.equal(s.writing.rounds[0].cents, cause === 'stopped' ? 5 : null, 'money spent on a stopped job stays in the ledger');
     assert.deepEqual((s.paidCalls || []).map((c) => c.cents), cause === 'stopped' ? [5] : []);
-    const lines = money.writingLines(s);
-    assert.equal(lines.length, 1);
-    assert.match(lines[0], re);
-    // the report says it once
-    const rep = J('report', '--all').stdout;
-    assert.ok(rep.includes(lines[0]), `${cause}: the report line`);
-    assert.equal(J('report', '--all').stdout.includes(lines[0]), false, 'once');
+    const why = J('report').json.paidWriterFellBack;
+    assert.equal(why.length, 1);
+    assert.match(why[0], re);
+    assert.equal(J('report').json.paidWriterFellBack, undefined, 'once');
   }
   // a limit is named only when a limit stopped the call
-  for (const cause of Object.keys(causes).filter((c) => c !== 'needs_approval')) assert.doesNotMatch(money.fallbackLine(cause), /limit/i, cause);
-  assert.match(money.fallbackLine('needs_approval'), /limit/);
-  assert.match(money.fallbackLine('weird'), /did not finish/);
+  for (const [cause, words] of Object.entries(money.FALLBACK_REASONS)) assert.equal(/limit/i.test(words), cause === 'needs_approval', cause);
 });
 
 // ---- review findings: a failed paid result, the live per-call limit, and no top-up with no paid feature on ---------------------------------
@@ -224,7 +211,7 @@ test('parts are sized from the live per-call limit: work that cannot fit one par
   assert.equal(J('write-prompt', '--round').json.writer, 'neon', 'a $0.30 limit holds a single sheet');
   // splitRound takes the limit it is given
   const sheets = Array.from({ length: 30 }, (_, i) => ({ job: mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${i}` }), fields: [], map: [] }));
-  assert.ok(writing.splitRound({ sheets }, writing.roundLimitCents(0.3)).length > writing.splitRound({ sheets }, writing.roundLimitCents(1)).length);
+  assert.ok(writing.splitRound(sheets, writing.roundLimitCents(0.3)).length > writing.splitRound(sheets, writing.roundLimitCents(1)).length);
   assert.equal(writing.roundLimitCents(0.2), 16);
   assert.equal(writing.roundLimitCents(undefined), 80, 'unreadable: the default limit');
   dropLimitStub();
@@ -260,10 +247,9 @@ test('a paid round result is checked against the work asked: an empty answer obj
 });
 
 // ---- review round 3: a part is checked against its own saved work; a dropdown left for the person needs no answer ----------------------------
-async function roundWorkOf() {
+function roundSheets() {
   const st = store.loadState();
-  const sheets = Object.values(st.jobs).filter((j) => j.status === 'shortlisted' && j.needsWriting && j.sheet && j.questions).map((j) => ({ job: j, fields: j.questions.filter((q) => (j.sheet.unanswered || []).some((u) => u.label === q.label)), map: [] }));
-  return { sheets, leads: [], intros: [] };
+  return Object.values(st.jobs).filter((j) => j.status === 'shortlisted' && j.needsWriting && j.sheet && j.questions).map((j) => ({ job: j, fields: j.questions.filter((q) => (j.sheet.unanswered || []).some((u) => u.label === q.label)), map: [] }));
 }
 
 // ---- review round 4: issued parts keep their id and their work across a refresh and a replay ----------------------------------------------
@@ -273,7 +259,7 @@ async function threeParts() {
   const j3 = await round(3);
   let call = null;
   for (let c = 0.24; c < 1; c += 0.005) {
-    const w = writing.splitRound(await roundWorkOf(), writing.roundLimitCents(c));
+    const w = writing.splitRound(roundSheets(), writing.roundLimitCents(c));
     if (w.length === 3 && w.every((x) => x.sheets.length === 1 && x.estimateCents <= writing.roundLimitCents(c))) { call = c; break; }
   }
   limitStubCall(call);

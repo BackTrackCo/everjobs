@@ -44,10 +44,8 @@ function loadAnswers() {
   try { return JSON.parse(fs.readFileSync(f, 'utf8')).entries; } catch { return []; }
 }
 
-test('a required date with a part left out is blank, whether the page gives its parts together or as rows of their own', () => {
+test('a required date that is blank stops the form, named whole or by the part that is missing', () => {
   const f = { id: 'start', label: 'When can you start a new role?', value: 'March 2027', tag: 'fact', required: true, parts: [{ name: 'Month', value: 'March' }, { name: 'Year', value: '2027' }] };
-  const blank = (rows) => sends.readBack({ fields: [f] }, rows).blank.map((x) => x.id);
-  const together = (year) => [{ id: f.id, label: f.label, parts: [{ name: 'Month', value: 'March' }, { name: 'Year', value: year }] }];
-  const apart = (year) => [{ id: 'm', label: 'Month', value: 'March' }, { id: 'y', label: 'Year', value: year }];
-  assert.deepEqual([together('2027'), apart('2027'), together(''), apart('')].map(blank), [[], [], ['start'], ['start']]);
+  const blank = (rows) => sends.readBack({ sheet: { fields: [f] } }, rows).blank.map((x) => x.id);
+  assert.deepEqual([[], [{ id: f.id, label: f.label, value: '' }], [{ id: 'y', label: 'Year', value: '' }]].map(blank), [[], ['start'], ['y']]);
 });

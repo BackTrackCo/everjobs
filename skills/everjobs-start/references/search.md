@@ -1,17 +1,16 @@
 # Search
 
-Goal: enough good jobs for this round, with no search wasted. You plan, finders search, slices judge. Code stores each job once, counts, and reads the boards. No search runs while an unattended apply batch is open.
+Goal: enough good jobs for this round, with no search wasted. You plan, finders search, you pick what is worth reading, slices judge. Code stores each job once, counts, and reads the boards. No search runs while an unattended apply batch is open.
 
 ## The round
 
-A round comes once each period, whatever already waits.
+A round comes once each period.
 
-1. Judge what already waits (Slices, below).
-2. Read `J search facts`: the note, the person, `need`, `history`, the paid tools with prices, what the free sources still hold. In `history`, `new` counts jobs, `posts` counts posts that went to the post review, and `fromPosts` the jobs made from them.
-3. Run a wave of finders, judge what they stored, and read the facts again. While `need.need` is above 0, run another.
-4. Stop when the need is met or the latest wave finds little new. End with `J search round --done [--waves <n>]`: until then the round counts as open, and the next wake goes on from `history`.
+1. Read `J search facts`: the note, the person, `need`, `history`, the paid tools with prices, what the free sources still hold, and how many saved jobs and hiring posts nobody has read (`counts.awaitingCheck`). In `history`, `new` counts jobs, `posts` counts posts that went to the post review, and `fromPosts` the jobs made from them.
+2. Run a wave of finders, have slices judge the best of what is saved and unread, and read the facts again.
+3. Go on until they have strong jobs for everything they said they want, up to their number, or until more reading and searching finds little better. End with `J search round --done [--waves <n>]`: until then the round counts as open, and the next wake goes on from `history`.
 
-`need.need` is their number for the round (`need.sizeFrom` says where it comes from) less the good jobs that already wait. With `sizeFrom: "all"` there is no number: plan wide, and stop when searches find nothing new.
+`need.need` is their number for the round (`need.sizeFrom`: where it comes from; `"all"` is no number) less the jobs that already wait, possible fits included.
 
 When the person is there, say one line per wave.
 
@@ -47,12 +46,13 @@ One finder runs `J freelance read`, which covers We Work Remotely and Himalayas,
 `${CLAUDE_SKILL_DIR}/workflows/wave.js` holds each helper's prompt, model and effort. For the first Workflow call, read it and pass its contents as `script` (a `scriptPath` in the skill folder is refused); after that, pass the `Script file:` path it returned as `scriptPath`. `args` is a JSON object: `{"skillDir": "<real path of the skill folder>", "agents": [...]}`. It returns one `{label, report}` per agent, in order.
 
 - **Finders:** `{"kind": "finder", "spec": "<your one or two lines>"}`.
-- **Slices, post reviews and pages to apply on:** `J work --commit` prints them ready in `calls`: each list is the `args.agents` of one call.
+- **Slices:** `{"kind": "slice", "file": "<path>"}`.
+- **Post reviews and pages to apply on:** `J work --commit` prints them ready in `calls`: each list is the `args.agents` of one call.
 - **Contacts:** `{"kind": "raw", "label", "prompt"}` ([contacts.md](contacts.md)).
 
 At most 8 agents per call. Start all the calls of a wave in one message and fill spare places with other work. Start an item once, also when a later `J work` still lists it. With no Workflow tool, make parallel Agent calls with the prompts from `wave.js`, the real path of the skill folder in them, and the models of gate 10.
 
-**Slices** judge every job that is new, or whose posting or wants changed: `J work --commit --groups` cuts them into files of up to 20 jobs. When the last one is back, run it once more with `--retry` for the jobs that no slice judged. What is left waits for the next round.
+**Slices** judge the saved jobs you pick for this person, and each `review_due` item. You write the file: a JSON list of up to 20 job keys. Tell the person how many jobs you did not read.
 
 **A job link they paste** goes in as one posting (`J ingest`, the format in [find.md](find.md)) and is judged the same way.
 

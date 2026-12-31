@@ -21,6 +21,8 @@ const start = (note, over = {}, profile = PROFILE) => {
   return j;
 };
 const say = (note) => { const f = path.join(home, 'note.txt'); fs.writeFileSync(f, note); assert.equal(J('prefs', 'set', '--file', f, '--wants', 'changed').code, 0); };
+// What the report says of each planned job.
+const plan = () => (J('report').json.planned || []).map((x) => x.now);
 const show = (key) => { const r = J('review', 'show', key); assert.equal(r.code, 0, r.stdout); return r.json.jobs[0].rev; };
 const answer = (key, rev, over) => J('ops', JSON.stringify([{ op: 'rank', key, rev, fit: 88, line: 'matches', action: 'send', ...over }]));
 const job = (key) => store.loadState().jobs[key];
@@ -49,7 +51,6 @@ test('words that changed after the last read was given out: nothing of the old r
     const r = J('ops', JSON.stringify([rank, { op: 'warn', key: j.key, warning: 'gambling', hold: true }, { op: 'transition', key: j.key, to: 'skipped', reason: 'gambling' }]));
     assert.deepEqual(r.json.superseded, [j.key]);
     assert.deepEqual([job(j.key).status, store.holdsOf(job(j.key))], ['new', []]);
-    assert.equal(J('work').json.judgeWaits, 1, 'it still waits for the reader');
   }
   assert.equal(answer(j.key, show(j.key), {}).code, 0);
   assert.deepEqual([job(j.key).status, job(j.key).action], ['reviewed', 'send']);
@@ -195,11 +196,9 @@ test('a yes stands through newer words, whatever the next read says and with no 
     for (const [note, action] of [['Show me every application first. No agencies.', 'prepare'], ['Just show me Toronto.', 'show'], ['No Toronto.', 'skip']]) {
       say(note);
       assert.equal(goes(), true, `${mode}: "${note}" is saved and not read yet`);
-      assert.match(J('report').stdout, /approved, applying next/);
+      assert.deepEqual(plan(), ['goes out next']);
       assert.equal(answer(key, show(key), { action, line: 'Toronto' }).code, 0);
-      const report = J('report').stdout;
-      assert.match(report, /Planned to apply to \(1\)\n.*approved, applying next/, `${mode}: ${action}`);
-      assert.doesNotMatch(report, /For you to look at/);
+      assert.deepEqual(plan(), ['goes out next'], `${mode}: ${action}`);
       assert.equal(goes(), true, `${mode}: ${action}`);
     }
     assert.equal(J('keep', key, '--ask-first').code, 0);
@@ -255,29 +254,28 @@ test('they turn on sending automatically: a yes from before goes out, a pick of 
     assert.equal(goes(), said === 'yes', `${said}: not read again yet`);
     assert.equal(answer(key, show(key), { fit: 60, action: 'show', line: 'a small doubt' }).code, 0);
     assert.equal(goes(), said === 'yes', said);
-    assert.match(J('report').stdout, said === 'yes' ? /approved, applying next/ : /waiting for your yes/);
+    assert.deepEqual(plan(), [said === 'yes' ? 'goes out next' : 'waits for their yes']);
     store.updateState((s) => { if (said === 'yes') delete s.jobs[key].kept; });
     say('Backend roles, remote first.');
     assert.equal(J('ops', JSON.stringify([{ op: 'warn', key, warning: 'asks for a fee', hold: true }, { op: 'rank', key, rev: show(key), fit: 60, line: 'a fee', action: 'skip' }])).code, 0);
-    assert.match(J('report').stdout, /asks for a fee.*waiting for your yes/, 'a new hold asks again, and the job stays in the plan');
+    const { needYes, planned } = J('report').json;
+    assert.deepEqual([needYes[0].warnings, planned[0].now], [['asks for a fee'], 'waits for their yes'], 'a new hold asks again, and the job stays in the plan');
   }
 });
 
-test('a job they only want to see: the report names it once with its reason and link, and a form that was ready is not asked about; "go after this one" brings it back', async () => {
+test('a job they only want to see: the report names it once, and a form that was ready is not asked about; "go after this one" brings it back', async () => {
   const { key, goes } = await filledForm();
   say('Just show me jobs in New York.');
   assert.equal(answer(key, show(key), { action: 'show', line: 'New York: you only want to see it' }).code, 0);
-  const first = J('report').stdout;
-  assert.match(first, /For you to look at \(1\)\n- \[.*\]\(https.*\n   - New York: you only want to see it\n/);
-  assert.doesNotMatch(first, /Need your yes|waiting for your yes|Planned to apply to \([1-9]/);
+  const first = J('report').json;
+  assert.deepEqual([first.toShow, first.needYes, first.planned], [[key], undefined, undefined]);
   assert.deepEqual(J('ask', 'approve').json.pages || [], []);
-  assert.match(J('report').stdout, /1 more from earlier is still in your list/, 'named once');
-  assert.match(J('report', '--all').stdout, /For you to look at \(1\)\n- .*\n   - New York/, 'the full report names it again');
+  { const { toShow, counts } = J('report').json; assert.deepEqual([toShow, counts.shownBefore], [undefined, 1], 'named once'); }
+  assert.deepEqual(J('report', '--all').json.toShow, [key], 'the report from the start names it again');
   assert.equal(J('keep', key).code, 0);
   assert.equal(goes(), false);
-  const kept = J('report').stdout;
-  assert.match(kept, /Planned to apply to \(1\)\n.*waiting for your yes/);
-  assert.doesNotMatch(kept, /For you to look at/);
+  const kept = J('report', '--all').json;
+  assert.deepEqual([kept.planned.map((x) => x.now), kept.toShow], [['waits for their yes'], undefined]);
 });
 
 test('a form they submit themselves is not filled for a job they only want to see, and one that is filled is not listed again', async () => {
@@ -293,9 +291,9 @@ test('a form they submit themselves is not filled for a job they only want to se
     return Boolean(handout);
   };
   assert.deepEqual([fills('prepare'), fills('show')], [true, false]);
-  assert.match(J('report').stdout, /For you to look at/);
+  assert.deepEqual(J('report').json.toShow, [key]);
   store.updateState((s) => { s.jobs[key].fillReady = { at: new Date().toISOString() }; });
-  assert.doesNotMatch(J('report').stdout, /For you to look at|still in your list/);
+  { const { toShow, counts } = J('report').json; assert.deepEqual([toShow, counts.shownBefore], [undefined, 0]); }
 });
 
 test('a pick means "I want this job": it never drops off by itself, and goes out with no yes only while the newest answer is send', async () => {
@@ -307,7 +305,7 @@ test('a pick means "I want this job": it never drops off by itself, and goes out
     assert.equal(goes(), false, `${action}: read again first`);
     assert.equal(answer(key, show(key), { action, line: 'company: agency' }).code, 0);
     assert.equal(goes(), action === 'send', action);
-    assert.match(J('report').stdout, action === 'send' ? /Planned to apply to \(1\)\n.*applying next/ : /Planned to apply to \(1\)\n.*waiting for your yes/, action);
+    assert.deepEqual(plan(), [action === 'send' ? 'goes out next' : 'waits for their yes'], action);
     if (action !== 'send') assert.match(JSON.stringify(J('ask', 'approval', '--key', key).json), /company: agency/, 'the card gives the reason');
   }
 });
@@ -380,16 +378,16 @@ test('a person who only wants to find jobs gets the list with links, and a picke
   const asked = () => /security clearance/.test(J('ask', 'facts').stdout);
   assert.equal(answer(j.key, show(j.key), { action: 'show', line: 'Go and Postgres, Toronto' }).code, 0);
   assert.deepEqual([items(), asked()], [[], false]);
-  const report = J('report').stdout;
-  assert.match(report, /For you to look at \(1\)\n- \[.*\]\(https.*\n   - Go and Postgres, Toronto\n/);
-  assert.doesNotMatch(report, /go after|your yes|security clearance/);
+  const report = J('report');
+  assert.deepEqual([report.json.toShow, report.json.needYes], [[j.key], undefined]);
+  assert.doesNotMatch(report.stdout, /security clearance/);
   assert.equal(J('keep', j.key).code, 0);
   assert.deepEqual([items(), asked()], [['open_ready'], false], 'only its page to open, also with an old form that has a question open');
   // a job with no form yet: the pick opens its page, and nothing starts one
   const fresh = start('Backend roles.', { key: url, url, employerPosting, status: 'new', fit: undefined, mark: undefined }, profile);
   answer(fresh.key, show(fresh.key), { action: 'send' });
   assert.deepEqual(items(), [], 'a strong match too waits for the pick');
-  assert.match(J('report').stdout, /For you to look at \(1\)/);
+  assert.deepEqual(J('report').json.toShow, [fresh.key]);
   J('keep', fresh.key);
   assert.deepEqual([items(), job(fresh.key).status, job(fresh.key).sheet], [['open_ready'], 'reviewed', undefined]);
 });
@@ -399,13 +397,13 @@ test('the first search of a person who only wants to find jobs ends with the who
   assert.match(J('start', 'record', '--mode', 'open_only').json.next, /There is no pick/);
   say('Backend roles in Toronto.');
   assert.equal(answer(j.key, show(j.key), { action: 'show', line: 'Go, Toronto' }).code, 0);
-  assert.match(J('report').stdout, /For you to look at \(1\)\n- \[.*\]\(https.*\n   - Go, Toronto\n/);
+  assert.deepEqual(J('report').json.toShow, [j.key]);
   assert.equal(J('submitted', j.key).code, 0);
   assert.equal(job(j.key).status, 'submitted');
-  for (const full of [[], ['--all']]) assert.doesNotMatch(J('report', ...full).stdout, /still in your list|- Go, Toronto/);
+  { const { toShow, counts } = J('report', '--all').json; assert.deepEqual([toShow, counts.shownBefore], [undefined, 0]); }
 });
 
-test('a job their words now refuse is in no pick, and brings no paid contact search and no email; a job that is only shown takes no place of a form', async () => {
+test('a job their words now refuse brings no paid contact search and no email; a job that is only shown takes no place of a form', async () => {
   const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
   const sets = await import('../../skills/everjobs-start/scripts/lib/sets.mjs');
   const { candidates } = await import('../../skills/everjobs-start/scripts/lib/email.mjs');
@@ -415,9 +413,9 @@ test('a job their words now refuse is in no pick, and brings no paid contact sea
     const [slot, found] = [sets.holdsSlot(s, j, PROFILE), work.weeklyContacts(s, { rules: [], lessons: [] }).length];
     s.contacts[j.key] = [{ name: 'Lee', channel: 'email', email: 'lee@acme.test', emailFromPost: true, intro: { channel: 'email', subject: 's', text: 't' } }];
     j.status = 'reviewed';
-    return [slot, found, candidates(s).length, work.pickList(s).length];
+    return [slot, found, candidates(s).length];
   };
-  assert.deepEqual([picked('send'), picked('show'), picked('skip')], [[true, 1, 1, 1], [false, 1, 1, 1], [false, 0, 0, 0]]);
+  assert.deepEqual([picked('send'), picked('show'), picked('skip')], [[true, 1, 1], [false, 1, 1], [false, 0, 0]]);
 });
 
 test('the reader is told how the person applies, and only a change that matters to its answer has the jobs read again', () => {

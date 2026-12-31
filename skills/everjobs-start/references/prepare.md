@@ -26,7 +26,7 @@ Pass the printed `prompt` unchanged. For Opus, only the writer reads the file it
 | `J write-prompt <key> --again "<field>"` (one answer they want written again) | the printed `result` |
 | `J write-prompt <key> [--questions <file>]` (what one job has open; the file for a job with no saved form) | the printed `result` |
 | `J write-prompt --intros <key>` | `J intros save <key> --result <file>` |
-| `J write-prompt --leads` | `J leads save --result <file>` |
+| `J write-prompt --leads [<url>,...]` | `J leads save --result <file>` |
 | `J write-prompt --contacts <keys>` | nowhere: show the drafts |
 | `J referral draft <company>` | `J referral draft-save <company> --text <file>` |
 

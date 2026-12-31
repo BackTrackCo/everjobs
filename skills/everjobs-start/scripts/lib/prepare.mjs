@@ -15,7 +15,7 @@ export const SHEET_HOLDS = ['needs_facts', 'unknown_field', 'forbidden_field', '
 // The holds the sheet did not cause (a login, an assessment or a bot check from `J stop`, a referral): a new sheet keeps them.
 export const otherHolds = (job) => (job.parked ? job.parked.reasons.filter((x) => !SHEET_HOLDS.includes(x)) : []);
 // Lifts the holds the sheet caused; the others stay as they are.
-const liftSheetHolds = (job) => {
+export const liftSheetHolds = (job) => {
   const kept = otherHolds(job);
   if (!kept.length) unpark(job);
   else if (kept.length < job.parked.reasons.length) park(job, kept);
@@ -29,8 +29,9 @@ export function checkJobSheet(job, live = null, profile = {}) {
     liftSheetHolds(job);
     return { ok: false, problems: ['the writer reads this form again: something its answers rest on changed'] };
   }
-  const { unclear, ...r } = checkSheet(job.sheet, live);
+  const { unclear, fillable, ...r } = checkSheet(job.sheet, live);
   job.sheet.passed = r.ok;
+  if (!r.ok && fillable && job.inFlight?.blanks) return { ...r, ok: true }; // the person fills what is open
   if (r.ok) {
     job.awaitingApproval = false;
     // A passing sheet check lifts only a hold the sheet itself caused; a stop (a bot check, a login, a suspected injection, a
@@ -61,7 +62,7 @@ export function checkJobSheet(job, live = null, profile = {}) {
 
 // Each form that rests on something changed since (sheet.mjs formStale) goes back to the writer. The yes stays, and counts only if
 // the form comes back the same (dropOldYes). A form that may be out already stays as it is: one past its last check, and one filled in an
-// open tab, which the person may have submitted. Their "Submit it now" (`notSent`) says that they did not.
+// open tab, which the person may have submitted. Their yes to submit it from there (`notSent`) says that they did not.
 export function rereadForms(state, profile, { notSent = [] } = {}) {
   const answers = loadAnswers().entries;
   const again = [];

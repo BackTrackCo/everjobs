@@ -77,13 +77,11 @@ export function emptyState() {
     notified: {},
     shown: {},
     chrome: null,
-    uploadLines: [],
     events: { items: {}, shown: [], lastAt: null },
     staged: {},
     rc: 'unknown',
     pushSent: false,
     rcPushSaid: false,
-    hostsReported: [],
     rounds: [],
     stops: [],
     sendPause: null,
@@ -91,7 +89,6 @@ export function emptyState() {
     watcher: { sent: [], fingerprint: null, notify: null },
     yc: { done: [], sites: {}, lastAt: null, remaining: 0 },
     wakes: [],
-    updateLines: [],
     leads: [],
     postOutcomes: {},
     handouts: [],
@@ -249,7 +246,6 @@ export function applyOp(state, op) {
       job.wantsFor = job.reviewRead.wants || null;
       const { again } = job.reviewRead;
       delete job.reviewRead;
-      delete job.handedOut;
       // The review covers the text and the words it read: the `rev` that `J review show` gave with the job (applyOps drops a rank of an older
       // read). A job due again, or one that two reads were given, takes a rank only with its `rev`.
       if (op.rev === undefined && (reviewStale(job) || again)) throw new Error(`rank of ${op.key} needs the rev that J review show gave with it: its posting changed since its last review`);

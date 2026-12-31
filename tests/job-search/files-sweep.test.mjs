@@ -14,7 +14,6 @@ const { runFileSweep, rowRule, fileSystems } = await import('../../skills/everjo
 const { jobMatches, parseWords, wordsKey } = await import('../../skills/everjobs-start/scripts/lib/boardsearch.mjs');
 const { NO_ZSTD, hasZstd, openJobFile } = await import('../../skills/everjobs-start/scripts/lib/jobindex.mjs');
 const { mergeJobs, maybeSame } = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
-const { jobLine } = await import('../../skills/everjobs-start/scripts/lib/joblines.mjs');
 const { heardPhrase } = await import('../../skills/everjobs-start/scripts/lib/sheet.mjs');
 const { searchFacts } = await import('../../skills/everjobs-start/scripts/lib/searchstate.mjs');
 const { parquetMetadataAsync, parquetReadObjects } = await import('../../skills/everjobs-start/scripts/lib/vendor/hyparquet/index.js');
@@ -165,9 +164,6 @@ test('a posting text with no pay takes the pay of the salary columns as the file
     SummaryPeriod: '$100,000 and up (USD/YEAR)',
     Nothing: null,
   });
-  // the line the person reads keeps the missing period too
-  assert.match(jobLine(jobs.NoPeriod), /\$60K–\$70K \(period not given\)/);
-  assert.doesNotMatch(jobLine(jobs.Text), /period/);
 });
 
 test('one posting under two employer spellings is stored once; two titles on one page are both kept', async () => {

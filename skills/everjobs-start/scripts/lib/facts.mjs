@@ -9,7 +9,7 @@ const LIVE = ['shortlisted', 'prepared', 'apply_ready'];
 export const PAY_QUESTION = 'What pay do you want, and in which currency? If a form requires pay, I\'ll follow your instructions for that job. By default I use your target or the midpoint of the posted range for that office, whichever is higher, staying within the advertised limits. With only a starting rate or a ceiling, I respect that limit. You can tell me to handle any job, company or location differently. I\'ll keep a private minimum private unless you ask me to share it.';
 export function openForms(state) {
   const profile = readProfile();
-  return Object.values(state.jobs).filter((j) => LIVE.includes(j.status) && j.sheet && wantsForm(j, profile)).map((job) => ({
+  return Object.values(state.jobs).filter((j) => LIVE.includes(j.status) && j.sheet && !j.fillReady && wantsForm(j, profile)).map((job) => ({
     key: job.key,
     job: [job.company, job.title, placeText(job)].filter(Boolean).join(', '),
     open: (job.sheet.unanswered || []).filter((u) => !u.ack && !u.file).map((u) => {

@@ -62,8 +62,8 @@ export async function tick(ctx) {
   { const before = workList({ now, commit: false }); updateState((st) => settleClaims(st, before.items, now)); }
   const wl = workList({ now, commit: false });
   const claimState = loadState();
-  // Wake the model only for due work it can act on now. What waits for the person never wakes it (its one notification
-  // is the notify line). The fingerprint of what was last sent is kept in state, so a restart or a re-arm repeats nothing,
+  // Wake the model only for due work it can act on now. What waits for the person never wakes it (`notify` tells the model
+  // of it once). The fingerprint of what was last sent is kept in state, so a restart or a re-arm repeats nothing,
   // and nothing repeats on a timer: it wakes when the due set gains an item or an item's version changes.
   const actionable = wl.items.filter((i) => !i.waitsForPerson && !claimActive(claimState, i, now));
   // An upkeep item for the agent is work of the same wake: it wakes the model once, with no question and no wait. It stays listed in the J
@@ -74,10 +74,11 @@ export async function tick(ctx) {
   const tokens = [...actionable.map(tokenOf), ...upkeepIds.map((id) => `upkeep:${id}:1`)].sort();
   const st = loadState().watcher || { sent: [], fingerprint: null, notify: null };
   const fresh = tokens.filter((t) => !st.sent.includes(t));
-  const newNotify = Boolean(wl.notify && wl.notify !== st.notify);
-  // One wake per round, at its end. A notify line rides an
-  // actionable wake. A wake for the line alone comes at most once per round, only for a changed waiting set, and never
-  // after a push that came back "not sent" (until the person's next turn): then the line waits for the next wake and the report.
+  const news = wl.notify && JSON.stringify(wl.notify);
+  const newNotify = Boolean(news && news !== st.notify);
+  // One wake per round, at its end. News for the person rides an
+  // actionable wake. A wake for the news alone comes at most once per round, only for a changed waiting set, and never
+  // after a push that came back "not sent" (until the person's next turn): then it waits for the next wake and the report.
   const s1 = loadState();
   const mark = `${(s1.routed || {}).lastSearchAt || ''}|${lastRoundAt(s1) || ''}`;
   const wsNow = waitingSet(s1);
@@ -87,7 +88,7 @@ export async function tick(ctx) {
   // The push's own answer decides (J notify result): "not sent" stops notify-only wakes until the person's next turn; an
   // answer that cannot tell leaves them only for items that block work (a stop, a held item, a consent to give).
   const res = st.notifyResult || null;
-  const blocking = Object.keys(wsNow).some((k) => wsPrev[k] !== wsNow[k] && /^(park|held|consent|facts|referral|pick):/.test(k));
+  const blocking = Object.keys(wsNow).some((k) => wsPrev[k] !== wsNow[k] && /^(park|held|consent|facts|referral):/.test(k));
   const notifyOnly = !fresh.length && newNotify && gained && res !== 'not_sent' && (res !== 'unknown' || blocking) && (st.notifyMark || null) !== mark;
   // The loop checks for a new plugin version at a quiet moment (nothing new to wake for, no open batch; an item that waits for the person does not stop it), after the person's yes to updates. A new version
   // marks this folder as replaced, and the next tick hands over.
@@ -103,13 +104,13 @@ export async function tick(ctx) {
     for (const id of upkeepIds) if (fresh.includes(`upkeep:${id}:1`)) counts.upkeep = (counts.upkeep || 0) + 1;
     updateState((state) => logWake(state, counts, newNotify, now));
     // One line: the round's steps first (so a woken model that has only this line knows the last one), then what is due.
-    lines.push(`Job Search round: run J work --commit --unattended (J is node ${path.join(SKILL_DIR, 'scripts', 'jobs.mjs')}), handle each item, then start J watch last with run_in_background. Due: ${Object.entries(counts).map(([k, n]) => `${n} ${k}`).join(', ') || 'waiting on you'}${newNotify ? `; notify: ${wl.notify}` : ''}.`);
+    lines.push(`Job Search round: run J work --commit --unattended (J is node ${path.join(SKILL_DIR, 'scripts', 'jobs.mjs')}), handle each item, then start J watch last with run_in_background. Due: ${Object.entries(counts).map(([k, n]) => `${n} ${k}`).join(', ') || 'waiting on you'}${newNotify ? '; `notify` has news for the person' : ''}.`);
   }
   const sent = newNotify && (fresh.length || notifyOnly);
   // A claimed item is still due: what was sent for it is kept, so it is not new when its claim ends.
   const claimed = wl.items.filter((i) => claimActive(claimState, i, now)).map(tokenOf).filter((t) => st.sent.includes(t));
   updateState((state) => {
-    state.watcher = { ...(state.watcher || {}), sent: [...tokens, ...claimed], fingerprint: tokens.join('|'), notify: wl.notify ? (sent ? wl.notify : st.notify || null) : null, notifyMark: sent ? mark : st.notifyMark || null, waiting: sent ? wsNow : wl.notifyQuiet ? wsPrev : !gained || !newNotify ? wsNow : wsPrev };
+    state.watcher = { ...(state.watcher || {}), sent: [...tokens, ...claimed], fingerprint: tokens.join('|'), notify: news ? (sent ? news : st.notify || null) : null, notifyMark: sent ? mark : st.notifyMark || null, waiting: sent ? wsNow : wl.notifyQuiet ? wsPrev : !gained || !newNotify ? wsNow : wsPrev };
   });
   return { lines, stop: false };
 }

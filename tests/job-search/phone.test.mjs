@@ -156,12 +156,13 @@ test('a changed consent choice rebuilds the sheet at once, so the yes given to t
   assert.equal(store.loadState().approvals[job.key], undefined, 'the old approval is cleared, so the report asks again');
 });
 
-test('a filled job offers Submit it now, I\'ll submit in Chrome and Not this one; Submit it now is checked by may-submit on the unchanged sheet', () => {
+test('a filled job gets the same page as any other, with what is empty on it; "Send it" submits the filled tab, and may-submit checks it on the unchanged sheet', () => {
   reset({ applyMode: 'fill_only' });
-  const job = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/50', status: 'apply_ready', company: 'Acme', verifiedAt: new Date().toISOString(), fillReady: { at: new Date().toISOString() }, sheet: { hash: 'h50', passed: true, eeoMissing: false, fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }] } });
+  const job = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/50', status: 'apply_ready', company: 'Acme', verifiedAt: new Date().toISOString(), fillReady: { at: new Date().toISOString(), blank: ['Phone'], notRead: ['Cover letter'] }, sheet: { hash: 'h50', passed: true, eeoMissing: false, fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }] } });
   store.updateState((s) => { s.jobs[job.key] = job; });
   const q = J('ask', 'approval', '--key', job.key).json;
-  assert.deepEqual(q.questions[0].options.map((o) => o.label), ['Submit it now (Recommended)', 'I\'ll submit in Chrome', 'Not this one']);
+  assert.match(q.questions[0].question, /filled in an open Chrome tab\. Empty on it: Phone\. Not read: Cover letter\./);
+  assert.equal(q.record[qs.SEND_IT], `J approve ${job.key} --submit-now`);
   assert.deepEqual(qs.validateAsk({ questions: q.questions }), []);
   const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', applyMode: 'fill_only' };
   const may = () => { const s = store.loadState(); handOut(s, job.key); return approval.maySubmit(s, profile, empty, job.key, 'h50', true, { filled: { step: s.jobs[job.key].inFlight.step } }).why; };

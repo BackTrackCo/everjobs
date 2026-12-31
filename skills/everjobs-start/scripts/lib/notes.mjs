@@ -61,6 +61,10 @@ export const NOTES = [
     'With paid job sources on, a round now also searches LinkedIn, for about 2¢ more. When the free search for an employer\'s page finds none, I may ask the posting for its apply link, about 0.3¢ a job.',
     'The free search now downloads much more, often 200 to 400 MB on a new day and over 1 GB the first time with wide search words, so mind a phone hotspot.',
   ] },
+  { id: 15, lines: [
+    'I now pick which saved jobs are worth reading for you, and tell you how many I did not read.',
+    'I now write a message to a hiring manager or a poster when you ask for one, not for each one I find.',
+  ] },
 ];
 export const LATEST_NOTE = NOTES[NOTES.length - 1].id;
 export const NOTES_NEXT = 'Say this list in the chat first, as printed, then run J notes seen.';

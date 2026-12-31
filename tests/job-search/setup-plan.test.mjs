@@ -138,7 +138,7 @@ test('freelance work is off unless they ask for it in setup; then it is searched
   }
 });
 
-test('Send automatically: J ask auto is one short card whose answer is the saved permissions; the say-back and the saved plan name each one only when it is on', () => {
+test('Send automatically: J ask auto is one short card whose answer is the saved permissions; the say-back names each one only when it is on', () => {
   const card = J('ask', 'auto');
   assert.equal(card.code, 0, card.stdout);
   assert.deepEqual(q.validateAsk(card.json), []);
@@ -153,14 +153,12 @@ test('Send automatically: J ask auto is one short card whose answer is the saved
   const none = record('--mode', 'auto_no_new');
   assert.deepEqual([J('profile', 'get').json.autoAllow, none.json.recorded.also], [undefined, []], 'no answer saved: neither, as sending automatically was on main');
   says([], sayBack(), 'no autoAllow');
-  assert.equal(J('start', 'status').json.plan, undefined, 'in the first run the say-back alone says it: no saved plan before the first list');
-  store.updateState((st) => { st.lastReportAt = new Date().toISOString(); });
   for (const [picks, on] of [['nothing ticked', ['terms']], ['Also send my answers', ['terms', 'answers']], ['Ask me about terms too', []], ['Also send my answers + Ask me about terms too', ['answers']]]) {
     fresh({ ...profile, resumeText: 'x' });
     const r = record('--mode', 'auto_no_new', '--also', card.json.also[picks]);
     assert.equal(r.code, 0, r.stdout);
     assert.deepEqual(J('profile', 'get').json.autoAllow, on, picks);
-    for (const text of [sayBack(), J('start', 'status').json.plan.find((l) => l.startsWith('Applying:'))]) says(on, text, picks);
+    says(on, sayBack(), picks);
   }
   assert.deepEqual(record('--mode', 'auto_no_new').json.recorded.also, ['answers'], 'a record that does not name them keeps them');
   for (const bad of [['--mode', 'attended', '--also', 'terms'], ['--mode', 'auto_no_new', '--also', 'everything']]) assert.equal(record(...bad).code, 2, bad.join(' '));

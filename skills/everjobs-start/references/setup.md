@@ -2,7 +2,7 @@
 
 Goal: from a resume to a first list of jobs the person picks from. Ask only what the next step needs; the rest comes when it matters. Never ask what the resume or a reply already answers: leave that question out. Do not stop halfway.
 
-The task list is `J start status` `steps`, word for word (never write the steps as text). Mark each one when it ends: "Read your resume" after `J resume set`, "Your preferences" after `J start record`, "Find your first jobs" after the first `J report`, "You pick the jobs" after `J keep` (with `--no-pick`, right after `J start record`).
+The task list is `J start status` `steps`, word for word (never write the steps as text). Mark each one when it ends: "Read your resume" after `J resume set`, "Your preferences" after `J start record`, "Find your first jobs" once they have the list, "You pick the jobs" after `J keep` (with `--no-pick`, right after `J start record`).
 
 ## In order
 
@@ -26,10 +26,10 @@ The task list is `J start status` `steps`, word for word (never write the steps 
 
 Until they pick, no job from the first list is prepared, filled or sent. Jobs found later follow the apply mode. With `--no-pick` or `open_only` there is no pick, and the first jobs go on as in any round.
 
-- `J report` gives only the pick while it waits: a `say` with the numbered jobs, and their `keys` in that order. Say it with nothing before or after it. The numbers stay fixed once shown.
-- When it starts with "I found no good fits yet", fill its `<...>` from the reasons listed under it: what most skipped jobs were, and the one change that would find more. On a yes, save the change; the pick then waits for the jobs of the next search.
+- Show them a numbered list you write from the saved jobs, best first, with what helps them choose. Say how many more good ones are saved and how many saved jobs you did not read. Then run `J shown <key...>` in the order of your numbers.
+- No good fit: say what most of the jobs you skipped were (`skipReason`) and the one change that would find more. On a yes, save the change; the pick then waits for the jobs of the next search.
 - Read what they meant and run `J keep <key...>`, with `--ask-first` when they want to see it before it goes out, or `J keep --none`. A job they ask for later is kept by its key too.
 
 ## The card after the pick
 
-Once the forms of the kept jobs are read (with `--no-pick`, of the first jobs), run `J ask after-pick`: who can refer them, then the missing form answers. Do what its `next` says. On a wake, ask nothing: the jobs wait, and one push tells them.
+Once the forms of the kept jobs are read (with `--no-pick`, of the first jobs), run `J ask after-pick`: who can refer them, then the missing form answers. Do what its `next` says. On a wake, ask nothing: the jobs wait.

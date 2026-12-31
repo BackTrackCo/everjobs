@@ -57,7 +57,7 @@ test('what they say about the right to work is saved once, and the writer fills 
   assert.deepEqual(J('fact', 'set', 'work_status', 'Canadian citizen. TN for jobs in the US.').json.readAgain, [ca.key, us.key]);
   assert.match(round({ 'Maple Placeholder': 'No', 'Hudson Placeholder': 'Yes' }), /Canadian citizen\. TN for jobs in the US\./);
   assert.deepEqual([now(ca)[0], now(us)[0], asked(J('ask', 'facts'))], ['No', 'Yes', []]);
-  assert.match(J('report').stdout, /from what you told me, "Will you now or in the future require sponsorship\?": No/, 'a report that asks for the yes shows it');
+  assert.ok(J('report').json.needYes.some((x) => x.answers.some((f) => /sponsorship/.test(f.label) && f.value === 'No' && f.from === 'from what they said')), 'a report that asks for the yes has it');
   // the next job asks nothing: the writer reads the same words
   const next = asking(3, 'Granite Placeholder', SPONSOR, NEW_YORK);
   assert.match(round({ 'Granite Placeholder': 'Yes' }), /TN for jobs in the US\./);
@@ -228,7 +228,7 @@ test('they correct what they said about sponsorship: every form not sent yet goe
   store.updateState((s) => { s.jobs[tab.key].fillReady = { at: new Date().toISOString(), tab: 't1' }; });
   const r = J('fact', 'set', 'work_status', 'I need sponsorship.').json;
   assert.deepEqual(r.readAgain, [a.key, b.key]);
-  assert.match(r.say, /Initech is already filled in an open tab/);
+  assert.deepEqual(r.filledWithOldAnswers, [tab.key]);
   assert.deepEqual(now(a), [undefined, 'shortlisted', true], 'nothing goes out before the writer read the new words');
   J('ask', 'approval', '--key', tab.key);
   assert.equal(J('approve', tab.key, '--submit-now').json.why, 'sheet_changed', 'the filled form is not submitted with the old answer');
@@ -290,7 +290,5 @@ test('the report shows the attestation that a yes ticks, so a yes for many sheet
   fs.writeFileSync(file, JSON.stringify([{ label: 'Email', required: true, type: 'input_text' }, sel(CERTIFY)]));
   assert.equal(J('sheet', 'build', j.key, '--questions', file).code, 0);
   J('sheet', 'check', j.key);
-  const line = `attestation, "${CERTIFY}": Yes`;
-  assert.ok(J('report').stdout.includes(line), 'the short report');
-  assert.ok(J('report', '--all').stdout.includes(line), 'the full report');
+  assert.deepEqual(J('report').json.needYes[0].answers.find((f) => f.label === CERTIFY), { label: CERTIFY, value: 'Yes', from: 'their yes ticks it' });
 });

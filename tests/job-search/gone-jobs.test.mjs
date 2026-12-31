@@ -110,10 +110,8 @@ test('J work --commit closes a gone job before anything is prepared, checks the 
   assert.equal(r.code, 0, r.stderr);
   assert.deepEqual([job(1).status, job(2, 'beta').status, job(3, 'gamma').status], ['closed', 'closed', 'apply_ready']);
   assert.ok(!r.json.items.some((i) => [key(1), key(2, 'beta')].includes(i.key)), 'no work for a gone job');
-  const line = work.closedLine(job(1));
-  assert.ok(J('report').stdout.includes(line));
-  assert.ok(!J('report').stdout.includes(line), 'said once');
-  assert.ok(J('report', '--all').stdout.includes('Engineer 2, Co2'), 'the full report lists a job they never chose');
+  assert.deepEqual(J('report').json.closed.map((x) => [x.key, x.thePerson, x.why]), [[key(1), 'picked', 'its board no longer lists it']], 'not a job they never chose');
+  assert.equal(J('report').json.closed, undefined, 'said once');
   assert.equal(J('retry', key(1)).code, 0);
   online(map, 'work', '--commit');
   assert.notEqual(job(1).status, 'closed', 'their word wins over the same fact');
@@ -146,8 +144,8 @@ test('an answer to the first list does not start on a job that closed since it w
   J('report');
   online(board(2, 3), 'work', '--commit');
   const r = J('keep', key(1), key(2));
-  assert.deepEqual(r.json.kept.map((j) => j.key), [key(2)], r.json.say);
-  assert.ok(r.json.say.includes('Co1'), r.json.say);
+  assert.deepEqual(r.json.kept.map((j) => j.key), [key(2)]);
+  assert.deepEqual(r.json.gone.map((j) => j.company), ['Co1']);
 });
 
 test('the same job found on the company page is a new job, not merged into the closed one', async () => {
@@ -167,12 +165,12 @@ test('the intro email of a closed job is not handed out', async () => {
   assert.equal(J('email', 'next').json.handout, null);
 });
 
-test('the short report names a job that waited for their yes, and no card is offered for it', async () => {
+test('the report names a job that waited for their yes, and no card is offered for it', async () => {
   const profile = reset([saved(1, { firstSeen: new Date().toISOString() })]);
   await prep.prepareInCode({ fetch: null, profile });
   J('report');
   await read([key(1)], fakeFetch(board(2)));
-  assert.ok(J('report').stdout.includes('Engineer 1 at Co1'), 'the short report says which job left');
+  assert.deepEqual(J('report').json.closed.map((x) => x.key), [key(1)], 'the report has the job that left');
   assert.equal(J('ask', 'approval', '--key', key(1)).code, 4);
 });
 
@@ -218,7 +216,7 @@ test('a helper that reads "closed" on the application page closes the job, with 
   const r = J('stop', key(1), '--kind', 'closed', '--step', job(1).inFlight.step);
   assert.equal(r.json.closed, true, r.stdout);
   assert.deepEqual([job(1).status, job(1).sheet, job(1).lookup], ['closed', null, undefined]);
-  assert.ok(J('report').stdout.includes('which you picked: its application page says it is closed.'));
+  assert.deepEqual(J('report').json.closed.map((x) => [x.thePerson, x.why]), [['picked', 'its application page says it is closed']]);
 });
 
 test('a job on no known board closes too, when a helper reads "closed" on its page', () => {
@@ -227,5 +225,5 @@ test('a job on no known board closes too, when a helper reads "closed" on its pa
   const r = J('stop', url, '--kind', 'closed');
   assert.equal(r.json.closed, true, r.stdout);
   assert.equal(store.loadState().jobs[url].closed.why, 'its application page says it is closed');
-  assert.ok(J('report').stdout.includes('which you picked: its application page says it is closed.'));
+  assert.deepEqual(J('report').json.closed.map((x) => [x.thePerson, x.why]), [['picked', 'its application page says it is closed']]);
 });

@@ -16,7 +16,6 @@ test('prefs set stores the whole note, show prints it, and the same text again c
   assert.equal(set.json.words, 10);
   const show = runJobs(home, ['prefs', 'show']).json;
   assert.equal(show.note, 'Backend roles in Go. Never fintech. At least 180k CAD.');
-  assert.equal(show.cap, 200);
   assert.equal(runJobs(home, ['prefs', 'set', '--file', noteFile('Backend roles in Go. Never fintech. At least 180k CAD.\n')]).json.unchanged, true, 'the same note after trimming is no new version');
   assert.equal(runJobs(home, ['prefs', 'history']).json.versions.length, 1);
 });
@@ -33,13 +32,11 @@ test('prefs set keeps dated old versions, newest first', () => {
   assert.equal(runJobs(home, ['prefs', 'show']).json.versions, 3);
 });
 
-test('prefs set refuses a note over 200 words and keeps the old note', () => {
+test('a long note is saved whole, and an empty one is refused', () => {
   const home = tmpHome();
   runJobs(home, ['prefs', 'set', '--file', noteFile('keep me')]);
-  assert.equal(runJobs(home, ['prefs', 'set', '--file', noteFile(words(200))]).code, 0, '200 words is allowed');
-  const over = runJobs(home, ['prefs', 'set', '--file', noteFile(words(201))]);
-  assert.equal(over.code, 2);
-  assert.equal(runJobs(home, ['prefs', 'show']).json.note, words(200), 'the old note was not changed');
+  assert.equal(runJobs(home, ['prefs', 'set', '--file', noteFile(words(450))]).code, 0);
+  assert.equal(runJobs(home, ['prefs', 'show']).json.note, words(450));
   assert.equal(runJobs(home, ['prefs', 'history']).json.versions.length, 2);
   assert.equal(runJobs(home, ['prefs', 'set', '--file', noteFile('  \n')]).code, 2, 'an empty note is refused');
   assert.equal(runJobs(home, ['prefs', 'set']).code, 2, 'a file is needed');

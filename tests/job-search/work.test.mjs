@@ -20,9 +20,7 @@ test('the work-list has items, held, inventory, rules; an empty one says so and 
   assert.equal(r.code, 0, 'an empty list is not an error: a new user sees no failure');
   assert.equal(r.json.empty, true);
   reset([mkJob()]);
-  assert.equal(work.workList({ now: NOW }).empty, false, 'a job that waits for a judgment is counted: the list is not empty');
-  assert.equal(work.workList({ now: NOW }).items.length, 0);
-  assert.equal(runJobs(home, ['work']).code, 0);
+  assert.equal(work.workList({ now: NOW }).empty, true, 'a saved job nobody read is no work item: the model picks what to read');
 });
 
 test('a parked item never wakes the model again until its key or reasons change', () => {
@@ -41,7 +39,7 @@ test('a parked item never wakes the model again until its key or reasons change'
   assert.equal(store.updateState((s) => work.park(s.jobs[j.key], ['captcha', 'login'])), true);
 });
 
-test('a job past new whose verdict went stale stays in the plain list and wakes the watcher, and --groups hands it to a slice', async () => {
+test('a job past new whose verdict went stale stays in the plain list and wakes the watcher', async () => {
   reset();
   await lease.claimLease({ holder: 'w', now: NOW });
   const seen = { sig: null };
@@ -49,12 +47,8 @@ test('a job past new whose verdict went stale stays in the plain list and wakes 
   store.updateState((s) => { s.jobs[j.key] = j; });
   const plain = work.workList({ now: NOW });
   assert.ok(plain.items.some((i) => i.key === j.key && i.reason === 'review_due'));
-  assert.match(plain.items.find((i) => i.reason === 'review_due').gate, /J work --commit --groups/);
-  assert.equal(plain.judgeWaits, undefined, 'only what the round judges first is counted');
   const t = await watcher.tick({ holder: 'w', now: NOW + 2000, seen });
   assert.match(t.lines.join(' '), /1 review_due/);
-  const grouped = work.workList({ now: NOW, groups: true });
-  assert.ok(grouped.items.some((i) => i.key === j.key && i.reason === 'review_due'), 'the same item is in the list of --groups, where jobs.mjs moves it into a slice file');
 });
 
 test('an employer page is looked up only for the jobs this period can use: best fit within the number they set, whose form they want', () => {

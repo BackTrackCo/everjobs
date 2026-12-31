@@ -146,8 +146,3 @@ export function approve(state, ids, { skipRest = false, now = Date.now() } = {})
   }
   return { approved: ids.length };
 }
-
-// The DM to an X poster is the person's: code builds the link, the model never opens x.com. A profile link with the text to
-// paste is the fallback; whether X's DM link can carry the text is not verified, so none is built.
-export const handleIn = (how) => (/@([A-Za-z0-9_]{1,15})/.exec(String(how || '')) || [])[1] || null;
-export const dmLink = (handle, text) => ({ profile: `https://x.com/${handle}`, text, prefill: false, how: 'open the profile, press Message, paste the text, press Send yourself' });

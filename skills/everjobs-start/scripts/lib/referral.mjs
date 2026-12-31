@@ -53,7 +53,6 @@ export const referralListAnswered = (profile) => Boolean(profile && profile.refe
 const unanswered = (profile) => String((profile && profile.applyMode) || '').startsWith('auto') && !referralListAnswered(profile);
 const pickAnswered = (state) => ((state.start || {}).pick || {}).status === 'done';
 export const referralListWaiting = (state, profile) => unanswered(profile) && (!pickAnswered(state) || keptLive(state).length > 0);
-export const REFERRAL_LIST_LINE = 'One question is still open: which companies can refer you, or none?';
 
 // The list the model read from the person's own words: [{company, referrer}] with the referrer's name only when they gave one, and []
 // for none. Which part of their message is a company and which a name is the model's reading; code checks the shape and dedupes.

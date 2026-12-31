@@ -289,7 +289,7 @@ test('a ready install with a low budget of its own gets one ask with the current
   assert.deepEqual(after.money.features, ['sources', 'writing']);
   assert.deepEqual(after.money.limited.budget, { from: 2, usd: need }, 'kept for the report');
   assert.equal(J('tenjin').json.ask, undefined, 'none on the day of a no');
-  assert.match(J('report', '--all').stdout, new RegExp(`Your Tenjin limit held some paid work back: the daily limit is \\$2 and these features need about \\$${need}\\.`));
+  assert.deepEqual(J('report').json.money.limitHeldBack.budget, { from: 2, usd: need });
   dropStub();
 });
 

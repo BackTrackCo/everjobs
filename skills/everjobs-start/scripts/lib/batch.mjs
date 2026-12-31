@@ -5,7 +5,8 @@ import { loadState, updateState } from './store.mjs';
 
 // The batch: a record in state.json, under the store's lock. There is no hook. What stays in code:
 //  - an apply batch must be open for `apply next` to hand out a job;
-//  - while a batch is open the CLI refuses every command that changes what a submit may do (BATCH_DENIED);
+//  - while a batch is open the CLI refuses the commands that record a yes to something (BATCH_DENIED), and with nobody there also those that change an answer,
+//    a rule or a setting (UNATTENDED_DENIED). What the person says while forms are filled is saved at once: a form that no longer matches stops at its last check;
 //  - an unattended batch closes in code at the end of its round (see jobs.mjs apply next and stop);
 //  - a batch with two hours of no activity counts as closed, and the next `work` call cleans it up.
 // The rest is a rule in the browser subagent's task (SKILL.md gate 8, references/fill.md); nothing in code sees its clicks.
@@ -16,24 +17,22 @@ import { loadState, updateState } from './store.mjs';
 export const STALE_MS = 2 * 60 * 60 * 1000;
 
 // Commands refused while a batch is open, whoever calls them: [command, sub-command or null for any].
-export const BATCH_DENIED = [
-  ['rules', 'add'], ['rules', 'remove'],
-  ['consent', 'record'], ['writing', 'approve'], ['answer', 'add'], ['fact', 'set'],
-  ['profile', 'set'], ['frequency', 'set'], ['resume', 'job'], ['import', 'undo'], ['start', 'record'],
-  ['dryrun', 'confirm'], ['batch', 'open'],
-  ['intros', 'save'], ['contacts', 'count'], ['leads', 'save'], ['leads', 'mark'], ['email', 'approve'], ['email', 'mode'],
-];
-// Also refused while an unattended batch is open: nobody is there to say yes, so nothing may record one or loosen a stop.
+export const BATCH_DENIED = [['consent', 'record'], ['writing', 'approve'], ['dryrun', 'confirm'], ['batch', 'open'], ['email', 'approve'], ['email', 'mode']];
+// Also refused while an unattended batch is open: nobody is there, so nothing may record a yes, loosen a stop or change an answer that goes out.
 export const UNATTENDED_DENIED = [
+  ['rules', 'add'], ['rules', 'remove'], ['answer', 'add'], ['fact', 'set'], ['profile', 'set'], ['frequency', 'set'], ['start', 'record'],
+  ['intros', 'save'], ['contacts', 'count'], ['leads', 'save'], ['leads', 'mark'],
   ['approve', null], ['ask', 'approval'], ['writing', 'sample'], ['referral', null], ['fillonly', null], ['unpark', null], ['chrome', 'set'],
   ['import', null], ['resume', 'job'], ['sheet', 'build'], ['eeo', 'set'], ['eeo', 'add'], ['agree', null], ['resume', 'set'], ['sending', 'resume'],
 ];
 // A take-back (`approve --withdraw`, also with `--skip`) only holds a job or takes it out: it records no yes. An unattended round lets it
 // through, so the person can stop a form until its last submit check.
 const takesJobOut = (cmd, flags) => cmd === 'approve' && flags.withdraw === true;
+// The setup record that turns on sending automatically is a yes too.
+const turnsOnSending = (cmd, sub, flags) => cmd === 'start' && sub === 'record' && flags.mode === 'auto_no_new';
 // "Copy message" and "Not yet" on a referral only set the follow-up clock, and `referral message` only reads: none releases a job.
 const referralClock = (cmd, sub) => cmd === 'referral' && ['asked', 'notyet', 'message'].includes(sub);
-export const isBatchDenied = (cmd, sub, mode = null, flags = {}) => BATCH_DENIED.some(([c, s]) => c === cmd && (s === null || s === sub)) || (mode === 'unattended' && !takesJobOut(cmd, flags) && !referralClock(cmd, sub) && UNATTENDED_DENIED.some(([c, s]) => c === cmd && (s === null || s === sub)));
+export const isBatchDenied = (cmd, sub, mode = null, flags = {}) => turnsOnSending(cmd, sub, flags) || BATCH_DENIED.some(([c, s]) => c === cmd && (s === null || s === sub)) || (mode === 'unattended' && !takesJobOut(cmd, flags) && !referralClock(cmd, sub) && UNATTENDED_DENIED.some(([c, s]) => c === cmd && (s === null || s === sub)));
 
 export const batchOf = (state = loadState()) => state.batch || null;
 export const batchExists = (state) => Boolean(batchOf(state));

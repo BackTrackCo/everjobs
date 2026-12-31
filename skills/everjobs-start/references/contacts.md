@@ -20,7 +20,7 @@ Record each person with `J ops`: `{"op":"contact","key":"..","name":"..","title"
 
 ## Messages
 
-The round's writer call drafts them ([prepare.md](prepare.md), "The writer"). X and LinkedIn: under 300 characters. An email: a subject, at most 120 words, a greeting by name only when the post or the contact gives the name, and the person's first name at the end. Code refuses a saved one that breaks this; check a `--contacts` draft yourself.
+Written only when the person wants one ([prepare.md](prepare.md), "The writer"). X and LinkedIn: under 300 characters. An email: a subject, at most 120 words, a greeting by name only when the post or the contact gives the name, and the person's first name at the end. Code refuses a saved one that breaks this; check a `--contacts` draft yourself.
 
 ## Email
 

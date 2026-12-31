@@ -54,7 +54,7 @@ test('a yes counts only for the form a card showed: none with no card, none for 
   assert.deepEqual(store.loadState().approvals, {});
 });
 
-test('a yes to fill the form only is no yes to send it, and "Submit it now" is only for a form that is filled', () => {
+test('a yes to fill the form only is no yes to send it, and `--submit-now` is only for a form that is filled', () => {
   const job = setup();
   assert.equal(J('approve', job.key, '--fill-only').code, 0);
   assert.equal(J('fillonly', job.key, 'off').code, 0);
@@ -142,13 +142,68 @@ test('a switch to the job site drops the employer yes, and the last submit check
   J('batch', 'close');
 });
 
-test('"I applied" said twice records one application', () => {
-  const j = readyJob(22, { siteLinks: INDEED, siteShownAt: ago(0) });
+test('"I applied" is saved for a page the skill never opened, and said twice it records one application', () => {
+  const j = readyJob(22, { siteLinks: INDEED });
   store.updateState((s) => { Object.assign(s, stateOf([j])); });
   assert.equal(J('site', 'applied', j.key, 'yes').code, 0);
   const r = J('site', 'applied', j.key, 'yes');
   assert.equal(r.code, 0, r.stdout);
   const s = store.loadState();
   assert.equal(s.jobs[j.key].status, 'submitted');
+  assert.equal(s.jobs[j.key].applied.site, 'Indeed');
   assert.equal(s.applications.length, 1);
+});
+
+test('"It went through" is saved while the form that passed its last check has no result yet, and nothing sends it again', () => {
+  const job = setup();
+  assert.equal(yes(job).code, 0);
+  assert.equal(J('batch', 'open').code, 0);
+  assert.equal(J('apply', 'next').code, 0);
+  assert.equal(lastCheck(home, job.key, job.sheet.hash).code, 0);
+  assert.equal(J('submitted', job.key).code, 0);
+  const s = store.loadState();
+  assert.deepEqual([s.jobs[job.key].status, s.jobs[job.key].send.outcome, s.applications.length], ['submitted', 'sent', 1]);
+  assert.notEqual(lastCheck(home, job.key, job.sheet.hash).code, 0);
+  assert.equal(J('apply', 'next').json.handout, null);
+  J('batch', 'close');
+});
+
+test('"It did not go out" is not saved while the form is being sent, and says so; once its helper has stopped it is saved', () => {
+  const job = setup();
+  assert.equal(yes(job).code, 0);
+  assert.equal(J('batch', 'open').code, 0);
+  const { step } = J('apply', 'next').json.handout;
+  assert.equal(lastCheck(home, job.key, job.sheet.hash).code, 0);
+  const early = J('unpark', job.key);
+  assert.deepEqual([early.code, early.json.why], [4, 'sending'], early.stdout);
+  assert.equal(J('apply', 'next').json.handout, null, 'nothing sends it a second time');
+  assert.equal(J('stop', job.key, '--step', step).json.parked, 'sent_unknown');
+  assert.equal(J('unpark', job.key).code, 0);
+  assert.equal(store.loadState().jobs[job.key].send.outcome, 'not_sent');
+  J('batch', 'close');
+});
+
+test('what the person says while a form is filled is saved at once: the form does not go out with the old answer, and is filled again with the new one', () => {
+  const KEY = 'https://boards.greenhouse.io/quill/jobs/1';
+  const said = [
+    [['answer', 'add', '--key', KEY, '--label', 'Why do you want to work here?', '--value', 'My own words.'], 'sheet_changed'],
+    [['fact', 'set', 'first_name', 'Adele'], 'sheet_changed'],
+    [['rules', 'add', '--effect', 'exclude_company', '--value', 'Quill', '--words', 'never Quill'], 'company_excluded'],
+  ];
+  for (const [command, why] of said) {
+    const job = setup();
+    assert.equal(yes(job).code, 0);
+    assert.equal(J('batch', 'open').code, 0);
+    assert.equal(J('apply', 'next').json.handout.key, job.key);
+    const r = J(...command);
+    assert.equal(r.code, 0, r.stdout);
+    const last = lastCheck(home, job.key, job.sheet.hash);
+    assert.deepEqual([last.code, last.json.why], [4, why], command.join(' '));
+    if (why === 'sheet_changed') {
+      assert.equal(yes(job).code, 0);
+      const again = J('apply', 'next').json.handout;
+      assert.ok(again && again.sheetHash !== job.sheet.hash, 'after a new yes the form is filled again right away');
+    }
+    J('batch', 'close');
+  }
 });

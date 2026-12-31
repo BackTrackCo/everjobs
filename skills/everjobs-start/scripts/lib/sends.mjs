@@ -3,11 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { IN_FLIGHT_MS, inFlight } from './apply.mjs';
 import { samePosting } from './boards.mjs';
-import { labelKey, matchField, wholeFields } from './fields.mjs';
+import { matchField, wholeFields } from './fields.mjs';
 import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { hostOf, systemHostsOf } from './platforms.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
-import { companyTitleKey } from './store.mjs';
+import { bump, companyTitleKey } from './store.mjs';
 import { resumeSourceFor } from './uploads.mjs';
 import { park, unpark } from './work.mjs';
 
@@ -36,63 +36,53 @@ export const placesSpent = (state, profile, now = Date.now()) => counted(state, 
 const RESUME_VALUE = '<resume>';
 const shaOf = (file) => { try { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); } catch { return null; } };
 export const fileStamp = (file) => ({ name: path.basename(file), sha: shaOf(file) });
-// What a field holds on the page, as text: '' for a blank one (no pick, an unticked box, a date with a part left out), null when nobody read it.
-const shown = (r) => {
-  if (Array.isArray(r.parts)) { const v = r.parts.map((p) => p.value ?? null); return v.includes(null) ? null : v.every(Boolean) ? v.join(' ') : ''; }
-  return (r.value ?? null) === null ? null : r.value === true ? 'checked' : r.value === false ? '' : [].concat(r.value).join(', ').trim();
-};
-// The page script (references/read-form.js) gives each part of a date as a row of its own: they go back together under their question.
-function rowsOf(known, read) {
-  let rows = wholeFields(read);
-  for (const f of known.filter((x) => (x.parts || []).length)) {
-    const mine = f.parts.map((p) => rows.find((r) => labelKey(r.label) === labelKey(p.name)));
-    if (mine.every(Boolean)) rows = [...rows.filter((r) => !mine.includes(r)), { id: f.id, label: f.label, parts: mine }];
-  }
-  return rows;
-}
-// The filled form (`form`, kept for the send record), and its required fields that are blank or that nobody read (`blank`). A field is required
-// when the sheet or the page says so, and when it came up after this step's live check (`live`) with no mark that anyone could see. Code does not compare the values with the sheet: the helper has the answers, looks at the page and puts right
-// what is wrong. The page and the list both come from that helper, so a compare here would only repeat its own look.
-export function readBack(sheet, read, live = []) {
-  const known = [...sheet.fields, ...live.filter((x) => !sheet.fields.some((f) => f.id === x.id))];
-  const rows = rowsOf(known, read);
-  const row = (f, r) => ({ id: (f || r).id || null, label: String((f || r).label ?? ''), value: r ? shown(r) : null, required: Boolean((f && f.required) || (r && (r.required === true || (!f && r.required !== false)))), asked: sheet.fields.includes(f) });
-  const form = rows.map((r) => row(known.find((f) => f.id === r.id) || matchField(r, known, rows), r));
-  const gone = sheet.fields.filter((f) => f.required && !form.some((x) => x.id === f.id)).map((f) => row(f, null));
-  return { form, blank: [...gone, ...form.filter((x) => x.required && !x.value)].map((x) => ({ id: x.id, label: x.label, why: x.value === null ? 'not read' : x.asked ? 'blank' : 'blank, and nobody was asked' })) };
+// What a field holds on the page, as text: '' for a blank one (no pick, an unticked box), null when nobody could read it.
+const shown = (r) => ((r.value ?? null) === null ? null : r.value === true ? 'checked' : r.value === false ? '' : [].concat(r.value).join(', ').trim());
+// What the helper found on the filled form that is not as the sheet has it: a field that is blank, reads differently or could not be read. A field
+// it does not name holds its answer, except one with no answer and a file box that got no file in this step. `blank` are those with nothing in them that have an answer, that the page
+// requires, or that nobody knew of with nobody seeing its mark.
+export function readBack({ sheet, questions, inFlight }, read) {
+  const known = [...sheet.fields, ...(questions || []).filter((q) => !sheet.fields.some((f) => f.id === q.id))];
+  const rows = wholeFields(read);
+  const form = rows.map((r) => {
+    const f = known.find((x) => x.id === r.id) || matchField(r, known, rows);
+    const asked = sheet.fields.includes(f);
+    const value = shown(r);
+    return { id: (f || r).id || null, label: String((f || r).label ?? ''), value, asked, empty: !value && Boolean(asked || r.required === true || (!f && r.required !== false)) };
+  });
+  const empty = [...sheet.fields.filter((f) => f.value === RESUME_VALUE && !inFlight?.file), ...(sheet.unanswered || [])];
+  for (const f of empty) if (!form.some((x) => x.id === f.id)) form.push({ id: f.id, label: f.label, value: '', asked: true, empty: true });
+  return { form, blank: form.filter((x) => x.empty).map((x) => ({ id: x.id, label: x.label, why: x.value === null ? 'not read' : x.asked ? 'blank' : 'blank, and nobody was asked' })) };
 }
 
-// The filled form of one step, read from its own tab. `job.inFlight` holds what the step did: the tab it checked the live form in and the file it
-// staged. A form nobody read, another tab or page, a resume that changed since, or a required field left blank is a no.
+// The filled form of one step, in its own tab. `job.inFlight` holds what the step did: the tab it checked the live form in and the file it
+// staged. A form nobody read, another tab or page, a resume that changed since, or a field left blank is a no.
 export function checkFilled(job, { tab, url, read }, profile = {}) {
   const h = job.inFlight || {};
   const no = (why, next) => ({ ok: false, why, next });
-  if (!Array.isArray(read) || !read.length) return no('no_read_back', 'read every field back from the form in this step\'s tab and hand it in on stdin');
+  if (!Array.isArray(read)) return no('no_read_back', 'look at the filled form in this step\'s tab and hand in what is blank or different, [] for nothing');
   if (!h.tab) return no('live_form_not_checked', `check the live form first: J sheet check ${job.key} --live <file> --step ${h.step} --tab <tab id>`);
-  if (!tab || String(tab) !== h.tab) return no('other_tab', `this step fills tab ${h.tab}: read that tab back. For a new tab, check its live form again (J sheet check ${job.key} --live <file> --step ${h.step} --tab <tab id>) and fill it whole`);
+  if (!tab || String(tab) !== h.tab) return no('other_tab', `this step fills tab ${h.tab}: look at that tab. For a new tab, check its live form again (J sheet check ${job.key} --live <file> --step ${h.step} --tab <tab id>) and fill it whole`);
   if (!url || !systemHostsOf(job.employerPosting.url).includes(hostOf(url)) || samePosting(job.employerPosting, url) === false) return no('other_page', `this page is not the form of this job (${job.employerPosting.url}): open that one, or stop with --kind no_apply`);
-  if (job.sheet.fields.some((f) => f.value === RESUME_VALUE)) {
-    if (!h.file) return no('file_not_staged', `stage and upload the file in this step: J uploads stage ${job.key}`);
-    if (h.file.sha === null || h.file.sha !== shaOf(resumeSourceFor(job, profile))) return no('file_changed', `the resume changed after it was uploaded: stage it again (J uploads stage ${job.key}), upload it and read the form back`);
-  }
-  const { form, blank } = readBack(job.sheet, read, h.live);
-  if (blank.length) return { ok: false, why: 'required_blank', fields: blank };
+  if (h.file && (h.file.sha === null || h.file.sha !== shaOf(resumeSourceFor(job, profile)))) return no('file_changed', `the resume changed after it was uploaded: stage it again (J uploads stage ${job.key}), upload it and look at the form again`);
+  const { form, blank } = readBack(job, read);
   h.form = form;
+  if (blank.length) return { ok: false, why: 'left_blank', fields: blank };
   return { ok: true };
 }
-// Required fields left blank: the helper fills them once more. The second time the job holds for the person, and nothing is sent.
+// Fields left blank: the helper fills them once more. The second time the job holds for the person, and nothing is sent.
 export function fillAgain(job, filled) {
   const again = job.fillTries === job.sheet.hash;
   job.fillTries = again ? null : job.sheet.hash;
-  if (!again) return { ...filled, next: `fill each of these ("not read": look at it on the page and give what it shows as its \`value\`), read the whole form back and run this again. For one that nobody was asked, or one that is no longer on the page, check the live form again first (J sheet check ${job.key} --live - --step ${(job.inFlight || {}).step} --tab <tab id>) and follow what it says` };
+  if (!again) return { ...filled, next: `fill each of these ("not read": look at it on the page), look at the form again and run this again. For one that nobody was asked, or one that is no longer on the page, check the live form again first (J sheet check ${job.key} --live - --step ${(job.inFlight || {}).step} --tab <tab id>) and follow what it says` };
   job.inFlight = null;
   park(job, ['fill_problem']);
-  return { ...filled, held: 'fill_problem', next: 'nothing is sent: show the person which required fields are still blank' };
+  return { ...filled, held: 'fill_problem', next: 'nothing is sent, and it waits for the person: they need to know which fields are still blank or not read' };
 }
 
 // ---- the send record --------------------------------------------------------------------------------------------------------------------
 // What went to the employer, kept for each send in a file of its own: every field with what the form showed and where it came from, the file and
-// who said yes. `approved` is there when the form showed another text than the sheet has, `notRead` when nobody read the field. `mine` marks a value the skill chose or wrote. What became of it is kept once, on the job (`job.send`): the report and the count read it there.
+// who said yes. `approved` is there when the form showed another text than the sheet has, `notRead` when nobody could read the field. `mine` marks a value the skill chose or wrote. What became of it is kept once, on the job (`job.send`): the report and the count read it there.
 const sentDir = () => path.join(stateDir(), 'sent');
 const recordFile = (step) => path.join(sentDir(), `${step}.json`);
 export const readRecord = (step) => (step ? readJson(recordFile(step), null) : null);
@@ -115,8 +105,9 @@ function record(job, { by, at, outcome }) {
   writeJsonAtomic(recordFile(step), {
     step, key: job.key, company: job.company, title: job.title, url: job.employerPosting.url, checkedAt: at, yes: by, sheetHash: job.sheet.hash, file,
     fields: [...job.sheet.fields.map((f) => {
-      const want = f.value === RESUME_VALUE ? (file || {}).name || null : f.value;
-      const got = (form.find((x) => x.id === f.id) || {}).value ?? null;
+      const want = f.value === RESUME_VALUE ? (file || {}).name || '' : f.value;
+      const seen = form.find((x) => x.id === f.id);
+      const got = seen ? seen.value : want;
       return { id: f.id, label: f.label, ...(parent.get(f.id) ? { parent: parent.get(f.id) } : {}), value: got ?? want, ...(got === null ? { notRead: true } : got === want ? {} : { approved: want }), from: sourceWords(f), ...(chosen(f) ? { mine: true } : {}) };
     }), ...form.filter((x) => !x.asked && x.value).map(({ id, label, value }) => ({ id, label, value, from: 'on the form, not from your answers' }))],
   });
@@ -145,10 +136,6 @@ export function leaveFilled(job, now = Date.now()) {
 
 // Every send that has a record, newest first, or everything one sent form held.
 export const sentList = (state) => Object.values(state.jobs).filter((j) => j.send && j.send.outcome !== 'filled' && readRecord(j.send.step)).sort((a, b) => b.send.at.localeCompare(a.send.at)).map((j) => ({ key: j.key, company: j.company, title: j.title, at: j.send.at, outcome: j.send.outcome }));
-// What the report says of a job that went out, and of one that nobody can tell about.
-export const sentWords = (j) => (!j.send || j.send.outcome !== 'sent' || j.send.told ? 'submitted' : j.send.confirmation ? 'submitted, and the employer\'s page confirmed it' : 'submitted; I saw no confirmation from the employer');
-export const UNKNOWN_WORDS = 'I can\'t tell if this application went out. Look for the employer\'s confirmation email or the tab in Chrome, then tell me. I won\'t send it again on my own';
-
 // ---- an outcome nobody saw --------------------------------------------------------------------------------------------------------------
 const LIVE = ['prepared', 'apply_ready'];
 // The step passed its last check and no result came: it may have gone out. It keeps its pass (`mayAt`), so no later round sends it again,
@@ -189,14 +176,16 @@ export function markSent(state, job, { confirmation = null, by = 'skill', now = 
 }
 
 // ---- a filled form that the person submits -----------------------------------------------------------------------------------------------
-// The step's form is filled and checked, and only the person submits it. The tab and the file it got stay known, so "Submit it now" can use
-// the same tab.
+// The step's form is filled and checked, and only the person submits it, so a field left for them (`blank`) or that nobody could read (`notRead`) is no stop. The tab and the file
+// it got stay known, so their yes can submit it from the same tab.
 export function markFillReady(state, key, now = Date.now()) {
   const j = state.jobs[key];
-  const { tab, file } = j.inFlight;
+  const { tab, file, form = [] } = j.inFlight;
+  const labels = (value) => form.filter((x) => x.empty && x.value === value).map((x) => x.label);
+  const open = Object.entries({ blank: labels(''), notRead: labels(null) }).filter(([, list]) => list.length);
   const at = new Date(now).toISOString();
   record(j, { by: 'you submit it yourself', at, outcome: 'filled' });
-  j.fillReady = { at, tab, ...(file ? { file } : {}) };
+  j.fillReady = { at, tab, ...(file ? { file } : {}), ...Object.fromEntries(open) };
   j.inFlight = null;
   return j.fillReady;
 }
@@ -204,36 +193,21 @@ export function markFillReady(state, key, now = Date.now()) {
 // Applied already: submitted, or the skill's own entry in the ledger.
 export const alreadyApplied = (state, j) => j.status === 'submitted' || (state.applications || []).some((a) => a.source !== 'import' && a.key === j.key);
 
-// "I submitted it": the job becomes applied. Said again for a job already applied, it changes nothing and returns 'already'. A job past
-// its last submit check may be going out in Chrome now: nothing is recorded ('sending'), so Chrome's result can still be. When no result
-// ever came (`unknownSend`), the person's word is the result.
-export function markSubmitted(state, key, applyOp, now = Date.now()) {
+// "I submitted it", on the open form, on a job site or through a referral link (`via`): the job becomes applied on their word, whatever its
+// status was. Said again, it changes nothing and returns 'already'. A form that the skill filled takes their word as its result.
+export function markSubmitted(state, key, via = {}, now = Date.now()) {
   const j = state.jobs[key];
   if (j && alreadyApplied(state, j)) return 'already';
-  if (j && sendingNow(j)) return 'sending';
   if (!j) throw new Error(`there is no job with the key ${key}`);
   const at = new Date(now).toISOString();
-  Object.assign(j, { inFlight: null, parked: null });
-  if (j.fillReady || j.unknownSend) {
-    applyOp(state, { op: 'transition', key, to: 'submitted', at });
-    j.fillReady = null;
-    markSent(state, j, { by: 'person', now });
-    return;
-  }
-  // Applied is recorded on their word, whatever the job's status was.
-  j.status = 'submitted';
-  j.statusAt = at;
-  j.applied = { source: 'person', via: 'open', at };
+  const filled = Boolean(j.fillReady || j.mayAt);
+  Object.assign(j, { inFlight: null, parked: null, fillReady: null, submitNow: null, status: 'submitted', statusAt: at, applied: { source: 'person', via: filled ? 'filled form' : 'open', ...via, at } });
   state.applications.push({ key: j.key, companyKey: companyTitleKey(j), at, source: 'person' });
+  if (filled) markSent(state, j, { by: 'person', now });
+  bump(j);
 }
 
 // ---- the pause --------------------------------------------------------------------------------------------------------------------------
 // While it is set, no form and no email is handed out and no step passes its last check. The person sets it ("pause"), and so does an application that
 // went out with no passed check. Only the person ends it.
 export const pauseSends = (state, p, now = Date.now()) => { state.sendPause = { at: new Date(now).toISOString(), ...p }; return state.sendPause; };
-export function pauseLine(state) {
-  const p = state.sendPause;
-  if (!p) return null;
-  if (p.why === 'unchecked_send') return `Sending is paused. The application to ${p.company} went out, and I have no record that its form passed the last check. Look at what it got (your confirmation email, or the tab in Chrome), then tell me to go on.`;
-  return 'Sending is paused, as you asked. Nothing goes out until you tell me to go on.';
-}

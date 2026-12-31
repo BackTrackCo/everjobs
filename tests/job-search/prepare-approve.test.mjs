@@ -50,7 +50,7 @@ test('attended: a missing fact is asked before the approval; the yes covers the 
   assert.equal(ask2.record[qs.SEND_IT], `J approve ${j.key}`);
   const ok = J('approve', j.key);
   assert.equal(ok.code, 0, ok.stdout);
-  assert.match(ok.json.state, /^Applying next: /);
+  assert.deepEqual(ok.json.toSend, [j.key]);
   const s = store.loadState();
   assert.equal(s.jobs[j.key].status, 'apply_ready');
   assert.notEqual(s.jobs[j.key].sheet.hash, before);
@@ -81,12 +81,12 @@ test('attended: an answer to a field the writer left blank is on the next approv
   assert.ok(J('ask', 'approval', '--key', j.key).json.application.includes('Tell us: I like compilers and databases. (answer)'));
   assert.equal(J('approve', j.key).code, 0);
   assert.equal(store.loadState().approvals[j.key].sheetHash, store.loadState().jobs[j.key].sheet.hash);
-  // a correction after the form was filled in Chrome: the open tab holds the old answer, so "Submit it now" is refused and the job is
+  // a correction after the form was filled in Chrome: the open tab holds the old answer, so the yes to submit it is refused and the job is
   // filled again first
   store.updateState((s) => { s.jobs[j.key].fillReady = { at: new Date().toISOString() }; });
   assert.equal(J('answer', 'add', '--label', 'Tell us', '--value', 'Compilers.', '--key', j.key).code, 0);
   assert.equal(store.loadState().jobs[j.key].fillReady, null, 'the filled tab no longer matches the sheet');
-  // "Submit it now" asked while Chrome was off, then a correction: the next handout after a new yes fills the form again
+  // that yes given while Chrome was off, then a correction: the next handout after a new yes fills the form again
   store.updateState((s) => { s.jobs[j.key].fillReady = { at: new Date().toISOString() }; s.approvals[j.key] = { sheetHash: s.jobs[j.key].sheet.hash }; s.jobs[j.key].submitNow = { sheetHash: s.jobs[j.key].sheet.hash }; });
   assert.equal(J('answer', 'add', '--label', 'Tell us', '--value', 'Databases.', '--key', j.key).code, 0);
   assert.equal(store.loadState().jobs[j.key].submitNow, null, 'the old submit request is gone');

@@ -25,8 +25,8 @@ const reset = (jobs = [], profile = null) => {
 };
 const ready = (n, over = {}) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${n}`, status: 'apply_ready', company: `Co${n}`, fit: 80, verifiedAt: new Date().toISOString(), sheet: { hash: `h${n}`, passed: true, eeoMissing: false, fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }] }, v: 1, ...over });
 
-// ---- fill it, I submit; the mode; may-submit; withdraw; the state line ---------------------------------
-test('the approval page sends, changes or skips that one job; J approve --fill-only still records fill-only for that job only, with one state line', () => {
+// ---- fill it, I submit; the mode; may-submit; withdraw ---------------------------------
+test('the approval page sends, changes or skips that one job; J approve --fill-only still records fill-only for that job only', () => {
   const a = ready(1);
   const b = ready(2);
   reset([a, b]);
@@ -41,11 +41,11 @@ test('the approval page sends, changes or skips that one job; J approve --fill-o
   assert.equal(s.jobs[a.key].fillOnly, true);
   assert.equal(s.jobs[b.key].fillOnly, undefined, 'other jobs are unchanged');
   J('ask', 'approval', '--key', b.key);
-  assert.match(J('approve', b.key).json.state, /^Applying next: Co2\.$/);
+  { const { toSend, fillOnly } = J('approve', b.key).json; assert.deepEqual([toSend, fillOnly], [[b.key], []]); }
   const c = ready(3); const d = ready(4);
   store.updateState((st) => { st.jobs[c.key] = c; st.jobs[d.key] = d; });
   J('ask', 'approve');
-  assert.equal(J('approve', '--all', '--fill-only').json.fillOnly, true);
+  assert.deepEqual(J('approve', '--all', '--fill-only').json.fillOnly.sort(), [c.key, d.key].sort());
   assert.equal(store.loadState().jobs[c.key].fillOnly, true);
 });
 
@@ -57,11 +57,12 @@ test('"Approve all listed" covers exactly the forms the report asks about: in Se
   const profile = { applyMode: 'auto_no_new', places: ['Berlin'], referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } };
   reset([sent, drafted, first, listed, ready(15, { status: 'submitted', action: 'prepare' })], profile);
   store.updateState((s) => { ap.recordConsent(s, profile); for (const j of Object.values(s.jobs)) j.wantsFor = wants.wantsVersion(JSON.parse(J('profile', 'get').stdout)); });
-  const report = J('report').stdout;
-  assert.match(report, /Need your yes \(2\)/);
-  assert.match(report, /I like compilers\./);
-  assert.match(report, /Co13, Software Engineer \(agency: you want to look at it first\)/);
-  assert.match(report, /For you to look at \(1\)\n- \[Co14, Software Engineer\]\(https.*\) · Berlin\n   - Hamburg: you only want to see it\n/);
+  const report = J('report').json;
+  const asked = (j) => report.needYes.find((x) => x.key === j.key);
+  assert.equal(report.needYes.length, 2);
+  assert.deepEqual(asked(drafted).answers, [{ label: 'Why us?', value: 'I like compilers.', from: 'written for them' }]);
+  assert.equal(asked(first).why, 'agency: you want to look at it first');
+  assert.deepEqual(report.toShow, [listed.key]);
   assert.deepEqual(J('ask', 'approve').json.pages.map((p) => p.key).sort(), [drafted.key, first.key].sort());
   assert.equal(J('approve', '--all').code, 0);
   assert.deepEqual(Object.keys(store.loadState().approvals).sort(), [drafted.key, first.key].sort());

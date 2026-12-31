@@ -3,9 +3,8 @@ import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { withLock } from './store.mjs';
 
 // The person's note: what they want and what they refuse, in a few plain sentences. The check reads it with each job (`J review
-// show`), so a want or a refusal changes its answers with no new code rule. Code stores it with dated old versions and refuses a
-// note that is too long; it never reads the words.
-export const NOTE_WORD_CAP = 200;
+// show`), so a want or a refusal changes its answers with no new code rule. Code stores it with dated old versions; it never
+// reads the words.
 const KEEP_VERSIONS = 50;
 export const prefsFile = () => path.join(stateDir(), 'prefs.json');
 export const wordCount = (text) => String(text || '').trim().split(/\s+/).filter(Boolean).length;
@@ -25,7 +24,6 @@ export function setNote(text, now = Date.now(), wants) {
   const note = String(text || '').trim();
   if (!note) throw new Error('the note is empty: write what the person wants and refuses, in a few sentences');
   const words = wordCount(note);
-  if (words > NOTE_WORD_CAP) throw new Error(`the note has ${words} words and the most is ${NOTE_WORD_CAP}: shorten it, and keep the old note as it is (it was not changed)`);
   return withLock(() => {
     const prev = loadPrefs();
     if (prev.note === note) return { saved: false, unchanged: true, words };

@@ -1,6 +1,6 @@
 import { graph } from './graph.mjs';
 import { cliName, cliAfterInstall } from './tenjin.mjs';
-import { dollars, fmt, searchCostCents, featureMonths, featureDays, withContacts, writerJobCents } from './prices.mjs';
+import { dollars, searchCostCents, featureMonths, featureDays, withContacts, writerJobCents } from './prices.mjs';
 
 // Money: the paid extras card at setup, the report lines and the runway.
 // One tested place decides every money ask and every money line, from the ask ledger in `state.money`. A person without Tenjin is asked
@@ -285,7 +285,7 @@ export function moneyQuestion({ profile = {}, overlay = { rules: [] }, status, v
   const update = status === 'outdated' ? `Your Tenjin${version ? ` (${version})` : ''} is out of date, so I update it first. ` : '';
   const options = [
     { label: 'More job sources (Recommended)', description: `Listings from LinkedIn, Indeed and other job boards, plus new "we're hiring" posts on X and LinkedIn. I still apply on the company's own site. ${month('sources')}` },
-    { label: 'Hiring managers', description: `Someone to write to at your ${graph().contacts.recommended} best jobs each week, with a message drafted for you to send. ${month('contacts')}` },
+    { label: 'Hiring managers', description: `Someone to write to at your ${graph().contacts.recommended} best jobs each week. I draft the message when you want one, and you send it. ${month('contacts')}` },
     { label: 'Better writing', description: `A separate model writes your answers and intros, so less of your Claude usage goes to writing. It gets your whole note about the search with every form. ${month('writing')}` },
   ];
   return {
@@ -339,23 +339,18 @@ export const paymentUnfinished = (state, now = Date.now()) => {
   return Boolean(p && statusOf(state) !== 'ready' && now - Date.parse(p.at) >= PAYMENT_WAIT_MS);
 };
 
-// ---- report lines -------------------------------------------------------------------------------------------------------------
-// Only for a person whose Tenjin is ready: the limit that held work back, the proof and the runway. A person without Tenjin gets no money line.
-export function moneyLines(state, profile, overlay, now = Date.now()) {
-  const m = moneyOf(state);
-  if (statusOf(state) !== 'ready') return { lines: [] };
-  const lines = [];
-  if (m.limited && (m.limited.budget || m.limited.perCall)) {
-    const b = m.limited.budget;
-    const c = m.limited.perCall;
-    lines.push(`Your Tenjin limit held some paid work back: ${[b && `the daily limit is $${b.from} and these features need about $${b.usd}`, c && `the limit for one call is $${c.from} and a writer round needs about $${c.usd}`].filter(Boolean).join(', and ')}. Ask me to raise it any time.`);
-  }
+// ---- the report's money facts -------------------------------------------------------------------------------------------------
+// Only for a person whose Tenjin is ready: the limit that held work back, what only the paid searches found, and how long the balance lasts.
+export function moneyFacts(state, profile, overlay, now = Date.now()) {
+  if (statusOf(state) !== 'ready') return {};
+  const { limited } = moneyOf(state);
   const p = proofOf(state, now);
-  if (p.searches > 0 && p.fit > 0) lines.push(`${p.only} of your ${p.fit} fit jobs were found only by Tenjin's searches, for ${fmt(Math.round(p.cents * 10) / 10)}.`);
   const r = runwayOf(state, profile, overlay, now);
-  const spent = spendCents(state, now, 30 * DAY).cents;
-  if (r) lines.push(`Job Search used ${fmt(Math.round(spent * 10) / 10)} in the last 30 days. Your Tenjin balance is ${dollars(r.balanceCents)}, ${runwayWords(r.months)} for Job Search alone${r.measured ? '' : ' (an estimate until a week of use)'}.`);
-  return { lines };
+  return {
+    ...(limited && (limited.budget || limited.perCall) ? { limitHeldBack: limited } : {}),
+    ...(p.searches > 0 && p.fit > 0 ? { fitJobs: p.fit, foundOnlyByPaidSearch: p.only, forCents: p.cents } : {}),
+    ...(r ? { spentCents30Days: spendCents(state, now, 30 * DAY).cents, balanceCents: r.balanceCents, monthsLeft: r.months, ...(r.measured ? {} : { estimate: true }) } : {}),
+  };
 }
 
 // ---- a paid call, for the measured figure ----------------------------------------------------------------------------------
@@ -373,8 +368,8 @@ export function recordPaidCall(state, need, now = Date.now()) {
   state.paidCalls = calls.filter((c) => Date.parse(c.at) >= now - 31 * DAY);
 }
 
-// ---- the writer's fallback line ------------------------------------------------------------------------------------------------
-// When the paid writer was meant to write a round and Opus wrote it, the report says so with the cause. A limit is named only when a limit stopped the call.
+// ---- the writer's fallback ------------------------------------------------------------------------------------------------
+// Why Opus wrote a round that the paid writer was meant to write. A limit is named only when a limit stopped the call.
 export const FALLBACK_REASONS = {
   not_ready: 'Tenjin is not set up and funded yet',
   refused: 'Tenjin could not start the writer',
@@ -384,12 +379,6 @@ export const FALLBACK_REASONS = {
   parse: 'the writer\'s answer could not be read',
   other: 'the writer did not finish',
 };
-export const fallbackLine = (cause) => `Opus wrote this round's answers, because ${FALLBACK_REASONS[cause] || FALLBACK_REASONS.other}.`;
-// The lines of the rounds that Opus wrote as a fallback and no report showed yet.
-export const writingLines = (state) => [...new Set(((state.writing || {}).rounds || []).filter((r) => r.fallback && !r.reported).map((r) => fallbackLine(r.fallback)))];
-export function markWritingLines(state, text) {
-  for (const r of ((state.writing || {}).rounds || [])) if (r.fallback && !r.reported && text.includes(fallbackLine(r.fallback))) r.reported = true;
-}
 
 // What a paid writer round settled at (cents), kept with the other paid calls so the measured month and the runway read it.
 export function recordSpend(state, need, cents, now = Date.now()) {

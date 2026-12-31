@@ -192,7 +192,7 @@ export const stepOf = (key) => { const s = stateNow(); return ((s.jobs[key] || {
 // The id that the last writer prompt printed, as its result is handed in with it. `prompt` first asks for one: a round's, or the one it names.
 export const partId = (home, { prompt = false } = {}) => { if (prompt) runJobs(home, ['write-prompt', ...(Array.isArray(prompt) ? prompt : ['--round'])]); return ['--part-id', stateNow().roundParts.issued.at(-1).id]; };
 // The turn up to the end of the fill, as references/fill.md has it: the live form is checked in the step's own tab, the file is staged,
-// and the filled form is read back whole. `change` edits the read-back, as a form that went wrong would show it.
+// and only what is not as the sheet has it is handed in. `change` edits the filled form, as one that went wrong would show it.
 function filledForm(home, key, { tab = 'tab-1', change = (r) => r } = {}) {
   const step = stepOf(key);
   const job = () => stateNow().jobs[key];
@@ -200,7 +200,8 @@ function filledForm(home, key, { tab = 'tab-1', change = (r) => r } = {}) {
   const checked = runJobs(home, ['sheet', 'check', key, '--live', '-', '--step', step, '--tab', tab], { input: JSON.stringify(live) });
   const { fields } = job().sheet;
   const staged = fields.some((f) => f.value === '<resume>') ? runJobs(home, ['uploads', 'stage', key]).json : null;
-  const read = change([...fields.map((f) => ({ id: f.id, label: f.label, value: f.value === '<resume>' ? (staged || {}).name || '' : f.value, ...(f.parts ? { parts: f.parts } : {}) })), { id: 'comments', label: 'Comments', required: false, value: '' }]);
+  const filled = [...fields.map((f) => ({ id: f.id, label: f.label, value: f.value === '<resume>' ? (staged || {}).name || '' : f.value, ...(f.parts ? { parts: f.parts } : {}) })), { id: 'comments', label: 'Comments', required: false, value: '' }];
+  const read = change(filled).filter((r) => !filled.some((f) => JSON.stringify(f) === JSON.stringify(r)));
   return { step, checked, args: ['--tab', tab, '--url', job().employerPosting.url, '--read', '-'], input: JSON.stringify(read) };
 }
 // The turn's end: the last check before a submit, or the end of a fill that is not submitted (`['fill', 'done']`, `['dryrun', 'record']`).

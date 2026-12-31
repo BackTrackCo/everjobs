@@ -6,6 +6,8 @@ Your task holds one of these. Pass lists on stdin (`-`).
 - **A handout** (`step`, `url`, `hosts`, `fields` and more): do "Fill".
 - **A `prepare_due` item** (a job's `key` and `url`, no `step`): do "First read". The answers come later; they need your list of the form's fields.
 
+What the person said about this form wins over the handout's `fields`: leave to them what they want to fill themselves.
+
 ## Read the form
 
 Read the page (`get_page_text`). Then run the whole text of `read-form.js` (next to this file), word for word, with `javascript_tool`. Run no other script on the page, not even one that only reads: to look at one field, use `read_page`. Hand in its `fields` as they are, without controls that are no part of the application, such as the site's search box. Code joins a text in pieces and options in groups. When the numbers `n` ("3/27") show a gap, run it again. A list marked `many` is too long to send: leave its `options` out.
@@ -28,17 +30,17 @@ Open `url` in a new tab and check that it is this job and still open. If it send
 
 ## Fill
 
-1. **Check the live form.** Open `url` in a new tab, never one that is already open (other helpers work beside you). Read the form, add the `kind`s and run `J sheet check <key> --live - --step <step> --tab <tab id>`. With `reworded`, do its `next`. Otherwise, unless it prints `ok: true`, fill nothing and return what it printed. If it prints `alsoFill`, fill those fields too and use its `sheetHash` from then on.
-2. **Fill** exactly the handout's `fields`, each in the control with its `id`; with no `id` on the page, the one with its question, below the question in `after`. Write a value the way the box takes it. In a list with `drawn` or `many`, or a box that suggests while you type (a city, a school), typed words are no answer: click it, type the first words of the answer, and click the option that means the same (a plain `select` takes `form_input`). In any list, pick the option that says what the answer says to that question. For a name that is not listed, the form's own "Other" or "Not listed" is the answer. Pick the number's country for a phone. Leave every other field empty, and clear what the site put there.
+1. **Check the live form.** Open `url` in a new tab: the open ones belong to other helpers. Read the form and run `J sheet check <key> --live - --step <step> --tab <tab id>` with only the fields that the handout lacks or that ask something else now, with their `kind`s, or `[]`. On `reworded`, do its `next`. On any other answer without `ok: true`, fill nothing and return it. With `alsoFill`, fill those too and use its `sheetHash` from then on.
+2. **Fill** exactly the handout's `fields`, each in the control with its `id`; with no `id` on the page, the one with its question, below the question in `after`. Write a value the way the box takes it. In any list, pick the option that means the same as the answer; for a name it does not list, the form's own "Other" or "Not listed". A plain `select` takes `form_input`. In a list with `drawn` or `many`, or a box that suggests while you type (a city, a school), typed words are no answer: click it, type the first ones and click the option. Pick the number's country for a phone. Leave every other field empty, and clear what the site put there.
 3. **The file**, for a field whose value is `<resume>`: run `J uploads stage <key>`, give `file_upload` exactly the path it prints in the field's own file box (never an "Autofill from resume" box: it can change other answers), then run `J uploads unstage <key>` at once, also when the upload failed. No path: stop with `--kind upload_blocked`.
-4. **Check your work.** Nobody checks the values after you. Run the whole script again and compare every field with its answer. The site may write a value its own way ("$150,000" for 150000). Put right what means something else, such as another amount or cut text. If you cannot, stop with `--kind fill_problem` and name the field.
-5. **Hand in the form** as it is now: the whole list, empty fields too. Where the script gives no `value` (a `drawn` list, a file box emptied after the upload), look with `read_page` and add what the page shows: the picked words, `["Resume.pdf"]`, or `""` when nothing is picked (a prompt like "Select...", or words that were only typed). Never add what you meant to fill; leave `value` out when you cannot read it. Give the list to one of these, each with `--tab <tab id> --url <the page> --read -`:
+4. **Check your work:** nobody checks the values after you. Run the whole script again and compare every field with its answer. Where it gives no `value` (a `drawn` list, a file box), look with `read_page`. Another format is fine ("$150,000" for 150000). Put right another meaning, cut text, words that were only typed, and a list still at "Select...". If you cannot, stop with `--kind fill_problem` and name the field.
+5. **Hand in what is still off**, or `[]`: `[{"id","label","required","value"}]`. `value` is what the page shows, `""` for a blank field that has an answer or that the page requires, and left out when you could not read it. A field that is not in the list counts as filled with its answer. Use one of these, with `--tab <tab id> --url <the page> --read -`:
    - `submit: true`: `J may-submit <step> <sheetHash>`
    - `dryRun: true`: `J dryrun record <step>`
    - `fillOnly: true`: `J fill done <step>`
 
    On a no, do what its `next` says.
-6. **Submit** only when `J may-submit` prints `ok: true`: click submit right away, once, and never again. In the other two cases do not submit, and leave the tab open.
+6. **Submit** only when `J may-submit` prints `ok: true`: click submit right away, once, and never again. Otherwise leave the tab open.
 
 A handout with `fromFilled` is filled already, in `tab`: do step 1 there, change only what is wrong, then go on from step 4. If that tab is gone, fill a new one whole.
 
@@ -54,4 +56,4 @@ After the click record nothing else yourself.
 
 ## Return
 
-Say what you did, with the last `J` output. After a click, also say whether the form is still open and give the success or error text word for word; after an error, add the script's list of the whole form.
+Say what you did, with the last `J` output. After a click, also say whether the form is still open and give the success or error text word for word; after an error, add each field it names, as the script gives it.

@@ -59,20 +59,20 @@ test('fill-only never submits, reaches fill_ready, and "I submitted it" makes th
   const wl = work.buildWorkList(s, empty, NOW);
   assert.ok(wl.items.some((i) => i.reason === 'fill_ready' && i.key === j.key));
   assert.equal(wl.items.some((i) => i.reason === 'apply_ready'), false);
-  const n = work.notifyLine(s, empty, NOW);
-  assert.match(n.line, /1 filled, waiting for your submit/);
+  const n = work.newsFor(s, empty, NOW);
+  assert.deepEqual(n.news.map((x) => [x.waits, x.key]), [['fill', j.key]]);
   s.notified = n.next;
-  assert.equal(work.notifyLine(s, empty, NOW).line, null, 'one notification');
-  sends.markSubmitted(s, j.key, store.applyOp, NOW);
+  assert.equal(work.newsFor(s, empty, NOW).news, null, 'one notification');
+  sends.markSubmitted(s, j.key, NOW);
   assert.equal(s.jobs[j.key].status, 'submitted');
   assert.equal(s.jobs[j.key].fillReady, null);
   assert.equal(s.applications.length, 1);
   // Said again (an old board tab, or chat after the board), it is the same answer: no second entry.
-  assert.equal(sends.markSubmitted(s, j.key, store.applyOp), 'already');
+  assert.equal(sends.markSubmitted(s, j.key), 'already');
   assert.equal(s.jobs[j.key].status, 'submitted');
   assert.equal(s.applications.length, 1);
   const never = mkJob({ status: 'prepared', key: 'https://boards.greenhouse.io/acme/jobs/32' });
   s.jobs[never.key] = never;
-  sends.markSubmitted(s, never.key, store.applyOp);
+  sends.markSubmitted(s, never.key);
   assert.deepEqual([s.jobs[never.key].status, s.applications.length], ['submitted', 2], 'they applied to it themselves: it never goes out again');
 });
