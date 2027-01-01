@@ -14,7 +14,10 @@ test('a round with no watcher hands out what may be sent, the intro email and th
   store.updateState((s) => { s.jobs[ready.key] = ready; s.leads = [lead]; });
   noReferrals();
   const reasons = (r) => r.items.map((i) => i.reason);
-  const first = reasons(J('work', '--commit').json);
+  assert.equal(J('work').json.then, undefined);
+  const out = J('work', '--commit').json;
+  assert.match(out.then, /start your wait again/);
+  const first = reasons(out);
   for (const r of ['apply_ready', 'email_due', 'events_due']) assert.ok(first.includes(r), `${r} in ${first}`);
   assert.deepEqual(reasons(J('work', '--commit').json), first, 'an item that was not finished is handed out again');
 });

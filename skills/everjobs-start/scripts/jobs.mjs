@@ -973,8 +973,10 @@ const commands = {
     }
     if (flags.reason !== undefined) { const want = new Set(String(flags.reason).split(',').map((r) => r.trim()).filter(Boolean)); wl.items = wl.items.filter((i) => want.has(i.reason)); }
     const printed = gatesOnce(wl);
+    // An open chat stays awake only by its own wait: a list that takes work says so again.
+    const then = flags.commit === true ? { then: 'when every item is handed out or done, start your wait again (SKILL.md, "To keep going"), unless they said to act only when asked or this is a scheduled run' } : {};
     // A session that still holds the old instructions learns here that `J start status` has the new ones.
-    return out(process.env.JOB_SEARCH_HANDED_OVER ? { updated: UPDATED_LINE, ...printed } : printed);
+    return out({ ...(process.env.JOB_SEARCH_HANDED_OVER ? { updated: UPDATED_LINE } : {}), ...printed, ...then });
   },
 
   sheet([sub, key], flags) {
