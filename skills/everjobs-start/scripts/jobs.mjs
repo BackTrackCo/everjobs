@@ -15,7 +15,7 @@ import { guardHits, guardNear, guardOf, nearHold } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
 import { markShown, refreshSearchClaim, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickRest, pickShown, gettingReady, checkSet, closeJob, takeOutUnlisted, closedLine, untoldClosed } from './lib/work.mjs';
 import { applyForms, checkJobSheet, otherHolds, prepareInCode, rereadForms, syncReferralState } from './lib/prepare.mjs';
-import { logRun, logWake } from './lib/runlog.mjs';
+import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
 import * as rs from './lib/resume.mjs';
 import { buildRoundRequest, formFormats, isSettled, parseRoundResult, posting, readForm, roundLimitCents, splitRound } from './lib/writing.mjs';
@@ -914,7 +914,6 @@ const commands = {
     const counts = {};
     for (const i of wl.items) counts[i.reason] = (counts[i.reason] || 0) + 1;
     wl.counts = counts;
-    if (flags.commit === true && flags.unattended === true && wl.items.length) updateState((s) => logWake(s, counts));
     if (handover().state === 'removed') wl.removed = REMOVED_LINE;
     // An empty list is not an error: wl.empty says so (exit 0 for every list).
     let dir = null;

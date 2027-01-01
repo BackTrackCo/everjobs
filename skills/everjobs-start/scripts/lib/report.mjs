@@ -374,8 +374,6 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
   const oc = state.postOutcomes || {};
   const skipped = ['not_hiring', 'no_fit'].filter((k) => oc[k]);
   if (skipped.length) L.push('', `Hiring posts set aside: ${skipped.map((k) => `${oc[k]} ${k.replace('_', ' ')}${k === 'not_hiring' && (state.postReasons || {}).unreadable ? ` (${state.postReasons.unreadable} unreadable)` : ''}`).join(', ')}.`);
-  const today = (state.wakes || []).filter((w) => now - Date.parse(w.at) < 86400000);
-  if (today.length) L.push('', `Work lists handed out unattended in the last day: ${today.length}.`);
   const ran = (state.runs || []).filter((r) => now - Date.parse(r.at) < 86400000);
   if (ran.length) {
     const by = {};
