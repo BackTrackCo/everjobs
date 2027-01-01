@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { JOBS, idOf, mkJob, noReferrals, partId, runJobs, tmpHome, writerReads, writerSays } from './helpers/env.mjs';
 
-// The writer call: code prints one prompt for the session's writer, takes its result once and checks it against what that prompt asked. A person
+// The writer call: code prints one prompt for the Opus writer, takes its result once and checks it against what that prompt asked. A person
 // who had the removed paid writer on keeps everything but the outside model.
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -76,7 +76,7 @@ test('a text longer than the form takes goes back to the person without losing a
   assert.deepEqual(state.jobs[first.key].form[idOf(state.jobs[first.key], field)], { from: 'ask' });
   assert.equal(state.jobs[first.key].sheet.passed, false);
   assert.deepEqual(state.jobs[second.key].form[idOf(state.jobs[second.key], field)], { from: 'wrote', answer: 'I built an import preview.' });
-  assert.deepEqual(state.paidCalls, [], 'the session\'s writer costs nothing here');
+  assert.deepEqual(state.paidCalls, [], 'the Opus writer costs nothing here');
 });
 
 test('a refused answer saves nothing, the same command with an answer that reads saves the part once, and a replay changes nothing', async () => {
@@ -134,7 +134,7 @@ test('simultaneous hand-ins of the same part record the result and a late spend 
 });
 
 // ---- a person who had the paid writer on ------------------------------------------------------------------------------------------------
-test('the saved pick is read with no error, the session writes, the person is told once, and what waits stays', async () => {
+test('the saved pick is read with no error, the Opus writer writes, the person is told once, and what waits stays', async () => {
   const j = await fresh(hadWriter(['sources', 'writing']));
   const written = await round(2);
   J('write-result', '--round', '--result', result(written, 'w.json'), ...partId(home, { prompt: true }));

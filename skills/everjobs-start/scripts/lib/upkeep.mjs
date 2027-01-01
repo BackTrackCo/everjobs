@@ -282,8 +282,8 @@ export const ITEMS = [
     },
   },
   {
-    // The paid writer is gone: the session's own model writes. A saved pick of it goes, with a payment that was under way for it alone, and the
-    // person who had it on hears that once. Its past spend stays in the paid calls.
+    // The paid writer is gone: the Opus writer writes, as before for everyone with the extra off. A saved pick of it goes, with a payment that
+    // was under way for it alone, and the person who had it on hears that once. Its past spend stays in the paid calls.
     id: 'paid_writer', kind: 'code',
     needed: ({ raw }) => Boolean(raw && raw.money && (raw.money.features || []).includes('writing')),
     run: () => {
