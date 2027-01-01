@@ -30,7 +30,8 @@ Pass the printed `prompt` unchanged. For Opus, only the writer reads the file it
 | `J write-prompt --contacts <keys>` | nowhere: show the drafts |
 | `J referral draft <company>` | `J referral draft-save <company> --text <file>` |
 
-- **`writer: "opus"`:** one Agent `model: "opus"` call. An answer that is not JSON is refused and saves nothing: make the same call again in this turn.- `missing` in an answer stays due and comes with the next prompt. `rejectedDrafts` and the fields the writer leaves to the person are asked; they never stop the job.
+- **`writer: "opus"`:** one Agent `model: "opus"` call. An answer that is not JSON is refused and saves nothing: make the same call again in this turn.
+- `missing` in an answer stays due and comes with the next prompt. `rejectedDrafts` and the fields the writer leaves to the person are asked; they never stop the job.
 
 ## Writing samples
 
