@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { tmpHome } from './helpers/env.mjs';
+import { OFFLINE, SKILL, tmpHome } from './helpers/env.mjs';
 const home = tmpHome();
 const config = path.join(home, '.claude');
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -70,3 +70,29 @@ const eververb = (root) => {
   fs.writeFileSync(path.join(config, 'settings.json'), JSON.stringify({ extraKnownMarketplaces: { eververb: { source: { source: 'github', repo: 'BackTrackCo/eververb' }, autoUpdate: true } } }));
   install(root);
 };
+
+test('J work --commit looks for a new version once in a rest, not while a batch is open', async () => {
+  const { spawnSync } = await import('node:child_process');
+  reset();
+  const root = path.join(cache, '9.0.0');
+  fs.cpSync(SKILL, path.join(root, 'skills', 'everjobs-start'), { recursive: true });
+  eververb(root);
+  const bin = fs.mkdtempSync(path.join(home, 'bin-'));
+  const log = path.join(bin, 'calls');
+  fs.writeFileSync(path.join(bin, 'claude'), `#!/bin/sh\necho "$*" >> '${log}'\n`, { mode: 0o755 });
+  const work = (...args) => spawnSync(process.execPath, [path.join(skillOf(root), 'scripts', 'jobs.mjs'), 'work', ...args],
+    { encoding: 'utf8', timeout: 60000, env: { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: config, NODE_OPTIONS: OFFLINE, PATH: `${bin}:/usr/bin:/bin`, DISABLE_AUTOUPDATER: '' } });
+  const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : []);
+  batch.openBatch({ mode: 'unattended' });
+  assert.equal(work('--commit').status, 0);
+  assert.deepEqual(calls(), [], 'an open batch: no look');
+  batch.closeBatch();
+  assert.equal(work().status, 0);
+  assert.deepEqual(calls(), [], 'a list that takes nothing: no look');
+  const r = work('--commit');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(calls(), ['plugin marketplace update eververb', 'plugin update everjobs@eververb']);
+  assert.equal(store.loadState().release.check.ok, true);
+  assert.equal(work('--commit').status, 0);
+  assert.equal(calls().length, 2, 'rested');
+});

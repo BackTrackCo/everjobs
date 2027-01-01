@@ -61,6 +61,8 @@ function runClaude(args) {
 }
 export async function runUpdateCheck({ runner = runClaude, now = Date.now() } = {}) {
   let why = null;
+  // The rest starts with the try: a call that is cut off during a step does not run the steps again at once.
+  updateState((s) => { upd(s).check = { lastAt: new Date(now).toISOString(), ok: false, why: 'not finished' }; });
   for (const args of stepsOf()) {
     const r = await runner(args);
     if (r.code !== 0) { why = r.error || `exit ${r.code}`; break; }

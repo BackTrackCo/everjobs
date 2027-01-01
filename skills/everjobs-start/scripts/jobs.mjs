@@ -62,7 +62,7 @@ import { givenResumeText, personalOf, takeResumeFacts as personalTake } from './
 import { autoUpdateAnswer, autoUpdateAsk, formsFromBefore, oldCopyAnswer, stampChanged, updateBlock, upkeep, upkeepAttended } from './lib/upkeep.mjs';
 import { dropSearch, endRound, finishSearch, lastRoundAt, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
 import { handover } from './lib/handover.mjs';
-import { instructionsOf, passCall } from './lib/updates.mjs';
+import { checkDue, instructionsOf, passCall, runUpdateCheck } from './lib/updates.mjs';
 import { DEFAULT_BUDGET_MS, cleanWords, hnOff, runHn } from './lib/hn.mjs';
 import { DEFAULT_YC_BUDGET_MS, runYc, ycOff } from './lib/yc.mjs';
 import { runFreelance } from './lib/freelance.mjs';
@@ -924,6 +924,8 @@ const commands = {
       } while (read);
     }
     await prepareInCode({ fetch: globalThis.fetch, profile: readProfile() });
+    // A round looks for a new plugin version while no batch of applications is open. A new one answers the next J call.
+    if (flags.commit === true && !batch.isActive(now) && checkDue({ now, scriptDir: path.join(SKILL_DIR, 'scripts', 'lib') }).due) { try { await runUpdateCheck({ now }); } catch {} }
     if (flags.reason !== undefined && (flags.reason === true || !String(flags.reason).trim())) return out({ error: 'work --reason <reason>[,<reason>...]: the item reasons to print' }, 2);
     if (flags.reason !== undefined && flags.commit === true) return out({ error: 'work --reason cannot be used with --commit: a filter must never change what gets claimed; run J work --reason <r> first, then J work --commit' }, 2);
     const wl = workList({ commit: flags.commit === true, unattended: flags.unattended === true, groups: flags.groups !== undefined });
