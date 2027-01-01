@@ -4,7 +4,7 @@
 
 - The skill's own watcher is gone, with `J watch` and `J arm`. Claude now sets up what wakes your search, from your words on how often, in the way that fits where it runs, and tells you what it needs to run. A chat that was open during the update gets one line that says so. Work that used to wake the chat between searches, such as a push about a form that waits for you, now comes with the next search or your next message.
 - A search that one open chat is doing is no longer handed to a second one.
-- Ask for a daily search with no chat open: Claude sets it up on your yes, as a scheduled task in the desktop app or in the way that fits your computer, and tells you what must be true for it to run.
+- Ask for a daily search with no chat open: Claude sets up the waking on your yes, in the way that fits where it runs, and tells you what must be true for it to run.
 - With paid sources on, a job search can also search LinkedIn, about 0.3¢ a search, when the router has that search. When the free search for an employer's page finds none, the posting is asked for its apply link, about 0.3¢. A LinkedIn listing is read by the posting tool, and by the page reader only while the router does not offer it. The month estimate counts the added searches, and an older setup is told once. The review lists saved jobs and past applications that could be the same job.
 - The search of company boards also reads Teamtailor, Workable, Recruitee and Pinpoint.
 - The free search can also read unemployment.center, a job search site.
