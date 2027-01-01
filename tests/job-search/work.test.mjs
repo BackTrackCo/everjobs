@@ -78,7 +78,8 @@ test('one due search is handed to one session: a second one is told that another
   const first = asSession('a', ['work', '--commit']);
   const second = asSession('b', ['work', '--commit', '--unattended']);
   assert.equal(handedOut(first) + handedOut(second), 1);
-  assert.equal(second.searchTaken, work.SEARCH_TAKEN);
+  assert.equal(second.searchTaken, work.searchTaken(store.loadState().claims['search|search_due'].at));
+  assert.match(second.searchTaken, /^Another session was on the search at \d\d:\d\d\.$/);
   assert.equal(handedOut(asSession('b', ['work', '--commit'])), 0, 'asking again takes nothing over');
   assert.equal(handedOut(asSession('a', ['work', '--commit'])), 1, 'the session that has the search still gets it');
 });
