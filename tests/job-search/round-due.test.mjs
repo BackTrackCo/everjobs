@@ -16,3 +16,13 @@ test('a round with no watcher hands out what may be sent, the intro email and th
   for (const r of ['apply_ready', 'email_due', 'events_due']) assert.ok(first.includes(r), `${r} in ${first}`);
   assert.deepEqual(reasons(J('work', '--commit').json), first, 'an item that was not finished is handed out again');
 });
+
+test('a one-time line that a wait read with plain J work is still there for the round', () => {
+  store.updateState((s) => { s.tenjin = { status: 'outdated', version: '0.0.1' }; });
+  J('money', 'pick', 'sources');
+  J('start', 'record', '--mode', 'attended', '--frequency', 'daily');
+  const line = (...a) => J(...a).json.items.find((i) => i.reason === 'search_due').hint?.line;
+  assert.match(line('work'), /out of date/);
+  assert.match(line('work', '--commit'), /out of date/);
+  assert.equal(line('work', '--commit'), undefined, 'said once');
+});

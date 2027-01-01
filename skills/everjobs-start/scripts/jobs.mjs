@@ -911,6 +911,7 @@ const commands = {
     if (flags.reason !== undefined && (flags.reason === true || !String(flags.reason).trim())) return out({ error: 'work --reason <reason>[,<reason>...]: the item reasons to print' }, 2);
     if (flags.reason !== undefined && flags.commit === true) return out({ error: 'work --reason cannot be used with --commit: a filter must never change what gets claimed; run J work --reason <r> first, then J work --commit' }, 2);
     const wl = workList({ commit: flags.commit === true, unattended: flags.unattended === true, groups: flags.groups !== undefined });
+    if (flags.commit !== true) takeHints(); // only a round records a one-time line as shown: a wait that polls J work leaves it for the round
     const counts = {};
     for (const i of wl.items) counts[i.reason] = (counts[i.reason] || 0) + 1;
     wl.counts = counts;
