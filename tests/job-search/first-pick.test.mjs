@@ -45,7 +45,7 @@ test('while the pick waits nothing is prepared, and the report is the pick alone
   assert.deepEqual(work.plannedJobs(store.loadState(), profile, empty), []);
   await prep.prepareInCode({ fetch: null, profile });
   assert.equal(J('work', '--commit').code, 0);
-  assert.deepEqual(worked(), [], 'neither the watcher\'s prepare pass nor J work prepares a job');
+  assert.deepEqual(worked(), [], 'J work prepares no job');
   assert.throws(() => store.applyOps([{ op: 'transition', key: key(1), to: 'shortlisted' }]), /keep/);
   const { say: out, keys } = J('report').json;
   assert.deepEqual(listed(out).map((l) => l.split(',')[0]), ['1. [Co1', '2. [Co2', '3. [Co3', '4. [Co4', '5. [Co5', '6. [Co6'], 'best first, six');

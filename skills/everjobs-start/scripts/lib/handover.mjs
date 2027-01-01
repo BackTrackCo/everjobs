@@ -8,7 +8,7 @@ import { PLUGIN_ID, configDirOf, readInstalled } from './autoupdate.mjs';
 // decides: where the new version is, and whether the handover can work. Code checks exact files here and decides no meaning.
 const ENTRY = path.join('scripts', 'jobs.mjs');
 
-export const UPDATED_LINE = 'updated: the everjobs plugin was updated, and the new version answers every J call of this session from now on. Run J start status, follow its `instructions` from now on, then start J watch again';
+export const UPDATED_LINE = 'updated: the everjobs plugin was updated, and the new version answers every J call of this session from now on. Run J start status and follow its `instructions` from now on';
 
 const pluginRoot = (skillDir = SKILL_DIR) => path.resolve(skillDir, '..', '..');
 const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };

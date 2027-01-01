@@ -13,7 +13,7 @@ The notes now say both: Series A waits for review, other Toronto jobs still go o
 - **Sorting** picks skip, show, prepare or send for each job, with the office and reason. Scores only rank jobs.
 - **Writing** fills out the whole form for that office from everything the person said, and says for each field if the answer is theirs, our own text, or a question for them. Code saves that and does not judge it again.
 - **Filling** fills the form, and sends it if allowed.
-- **Storage** saves and the **loop** wakes main. Both are code. Code enforces limits: it can stop a send, never authorize one.
+- **Storage** saves. It is code, and Claude sets up what wakes main. Code enforces limits: it can stop a send, never authorize one.
 
 The queue, report and final check reuse Sorting's pick. If the posting or preferences change, refresh it before acting. Pausing keeps it.
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { OFFLINE, SKILL, tmpHome } from './helpers/env.mjs';
 
 // A real update in throwaway folders: an old plugin folder (marked as replaced) and a new one in a fake plugin cache, a fake
@@ -14,7 +14,6 @@ const cache = path.join(config, 'plugins', 'cache', 'eververb', 'everjobs');
 const stateDirOf = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search');
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
-const lease = await import(`${S}lease.mjs`);
 const ap = await import(`${S}apply.mjs`);
 const ov = await import(`${S}overlay.mjs`);
 const batch = await import(`${S}batch.mjs`);
@@ -31,7 +30,7 @@ const jobsOf = (root) => path.join(root, 'skills', 'everjobs-start', 'scripts', 
 // The new version's instructions carry a mark, so the test can tell which version answered.
 fs.appendFileSync(path.join(newRoot, 'skills', 'everjobs-start', 'SKILL.md'), '\nNEW-VERSION-MARK ${CLAUDE_SKILL_DIR}/references\n');
 fs.writeFileSync(path.join(config, 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'everjobs@eververb': [{ scope: 'user', installPath: newRoot, version: '0.2.0' }] } }));
-const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: config, NODE_OPTIONS: OFFLINE, JOB_SEARCH_TICK_MS: '40', PATH: '/usr/bin:/bin' };
+const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: config, NODE_OPTIONS: OFFLINE, PATH: '/usr/bin:/bin' };
 const J = (root, args, opts = {}) => {
   const r = spawnSync(process.execPath, [jobsOf(root), ...args], { encoding: 'utf8', env, timeout: 30000, ...opts });
   let json = null;
@@ -60,12 +59,13 @@ function setup() {
     s.routed = { ...(s.routed || {}), lastSearchAt: new Date().toISOString() }; // today's search ran: no search round is due
     s.notesSeen = 3; // a note the person has not read
     s.upkeepStamp = 'the-version-before';
+    s.watcherEver = true; // the version before started its watcher in this person's chat
     ap.recordConsent(s, readProfile());
   });
 }
 const rules = () => ({ mode: readProfile().applyMode, allow: readProfile().autoAllow, consent: store.loadState().consent.unattended });
 
-test('a real update: the old version hands over, the loop runs on the new one, the permissions stay, and the old version reads the data', async () => {
+test('a real update: the old version hands over, the open session goes on without a watcher, the permissions stay, and the old version reads the data', async () => {
   setup();
   assert.equal(consentOk().ok, true);
   const before = rules();
@@ -78,6 +78,7 @@ test('a real update: the old version hands over, the loop runs on the new one, t
   assert.match(status.json.instructions, /NEW-VERSION-MARK /, 'the new SKILL.md text');
   assert.ok(status.json.instructions.includes(`${path.join(newRoot, 'skills', 'everjobs-start')}/references`), 'its own folder in the text');
   assert.match(status.json.instructionsNext, /replaces the SKILL\.md you hold/);
+  assert.match(status.json.instructionsNext, /do not start J watch again[^]*set up the waking yourself \(daily\.md\)/);
   // the update brought a code item (done by code), an agent item, an item that cannot finish, and a note
   assert.match(status.json.upkeep.notes, /older version/);
   assert.equal(store.loadState().found, undefined, 'the code item ran');
@@ -87,13 +88,14 @@ test('a real update: the old version hands over, the loop runs on the new one, t
   // the copy that answers is the new one: the old copy alone has no mark
   assert.equal(J(newRoot, ['start', 'status']).json.instructions, undefined, 'the new version called directly is not a handover');
 
-  // 2. J watch starts at once, though upkeep and a note are open, and it wakes the model once for the agent items.
-  const w1 = J(oldRoot, ['watch']);
-  assert.equal(w1.code, 0, w1.stderr);
-  assert.match(w1.stdout, /^watching; exits when work is due$/m);
-  assert.doesNotMatch(w1.stdout, /not started/);
-  assert.match(w1.stdout, /Job Search round: run J work --commit --unattended .*Due: 4 upkeep/);
-  assert.ok(w1.stdout.includes(jobsOf(newRoot)), 'the wake line names the new version\'s J');
+  // 2. The old watcher's line says to start J watch again. The new version answers it, and J arm, with one line and nothing runs.
+  for (const name of ['watch', 'arm']) {
+    const w = J(oldRoot, [name]);
+    assert.equal(w.code, 0, w.stderr);
+    assert.equal(w.stdout.trim().split('\n').length, 1);
+    assert.match(w.stdout, /do not start J watch again.*If the person wants the search to go on, set up the waking yourself/);
+    assert.ok(w.stdout.includes(path.join(newRoot, 'skills', 'everjobs-start', 'references', 'daily.md')), 'the new version\'s guide');
+  }
 
   // 3. The agent does its items, in the person's session, through the old path. The item that cannot finish waits and holds nothing.
   { const e = J(oldRoot, ["eeo", "set", "I prefer not to say."]); assert.equal(e.code, 0, e.stdout + e.stderr); }
@@ -104,25 +106,11 @@ test('a real update: the old version hands over, the loop runs on the new one, t
   const left = J(oldRoot, ['start', 'status']).json.upkeep.todo.map((t) => t.id);
   assert.deepEqual(left, ['name'], 'only the item that needs the person is left');
 
-  assert.equal(J(oldRoot, ['work', '--commit', '--unattended']).code, 0, 'the round hands out its work, as the wake line says');
-
-  // 4. The loop still runs: a watcher on the new version stays up with no output, and ends with the command that started it.
-  const child = spawn(process.execPath, [jobsOf(oldRoot), 'watch'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
-  try {
-    let out = '';
-    child.stdout.on('data', (d) => { out += d; });
-    const started = Date.now();
-    while (!/watching; exits when work is due/.test(out) && Date.now() - started < 15000) await new Promise((r) => setTimeout(r, 50));
-    assert.match(out, /watching; exits when work is due/);
-    await new Promise((r) => setTimeout(r, 600));
-    assert.equal(child.exitCode, null, 'a quiet state keeps it running');
-    assert.doesNotMatch(out, /not started|restart:/);
-    const held = lease.readLease();
-    assert.ok(held && Number.isInteger(held.pid), 'the watcher holds the lease');
-  } finally {
-    child.kill('SIGTERM');
-    await new Promise((r) => (child.exitCode !== null ? r() : child.on('close', r)));
-  }
+  // 4. A round that an old wake line asks for is answered too, and says where the new instructions are.
+  const round = J(oldRoot, ['work', '--commit', '--unattended']);
+  assert.equal(round.code, 0, round.stderr);
+  assert.match(round.json.updated, /Run J start status and follow its `instructions`/);
+  assert.equal(J(newRoot, ['work']).json.updated, undefined, 'the new version called directly says nothing');
 
   // 5. Nothing widened: the mode, the permissions and the limits are what the person gave.
   const after = rules();
@@ -148,6 +136,13 @@ test('an open batch finishes on the old version: no handover until it closes', (
   const after = J(oldRoot, ['start', 'status']);
   assert.match(after.json.instructions, /NEW-VERSION-MARK/);
   assert.equal(store.loadState().found, undefined);
+});
+
+test('a person whose chat never started a watcher is told nothing about one', () => {
+  setup();
+  store.updateState((s) => { s.watcherEver = false; s.batch = null; });
+  fs.writeFileSync(path.join(oldRoot, '.orphaned_at'), String(Date.now()));
+  assert.doesNotMatch(J(oldRoot, ['start', 'status']).json.instructionsNext, /watch/);
 });
 
 test('a removed plugin hands nothing over, and the old version still answers', () => {

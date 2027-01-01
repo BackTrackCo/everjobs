@@ -144,59 +144,28 @@ export function leaveItem(state, key, reason, profile, now = Date.now()) {
   (state.leftItems ||= {})[key] = { reason, at: new Date(now).toISOString(), inputs: itemInputs(state, key, profile, now) };
 }
 export const itemStillLeft = (state, key, profile, now) => Boolean(state.leftItems && state.leftItems[key] && state.leftItems[key].inputs === itemInputs(state, key, profile, now));
-// Work already handed to the model is claimed in code, with a time, so it never wakes the model again: `J work --commit`
-// claims the items it prints. The watcher's wake set leaves claimed items out. A claim ends when the item's result is
-// ingested, when it is left, when the item is no longer due, or at the time limit. The limit is 20 minutes: a little longer
-// than the slowest claimed step, one browser application (a few minutes, up to about a quarter of an hour with slow pages),
-// so a step that is still running keeps its claim, while an agent that died holds its item for at most 20 minutes. An item
-// still open when its claim times out gets a version change, so it wakes the model once. An apply loop refreshes its claims.
+// A search handed to one session is claimed in code, with a time, so that a second session is not handed the same one. The limit is 20 minutes:
+// a round keeps its claim fresh with its search commands, and a session that died holds the search for at most that long.
 export const CLAIM_MS = 20 * 60000;
 const ckey = (i) => `${i.key}|${i.reason}`;
 // A claim names the session that took it, so that a second session is not handed the same search while the claim lives.
 const sessionId = () => process.env.CLAUDE_CODE_SESSION_ID;
 const takenElsewhere = (state, item, now) => claimActive(state, item, now) && (state.claims[ckey(item)].by ?? sessionId()) !== sessionId();
 export const SEARCH_TAKEN = 'Another session does the search now: do nothing for the search, and go on with your other work.';
-export const claimActive = (state, item, now = Date.now()) => {
+const claimActive = (state, item, now) => {
   const c = (state.claims || {})[ckey(item)];
   return Boolean(c && now - Date.parse(c.at) < CLAIM_MS);
 };
 export function claimItems(state, items, now = Date.now()) {
-  for (const i of items) if (!i.waitsForPerson) (state.claims ||= {})[ckey(i)] = { at: new Date(now).toISOString(), by: sessionId() };
+  for (const i of items) if (i.reason === 'search_due' && !i.waitsForPerson) (state.claims ||= {})[ckey(i)] = { at: new Date(now).toISOString(), by: sessionId() };
   // the claim of the plan item gives the period of the round that follows
   if (items.some((i) => i.reason === 'search_due' && i.title === 'Plan the search round')) { const se = (state.search ||= {}); const lastEnd = Math.max(0, ...((se.rounds || []).map((r) => Date.parse(r.at)))); if (!se.planClaimAt || Date.parse(se.planClaimAt) <= lastEnd) se.planClaimAt = new Date(now).toISOString(); } // the first claim after the last round stays until the round ends
 }
-// Drop claims for items that are no longer due, and end claims past the limit: an item still due then wakes once.
-export function settleClaims(state, items, now = Date.now()) {
-  const due = new Set(items.map(ckey));
-  const base = Object.fromEntries(items.map((i) => [ckey(i), String(i.v || '').replace(/~\d+$/, '')]));
-  for (const [k, c] of Object.entries(state.claims || {})) {
-    if (!due.has(k)) { delete state.claims[k]; delete (state.claimBase || {})[k]; }
-    else if (now - Date.parse(c.at) >= CLAIM_MS) {
-      delete state.claims[k];
-      // An item still open wakes the model once when its claim times out. Timing out again with nothing new about the item wakes
-      // nobody: an item the model cannot progress does not come back every twenty minutes.
-      if ((state.claimBase || {})[k] !== base[k]) {
-        (state.claimEpochs ||= {})[k] = (state.claimEpochs[k] || 0) + 1;
-        (state.claimBase ||= {})[k] = base[k];
-      }
-    }
-  }
-}
-// A round is open while any claimed item has not been handled: the session starts the watcher last, after it.
-export const roundOpen = (state, now = Date.now()) => Object.values(state.claims || {}).some((c) => now - Date.parse(c.at) < CLAIM_MS);
-// The search round's own commands keep its claim alive, as an apply loop does with its claims: a session that died stops doing so.
+// The search round's own commands keep its claim alive: a session that died stops doing so.
 export function refreshSearchClaim(state, now = Date.now()) {
   const c = (state.claims || {})['search|search_due'];
   if (c && c.by && c.by === sessionId()) c.at = new Date(now).toISOString();
 }
-export function releaseClaims(state, match) {
-  for (const k of Object.keys(state.claims || {})) if (match(k.split('|')[0], k.split('|')[1])) delete state.claims[k];
-}
-export function refreshClaims(state, reason, now = Date.now()) {
-  for (const [k, c] of Object.entries(state.claims || {})) if (k.endsWith(`|${reason}`)) c.at = new Date(now).toISOString();
-}
-// The due items the model could act on now that nobody has been handed.
-export const unclaimedDue = (state, items, now = Date.now()) => items.filter((i) => !i.waitsForPerson && !claimActive(state, i, now));
 
 // Every write to an item raises its state version: the version is a hash of the job's own record, apart from the clocks
 // that a re-verify touches without any news.
@@ -361,7 +330,7 @@ export function gettingReady(state, profile, overlay, now = Date.now()) {
 // The one Tenjin line left: an outdated Tenjin stops the paid features the person picked, so it says so once. A person without Tenjin gets
 // no line about it (the paid extras card is the only time money comes up).
 // The line is recorded in `state.money.hints` when a command prints it (`out` in jobs.mjs), so it shows once; within one command it is
-// returned once. Only the J command line records (`hintLedger.on`); a library call from a test or the watcher reads the ledger and records nothing.
+// returned once. Only the J command line records (`hintLedger.on`); a library call from a test reads the ledger and records nothing.
 export const hintLedger = { on: false };
 const pendingHints = new Map(); // kind -> its line, claimed by this command
 export const takeHints = () => { const l = [...pendingHints]; pendingHints.clear(); return l; };
@@ -564,7 +533,6 @@ export function buildWorkList(state, overlay, now = Date.now(), profile = {}, op
   for (const i of items) {
     const job = state.jobs[i.key];
     i.v = i.rv ? i.rv : i.reason === 'email_due' ? sha(canonical(pendingEmails(state, profile).map((c) => c.id))).slice(0, 10) : job ? itemVersion(job) : i.reason === 'search_due' ? `${state.routed.lastSearchAt}` : String(i.posts ? i.posts.length : 0);
-    { const ep = (state.claimEpochs || {})[ckey(i)]; if (ep) i.v = `${i.v}~${ep}`; } // a timed-out claim on a still-open item: one more wake
     i.waitsForPerson = waitsForPerson(state, profile, i, overlay);
   }
   for (const i of items) {
@@ -766,7 +734,7 @@ export function workList({ now = Date.now(), commit = false, unattended = false,
       for (const j of Object.values(state.jobs)) if (j.left && !stillLeft(j, profile)) j.left = null; // news came: due again
       for (const k of Object.keys(state.leftItems || {})) if (!itemStillLeft(state, k, profile, now)) delete state.leftItems[k];
       for (const k of wl.bring) state.jobs[k].broughtAt = new Date(now).toISOString(); // brought for the person's yes
-      claimItems(state, wl.items, now); // handed to the model: in flight, so the watcher does not wake it for them
+      claimItems(state, wl.items, now); // the search is this session's
       // The first-run pick the person saw and did not answer ends when the next period's search is handed out: its jobs stay out unless
       // kept, and the jobs this search finds go on as for anyone.
       if (pickLapsed(state, profile, now) && wl.items.some((i) => i.reason === 'search_due')) endPick(state, 'no_answer', now);

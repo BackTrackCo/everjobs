@@ -13,15 +13,13 @@ import { READ_POST_MAX, chunkCalls, evenGroups, packGroups } from './lib/postinf
 import { reviewPerson, roleOf, verdictStale, wantsForm, wantsVersion } from './lib/wants.mjs';
 import { guardHits, guardNear, guardOf, nearHold } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
-import { markShown, roundOpen, refreshClaims, releaseClaims, refreshSearchClaim, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickRest, pickShown, gettingReady, checkSet, closeJob, takeOutUnlisted, closedLine, untoldClosed } from './lib/work.mjs';
+import { markShown, refreshSearchClaim, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickRest, pickShown, gettingReady, checkSet, closeJob, takeOutUnlisted, closedLine, untoldClosed } from './lib/work.mjs';
 import { applyForms, checkJobSheet, otherHolds, prepareInCode, rereadForms, syncReferralState } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
 import * as rs from './lib/resume.mjs';
 import { buildRoundRequest, formFormats, isSettled, parseRoundResult, posting, readForm, roundLimitCents, splitRound } from './lib/writing.mjs';
 import { webPlan } from './lib/websearch.mjs';
-import { watcherStatus } from './lib/lease.mjs';
-import { runWatcher } from './lib/watcher.mjs';
 import { applyLinkOf, applySystemOf, isNeverAutomated } from './lib/platforms.mjs';
 import { samePosting } from './lib/boards.mjs';
 import { STOPS, applyNext, applyPathOf, consentStatus, hasYes, inFlight, periodLimit, confirmDryRun, dryRunDone, toFill, keepTestFill, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, unattendedProblems, yesNeeded } from './lib/apply.mjs';
@@ -61,18 +59,13 @@ import { printedResults, recoverPaid, runPaid, validatePaidFile } from './lib/pa
 import { givenResumeText, personalOf, takeResumeFacts as personalTake } from './lib/personal.mjs';
 import { autoUpdateAnswer, autoUpdateAsk, formsFromBefore, oldCopyAnswer, stampChanged, updateBlock, upkeep, upkeepAttended } from './lib/upkeep.mjs';
 import { dropSearch, endRound, finishSearch, lastRoundAt, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
-import { handover } from './lib/handover.mjs';
+import { UPDATED_LINE, handover } from './lib/handover.mjs';
 import { checkDue, instructionsOf, passCall, runUpdateCheck } from './lib/updates.mjs';
 import { DEFAULT_BUDGET_MS, cleanWords, hnOff, runHn } from './lib/hn.mjs';
 import { DEFAULT_YC_BUDGET_MS, runYc, ycOff } from './lib/yc.mjs';
 import { runFreelance } from './lib/freelance.mjs';
 import { filledCheck, fillRulesKey } from './lib/fillonly.mjs';
-function loopStatus(st, missing = [], now = Date.now()) {
-  const ws = watcherStatus(st, now);
-  if (ws.running) return { running: true, state: 'running', pid: ws.pid, detail: 'Loop is running in the background (J watch).' };
-  if (missing.length) return { running: false, state: 'setup_incomplete', why: ws.why, detail: `Loop is not running yet (setup still needs ${missing.join(', ')}).` };
-  return { running: false, state: 'stopped', why: ws.why, detail: 'Loop is not running yet (no background watcher active; start J watch).' };
-}
+const noWatcher = () => `Job Search has no watcher now: do not start J watch again, also when an earlier line says so. Follow the new instructions (\`instructions\` of J start status, or ${path.join(SKILL_DIR, 'SKILL.md')} read again when it prints none). If the person wants the search to go on, set up the waking yourself (${path.join(SKILL_DIR, 'references', 'daily.md')}).`;
 // The setup task list, named word for word while setup is not finished.
 const SETUP_STEPS = ['Read your resume', 'Your preferences', 'Find your first jobs', 'You pick the jobs'];
 // The first thing a new person reads.
@@ -161,16 +154,9 @@ const out = (o, code = 0) => {
   }
   // After an update (the installed skill changed since the last time nothing was left to do), every J command lists the upkeep items still
   // needed, once they are needed; with none needed it prints nothing.
-  if (code === 0 && !upkeepChecked && process.env.JOB_SEARCH_FROM_BOARD !== '1' && o && typeof o === 'object' && !Array.isArray(o) && o.upkeep === undefined && process.argv[2] !== 'watch' && process.argv[2] !== 'arm') {
+  if (code === 0 && !upkeepChecked && process.env.JOB_SEARCH_FROM_BOARD !== '1' && o && typeof o === 'object' && !Array.isArray(o) && o.upkeep === undefined) {
     upkeepChecked = true;
     try { if (stampChanged()) { const u = updateBlock({ notes: attendedTurn({ unattended: process.argv.includes('--unattended') }) }); if (u) o = { ...o, upkeep: u }; } } catch {}
-  }
-  // After a start, every J command says when the watcher is not running: it must be started again (SKILL.md).
-  if (o && typeof o === 'object' && !Array.isArray(o) && process.argv[2] !== 'watch' && process.argv[2] !== 'arm') {
-    try {
-      const st = loadState();
-      if (st.watcherEver && !watcherStatus(st).running && !roundOpen(st)) o = { ...o, watcher: 'stopped' };
-    } catch {}
   }
   const body = JSON.stringify(o, null, 2) + '\n';
   flushHints(body); // record only the hint kinds whose line is in this output
@@ -565,9 +551,9 @@ const USAGE = {
   start: 'start status: what setup still needs (next says it); start record --mode m --frequency f ... saves the start answers (a bad call prints the flags). ' + START_USAGE,
   chrome: 'chrome set on|off: whether the Claude in Chrome tools work in this session',
   rc: 'rc set on|unknown: whether Remote Control is on',
-  arm: 'arm: reports whether a watcher is running or you should start J watch (Bash run_in_background)',
+  arm: 'arm: there is no watcher now; prints what to do in place of it',
   work: 'work [--commit] [--unattended] [--groups [dir] [--retry]] [--reason <r>[,<r>...]]: the work list with counts by reason; --commit claims the items; --groups hands out every job awaiting judgment that is in no open slice, --retry also those (only when every slice is back); --reason prints only those reasons (refused with --commit)',
-  watch: 'watch (no argument): claims the watcher lease and runs in the background until work is due',
+  watch: 'watch: there is no watcher now; prints what to do in place of it',
   money: 'money status | pick <features> | budget | budget-set <usd> | add-tenjin',
   profile: 'profile get | set <json>',
   batch: 'batch open [--unattended] [--upload path] | close',
@@ -895,14 +881,9 @@ const commands = {
     return out({ error: USAGE.prefs }, 2);
   },
 
-  // Arm: say what to start (`J watch` reclaims a stale lease). The watcher itself is `J watch`, started with the Bash tool's
-  // run_in_background and started again after each round; its exit is what wakes the session.
-  arm() {
-    const ws = watcherStatus(loadState());
-    if (ws.running) return out({ armed: false, running: true, heldBy: ws.holder, note: 'a watcher is already running (this session after a compaction, or another session); if it is another, work attended' });
-    updateState((s) => { s.watcherEver = true; });
-    return out({ armed: true, watch: 'start J watch with the Bash tool, run_in_background true; start it again after each round and whenever a J command reports watcher: stopped', view: view(loadState(), { limit: 10 }) });
-  },
+  // There is no watcher. A session that was open during the update still starts one (`watch`, `arm`): it gets this line and the command ends.
+  arm() { process.stdout.write(`${noWatcher()}\n`); },
+  watch() { process.stdout.write(`${noWatcher()}\n`); },
   async work(_, flags) {
     const now = Date.now();
     const cur = loadState();
@@ -932,7 +913,7 @@ const commands = {
     const counts = {};
     for (const i of wl.items) counts[i.reason] = (counts[i.reason] || 0) + 1;
     wl.counts = counts;
-    // An empty list is not an error: wl.empty says so (exit 0 for every list). A committed round ends by starting the watcher again.
+    // An empty list is not an error: wl.empty says so (exit 0 for every list).
     let dir = null;
     if (flags.groups !== undefined) {
       // every job that waits for a judgment as files of up to 20 keys each, fewer when their text passes READ_BATCH_CHARS, so that the Agent prompt of a slice is one line
@@ -989,7 +970,8 @@ const commands = {
     }
     if (flags.reason !== undefined) { const want = new Set(String(flags.reason).split(',').map((r) => r.trim()).filter(Boolean)); wl.items = wl.items.filter((i) => want.has(i.reason)); }
     const printed = gatesOnce(wl);
-    return out(flags.commit === true ? { ...printed, then: 'start J watch last, with run_in_background, after every item is handed out or done' } : printed);
+    // A session that still holds the old instructions learns here that `J start status` has the new ones.
+    return out(process.env.JOB_SEARCH_HANDED_OVER ? { updated: UPDATED_LINE, ...printed } : printed);
   },
 
   sheet([sub, key], flags) {
@@ -1048,7 +1030,7 @@ const commands = {
         if (step) Object.assign(job.inFlight, { tab: null, live: null });
         // A complete sheet before any fill: every required field on the live form has an answer on the sheet (facts, profile, records,
         // saved answers, the resume or drafted writing). One without is asked in the session first, and the job waits as needs_facts
-        // with no fill; in a turn the watcher wakes nobody is asked: the job holds with one notification. The person may be on the
+        // with no fill; in a woken turn nobody is asked: the job holds with one notification. The person may be on the
         // phone and cannot fill anything in Chrome.
         const other = otherWords(live, fieldsOf(job));
         if (other) return other;
@@ -1126,7 +1108,6 @@ const commands = {
         if (h.submit && mode === 'attended') s.jobs[h.key].tellSent = true;
         else delete s.jobs[h.key].tellSent;
       }
-      if (res.handouts.length) refreshClaims(s, 'apply_ready');
       // An unattended round ends in code: nothing left to submit (empty, held, parked or refused) closes the batch, but never
       // while handed-out jobs are still running in parallel.
       const running = Object.values(s.jobs).some((j) => ['prepared', 'apply_ready'].includes(j.status) && !j.fillReady && !j.parked && inFlight(j));
@@ -1823,10 +1804,8 @@ const commands = {
       if (sid && r.held.length && !r.added && !r.posts && !r.noBoardLink && !r.closedOnBoard && !r.dropped && !(r.refused || []).length && r.held.every((d) => !/ unavailable \(/.test(d))) { updateState((s) => dropSearch(s, sid)); r = { ...r }; } else if (sid) { const o = obj || {}; updateState((s) => finishSearch(s, sid, { found: (o.postings || o.results || o.posts || []).length, new: r.added, ...(r.posts ? { posts: r.posts } : {}) })); r = { ...r, search: sid }; }
     } catch (e) {
       // The file could not be read as the shape the need takes: say what to rewrite, and let the item come back for it.
-      if (obj) updateState((s) => releaseClaims(s, ingestClaims(obj)));
       return out({ error: `the result file was not ingested (${e.message}): rewrite it in the shape the need takes, with no empty or non-object entries` }, 2);
     }
-    if (obj) updateState((s) => releaseClaims(s, ingestClaims(obj)));
     if (obj && !r.held.length) updateState((s) => logRun(s, obj.need === 'web_search' ? 'web_search' : obj.need === 'careers_page' ? 'careers' : Array.isArray(obj.batch) ? 'post_review' : obj.need === 'people_search' ? 'contacts' : 'search', 1));
     return out(r, r.held.length && !r.added && !r.noBoardLink && !r.posts ? 4 : 0);
   },
@@ -1896,7 +1875,7 @@ const commands = {
   // Fill-only: per job, or with a fill_only rule. Fill, read back, never submit, leave the tab open.
   // The person applies on a job site (LinkedIn, Indeed, YC or another). In an attended turn the skill opens the job's page there
   // with J open (Chrome, the operating system's open command), prints the prepared answers and lists the job's other job-site
-  // links; it never reads, fetches, fills or clicks anything on the site. A turn the watcher woke opens nothing: the job holds as
+  // links; it never reads, fetches, fills or clicks anything on the site. A woken turn opens nothing: the job holds as
   // open_ready. `applied` is recorded only on the person's word.
   site([sub, key, answer]) {
     const profile = readProfile();
@@ -1918,7 +1897,7 @@ const commands = {
         const answers = job.sheet ? (job.sheet.fields || []).map((f) => ({ label: f.label, value: f.tag === 'upload' ? 'your resume' : f.value, tag: f.tag })) : [];
         return {
           key, company: job.company, title: job.title, site: first.site, link: first.url,
-          opened: opened.ok, ...(woken ? { held: 'open_ready', line: 'A turn the watcher woke opens nothing: the job holds, and the next attended turn opens its page.' } : {}),
+          opened: opened.ok, ...(woken ? { held: 'open_ready', line: 'A woken turn opens nothing: the job holds, and the next attended turn opens its page.' } : {}),
           ...(opened.line ? { line: opened.line } : {}), ...(!woken && !opened.ok ? { why: opened.why } : {}),
           ...(referralNote(profile, job) ? { referral: referralNote(profile, job) } : {}), otherLinks: job.siteLinks.slice(1), answers, facts: job.sheet ? undefined : profile.facts || {},
           note: job.sheet ? `answers from the employer posting's questions; ${first.site}'s own questions are yours to answer` : 'no employer form was found: the facts the profile holds are listed; the site\'s own questions are yours to answer',
@@ -2202,14 +2181,13 @@ const commands = {
       if (!profile.resumeText && !profile.resumePath) missing.push('resume');
       if (!profile.applyMode || !profile.frequency || !(st.start && st.start.positionsAt) || !(profile.apply && profile.apply.where)) missing.push('start_questions');
       const tenjin = (st.tenjin || {}).status || 'unknown';
-      const loop = loopStatus(st, missing);
       const afterStart = paidSourcesReady(st)
-        ? 'plan the search round (J search facts) and the report (Tenjin is funded and paid sources are on; do not offer a free-only search first), start J watch last, and tell the person whether the loop is running'
+        ? 'plan the search round (J search facts) and the report (Tenjin is funded and paid sources are on; do not offer a free-only search first), then see to what wakes the next search (references/daily.md)'
         : tenjin === 'ready' && hasChoice(st)
-          ? 'run the free search (J search plan) and the report (paid job sources are off), start J watch last, and tell the person whether the loop is running'
+          ? 'run the free search (J search plan) and the report (paid job sources are off), then see to what wakes the next search (references/daily.md)'
           : ['ready', 'missing', 'outdated', 'unfunded'].includes(tenjin)
-            ? 'before any search, make the money choice once (J ask money, then J money pick <features>), then run the search (J search facts if paid sources are on, else J search plan) and the report, and tell the person whether the loop is running'
-            : 'run J tenjin, make the money choice once if unanswered, then plan the search round (J search facts) if ready with paid sources on (else run free search via J search plan) and the report, and tell the person whether the loop is running';
+            ? 'before any search, make the money choice once (J ask money, then J money pick <features>), then run the search (J search facts if paid sources are on, else J search plan) and the report, then see to what wakes the next search (references/daily.md)'
+            : 'run J tenjin, make the money choice once if unanswered, then plan the search round (J search facts) if ready with paid sources on (else run free search via J search plan) and the report, then see to what wakes the next search (references/daily.md)';
       // A saved plan is shown once at the start of a session, as information: no question, no wait. The lines come from what setup recorded.
       // Not in the first run: until the first list was shown, the person has just said it, and `J money pick` says it back.
       const unattendedNow = flags.unattended === true || (batch.isActive() && batch.batchMode() === 'unattended');
@@ -2223,8 +2201,8 @@ const commands = {
       const upkeepNow = updateBlock({ attended: !unattendedNow, notes: !unattendedNow });
       upkeepChecked = true;
       // A session that still holds the old SKILL.md gets the new text, once the new version has taken over its calls.
-      const handed = process.env.JOB_SEARCH_HANDED_OVER ? { instructions: instructionsOf(), instructionsNext: `Job Search was updated and the new version now answers this session. The text in \`instructions\` replaces the SKILL.md you hold: follow it from now on. Its references are in ${path.join(SKILL_DIR, 'references')}.` } : {};
-      return out({ missing, tenjin, loop, ...(upkeepNow ? { upkeep: upkeepNow } : {}), ...handed, next: missing[0] === 'resume' ? HELLO : missing.length ? 'Setup is not finished: go on with the first step of references/setup.md that is not done. J profile get shows what they already answered.' : `${afterStart}.${planNext}`, ...(missing.length ? { steps: SETUP_STEPS } : {}), ...(planLines ? { plan: planLines } : {}), start: st.start || null });
+      const handed = process.env.JOB_SEARCH_HANDED_OVER ? { instructions: instructionsOf(), instructionsNext: `Job Search was updated and the new version now answers this session. The text in \`instructions\` replaces the SKILL.md you hold: follow it from now on. Its references are in ${path.join(SKILL_DIR, 'references')}.${st.watcherEver ? ' The watcher of the version before is gone: do not start J watch again, also when an earlier line says so. If the person wants the search to go on, set up the waking yourself (daily.md).' : ''}` } : {};
+      return out({ missing, tenjin, ...(upkeepNow ? { upkeep: upkeepNow } : {}), ...handed, next: missing[0] === 'resume' ? HELLO : missing.length ? 'Setup is not finished: go on with the first step of references/setup.md that is not done. J profile get shows what they already answered.' : `${afterStart}.${planNext}`, ...(missing.length ? { steps: SETUP_STEPS } : {}), ...(planLines ? { plan: planLines } : {}), start: st.start || null });
     }
     if (sub === 'later') {
       // Setup saves when to offer sending on their own (`J start record --later`); this marks it offered.
@@ -2307,7 +2285,6 @@ const commands = {
     const nextProfile = saveProfile((cur) => ({ ...cur, ...chosen }));
     if (ackFlip(profile, nextProfile)) updateState((s) => refreshSheets(s, readProfile(), null, { always: true }));
     const stAfter = loadState();
-    const loop = loopStatus(stAfter, []);
     const auto = mode === 'auto_no_new';
     const consentNow = auto ? consentStatus(stAfter) : null;
     // What the person reads after setup, or after a later change: what everjobs understood, in their words. Setup's own comes with the last
@@ -2317,9 +2294,9 @@ const commands = {
     // An auto mode whose consent is off (taken back) sends nothing on its own until the rules are shown back.
     const rulesBack = auto && !consentNow.ok ? ', then show back what sending automatically does for a clear yes, then J consent record unattended (references/apply.md, "Sending automatically"): nothing goes out on its own until then' : '';
     const next = (first
-      ? `Do not stop after recording start choices: ${say ? 'say the `say` text as printed' : 'make the money choice (J ask money), then say the `say` of J money pick as printed'}${rulesBack}, run the first search and J report, and start J watch last.`
+      ? `Do not stop after recording start choices: ${say ? 'say the `say` text as printed' : 'make the money choice (J ask money), then say the `say` of J money pick as printed'}${rulesBack}, run the first search and J report, then set up what wakes the next search (references/daily.md).`
       : `The change is saved. Say the \`say\` line${rulesBack}.`) + (first && noPick ? " There is no pick: mark the task 'You pick the jobs' done." : '');
-    return out({ ...budgetNote(), recorded: { mode, frequency, positions, where, ...(nextProfile.freelance !== undefined ? { freelance: nextProfile.freelance } : {}), ...(auto ? { also: nextProfile.autoAllow || [] } : {}) }, ...(consent ? { consent } : {}), ...(say ? { say } : {}), loop, next, note: !auto ? 'no consent is needed for this mode' : consentNow.ok ? 'sending automatically is on: the first form it fills on its own waits for the person\'s yes unless 3 applications they okayed already went out (J ask dryrun)' : `sending automatically is off until the rules are shown back and J consent record unattended (${consentNow.reason})` });
+    return out({ ...budgetNote(), recorded: { mode, frequency, positions, where, ...(nextProfile.freelance !== undefined ? { freelance: nextProfile.freelance } : {}), ...(auto ? { also: nextProfile.autoAllow || [] } : {}) }, ...(consent ? { consent } : {}), ...(say ? { say } : {}), next, note: !auto ? 'no consent is needed for this mode' : consentNow.ok ? 'sending automatically is on: the first form it fills on its own waits for the person\'s yes unless 3 applications they okayed already went out (J ask dryrun)' : `sending automatically is off until the rules are shown back and J consent record unattended (${consentNow.reason})` });
   },
   // The payload for Claude Code's question tool, so the questions are asked as choices, never as a list in prose.
   ask([kind], flags) {
@@ -2343,7 +2320,7 @@ const commands = {
     }
     if (kind === 'facts' || kind === 'after-pick') {
       // What the forms of every job prepared now still have open (facts.mjs). `after-pick` also gives the Referrals card first, while the
-      // person has not said which companies can refer them. Nobody is asked in a turn the watcher woke: the jobs wait and one push says so.
+      // person has not said which companies can refer them. Nobody is asked in a woken turn: the jobs wait and one push says so.
       if (!attendedTurn(flags)) return out({ asked: false, waiting: openCount(loadState()), next: 'nobody is asked in this turn: the jobs wait and one push says how many questions wait' });
       const profile = readProfile();
       const overlay = loadOverlay();
@@ -2373,7 +2350,7 @@ const commands = {
     }
     if (kind === 'referral') {
       // Only the follow-up for a referral that is due ("Is your referral at <company> in?"): the list itself is the Referrals page of the
-      // card after the pick (J ask after-pick). Nobody is asked in a turn the watcher woke: the jobs hold and one push says how many
+      // card after the pick (J ask after-pick). Nobody is asked in a woken turn: the jobs hold and one push says how many
       // follow-ups are due.
       const profile = readProfile();
       const rw = referralWaiting(loadState(), profile, loadOverlay());
@@ -2744,12 +2721,6 @@ const commands = {
     updateState((s) => refreshSheets(s, readProfile(), null, { always: true })); // a form that waits holds the old value
     return out({ saved: name, ...again });
   },
-  // The watcher: a background command that exits when work is due. It takes no word.
-  async watch([sub]) {
-    if (sub) return out({ error: 'watch takes no word: J watch starts the background watcher' }, 2);
-    const r = await runWatcher({ fetchImpl: globalThis.fetch });
-    process.exitCode = r.exit;
-  },
   // The board list and the search box (state.search.boards): `add` takes company names, `sweep` reads the boards that
   // match the model's words, `read` takes one job by its link, live from its board. Free reads only; nothing here calls Tenjin.
   async boards([sub, arg], flags) {
@@ -2842,7 +2813,7 @@ const commands = {
     return out(applyOps(ops));
   },
 
-  // The careers lookups and the kept paid results, through the router, for one attended or manual run. The watcher does the same on its tick.
+  // The careers lookups and the kept paid results, through the router, for one attended or manual run.
   async route(_, flags) {
     if (flags.page !== undefined) {
       // The paid search for one job's page, for the lookup subagent that found none free: it prints links and nothing else.
@@ -2862,7 +2833,7 @@ const commands = {
   },
 
   // "Leave it": the item stays in the report but is not due work until there is news about the job or an answer from
-  // the person. Every handled item ends with its J outcome command, or the watcher shows it again.
+  // the person. Every handled item ends with its J outcome command, or it stays due.
   leave(keys, flags) {
     const jobs = keys.filter((k) => itemKind(k) === 'job');
     const allowed = [...LEAVE_REASONS, ...Object.values(ITEM_LEAVE_REASONS).flat()];
@@ -2877,8 +2848,6 @@ const commands = {
           s.jobs[k].left = leaveRecord(s.jobs[k], flags.reason, profile);
         } else leaveItem(s, k, flags.reason, profile);
       }
-      // only the claim for what was left: a job's contacts item, not the job's other items
-      releaseClaims(s, (key, reason) => keys.includes(key) || (reason === 'contacts_requested' && keys.includes(`contacts:${key}`)));
       return { left: keys.length, reason: flags.reason };
     }));
   },
@@ -3025,7 +2994,7 @@ const commands = {
     if (!attendedTurn(flags)) return out({ error: 'auto-update answer is recorded in an attended turn only' }, 4);
     return out(autoUpdateAnswer(answer));
   },
-  // The agent said the update notes in the chat: they are not shown again, and `J watch` starts.
+  // The agent said the update notes in the chat: they are not shown again.
   notes([sub]) {
     if (sub !== 'seen') return out({ error: USAGE.notes }, 2);
     return out(updateState((s) => { s.notesSeen = LATEST_NOTE; delete s.upkeepSaid; return { seen: LATEST_NOTE }; }));
@@ -3066,15 +3035,11 @@ const commands = {
     return out(updateState((s) => ({ shown: markShown(s, flags.all === true || !keys.length ? null : keys) })));
   },
   notify([sub, result], flags) {
-    // The model records each push's answer. A "not sent" notify-only push stops further notify-only wakes until the person's
-    // next turn; an answer that cannot tell sent from not sent allows them only for items that block work.
+    // The model records each push's answer.
     if (sub !== 'result' || !['sent', 'not_sent', 'unknown'].includes(result)) return out({ error: USAGE.notify }, 2);
     const reason = flags.reason;
     if (reason !== undefined && (result !== 'not_sent' || !['off', 'present', 'none'].includes(reason))) return out({ error: '--reason off|present|none goes with not_sent' }, 2);
     return out(updateState((s) => {
-      const w = (s.watcher ||= {});
-      w.notifyResult = result;
-      w.notifyAt = new Date().toISOString();
       if (result === 'sent') s.pushSent = true; // a sent push proves Remote Control and "Push when Claude decides" are both on
       // One reminder at a push result, once: off says the /config sentence, none says both, present says nothing.
       const say = result === 'not_sent' && !s.rcPushSaid ? qs.rcAtPush(reason, pushSettings()) : null;
@@ -3086,10 +3051,6 @@ const commands = {
 };
 
 // A lead's intro must fit its channel. Never sent.
-// The claims an ingested result ends: its own item only. A careers result ends that job's employer-page claim, a people search its contacts
-// claim; no other claim on the same job is touched.
-const ingestClaims = (obj) => (key, reason) => (key === obj.jobKey && ((obj.need === 'careers_page' && reason === 'employer_page') || (obj.need === 'people_search' && reason === 'contacts_requested') || (obj.need === 'company_lookup' && reason === 'employer_page'))) || (Array.isArray(obj.batch) && key.startsWith('posts:'));
-
 function saveLeadIntros(s, r, { strict = true } = {}) {
   const profile = readProfile();
   let n = 0;
@@ -3144,7 +3105,7 @@ function printUsage(argv) {
   process.exitCode = 0;
 }
 
-// Only a command that waits for something (the network, the watcher) gives a promise. Every other one is done when this returns, so the tests
+// Only a command that waits for something (the network) gives a promise. Every other one is done when this returns, so the tests
 // can run it without starting a process.
 export function main() {
   upkeepChecked = false;
@@ -3167,11 +3128,9 @@ function run() {
   const st = loadState();
   if (sendsToSettle(st)) updateState((s) => settleSends(s)); // a send with no result in time
   if (batch.isBatchDenied(cmd, pos[0], batch.batchMode(st), flags) && batch.isActive(Date.now(), st)) return out({ error: `${cmd} ${pos[0] || ''} is refused while a batch is open; close it in an attended session first`.replace('  ', ' ') }, 4);
-  if (!['watch', 'arm'].includes(cmd)) costStart = costBefore(st);
+  costStart = costBefore(st);
   if (['search', 'boards', 'ingest', 'hn', 'yc', 'freelance'].includes(cmd) && (st.claims || {})['search|search_due']) updateState((s) => refreshSearchClaim(s));
   const done = () => {
-    // The person's next turn lifts the "not sent" stop on notify-only wakes (only a person runs these).
-    if (['report', 'approve', 'submitted', 'ask', 'answer', 'fact', 'start', 'resume', 'consent', 'fill', 'keep'].includes(cmd)) updateState((st) => { if (st.watcher && st.watcher.notifyResult === 'not_sent') st.watcher.notifyResult = null; });
     // The person's answer is news: items left alone come back for it.
     if (!process.exitCode && (['fact set', 'profile set', 'answer add', 'writing approve'].includes(`${cmd} ${pos[0]}`) && !(cmd === 'fact' && pos[1] === 'account'))) updateState((st) => { st.answerV = (st.answerV || 0) + 1; });
   };

@@ -6,8 +6,6 @@ import { mkJob, runJobs, tmpHome, noReferrals } from './helpers/env.mjs';
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
-const lease = await import('../../skills/everjobs-start/scripts/lib/lease.mjs');
-const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
 const NOW = Date.parse('2026-11-23T12:00:00Z');
 const reset = (jobs = []) => { fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'run'), { recursive: true, force: true }); store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; }); noReferrals(); };
 
@@ -41,18 +39,14 @@ test('a parked item never wakes the model again until its key or reasons change'
   assert.equal(store.updateState((s) => work.park(s.jobs[j.key], ['captcha', 'login'])), true);
 });
 
-test('a job past new whose verdict went stale stays in the plain list and wakes the watcher, and --groups hands it to a slice', async () => {
+test('a job past new whose verdict went stale stays in the plain list, and --groups hands it to a slice', () => {
   reset();
-  await lease.claimLease({ holder: 'w', now: NOW });
-  const seen = { sig: null };
   const j = mkJob({ status: 'apply_ready', fit: 88, mark: 'fit', reviewedHash: 'old', hash: 'new' });
   store.updateState((s) => { s.jobs[j.key] = j; });
   const plain = work.workList({ now: NOW });
   assert.ok(plain.items.some((i) => i.key === j.key && i.reason === 'review_due'));
   assert.match(plain.items.find((i) => i.reason === 'review_due').gate, /J work --commit --groups/);
   assert.equal(plain.judgeWaits, undefined, 'only what the round judges first is counted');
-  const t = await watcher.tick({ holder: 'w', now: NOW + 2000, seen });
-  assert.match(t.lines.join(' '), /1 review_due/);
   const grouped = work.workList({ now: NOW, groups: true });
   assert.ok(grouped.items.some((i) => i.key === j.key && i.reason === 'review_due'), 'the same item is in the list of --groups, where jobs.mjs moves it into a slice file');
 });

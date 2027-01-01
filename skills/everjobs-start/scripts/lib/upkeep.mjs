@@ -336,7 +336,7 @@ export const ITEMS = [
   },
   {
     // An old skills-CLI copy of Job Search is still installed next to the plugin. Listed only by `J tenjin` and `J start status` in an attended
-    // turn (`onlyWith`), never in the watcher's check, and it never holds the update stamp. A rest starts with each try (`J old-copy answer yes`): 1 hour, then 1 day, then 7 days.
+    // turn (`onlyWith`), and it never holds the update stamp. A rest starts with each try (`J old-copy answer yes`): 1 hour, then 1 day, then 7 days.
     id: 'old_copy', kind: 'agent', onlyWith: 'attended',
     needed: () => oldCopies().length > 0,
     words: () => OLD_COPY_WORDS(),
@@ -407,12 +407,12 @@ export function oldCopyAnswer(answer, now = Date.now()) {
     : { recorded: true, next: OLD_COPY_NO_NEXT };
 }
 
-// The update stamp is the watcher's code hash (lib/paths.mjs codeHash), the one hash the skill already uses to know its code changed.
+// The update stamp is the hash of the skill's code (lib/paths.mjs codeHash).
 export const skillStamp = codeHash;
 
 const ctxNow = () => ({ profile: readProfile(), overlay: loadOverlay(), raw: readJson(stateFile(), null) });
 
-// The agent items that are still needed (not the ones for an attended turn only): the list of upkeep and the watcher's wake.
+// The agent items that are still needed (not the ones for an attended turn only).
 const dueAgentItems = (ctx) => ITEMS.filter((i) => i.kind === 'agent' && !i.onlyWith && i.needed(ctx));
 
 // Runs the code items that are needed, then lists the agent items that are still needed. Null when no agent item is needed.
@@ -433,10 +433,6 @@ export function upkeep({ save = true, attended = false } = {}) {
     if ((loadState().upkeepStamp || null) !== stamp) updateState((s) => { s.upkeepStamp = stamp; });
   }
   return todo.length ? { todo } : null;
-}
-
-export function agentItems() {
-  return dueAgentItems(ctxNow()).map((i) => i.id);
 }
 
 // True when the installed skill is not the one that last found nothing to do.

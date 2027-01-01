@@ -45,7 +45,7 @@ export const eeoTextOf = (p) => (p && typeof p === 'object' && typeof p.eeoText 
 const OLD_FIELDS = {
   eeo: 'the voluntary demographic answers are the person\'s own text now (eeoText); set it with J eeo set',
   careerOps: 'that compatibility feature no longer exists',
-  watch: 'watched companies are not read by the watcher now: name a company in a search instead',
+  watch: 'watched companies are not read now: name a company in a search instead',
   unattended: 'what may go out by itself is in the person\'s words now: put it in the note (J prefs set). A company to skip is a rule (J rules add --effect exclude_company)',
 };
 export function oldFields(p) {
