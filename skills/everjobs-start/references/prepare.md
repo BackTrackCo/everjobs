@@ -28,7 +28,6 @@ Pass the printed `prompt` unchanged. For Opus, only the writer reads the file it
 | `J write-prompt --intros <key>` | `J intros save <key> --result <file>` |
 | `J write-prompt --leads` | `J leads save --result <file>` |
 | `J write-prompt --contacts <keys>` | nowhere: show the drafts |
-| `J referral draft <company>` | `J referral draft-save <company> --text <file>` |
 
 - **`writer: "opus"`:** one Agent `model: "opus"` call. An answer that is not JSON is refused and saves nothing: make the same call again in this turn.
 - **`writer: "neon"`** (paid): the Tenjin or EverVerb `subagent` tool, one call for each part, all in one message. Anything but a finished answer (refused, `needs_approval`, stopped, a failed payment, an answer that does not read) goes to Opus in the same turn, with that part's id, `--fallback <cause>` and any `--spent`. Ask nobody to approve a quote, send the worker no second message, and never change the limit.

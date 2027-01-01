@@ -15,7 +15,7 @@ Update only what changed, remove anything they withdrew and briefly confirm the 
 | Freelance or contract work | `J freelance set off\|also\|only` |
 | How their writing sounds, or a limit on what is written for them | `J writing rules add --words "<rule>" [--replace <old rule>]`, `J writing rules remove --words "<rule>"` |
 | A box that says they did not use AI | `J rules add --effect ai_use --value always\|never` |
-| Quiet hours, no pushes, days until a referral follow-up, days of events | `J rules add`: `notify_quiet_hours`, `notify_off`, `referral_delay_days`, `events_window_days` |
+| Quiet hours, no pushes, days of events | `J rules add`: `notify_quiet_hours`, `notify_off`, `events_window_days` |
 | Paid extras, hiring managers, events | [money.md](money.md), [contacts.md](contacts.md), [events.md](events.md) |
 
 For a pause, see SKILL.md, "The round".

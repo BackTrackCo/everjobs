@@ -149,7 +149,6 @@
     "notify_quiet_hours",
     "notify_off",
     "fill_only",
-    "referral_delay_days",
     "events_window_days",
     "ai_use"
   ],
