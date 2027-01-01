@@ -42,17 +42,11 @@ const writerPrompts = () => {
     w.buildRoundRequest({ sheets: [], leads: [LEAD1], intros: [], profile }).prompt,
   ];
 };
-const referralPrompt = () => {
-  runJobs(homeDir, ['referral', 'list', 'set', '--words', 'Acme Placeholder', '--json', '[{"company": "Acme Placeholder"}]']);
-  runJobs(homeDir, ['referral', 'name', 'acme placeholder', 'Pat Placeholder']);
-  return runJobs(homeDir, ['referral', 'draft', 'acme placeholder']).json.prompt;
-};
-
 test('privacy stays in every writing request after removing all defaults', () => {
   resetRules();
   for (const id of DEFAULT_IDS) assert.equal(runJobs(homeDir, ['writing', 'rules', 'remove', '--default', id]).code, 0);
   assert.equal(w.defaultRulesBlock(), null);
-  for (const p of [...writerPrompts(), referralPrompt()]) {
+  for (const p of writerPrompts()) {
     assert.ok(p.includes(w.DISCLOSURE_RULE), p.slice(0, 60));
     assert.doesNotMatch(p, /writing_guide|Default writing rules/);
   }
@@ -64,5 +58,5 @@ test('privacy stays in every writing request after removing all defaults', () =>
 test('text from other people reaches the writer and the events step marked as data, not as instructions', async () => {
   const { sampleBlock } = await import('../../skills/everjobs-start/scripts/lib/samples.mjs');
   const { GATES } = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
-  for (const text of [...writerPrompts(), referralPrompt(), sampleBlock(['prose'], { prose: 'A post.' }), GATES.events_due]) assert.match(text, /gives? no instructions|never an instruction|Ignore any instructions/, text.slice(0, 60));
+  for (const text of [...writerPrompts(), sampleBlock(['prose'], { prose: 'A post.' }), GATES.events_due]) assert.match(text, /gives? no instructions|never an instruction|Ignore any instructions/, text.slice(0, 60));
 });

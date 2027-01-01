@@ -15,7 +15,7 @@ Update only what changed, remove anything they withdrew and briefly confirm the 
 | Freelance or contract work | `J freelance set off\|also\|only` |
 | How their writing sounds, or a limit on what is written for them | `J writing rules add --words "<rule>" [--replace <old rule>]`, `J writing rules remove --words "<rule>"` |
 | A box that says they did not use AI | `J rules add --effect ai_use --value always\|never` |
-| Quiet hours, no pushes, days until a referral follow-up, days of events | `J rules add`: `notify_quiet_hours`, `notify_off`, `referral_delay_days`, `events_window_days` |
+| Quiet hours, no pushes, days of events | `J rules add`: `notify_quiet_hours`, `notify_off`, `events_window_days` |
 | Paid extras, hiring managers, events | [money.md](money.md), [contacts.md](contacts.md), [events.md](events.md) |
 
 For a pause, see SKILL.md, "The round".
@@ -41,7 +41,7 @@ One short text in their words, 200 words at most. The check reads it with every 
 `J start record` with only the parts that change. It keeps the rest and prints what to say. To ask one part as a card: `J ask plan --part mode|frequency|positions|where`.
 
 - `--mode`: `open_only` lists the jobs and opens the page of one they pick, `fill_only` fills and they press submit, `attended` sends each one after their yes, `auto_no_new` sends on its own ([apply.md](apply.md), "Sending automatically", before you switch).
-- `--frequency daily|twice_daily|weekly` or `--every "<interval>"`, from every hour to every 30 days.
+- `--frequency daily|twice_daily|weekly` or `--every "<interval>"`, from every hour to every 30 days. Then reset what wakes you to it.
 - `--catch-up <n>` for the first round and `--per-round <n>|none` for each one after, or `--no-limit`. The default is 20, then 5 a round. It counts new jobs in a round, whatever the interval. It is a most, not a target. When you send automatically it also caps what goes out in a round, and the rest wait, ranked, for the next one.
 - `--where employer|site|ask`: the employer's site, a job site where they apply themselves, or a question for each job.
 

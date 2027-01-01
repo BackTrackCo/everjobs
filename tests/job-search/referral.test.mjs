@@ -139,14 +139,6 @@ test('adding and removing later come only from the person\'s words; setting the 
   assert.equal(handout().json.handout.key, a.key, 'released');
   clean();
   J('referral', 'add', 'Acme Placeholder', '--referrer', 'Pat Placeholder', '--words', 'back again');
-  J('referral', 'asked', 'Acme Placeholder');
-  J('referral', 'without', 'Acme Placeholder');
-  J('referral', 'add', 'Acme Placeholder', '--words', 'add Acme Placeholder again');
-  assert.equal(profileFile().referrals['acme placeholder'].askedAt, undefined, 'listed again: a new ask, so no old clock');
-  J('referral', 'asked', 'Acme Placeholder');
-  J('referral', 'name', 'Acme Placeholder', 'Kim Placeholder');
-  assert.equal(profileFile().referrals['acme placeholder'].askedAt, undefined, 'a new referrer: a new ask');
-  J('referral', 'name', 'Acme Placeholder', 'Pat Placeholder');
   J('referral', 'in', 'Acme Placeholder');
   J('referral', 'list', 'set', '--words', 'Acme Placeholder; Beta Placeholder', '--json', '[{"company": "Acme Placeholder"}, {"company": "Beta Placeholder"}]');
   const p = profileFile();
@@ -170,9 +162,9 @@ async function stepWith(args, between) {
 test('a board step and a change in chat that overlap keep both: the step reads the profile and checks the batch again in the state lock', async () => {
   reset([job(12, 'Acme Placeholder')], prof(ANSWERED));
   J('referral', 'add', 'Acme Placeholder', '--words', 'add Acme Placeholder');
-  await stepWith(['notyet', 'acme placeholder'], () => J('referral', 'add', 'Beta Placeholder', '--words', 'add Beta Placeholder'));
+  await stepWith(['name', 'acme placeholder', 'Pat Placeholder'], () => J('referral', 'add', 'Beta Placeholder', '--words', 'add Beta Placeholder'));
   const p = profileFile();
-  assert.ok(p.referrals['acme placeholder'].pendingAt, '"Not yet" is recorded');
+  assert.equal(p.referrals['acme placeholder'].referrer, 'Pat Placeholder', 'the name is recorded');
   assert.equal(p.referrals['beta placeholder'].status, 'pending', 'and the company added in chat is kept');
   await assert.rejects(stepWith(['in', 'acme placeholder'], () => J('batch', 'open', '--unattended')), /refused while a batch is open/, 'a batch opened in the gap refuses a step that releases a job');
   assert.equal(profileFile().referrals['acme placeholder'].status, 'pending');
@@ -184,9 +176,6 @@ test('a board step and a change in chat that overlap keep both: the step reads t
 test('a referral is never emailed: J referral email is refused and the email list never holds a referral', () => {
   reset([job(30, 'Acme Placeholder')], prof(ANSWERED));
   J('referral', 'list', 'set', '--words', 'Acme Placeholder (Pat Placeholder)', '--json', '[{"company": "Acme Placeholder", "referrer": "Pat Placeholder"}]');
-  const file = path.join(home, 'draft2.txt');
-  fs.writeFileSync(file, 'Hi Pat Placeholder, would you be willing to refer me for the engineering role at Acme Placeholder? Thank you.');
-  assert.equal(J('referral', 'draft-save', 'acme placeholder', '--text', file).code, 0);
   assert.equal(J('referral', 'email', 'acme placeholder', 'person@example.test').code, 2);
   assert.deepEqual(J('email', 'batch').json.drafts, []);
   assert.equal(J('email', 'next').json.handout, null);

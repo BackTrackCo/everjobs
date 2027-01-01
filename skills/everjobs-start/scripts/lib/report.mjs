@@ -4,7 +4,6 @@ import { dmLink, emailConsentCurrent, handleIn, mailto, due as pendingEmails, em
 import { graph } from './graph.mjs';
 import { confirmedEvents } from './events.mjs';
 import { REFERRAL_LIST_LINE, mayBeRecordOf, referralHold, referralListWaiting, referralNote } from './referral.mjs';
-import { watcherStatus } from './lease.mjs';
 import { awaitsKeep, byMarkThenScore, warningsOf } from './store.mjs';
 import { nearHold } from './guards.mjs';
 import { applyPathOf, hasYes, needsYes, parkReasons, parkedNow, referralHeld, stopTold, yesNeeded } from './apply.mjs';
@@ -146,13 +145,6 @@ const filledLine = (j, profile, overlay) => `- ${j.title}, ${j.company}: the for
 const mailLine = (state, n) => (emailConsentCurrent(state)
   ? `${n} intro email draft${n > 1 ? 's' : ''} will be sent to the addresses the posters published (you gave consent for that).`
   : `${n} intro email draft${n > 1 ? 's' : ''} wait${n > 1 ? '' : 's'} for your yes (addresses the posters published; none goes without it).`);
-const loopLine = (state, profile, now) => {
-  const ws = watcherStatus(state, now);
-  if (ws.running) return 'Loop: running in the background (J watch).';
-  if (!(state.start && state.start.modeAt) && !(profile && profile.applyMode)) return 'Loop: not running yet (setup is not complete; run J ask plan and J start record).';
-  return 'Loop: not running (no background watcher active; start J watch).';
-};
-
 // Under a sheet that waits for a yes: its new written answers, the ones worked out from the person's words, and each box the same yes ticks (an attestation, "the information is
 // true", terms the person agreed to or let it agree to, or an AI use box they said to always tick), so a yes for many sheets at once never
 // covers one the person did not see.
@@ -248,7 +240,6 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   const consent = (state.consentLog || []).filter((c) => !c.acked);
   if (consent.length) { L.push('', '## Consent changes (check that each one was yours)'); for (const c of consent) L.push(`- ${c.at.slice(0, 16).replace('T', ' ')}: ${c.what}.`); }
   if (moneyText.length) L.push('', ...moneyText);
-  L.push('', loopLine(state, profile, now));
   L.push('', ALL_LINE);
   return L.join('\n');
 }
@@ -383,12 +374,6 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
   const oc = state.postOutcomes || {};
   const skipped = ['not_hiring', 'no_fit'].filter((k) => oc[k]);
   if (skipped.length) L.push('', `Hiring posts set aside: ${skipped.map((k) => `${oc[k]} ${k.replace('_', ' ')}${k === 'not_hiring' && (state.postReasons || {}).unreadable ? ` (${state.postReasons.unreadable} unreadable)` : ''}`).join(', ')}.`);
-  const today = (state.wakes || []).filter((w) => now - Date.parse(w.at) < 86400000);
-  if (today.length) {
-    const sum = {};
-    for (const w of today) for (const [k, n] of Object.entries(w.counts)) sum[k] = (sum[k] || 0) + n;
-    L.push('', `Model wakes in the last day: ${today.length}${Object.keys(sum).length ? ` (items handled: ${Object.entries(sum).map(([k, n]) => itemWords(k, n)).join(', ')})` : ''}.`);
-  }
   const ran = (state.runs || []).filter((r) => now - Date.parse(r.at) < 86400000);
   if (ran.length) {
     const by = {};
@@ -418,7 +403,6 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
       }
     }
   }
-  L.push('', loopLine(state, profile || {}, now));
   return L.join('\n');
 }
 

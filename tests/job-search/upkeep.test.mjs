@@ -31,6 +31,13 @@ test('an old state field no longer stops the skill: code removes it and says so 
   assert.equal(J('start', 'status').json.upkeep, undefined, 'a finished item is not listed again');
 });
 
+test('a saved referral follow-up delay is removed, so no list shows a setting that does nothing', () => {
+  reset();
+  fs.writeFileSync(path.join(dir, 'rules.json'), JSON.stringify({ rules: [{ id: 'r1', effect: 'referral_delay_days', value: 3, words: 'ask after 3 days', date: '2026-11-01' }, { id: 'r2', effect: 'events_window_days', value: 30, words: 'a month', date: '2026-11-01' }] }));
+  assert.equal(J('start', 'status').code, 0);
+  assert.deepEqual(J('rules', 'list').json.map((r) => r.id), ['r2']);
+});
+
 test('an old profile field no longer stops the skill; a write that saves one is still refused', () => {
   reset();
   writeProfile({ careerOps: true, apply: { where: 'linkedin', source: 'person' }, facts: { first_name: 'Ana' } });
@@ -260,8 +267,6 @@ test('an install from before: a form past its last check with no result is told 
   assert.deepEqual([approvals, jobs[beta.key].sheet.fields.map((f) => [Boolean(f.id), f.value])], [{}, [[true, 'ana@example.test']]]);
 });
 
-const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
-
 // What the released code saved for a job after the submit: one of five statuses, the ledger entry that its submit made, and a follow-up mark.
 const OLD_STATUSES = ['confirmed', 'interview', 'offer', 'rejected', 'withdrawn'];
 const sentJob = (i, status) => mkJob({ key: `https://boards.greenhouse.io/sent${i}/jobs/${i}`, company: `Sent Co ${i}`, title: 'Engineer', status, employerPosting: null, unresolved: 'no_match', statusAt: new Date(Date.now() - 864e5).toISOString(), followUpAsked: '2026-11-01T00:00:00Z', sheet: { hash: `h${i}`, passed: true, eeoMissing: false, fields: [] } });
@@ -278,12 +283,10 @@ const seedReleased = () => {
 const validStatuses = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8')).statuses;
 
 test('a state saved by the released code with a job in each status after submitted loads, passes the first commands and holds only valid statuses, and the note stops after J notes seen', async () => {
-  const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
   const first = {
     'J start status': () => J('start', 'status'),
     'J work': () => J('work'),
     'J report': () => J('report'),
-    'one watcher tick': () => watcher.runWatcher({ holder: 'hs', write: () => {}, maxTicks: 1, sleep: async () => {}, tickImpl: async () => ({ lines: [], stop: false }) }),
   };
   for (const [name, run] of Object.entries(first)) {
     const jobs = seedReleased();
@@ -346,7 +349,6 @@ test('a job that was in one of the five statuses still counts as applied after u
 test('before upkeep maps the old statuses, no command that reads or writes jobs turns an applied job into a skipped one or drops its ledger entry', async () => {
   const dedupe = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
   const approval = await import('../../skills/everjobs-start/scripts/lib/approval.mjs');
-  const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
   const rowsFor = (jobs) => jobs.map((j, i) => ({ company: `Elsewhere ${i}`, title: `Role ${i}`, url: j.key }));
   const importFile = (jobs) => { const f = path.join(dir, 'applied.json'); fs.writeFileSync(f, JSON.stringify(rowsFor(jobs))); return f; };
   const paths = {
@@ -360,7 +362,6 @@ test('before upkeep maps the old statuses, no command that reads or writes jobs 
     'J work': () => assert.equal(J('work').code, 0),
     'J work --commit': () => assert.equal(J('work', '--commit').code, 0),
     'J start status': () => assert.equal(J('start', 'status').code, 0),
-    'one watcher tick': () => watcher.runWatcher({ holder: 'hw', write: () => {}, maxTicks: 1, sleep: async () => {}, tickImpl: async () => ({ lines: [], stop: false }) }),
   };
   for (const [name, run] of Object.entries(paths)) {
     const jobs = seedReleased();
@@ -388,16 +389,10 @@ const leftOf = (jobs) => jobs.map((j) => store.loadState().jobs[j.key].left);
 const noEmployerPageItem = (r) => assert.deepEqual(((r.json && r.json.items) || []).filter((i) => i.reason === 'employer_page'), []);
 
 test('a job left under the released hash stays left on the first command after the update, on each path, with no upkeep step', async () => {
-  const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
   const paths = {
     'J work': () => { const r = J('work'); assert.equal(r.code, 0, r.stdout.slice(0, 200)); noEmployerPageItem(r); },
     'J work --commit': () => { const r = J('work', '--commit'); assert.equal(r.code, 0, r.stdout.slice(0, 200)); noEmployerPageItem(r); },
     'J report': () => { const r = J('report'); assert.equal(r.code, 0, r.stdout.slice(0, 200)); },
-    'one watcher tick': async () => {
-      const lines = [];
-      const r = await watcher.runWatcher({ holder: 'hl', write: (l) => lines.push(l), maxTicks: 1, sleep: async () => {}, tickImpl: async () => ({ lines: [], stop: false }) });
-      assert.deepEqual(r.open || [], ['search'], `only the search is due: ${JSON.stringify({ r, lines })}`);
-    },
   };
   for (const [name, run] of Object.entries(paths)) {
     reset();

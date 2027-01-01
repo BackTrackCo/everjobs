@@ -8,7 +8,7 @@ import { loadState, updateState } from './store.mjs';
 // What an update leaves in state, and what runs it. Everything here is exact (files, flags, a clock, a child's exit code).
 // `state.release`: { check: { lastAt, ok, why } }.
 const HOUR = 3600000;
-// Between two checks from the loop. A rest, not a limit on jobs: it only keeps the loop from asking the catalog every few minutes.
+// Between two checks of the rounds. A rest, not a limit on jobs: it only keeps them from asking the catalog every few minutes.
 export const CHECK_EVERY_MS = 6 * HOUR;
 const CHECK_STEP_MS = 120000;
 
@@ -36,8 +36,8 @@ export function instructionsOf(skillDir = SKILL_DIR) {
 
 const truthy = (v) => v !== undefined && v !== '' && !/^(0|false|no|off)$/i.test(String(v));
 
-// Whether the loop may check for a new version now. After the person's yes to updates (the catalog entry is on), at a quiet moment:
-// no open batch, nothing new due (the caller checks), not checked within CHECK_EVERY_MS. DISABLE_AUTOUPDATER turns it off, and a dev install never checks.
+// Whether a round may check for a new version now. After the person's yes to updates (the catalog entry is on): no open batch (the caller
+// checks), not checked within CHECK_EVERY_MS. DISABLE_AUTOUPDATER turns it off, and a dev install never checks.
 export function checkDue({ state = loadState(), now = Date.now(), env = process.env, configDir = configDirOf(env), scriptDir } = {}) {
   if (truthy(env.DISABLE_AUTOUPDATER)) return { due: false, why: 'disabled' };
   const c = autoUpdateCheck({ configDir, scriptDir });
@@ -48,7 +48,7 @@ export function checkDue({ state = loadState(), now = Date.now(), env = process.
 }
 
 // The runner: `claude plugin marketplace update eververb`, then `claude plugin update everjobs@eververb`. A new version marks this folder as
-// replaced, and the next tick hands over. A failure is recorded and waits for the next rest; it never stops the loop.
+// replaced, and the next J call hands over. A failure is recorded and waits for the next rest; it never stops the round.
 const stepsOf = () => [['plugin', 'marketplace', 'update', CATALOG], ['plugin', 'update', PLUGIN_ID]];
 function runClaude(args) {
   return new Promise((resolve) => {
@@ -61,6 +61,8 @@ function runClaude(args) {
 }
 export async function runUpdateCheck({ runner = runClaude, now = Date.now() } = {}) {
   let why = null;
+  // The rest starts with the try: a call that is cut off during a step does not run the steps again at once.
+  updateState((s) => { upd(s).check = { lastAt: new Date(now).toISOString(), ok: false, why: 'not finished' }; });
   for (const args of stepsOf()) {
     const r = await runner(args);
     if (r.code !== 0) { why = r.error || `exit ${r.code}`; break; }

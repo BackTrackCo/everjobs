@@ -96,7 +96,7 @@ const filledForm = async (mode = 'auto_no_new') => {
   const profile = { ...PROFILE, applyMode: mode, eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } };
   const j = start('Apply automatically.', { status: 'apply_ready', fit: 92, mark: 'fit', action: 'send', sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] } }, profile);
   store.updateState((s) => { ap.recordConsent(s, profile, Date.now()); s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date().toISOString() }; });
-  // Asked in a round that a person started and in one the watcher woke: the two always agree.
+  // Asked in a round that a person started and in a woken one: the two always agree.
   const goes = () => {
     const [chat, away] = ['attended', 'unattended'].map((turn) => {
       batch.openBatch({ mode: turn, uploadPath: null });

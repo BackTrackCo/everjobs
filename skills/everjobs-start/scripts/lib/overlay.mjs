@@ -20,7 +20,7 @@ function mutate(fn) {
 }
 
 const normVal = (v) => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
-const SINGLE_EFFECTS = new Set(['remote', 'period_max', 'contact_count', 'notify_quiet_hours', 'notify_off', 'referral_delay_days', 'events_window_days', 'ai_use']);
+const SINGLE_EFFECTS = new Set(['remote', 'period_max', 'contact_count', 'notify_quiet_hours', 'notify_off', 'events_window_days', 'ai_use']);
 const TARGET_EFFECTS = new Set(['exclude_company', 'place', 'fill_only']);
 function sameRuleSlot(a, b) {
   if (a.effect !== b.effect) return false;

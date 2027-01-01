@@ -110,7 +110,7 @@ export const writerJobCents = ({ applications = 0, intros = 0, extraInTokens = 0
   return tenth(tokenCents(w.job.inTokens + extraInTokens, w.job.reasoningTokens + (applications + intros) * w.job.reasoningPerItem) + applications * tokenCents(w.application.inTokens, w.application.outTokens) + intros * tokenCents(w.intro.inTokens, w.intro.outTokens));
 };
 // The hiring-manager intros ride in the round's writer call (the round carries the contacts that can be messaged), at the person's weekly
-// contact count spread over the rounds of a week; a referral request is its own writer job with the fixed part.
+// contact count spread over the rounds of a week.
 const weeklyIntros = (overlay, jobsPerRound, rounds, days) => {
   const v = ruleValue(overlay, 'contact_count');
   if (v === undefined || v === null) return 0;
@@ -136,6 +136,6 @@ export function featureDays(profile = {}, overlay = { rules: [] }, now = Date.no
   const withC = busiestDay(profile, withContacts(overlay), now);
   const { first, next } = planModel(profile, overlay, now);
   const intros = weeklyIntros(overlay, next.jobs, day.rounds, 1);
-  return { sources: tenth(day.parts.searches + day.parts.applicationPages + day.parts.events), contacts: withC.parts.contacts, writing: tenth(writingRound(first.jobs) + (day.rounds - 1) * writingRound(next.jobs, intros) + writerJobCents({ intros: 1, extraInTokens: promptExtraTokens(undefined, { intros: 1, referral: true }) })) };
+  return { sources: tenth(day.parts.searches + day.parts.applicationPages + day.parts.events), contacts: withC.parts.contacts, writing: tenth(writingRound(first.jobs) + (day.rounds - 1) * writingRound(next.jobs, intros)) };
 }
 export const dollars = (cents) => `$${(Math.round(cents) / 100).toFixed(2)}`;

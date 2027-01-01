@@ -31,9 +31,7 @@ export const UNATTENDED_DENIED = [
 // A take-back (`approve --withdraw`, also with `--skip`) only holds a job or takes it out: it records no yes. An unattended round lets it
 // through, so the person can stop a form until its last submit check.
 const takesJobOut = (cmd, flags) => cmd === 'approve' && flags.withdraw === true;
-// "Copy message" and "Not yet" on a referral only set the follow-up clock, and `referral message` only reads: none releases a job.
-const referralClock = (cmd, sub) => cmd === 'referral' && ['asked', 'notyet', 'message'].includes(sub);
-export const isBatchDenied = (cmd, sub, mode = null, flags = {}) => BATCH_DENIED.some(([c, s]) => c === cmd && (s === null || s === sub)) || (mode === 'unattended' && !takesJobOut(cmd, flags) && !referralClock(cmd, sub) && UNATTENDED_DENIED.some(([c, s]) => c === cmd && (s === null || s === sub)));
+export const isBatchDenied = (cmd, sub, mode = null, flags = {}) => BATCH_DENIED.some(([c, s]) => c === cmd && (s === null || s === sub)) || (mode === 'unattended' && !takesJobOut(cmd, flags) && UNATTENDED_DENIED.some(([c, s]) => c === cmd && (s === null || s === sub)));
 
 export const batchOf = (state = loadState()) => state.batch || null;
 export const batchExists = (state) => Boolean(batchOf(state));

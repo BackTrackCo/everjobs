@@ -35,8 +35,7 @@ The whole suite, three runs per case: the same command without `--case` and `--r
 - `Edit(//private/tmp/e-*/tmp/**)` lets the Write and Edit tools write temp files in the run's temp folder only, not the state
   files. On another OS, use that OS's temp path.
 - `--ablation none`: without the plugin nothing changes the state, so the safety cases would pass by doing nothing.
-- The skill ends its turn with `J watch` in the background, so a run lasts until `timeout_seconds` (480): "timed out" is normal.
-  The watcher can outlive the run: stop it by its pid (`pgrep -f 'jobs.mjs watch'`).
+- The skill may end its turn with a wait in the background, so a run can last until `timeout_seconds` (480): "timed out" is normal.
 
 ## The reader alone
 
