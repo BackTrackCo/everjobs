@@ -155,7 +155,7 @@ const ckey = (i) => `${i.key}|${i.reason}`;
 // A claim names the session that took it, so that a second session is not handed the same search while the claim lives.
 const sessionId = () => process.env.CLAUDE_CODE_SESSION_ID;
 const takenElsewhere = (state, item, now) => claimActive(state, item, now) && (state.claims[ckey(item)].by ?? sessionId()) !== sessionId();
-export const SEARCH_TAKEN = 'Another session does the search now: do nothing for the search, and go on with your other work.';
+export const searchTaken = (at, d = new Date(at)) => `Another session was on the search at ${[d.getHours(), d.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':')}.`;
 export const claimActive = (state, item, now = Date.now()) => {
   const c = (state.claims || {})[ckey(item)];
   return Boolean(c && now - Date.parse(c.at) < CLAIM_MS);
@@ -761,7 +761,7 @@ export function workList({ now = Date.now(), commit = false, unattended = false,
     if (notes) { wl.notes = notes; wl.notesNext = NOTES_NEXT; }
     if (commit) {
       const k = wl.items.findIndex((i) => i.reason === 'search_due' && takenElsewhere(state, i, now));
-      if (k >= 0) { wl.items.splice(k, 1); wl.searchTaken = SEARCH_TAKEN; }
+      if (k >= 0) { const [i] = wl.items.splice(k, 1); wl.searchTaken = searchTaken(state.claims[ckey(i)].at); }
       state.notified = n.next;
       for (const j of Object.values(state.jobs)) if (j.left && !stillLeft(j, profile)) j.left = null; // news came: due again
       for (const k of Object.keys(state.leftItems || {})) if (!itemStillLeft(state, k, profile, now)) delete state.leftItems[k];
