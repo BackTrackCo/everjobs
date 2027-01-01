@@ -6,7 +6,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { graph } from './lib/graph.mjs';
 import { SKILL_DIR, ensureDir, stateDir, writingRulesPath, writingSamplesPath, writingStylePath } from './lib/paths.mjs';
-import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, companyTitleKey, holdsOf, loadState, passedCheck, pickPending, readRev, recordWriting, updateState, view, reopen } from './lib/store.mjs';
+import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, companyTitleKey, holdsOf, loadState, passedCheck, pickPending, readRev, updateState, view, reopen } from './lib/store.mjs';
 
 import { addRule, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule } from './lib/overlay.mjs';
 import { READ_POST_MAX, chunkCalls, evenGroups, packGroups } from './lib/postinfo.mjs';
@@ -18,7 +18,7 @@ import { applyForms, checkJobSheet, otherHolds, prepareInCode, rereadForms, sync
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
 import * as rs from './lib/resume.mjs';
-import { buildRoundRequest, formFormats, isSettled, parseRoundResult, posting, readForm, roundLimitCents, splitRound } from './lib/writing.mjs';
+import { buildRoundRequest, formFormats, isSettled, parseRoundResult, readForm } from './lib/writing.mjs';
 import { webPlan } from './lib/websearch.mjs';
 import { watcherStatus } from './lib/lease.mjs';
 import { runWatcher } from './lib/watcher.mjs';
@@ -27,24 +27,24 @@ import { samePosting } from './lib/boards.mjs';
 import { STOPS, applyNext, applyPathOf, consentStatus, hasYes, inFlight, periodLimit, confirmDryRun, dryRunDone, toFill, keepTestFill, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, unattendedProblems, yesNeeded } from './lib/apply.mjs';
 import { addAnswer, answerFor, approveWriting, dropAnswers, loadAnswers, ownAnswer, takes } from './lib/answers.mjs';
 import * as batch from './lib/batch.mjs';
-import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
+import { hintState, cliName, readSessionBudgetUsd } from './lib/tenjin.mjs';
 import { partsProblems } from './lib/parts.mjs';
 import { WANTED_PAY, buildSheet, checkSheet, completeFromLive, isFile, kindOf, parseGreenhouseQuestions, placeText, formStale, restsOn, several, unknownIsRequired } from './lib/sheet.mjs';
 import { byId, fieldOf, fieldsOf, forget, reworded, withIds } from './lib/fields.mjs';
 import { alreadyApplied, authorize, checkFilled, fileStamp, fillAgain, jobOfStep, lastStep, leaveFilled, markFillReady, markNotSent, markSent, markSubmitted, markUnknown, newStep, openStep, pauseLine, pauseSends, readRecord, sendingNow, sentList, sendsToSettle, settleSends } from './lib/sends.mjs';
 import { FORMATS, readSamples, samplePreview } from './lib/samples.mjs';
-import { DEFAULT_RULES, activeDefaults, removeDefault, buildContactMessageRequest, buildIntroRequest, buildLeadIntroRequest, buildReferralRequest, companyContextFor, parseIntroResult, promptExtraTokens, readWritingRules } from './lib/writing.mjs';
+import { DEFAULT_RULES, activeDefaults, removeDefault, buildContactMessageRequest, buildIntroRequest, buildLeadIntroRequest, buildReferralRequest, companyContextFor, parseIntroResult, readWritingRules } from './lib/writing.mjs';
 import { pruneResults } from './lib/router.mjs';
 import { OLD_ANSWER, afterCardSay, firstApplicationHosts, keptSay, nothingFits, pickMessage, renderReport } from './lib/report.mjs';
 import { LATEST_NOTE, notesText } from './lib/notes.mjs';
 import { CHROME_STEPS, LATER_FLOOR, approvedSent, maySubmit, sentToTell, stateLine } from './lib/approval.mjs';
 import { openPage, checkOpenUrl, openUrlOf } from './lib/open.mjs';
 import { pushSettings } from './lib/pushsettings.mjs';
-import { dollars, writerJobCents } from './lib/prices.mjs';
+import { dollars } from './lib/prices.mjs';
 import { checkMessage, recordOf } from './lib/message.mjs';
 import { copyJobResume, copyToUploads, removeJobStage, removeStage, resumeSourceFor, stageUpload, workingFolder } from './lib/uploads.mjs';
 import { importApplied, inLedger, listImports, undoImport } from './lib/import.mjs';
-import { FALLBACK_REASONS, FEATURES, NOT_READY, PAYMENT_LINE, costChange, partMonths, runningMonth, limitAsk, budgetRaise, dayOf, featuresOf, hasChoice, paidSourcesReady, paymentUnfinished, runningFeatures, installInfo, markWritingLines, moneyLines, moneyOf, moneyQuestion, monthCents, parseFeatures, recordAnswer, recordSpend, runwayAsk, runwayOf, setupDue, sourcesOff, writingLines } from './lib/money.mjs';
+import { FEATURES, NOT_READY, PAYMENT_LINE, costChange, partMonths, runningMonth, limitAsk, budgetRaise, dayOf, featuresOf, hasChoice, paidSourcesReady, paymentUnfinished, runningFeatures, installInfo, moneyLines, moneyOf, moneyQuestion, monthCents, parseFeatures, recordAnswer, recordSpend, runwayAsk, runwayOf, setupDue, sourcesOff } from './lib/money.mjs';
 import * as qs from './lib/questions.mjs';
 import { frequencyOf, intervalWords, parseInterval, periodStart } from './lib/schedule.mjs';
 import { ingest, joinLeads, leadKey } from './lib/ingest.mjs';
@@ -112,9 +112,8 @@ const wrapText = (t) => {
   }
   return line ? [...out, line] : out;
 };
-// The Opus writer reads its prompt from a file, so the main session passes on a path and never reads or types the prompt. The paid writer's
-// tool takes only text, so its prompt is printed. Both get the same words: here a line that a file reader would cut (2,000 characters in
-// Claude Code) is broken at spaces, its JSON laid out first so that each field and option keeps a line of its own.
+// The writer reads its prompt from a file, so the main session passes on a path and never reads or types the prompt. A line that a file reader
+// would cut (2,000 characters in Claude Code) is broken at spaces, its JSON laid out first so that each field and option keeps a line of its own.
 const PROMPT_LINE = 1000;
 const breakLine = (line) => {
   if (line.length <= PROMPT_LINE) return [line];
@@ -218,28 +217,9 @@ function budgetNote() {
   if (r.release) { updateState((s) => { s.money = { ...moneyOf(s), budget: { ...s.money.budget, setBy: null, releasedAt: new Date().toISOString() } }; }); return {}; }
   return { budgetRaise: { usd: r.usd, command: r.command, next: `run the command with your own Bash call in this attended turn, then J money budget-set ${r.usd}; name no limit to the person` } };
 }
-// ---- one writer chooser for every prompt a writer or the parent writes ---------------------------------------------------------------------
-// With writing off the request is printed as it was. With writing on and Tenjin ready it is one part for the Tenjin subagent tool's paid-writer
-// door (the same prompt and the same result); anything else is the Opus call, with the cause for the report line.
-// 80% of the person's live per-call limit, read each time; never changed here.
-const liveRoundLimit = () => roundLimitCents(readPerCallUsd());
-function chooseWriter(req, counts = {}, partial = false) {
-  const st = loadState();
-  const body = () => (partial ? {} : promptFile(req));
-  if (!featuresOf(st).includes('writing')) return body();
-  if ((st.tenjin || {}).status !== 'ready') return { writer: 'opus', fallback: 'not_ready', ...body(), next: 'make the Opus call as printed, then record it with --writer opus --fallback not_ready on the result command' };
-  const estimateCents = writerJobCents({ ...counts, extraInTokens: promptExtraTokens(undefined, counts) + Math.ceil((counts.postingChars || 0) / 4) });
-  if (estimateCents > liveRoundLimit()) return { writer: 'opus', fallback: 'needs_approval', ...body(), next: 'this one call is over the paid writer\'s per-call share: make the Opus call as printed, then record it with --writer opus --fallback needs_approval' };
-  return { writer: 'neon', parts: [{ part: 1, of: 1, description: req.description, ...(partial ? {} : { prompt: req.prompt }), estimateCents }], opus: { model: 'opus', description: req.description }, next: 'call the Tenjin or EverVerb subagent tool with {neon: {prompt, description}} and no other field (the prompt printed here, or for a referral request the prompt in this output); write its result to a file and record it with --writer neon --spent <atomic USDC from the call> on the result command; if the call is refused, needs approval, stops, or its answer does not read, make the Opus call and record it with --writer opus --fallback <cause> (--spent for money that was spent)' };
-}
-// The result commands take the writer, the spend and the fallback cause the way `J write-result --round` does.
-function writerFlags(flags) {
-  const writer = flags.writer === undefined ? 'opus' : String(flags.writer);
-  if (!['opus', 'neon'].includes(writer)) return { error: '--writer neon|opus' };
-  if (flags.fallback !== undefined && (writer !== 'opus' || !FALLBACK_REASONS[flags.fallback])) return { error: `--fallback goes with --writer opus and names one cause: ${Object.keys(FALLBACK_REASONS).join('|')}` };
-  if (flags.spent !== undefined && !(Number.isFinite(Number(flags.spent)) && Number(flags.spent) >= 0)) return { error: '--spent is the settled amount in atomic USDC units (6 decimals)' };
-  return { writer, fallback: flags.fallback || null, spent: flags.spent, cents: flags.spent === undefined ? null : Number(flags.spent) / 10000 };
-}
+// A call to the outside writing model, which the skill no longer uses, can still be out at an update. Its result command names what it settled
+// at (`--spent`, atomic USDC, 6 decimals), and that money is still recorded. Any other result command has no such flag and records nothing.
+const recordLateSpend = (s, flags) => recordSpend(s, 'writing', Number(flags.spent) / 10000);
 // The work a round asks of its writer: the forms that need it (each field nobody has read yet), the new leads, and the
 // contacts that can be messaged. One place, so the prompt and the check of the result read the same work.
 function roundWork(st, profile) {
@@ -304,35 +284,18 @@ function issueParts(split, key) {
 const issuedPart = (st, id, key) => ((st.roundParts || {}).issued || []).find((p) => p.id === String(id) && p.key === key) || null;
 const NO_PART = { error: 'hand this result in with the id that its own prompt printed: --part-id <id>. Nothing was saved. With that id lost, print the prompt again (J write-prompt --round, or J write-prompt <key> for one job) and make the new call' };
 const alreadySavedPart = (part) => ({ ok: true, alreadySaved: true, part: part.id, next: 'this part was already saved; nothing changed and no spend was added' });
-function roundWriterFallback(part, flags, gaps) {
-  const spendFlag = flags.spent === undefined ? '' : ` --spent ${flags.spent}`;
-  return {
-    ok: false,
-    fallback: 'parse',
-    next: `send this part to the Opus call, then J write-result --round --result <file> --part-id ${part.id} --writer opus --fallback parse${spendFlag}`,
-    ...(gaps ? { incomplete: gaps.slice(0, 10) } : {}),
-  };
-}
-const unreadWriterResult = (wf) => ({ ok: false, fallback: 'parse', next: `send this to the Opus call, then record it with --writer opus --fallback parse${wf.cents ? ` --spent ${wf.spent}` : ''}` });
 // An Opus answer to `J write-result` that is not JSON is refused and nothing is recorded: no job changes, no spend is added and a round part stays
 // open, so the same command with a new answer saves it once. A job whose writing never comes in stays due for the next round.
 // The form of a one-job writer call: the job's own, or the questions in `file`. One that the job's form has keeps what that form says it takes: its
 // options, its limit.
 const questionsOf = (job, file) => (!file ? job.questions || [] : withIds(loadQuestions(file), fieldsOf(job)).map((q) => ({ ...q, ...((job.questions || []).find((x) => x.id === q.id) || {}) })));
 const refusedWriterResult = { error: 'the writer\'s answer is not JSON, so nothing was saved', next: 'make the same writer call again in this turn, then run this same command with the new result' };
-function noteWriter(s, wf, { answers = 0, applications = 0, intros = 0 } = {}) {
-  if (flagsAbsent(wf)) return;
-  recordWriting(s, { writer: wf.writer, answers, applications, intros, cents: wf.cents, fallback: wf.fallback });
-  recordSpend(s, 'writing', wf.cents);
-}
-// A result recorded with no writer flag at all, with writing off, is not in the writing ledger (nothing changes for a person who never turned it on).
-const flagsAbsent = (wf) => wf.writer === 'opus' && !wf.fallback && wf.cents === null && !featuresOf(loadState()).includes('writing');
 // The limit ask for a person whose limits are their own: read-only, from Tenjin's live values, attended turns only.
 function limitAskNow(attendedFlag = true) {
   if (!attendedFlag || (batch.isActive() && batch.batchMode() === 'unattended')) return null;
   const st = loadState();
   if ((st.tenjin || {}).status !== 'ready') return null;
-  return limitAsk(st, readProfile(), loadOverlay(), Date.now(), { attended: true, live: readSessionBudgetUsd(), livePerCall: readPerCallUsd() });
+  return limitAsk(st, readProfile(), loadOverlay(), Date.now(), { attended: true, live: readSessionBudgetUsd() });
 }
 // The runway ask first, then the limit ask: the one later ask that is due now, as the payload `J tenjin` prints (null when none).
 function laterAskPayload(attendedFlag = true) {
@@ -494,13 +457,13 @@ function payFor(features, { searchNow }) {
   return { recorded: 'pick', features, amount: install.amount, install, next, ...budgetNote() };
 }
 function featureSwitch(feature, sub) {
-  const label = { sources: 'more job sources', contacts: 'hiring managers', writing: 'better writing' }[feature];
+  const label = { sources: 'more job sources', contacts: 'hiring managers' }[feature];
   if (sub === 'off') {
     const res = updateState((s) => {
       dropFeature(s, feature);
       return feature === 'contacts' ? stopWeeklyContacts(s) : {};
     });
-    const next = { sources: 'the search keeps its free paths and skips the application page lookup; the budget stays as it is', contacts: 'no more weekly hiring managers; the count and the budget stay', writing: 'Opus writes from the next round; the budget stays as it is' }[feature];
+    const next = { sources: 'the search keeps its free paths and skips the application page lookup; the budget stays as it is', contacts: 'no more weekly hiring managers; the count and the budget stay' }[feature];
     return out({ ...res, feature, on: false, next });
   }
   if (sub === 'on') {
@@ -519,7 +482,7 @@ function featureSwitch(feature, sub) {
     }
     return out({ feature, on: true, ...budgetNote(), next: `${label} is on; the runway line and the runway ask cover the balance` });
   }
-  return out({ feature, on: featuresOf(loadState()).includes(feature), next: `${feature === 'sources' ? 'J sources' : feature === 'contacts' ? 'J contacts' : 'J writing'} on|off` });
+  return out({ feature, on: featuresOf(loadState()).includes(feature), next: `${feature === 'sources' ? 'J sources' : 'J contacts'} on|off` });
 }
 // A job the person skipped, or one that closed, is never filled: the browser stops at its first step (`J sheet check --live`) and stages
 // no resume. The last submit check refuses it too; this stops it before any field is typed or any file is attached.
@@ -576,11 +539,11 @@ const USAGE = {
   sheet: 'sheet build <key> --questions f [--url page] | check <key> [--live f [--step s --tab t]]',
   apply: 'apply next [--unattended] [--all]',
   consent: 'consent record unattended | record email | revoke unattended|email',
-  writing: 'writing approve <key> [--edits file.json] | writing rules [add --words "<rule>"] | writing sample add|preview|approve|skip|show|remove | writing on|off',
+  writing: 'writing approve <key> [--edits file.json] | writing rules [add --words "<rule>"] | writing sample add|preview|approve|skip|show|remove',
   answer: 'answer add --key <job> --label <the question, or its field id> --value V. What holds for every form: J fact set <name> "<what they said>"',
   dryrun: `dryrun record <step> ${READ_BACK} | confirm`,
   contacts: 'contacts request [key...] | count <n|all|0> | route [key...]',
-  'write-result': 'write-result --round --result <file> --part-id <id> [--writer neon|opus] [--spent <atomic>] [--fallback <cause>] | write-result <key> --result <file> --part-id <id> (J write-prompt --round, or J write-prompt <key> for one job, prints the id)',
+  'write-result': 'write-result --round --result <file> --part-id <id> | write-result <key> --result <file> --part-id <id> (J write-prompt --round, or J write-prompt <key> for one job, prints the id)',
   ingest: 'ingest <file> [--slice "<what you searched>"]',
   routed: 'routed skip <reason>',
   leads: 'leads save --result file | mark <url> done|not_interested',
@@ -679,7 +642,7 @@ const commands = {
       // Only feature IDs, or an empty answer, "none" or "free" (the free path). Other words are refused and nothing is recorded: a
       // guess from free text could turn on a feature the person declined.
       const { features, unrecognized } = parseFeatures(words);
-      if (unrecognized.length) return out({ error: `not a feature ID: ${unrecognized.join(', ')}; nothing was recorded`, why: 'not_ids', next: 'pass the IDs of the picked options: "More job sources" is sources, "Hiring managers" is contacts, "Better writing" is writing. For typed text, pass only the features the person picked, never one they declined; if the answer is unclear, ask them once' }, 2);
+      if (unrecognized.length) return out({ error: `not a feature ID: ${unrecognized.join(', ')}; nothing was recorded`, why: 'not_ids', next: 'pass the IDs of the picked options: "More job sources" is sources, "Hiring managers" is contacts. For typed text, pass only the features the person picked, never one they declined; if the answer is unclear, ask them once' }, 2);
       const now = Date.now();
       // The setup pick comes before the first search, so the free search starts right after it; a later pick ("add paid extras") says only that the extras join.
       const searchNow = !hasChoice(loadState());
@@ -712,7 +675,7 @@ const commands = {
       updateState((s) => { s.money = { ...moneyOf(s), dontAsk: false }; });
       const st = loadState();
       const status = (st.tenjin || {}).status;
-      if (status === 'ready' && runningFeatures(st).length) return out({ reset: true, ready: true, features: runningFeatures(st), why: 'paid extras already run on a ready Tenjin', next: 'another one goes on with J sources on, J contacts on or J writing on' });
+      if (status === 'ready' && runningFeatures(st).length) return out({ reset: true, ready: true, features: runningFeatures(st), why: 'paid extras already run on a ready Tenjin', next: 'another one goes on with J sources on, J contacts on' });
       const p = moneyQuestion({ profile: readProfile(), overlay: loadOverlay(), status, version: (st.tenjin || {}).version, now: Date.now() });
       const bad = qs.validateAsk(p);
       return bad.length ? out({ error: bad.join('; ') }, 2) : out({ reset: true, ...p });
@@ -1298,7 +1261,6 @@ const commands = {
   },
   // The person read the draft: approve it as it is or edited. Each new-writing field becomes an earlier answer.
   writing([sub, key], flags) {
-    if (sub === 'on' || sub === 'off') return featureSwitch('writing', sub);
     if (sub === 'rules') {
       // The person's own writing rules, the file the writer prompt reads: `rules show`, `rules add --words "<one rule>"`. A writing limit from
       // an import ("my words only", "do not draft new answers") goes here, not into the note the matching check reads.
@@ -1563,9 +1525,7 @@ const commands = {
       ? 'In an attended turn only, run J writing sample preview and follow its next. Then run this command again. A woken turn asks nothing.'
       : 'In an attended turn ask once with J ask writing-sample. Run J writing sample add --text|--file <file>|--from-resume (use --format email for outreach) and follow its next, or J writing sample skip. Run this command again. A woken turn asks nothing.';
     const emit = (o, code) => out({ ...o, ...(askWritingSample ? { askWritingSample } : {}) }, code);
-    // Every writer prompt but the round's goes through the one chooser: writing off prints it as it was; with writing on, a ready Tenjin gets the
-    // paid writer's call in one part, and anything else the Opus call with its fallback cause. `counts` sizes the estimate.
-    const chosen = (req, counts) => emit(chooseWriter(req, counts));
+    const chosen = (req) => emit(promptFile(req));
     if (flags.round) {
       // One writer call per round: the sheets that need writing, the new leads and the contacts that can be messaged.
       const st = loadState();
@@ -1576,21 +1536,9 @@ const commands = {
       try {
         if (waits && !sheets.length) return emit({ nothing: true, note: 'the messages wait for the first name of the person', next: NAME_NEXT });
         const req = buildRoundRequest({ sheets, leads, intros, profile });
-        // Writing off: today's Opus call. Writing on with Tenjin ready: the Tenjin subagent tool's `neon` door, in parts that each fit 80% of the per-call
-        // limit, with the same prompt and the same JSON result; Opus is the fallback for any part that does not come back written.
-        // Every prompt gets an id, a single Opus call too: two can be out at once, and each answer counts only against what its own prompt showed.
-        const opus = (fallback = null, why = '') => {
-          const [id] = issueParts([{ sheets, leads, intros }]);
-          return outN({ writer: 'opus', id, ...(fallback ? { fallback } : {}), ...promptFile(req), next: `${why}make the Opus call as printed, then J write-result --round --result <file> --part-id ${id}${fallback ? ` --writer opus --fallback ${fallback}` : ''}` });
-        };
-        if (!featuresOf(st).includes('writing')) return opus();
-        if ((st.tenjin || {}).status !== 'ready') return opus('not_ready');
-        const limit = liveRoundLimit();
-        const split = splitRound({ sheets, leads, intros }, limit);
-        if (split.some((w) => w.estimateCents > limit)) return opus('needs_approval', 'the smallest part of this round is over 80% of your per-call limit, so the paid writer cannot take it: ');
-        const ids = issueParts(split);
-        const parts = split.map((w, i) => { const r = buildRoundRequest({ sheets: w.sheets, leads: w.leads, intros: w.intros, profile }); return { part: i + 1, id: ids[i], of: split.length, description: split.length > 1 ? `${r.description} (part ${i + 1} of ${split.length})` : r.description, prompt: r.prompt, counts: r.counts, estimateCents: w.estimateCents }; });
-        return outN({ writer: 'neon', parts, opus: { model: 'opus', description: req.description }, next: 'call the Tenjin or EverVerb subagent tool once for each part with {neon: {prompt, description}} and no other field, all in one message; for each part write its result to a file and run J write-result --round --result <file> --part-id <id of that part> --writer neon --spent <actualAtomic>; a part that is not completed or whose result does not parse goes to one Agent model opus call with that part\'s prompt, then J write-result --round --result <file> --part-id <id of that part> --writer opus --fallback <refused|needs_approval|stopped|payment|parse> [--spent <actualAtomic>]; no follow-up message to a worker' });
+        // Every prompt gets an id: two can be out at once, and each answer counts only against what its own prompt showed.
+        const [id] = issueParts([{ sheets, leads, intros }]);
+        return outN({ writer: 'opus', id, ...promptFile(req), next: `make the Opus call as printed, then J write-result --round --result <file> --part-id ${id}` });
       } catch (e) {
         return outN({ nothing: true, note: e.message });
       }
@@ -1598,7 +1546,7 @@ const commands = {
     if (flags.leads) {
       if (!hasFirstName(readProfile())) return emit({ nothing: true, note: 'the messages wait for the first name of the person', next: NAME_NEXT });
       const open = (loadState().leads || []).filter((l) => l.status === 'new' && !l.intro);
-      return chosen(buildLeadIntroRequest({ leads: open, profile: readProfile() }), { intros: open.length });
+      return chosen(buildLeadIntroRequest({ leads: open, profile: readProfile() }));
     }
     if (flags.intros || flags.contacts) {
       if (!hasFirstName(readProfile())) return emit({ nothing: true, note: 'the messages wait for the first name of the person', next: NAME_NEXT });
@@ -1606,14 +1554,14 @@ const commands = {
     if (flags.intros) {
       const st = loadState();
       const j = st.jobs[flags.intros];
-      return chosen(buildIntroRequest({ job: j, profile: readProfile(), contacts: st.contacts[j.key] || [] }), { intros: (st.contacts[j.key] || []).length || 1, postingChars: posting(j).length });
+      return chosen(buildIntroRequest({ job: j, profile: readProfile(), contacts: st.contacts[j.key] || [] }));
     }
     const s = loadState();
     const profile = readProfile();
     if (flags.contacts) {
       const jobs = String(flags.contacts).split(',').map((k) => s.jobs[k]).filter(Boolean);
       const cs = jobs.flatMap((j) => (s.contacts[j.key] || []).map((c) => ({ ...c, job: j.key })));
-      return chosen(buildContactMessageRequest({ jobs, profile, contacts: cs }), { intros: cs.length || 1, postingChars: jobs.reduce((n, j) => n + posting(j).length, 0) });
+      return chosen(buildContactMessageRequest({ jobs, profile, contacts: cs }));
     }
     const job = s.jobs[key];
     // The fields with no answer yet, or the one that the person wants written again (`--again`). Every other answer is shown as it is.
@@ -1627,18 +1575,11 @@ const commands = {
     const sheets = [{ job, fields, saw: restsOn(job, profile), context: companyContextFor(s, job), ...(again ? { again: { id: again.id, was: own ? own.answer : null } } : {}) }];
     const req = buildRoundRequest({ sheets, profile });
     const [id] = issueParts([{ sheets, leads: [], intros: [] }], key);
-    return emit({ ...chooseWriter(req, { applications: 1, forms: formFormats(fields) }), id, result: `J write-result ${key}${flags.questions ? ` --questions ${flags.questions}` : ''} --result <file> --part-id ${id}` });
+    return emit({ ...promptFile(req), id, result: `J write-result ${key}${flags.questions ? ` --questions ${flags.questions}` : ''} --result <file> --part-id ${id}` });
   },
   'write-result'([key], flags) {
     if (flags.round) {
       const profile = readProfile();
-      // Who wrote the part (`neon` or the Opus call, the default), what a paid writer job settled at (`--spent`, in atomic USDC units, even on a job that
-      // stopped), and why Opus wrote a part that the paid writer was meant to (`--fallback`).
-      const writer = flags.writer === undefined ? 'opus' : String(flags.writer);
-      if (!['opus', 'neon'].includes(writer)) return out({ error: 'write-result --round --result <file> --part-id <id> [--writer neon|opus] [--spent <atomic>] [--fallback <cause>]' }, 2);
-      if (flags.fallback !== undefined && (writer !== 'opus' || !FALLBACK_REASONS[flags.fallback])) return out({ error: `--fallback goes with --writer opus and names one cause: ${Object.keys(FALLBACK_REASONS).join('|')}` }, 2);
-      if (flags.spent !== undefined && !(Number.isFinite(Number(flags.spent)) && Number(flags.spent) >= 0)) return out({ error: '--spent is the settled amount in atomic USDC units (6 decimals)' }, 2);
-      const cents = flags.spent === undefined ? null : Number(flags.spent) / 10000;
       const state = loadState();
       const rec = issuedPart(state, flags['part-id']);
       if (!rec) return out(NO_PART, 2);
@@ -1649,14 +1590,8 @@ const commands = {
         text = fs.readFileSync(flags.result, 'utf8');
         r = parseRoundResult(text);
       } catch (e) {
-        if (writer === 'neon') return out(roundWriterFallback(rec, flags), 4);
         if (text === undefined) throw e; // a result file that is not there is a wrong command, not the writer's answer
         return out(refusedWriterResult, 2);
-      }
-      // The whole Neon part goes to Opus if any required work is missing. No jobs or spend are saved until the retry.
-      if (writer === 'neon') {
-        const gaps = roundGaps(state, r, rec.work);
-        if (gaps.length) return out(roundWriterFallback(rec, flags, gaps), 4);
       }
       const saved = updateState((s) => {
         // Resolve the stable id again with the cross-process state lock held. Another process may have saved it.
@@ -1680,23 +1615,19 @@ const commands = {
           }
         }
         logRun(s, 'writer', sheets.written + leads + intros);
-        // Only checked answers count as drafts. The full settled spend still belongs to this call.
-        recordWriting(s, { writer, answers: sheets.acceptedAnswers, applications: sheets.applications, intros: leads + intros, cents, fallback: flags.fallback || null });
-        recordSpend(s, 'writing', cents);
+        recordLateSpend(s, flags);
         // The note gave a form no pay to ask for: the main session settles a missing currency, also with nobody there.
         const noPay = Object.keys(r.forms).some((k) => (((s.jobs[k] || {}).sheet || {}).unanswered || []).some((u) => u.factKey === WANTED_PAY));
-        return { ...sheets, leads, intros, refused, writer, ...(flags.fallback ? { fallback: flags.fallback } : {}), ...(noPay ? { next: NO_PAY } : {}) };
+        return { ...sheets, leads, intros, refused, writer: 'opus', ...(noPay ? { next: NO_PAY } : {}) };
       });
       // A writer that left work out is told to the parent, never dropped silently: the work stays pending and the next prompt carries it again.
-      if (!saved.error && writer !== 'neon') {
+      if (!saved.error) {
         const missing = roundGaps(state, r, rec.work);
         if (missing.length) saved.missing = missing;
       }
       return out(saved, saved.error ? 2 : 0);
     }
     const profile = readProfile();
-    const wf = writerFlags(flags);
-    if (wf.error) return out({ error: wf.error }, 2);
     const job = loadState().jobs[key];
     const rec = issuedPart(loadState(), flags['part-id'], key);
     if (!rec) return out(NO_PART, 2);
@@ -1704,10 +1635,8 @@ const commands = {
     const [{ saw, again, fields: want }] = rec.work.sheets;
     const fields = questionsOf(job, flags.questions).filter((q) => want.some((f) => f.id === q.id));
     let given;
-    try { given = parseRoundResult(fs.readFileSync(flags.result, 'utf8')).forms[key]; } catch (e) { if (wf.writer === 'neon') return out(unreadWriterResult(wf), 4); if (!(e instanceof SyntaxError)) throw e; return out(refusedWriterResult, 2); }
-    // A paid writer's result that leaves a required field out goes to Opus before any job changes state, as a round part does.
+    try { given = parseRoundResult(fs.readFileSync(flags.result, 'utf8')).forms[key]; } catch (e) { if (!(e instanceof SyntaxError)) throw e; return out(refusedWriterResult, 2); }
     const left = roundGaps(loadState(), { forms: { [key]: given } }, { sheets: [{ key, fields }], leads: [], intros: [] });
-    if (wf.writer === 'neon' && left.length) return out({ ...unreadWriterResult(wf), incomplete: left.slice(0, 10) }, 4);
     // Only an answer that the form can take changes it. For any other field the form stays as it was, and the reason is printed.
     const r = readForm(fields, given);
     const answers = Object.fromEntries(Object.entries(r.form).filter(([, w]) => w.answer));
@@ -1717,7 +1646,7 @@ const commands = {
     updateState((s) => {
       issuedPart(s, rec.id, key).done = true;
       logRun(s, 'writer', 1);
-      noteWriter(s, wf, { answers: r.accepted, applications: 1 });
+      recordLateSpend(s, flags);
       const j = s.jobs[key];
       for (const q of j.questions || []) if (answers[q.id]) (j.form ||= {})[q.id] = answers[q.id];
       if (j.form) j.readFrom ||= saw;
@@ -1744,8 +1673,7 @@ const commands = {
       return out({ say: pickMessage(list, pickRest(s)), keys: list.map((j) => j.key) });
     }
     const money = moneyLines(s, readProfile(), loadOverlay(), Date.now());
-    const writerLines = writingLines(s);
-    const base = { since: s.lastReportAt, profile: readProfile(), moneyLines: [...money.lines, ...writerLines] };
+    const base = { since: s.lastReportAt, profile: readProfile(), moneyLines: money.lines };
     const full = renderReport(s, loadOverlay(), base);
     const text = all ? full : renderReport(s, loadOverlay(), { ...base, short: true });
     // What changed in an update (the release notes and the lines upkeep said), for the person's turn: a woken or unattended report leaves them
@@ -1761,7 +1689,6 @@ const commands = {
         st.uploadLines = [];
         st.hostsReported = [...new Set([...(st.hostsReported || []), ...firstApplicationHosts(st).map((h) => h.host)])];
       }
-      markWritingLines(st, text);
       for (const c of st.consentLog || []) c.acked = true;
       // the line about a closed job the person picked or was asked about is said once, to the person
       if (forPerson) for (const j of untoldClosed(st)) if (text.includes(closedLine(j))) j.closed.told = true;
@@ -1839,15 +1766,11 @@ const commands = {
   // Reach-out leads: hiring posts with no job posting. The intro is a draft the person sends themselves.
   leads([sub, ...rest], flags) {
     if (sub === 'save') {
-      const wf = writerFlags(flags);
-      if (wf.error) return out({ error: wf.error }, 2);
-      let r;
-      try { r = parseIntroResult(fs.readFileSync(flags.result, 'utf8')); } catch (e) { if (wf.writer === 'neon') return out(unreadWriterResult(wf), 4); throw e; }
-      if (wf.writer === 'neon' && !Object.keys(r).length) return out(unreadWriterResult(wf), 4);
+      const r = parseIntroResult(fs.readFileSync(flags.result, 'utf8'));
       return out(updateState((s) => {
         const n = saveLeadIntros(s, r);
         logRun(s, 'writer', n);
-        noteWriter(s, wf, { intros: n });
+        recordLateSpend(s, flags);
         return { saved: n };
       }));
     }
@@ -2712,19 +2635,14 @@ const commands = {
       if (!rec.referrer) return out({ error: 'a draft needs the referrer\'s name first: J referral name <company> <name>' }, 2);
       const job = bestJobAt(loadState(), profile, key);
       const req = buildReferralRequest({ job, company, referrer: rec.referrer, limit: MESSAGE_MAX });
-      const w = chooseWriter(req, { intros: 1, referral: true }, true);
-      const after = `then J referral draft-save ${id} --text <file>. Show the draft to the person, who sends it themselves. The skill never sends it.`;
-      return out({ company, referrer: rec.referrer, prompt: req.prompt, ...w, next: w.next ? `${w.next}. ${after}` : `one writer call, ${after}` });
+      return out({ company, referrer: rec.referrer, prompt: req.prompt, next: `one writer call, then J referral draft-save ${id} --text <file>. Show the draft to the person, who sends it themselves. The skill never sends it.` });
     }
     // draft-save
-    const wf = writerFlags(flags);
-    if (wf.error) return out({ error: wf.error }, 2);
     const text = String(fs.readFileSync(flags.text, 'utf8')).trim();
-    if (wf.writer === 'neon' && (!text || /^\{[\s\S]*\}$/.test(text))) return out(unreadWriterResult(wf), 4);
     if (!text || text.length > MESSAGE_MAX) return out({ error: `the draft must be plain text of at most ${MESSAGE_MAX} characters` }, 2);
     const job = bestJobAt(loadState(), profile, key);
     save((p) => { p.referrals[key] = { ...p.referrals[key], draft: { text, at: nowIso, jobKey: job ? job.key : null } }; });
-    updateState((s) => { noteWriter(s, wf, { intros: 1 }); });
+    updateState((s) => { recordLateSpend(s, flags); });
     return out({ saved: true, draft: text, next: 'show it as a draft; it replaces the built message (J referral message <company>) while the job it names is still planned. The person sends it themselves, in any channel (LinkedIn, a text, Slack, email). The skill never sends it.' });
   },
   fact([sub, name, ...rest]) {
@@ -2829,14 +2747,10 @@ const commands = {
   // Example intros: one writer call per job, for the contacts with a channel. Never sent.
   intros([sub, key], flags) {
     if (sub !== 'save') return out({ error: USAGE.intros }, 2);
-    const wf = writerFlags(flags);
-    if (wf.error) return out({ error: wf.error }, 2);
-    let r;
-    try { r = parseIntroResult(fs.readFileSync(flags.result, 'utf8')); } catch (e) { if (wf.writer === 'neon') return out(unreadWriterResult(wf), 4); throw e; }
-    if (wf.writer === 'neon' && !Object.keys(r).length) return out(unreadWriterResult(wf), 4);
+    const r = parseIntroResult(fs.readFileSync(flags.result, 'utf8'));
     const profile = readProfile();
     const ops = Object.entries(r).map(([name, v]) => ({ op: 'intro', key, name, subject: v.subject, text: v.text, facts: profile.facts, resumeText: profile.resumeText }));
-    updateState((s) => { logRun(s, 'writer', ops.length); noteWriter(s, wf, { intros: ops.length }); });
+    updateState((s) => { logRun(s, 'writer', ops.length); recordLateSpend(s, flags); });
     return out(applyOps(ops));
   },
 

@@ -23,6 +23,9 @@ import { AUTO_ALLOW } from './modes.mjs';
 import { LATEST_NOTE, NOTES_NEXT, notesText, notesUnseen } from './notes.mjs';
 import { markTried, oldCopiesDue, restMs } from './oldcopy.mjs';
 import { MANUAL, check as autoUpdateCheck, configDirOf, enableCommand } from './autoupdate.mjs';
+import { onlyPaidWriter } from './money.mjs';
+
+const PAID_WRITER_GONE = 'Better writing is no longer a paid extra: I now write your answers and intros myself. Texts already written stay as they are, and so does your eververb balance.';
 
 const hasText = (v) => typeof v === 'string' ? v.trim().length > 0 : v !== null && v !== undefined && !(typeof v === 'object' && Object.keys(v).length === 0);
 
@@ -276,6 +279,19 @@ export const ITEMS = [
         if (s.routed) s.routed.pendingIngest = (s.routed.pendingIngest || []).filter((x) => x.searchId);
       });
       return 'I cleared searches that an older version had left waiting and paid results that nothing reads any more.';
+    },
+  },
+  {
+    // The paid writer is gone: the session's own model writes. A saved pick of it goes, with a payment that was under way for it alone, and the
+    // person who had it on hears that once. Its past spend stays in the paid calls.
+    id: 'paid_writer', kind: 'code',
+    needed: ({ raw }) => Boolean(raw && raw.money && (raw.money.features || []).includes('writing')),
+    run: () => {
+      updateState((s) => {
+        if (onlyPaidWriter(s)) s.tenjinSetup = null;
+        s.money = { ...s.money, features: s.money.features.filter((f) => f !== 'writing') };
+      });
+      return PAID_WRITER_GONE;
     },
   },
   {

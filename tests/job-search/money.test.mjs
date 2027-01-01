@@ -25,7 +25,7 @@ const fit = (i, over = {}) => mkJob({ key: `https://boards.greenhouse.io/acme/jo
 
 // the plan these tests price: a daily plan with no rule, so the months and amounts are the defaults
 const plain = () => { for (const r of J('rules').json || []) J('rules', 'remove', r.id); J('profile', 'set', JSON.stringify({ frequency: 'daily' })); };
-const FEATURE_LIST = ['sources', 'contacts', 'writing'];
+const FEATURE_LIST = ['sources', 'contacts'];
 const put = (s, ...jobs) => { for (const j of jobs) s.jobs[j.key] = j; return s; };
 
 // ---- the setup choice ----------------------------------------------------------------------------------------------------
@@ -51,13 +51,13 @@ test('the empty answer, "none" and "free" typed in Other are the free path; text
     assert.deepEqual([money.hasChoice(s), money.runningFeatures(s), s.tenjinSetup || null], [false, [], null], words.join(' '));
   }
   // IDs in any order, comma or space separated
-  assert.deepEqual(money.parseFeatures(['writing,', 'sources']).features, ['sources', 'writing']);
-  assert.deepEqual(money.parseFeatures(['sources,contacts,writing']).features, FEATURE_LIST);
+  assert.deepEqual(money.parseFeatures(['contacts,', 'sources']).features, FEATURE_LIST);
+  assert.deepEqual(money.parseFeatures(['sources,contacts,writing']).unrecognized, ['writing'], 'the removed paid writer is no feature');
   assert.deepEqual(money.parseFeatures(['Hiring', 'managers']).unrecognized, ['hiring', 'managers']);
 });
 
-test('a pick holds nothing while the payment is under way; each feature alone and all three record their features, amount and day', () => {
-  for (const f of [['sources'], ['contacts'], ['writing'], ['sources', 'contacts', 'writing']]) {
+test('a pick holds nothing while the payment is under way; each feature alone and both record their features, amount and day', () => {
+  for (const f of [['sources'], ['contacts'], ['sources', 'contacts']]) {
     reset({ ...eligible, tenjin: { status: 'missing' } });
     plain();
     const r = J('money', 'pick', f.join(','));
@@ -118,15 +118,16 @@ test('the daily budget Job Search set is raised on a feature that spends more fr
   const set = liveStub(rec.usd);
   store.updateState((s) => { s.tenjin = { status: 'ready', balanceCents: 500 }; });
   assert.equal(run('money', 'budget').budgetRaise, undefined, 'the same features: no change');
-  // a feature that spends more: writing raises it, and the command prints the raise
-  const w = run('writing', 'on');
+  // a feature that spends more: hiring managers for every job raise it, and the command prints the raise
+  run('contacts', 'count', 'all');
+  const w = run('contacts', 'on');
   assert.equal(w.on, true);
   assert.ok(w.budgetRaise.usd > rec.usd);
   assert.equal(w.budgetRaise.command, `tenjin config set sessionBudget ${w.budgetRaise.usd}`);
   assert.deepEqual(run('money', 'budget-set', String(w.budgetRaise.usd)), { recorded: true, usd: w.budgetRaise.usd });
   set(w.budgetRaise.usd);
   // turning it off never lowers it
-  run('writing', 'off');
+  run('contacts', 'count', '0');
   assert.equal(run('money', 'budget').budgetRaise, undefined);
   assert.deepEqual(run('money', 'budget-set', '1'), { recorded: false });
   assert.equal(store.loadState().money.budget.usd, w.budgetRaise.usd);
@@ -136,7 +137,7 @@ test('the daily budget Job Search set is raised on a feature that spends more fr
   assert.ok(up.usd > w.budgetRaise.usd || up.usd >= 1);
   // the person raised their own budget after a stop: the live value differs, so it is theirs and never lowered or raised again
   set(400);
-  run('writing', 'on');
+  run('contacts', 'on');
   assert.equal(run('money', 'budget').budgetRaise, undefined);
   assert.equal(store.loadState().money.budget.setBy, null, 'ownership released');
   set(w.budgetRaise.usd);
@@ -159,8 +160,8 @@ test('no limit change in an unattended turn', () => {
   J('profile', 'set', JSON.stringify({ frequency: 'every_60m' }));
   store.updateState((s) => { s.batch = { mode: 'unattended', openedAt: new Date().toISOString(), touchedAt: new Date().toISOString(), denied: [] }; });
   assert.equal(J('money', 'budget').json.budgetRaise, undefined);
-  assert.equal(J('writing', 'on').code, 4, 'no install or funding in an unattended turn');
-  assert.equal(J('writing', 'off').code, 0, 'a stop works in any turn');
+  assert.equal(J('sources', 'on').code, 4, 'no install or funding in an unattended turn');
+  assert.equal(J('sources', 'off').code, 0, 'a stop works in any turn');
   store.updateState((s) => { s.batch = null; });
   dropStub();
   J('profile', 'set', JSON.stringify({ frequency: 'daily' }));
@@ -221,7 +222,7 @@ test('J contacts count 0 stops the weekly picks: before the next batch, and with
 
 test('J sources off keeps the search on its free paths, also with Tenjin ready, and J sources on brings the paid sources back', async () => {
   const work = await import(`${S}work.mjs`);
-  reset({ start: { firstAt: '2026-11-01T00:00:00Z' }, tenjin: { status: 'ready', balanceCents: 500 }, money: { answer: 'pick', features: ['sources', 'writing'] } });
+  reset({ start: { firstAt: '2026-11-01T00:00:00Z' }, tenjin: { status: 'ready', balanceCents: 500 }, money: { answer: 'pick', features: ['sources', 'contacts'] } });
   plain();
   const prof = { search: { role: 'backend engineer', place: 'Berlin' }, frequency: 'daily' };
   const search = (state) => work.buildWorkList(state, empty, NOW, prof).items.find((i) => i.reason === 'search_due');
@@ -230,7 +231,7 @@ test('J sources off keeps the search on its free paths, also with Tenjin ready, 
   assert.deepEqual([off.on, off.feature], [false, 'sources']);
   assert.equal(money.sourcesOff(store.loadState()), true);
   assert.equal(search(store.loadState()).routed, false, 'the free search is due, not the routed round');
-  assert.deepEqual(money.featuresOf(store.loadState()), ['writing'], 'the other features stay');
+  assert.deepEqual(money.featuresOf(store.loadState()), ['contacts'], 'the other features stay');
   const gate = J('search', 'paid', '--file', path.join(home, 'none.json'));
   assert.notEqual(gate.code, 0);
   stubTenjin(5);
@@ -244,13 +245,12 @@ test('J sources off keeps the search on its free paths, also with Tenjin ready, 
 });
 
 // ---- limits the person owns: an ask in place of a change -------------------------------------------------------------------------------
-// A stub CLI with a live daily budget and a live per-call limit, each a file the test can change.
-const limitStub = (budget, call = 1, usd = 500) => {
+// A stub CLI with a live daily budget, a file the test can change.
+const limitStub = (budget, usd = 500) => {
   const dir = path.join(home, '.local', 'bin');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'live-budget'), String(budget));
-  fs.writeFileSync(path.join(dir, 'live-call'), String(call));
-  fs.writeFileSync(path.join(dir, 'tenjin'), `#!/bin/sh\ncase "$1" in --version) echo "9.9.9";; balance) echo '{"ok":true,"data":{"balance":{"atomic":"${usd * 1e6}","usd":"${usd}"}}}';; config) case "$3" in maxAutoSpend) f=live-call;; *) f=live-budget;; esac; echo "{\\"ok\\":true,\\"data\\":{\\"value\\":{\\"atomic\\":\\"0\\",\\"usd\\":\\"$(cat "${dir}/$f")\\"},\\"source\\":\\"file\\"}}";; *) exit 1;; esac\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, 'tenjin'), `#!/bin/sh\ncase "$1" in --version) echo "9.9.9";; balance) echo '{"ok":true,"data":{"balance":{"atomic":"${usd * 1e6}","usd":"${usd}"}}}';; config) echo "{\\"ok\\":true,\\"data\\":{\\"value\\":{\\"atomic\\":\\"0\\",\\"usd\\":\\"$(cat "${dir}/live-budget")\\"},\\"source\\":\\"file\\"}}";; *) exit 1;; esac\n`, { mode: 0o755 });
 };
 const HOURLY = { frequency: 'every_60m' };
 const readyOwn = (features, money = {}) => {
@@ -260,8 +260,8 @@ const readyOwn = (features, money = {}) => {
 };
 
 test('a ready install with a low budget of its own gets one ask with the current and the needed value; a yes names the config command, a no changes nothing', () => {
-  readyOwn(['sources', 'writing']);
-  const need = money.budgetFor(HOURLY, ovl.loadOverlay(), ['sources', 'writing'], Date.now());
+  readyOwn(['sources', 'contacts']);
+  const need = money.budgetFor(HOURLY, ovl.loadOverlay(), ['sources', 'contacts'], Date.now());
   assert.ok(need > 2);
   limitStub(2);
   const t = J('tenjin').json;
@@ -276,17 +276,17 @@ test('a ready install with a low budget of its own gets one ask with the current
   assert.equal(J('tenjin', 'ask-done', 'yes', '--kind', 'limit').code, 0);
   const s = store.loadState();
   assert.deepEqual([s.money.asks.at(-1).kind, s.money.asks.at(-1).answer], ['limit', 'yes']);
-  assert.deepEqual(s.money.features, ['sources', 'writing']);
+  assert.deepEqual(s.money.features, ['sources', 'contacts']);
   assert.equal(s.money.budget, undefined, 'no budget of Job Search\'s own is recorded');
   assert.equal(J('tenjin').json.ask, undefined, 'not asked again');
   // a no on a fresh state: nothing changes, the report says the limit held the features back, and there is no ask on that day or after
-  readyOwn(['sources', 'writing']);
+  readyOwn(['sources', 'contacts']);
   limitStub(2);
   assert.equal(J('tenjin').json.kind, 'limit');
   assert.equal(J('tenjin', 'ask-done', 'no', '--kind', 'limit').code, 0);
   const after = store.loadState();
   assert.equal(after.money.noDay, money.dayOf(Date.now()));
-  assert.deepEqual(after.money.features, ['sources', 'writing']);
+  assert.deepEqual(after.money.features, ['sources', 'contacts']);
   assert.deepEqual(after.money.limited.budget, { from: 2, usd: need }, 'kept for the report');
   assert.equal(J('tenjin').json.ask, undefined, 'none on the day of a no');
   assert.match(J('report', '--all').stdout, new RegExp(`Your Tenjin limit held some paid work back: the daily limit is \\$2 and these features need about \\$${need}\\.`));

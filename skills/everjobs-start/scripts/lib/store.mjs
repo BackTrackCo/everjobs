@@ -468,16 +468,3 @@ export function compactState(state, now = Date.now()) {
   state.lastCompactAt = new Date(now).toISOString();
   return { jobsPruned, postsPruned, hnTrimmed };
 }
-
-
-// ---- the writing ledger -------------------------------------------------------------------------------------------------------------
-// One entry for each writer round: who wrote it (`neon` or `opus`), the counts of answers and intros, the settled cost of a Neon round in cents
-// (null when it was not read), and the cause when Opus wrote a round that the paid writer was meant to. The money asks and the report read it.
-const WRITING_KEEP_MS = 60 * 86400000;
-const WRITING_MAX = 300;
-export function recordWriting(state, { writer, answers = 0, applications = 0, intros = 0, cents = null, fallback = null }, now = Date.now()) {
-  const w = (state.writing ||= { rounds: [] });
-  w.rounds.push({ at: new Date(now).toISOString(), writer, answers, applications, intros, cents, fallback, reported: false });
-  w.rounds = w.rounds.filter((r) => now - Date.parse(r.at) <= WRITING_KEEP_MS).slice(-WRITING_MAX);
-  return w.rounds[w.rounds.length - 1];
-}

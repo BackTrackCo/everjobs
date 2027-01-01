@@ -2,7 +2,6 @@ import { graph } from './graph.mjs';
 import { intervalMsOf, frequencyOf } from './schedule.mjs';
 import { periodLimit } from './apply.mjs';
 import { ruleValue } from './overlay.mjs';
-import { promptExtraTokens, WRITER_TEXT_KEEP } from './writing.mjs';
 
 // What each Tenjin capability costs, as estimates: the recorded provider price, plus the routing fee (15%) for a routed query only,
 // rounded up to a tenth of a cent, kept in graph.json under `prices` with the date they were checked and how each need goes (`via`:
@@ -95,47 +94,19 @@ export function busiestDay(profile = {}, overlay = { rules: [] }, now = Date.now
   return { cents: c.cents, rounds: perDay, jobs: c.jobs, parts: c.parts };
 }
 // ---- the features: what each one costs in a month and on the busiest day -------------------------------------------------------------
-// A money pick is a list of features: `sources` (paid searches, the employer's application page, and events when they are on), `contacts`
-// (a hiring manager for the best jobs each week) and `writing` (the round's writer on a paid model). Each has its own month from the person's
-// plan, and the amount and the daily budget of a pick are sums over the picked features only.
+// A money pick is a list of features: `sources` (paid searches, the employer's application page, and events when they are on) and `contacts`
+// (a hiring manager for the best jobs each week). Each has its own month from the person's plan, and the amount and the daily budget of a pick
+// are sums over the picked features only.
 // The person's own contact count stays theirs; with none set, the recommended weekly count.
 export const withContacts = (overlay) => ((overlay.rules || []).some((r) => r.effect === 'contact_count') ? overlay : { ...overlay, rules: [...(overlay.rules || []), { effect: 'contact_count', value: graph().contacts.recommended }] });
-const writer = () => graph().prices.writing;
-const tokenCents = (inTokens, outTokens) => ((inTokens * writer().inPerMillionUsd) + (outTokens * writer().outPerMillionUsd)) / 1e4;
-// One writer job is one round: a fixed part for the job, a part for each application that needs new writing and a part for each intro. The model's
-// reasoning is a fixed part plus one term for each text it writes (an application or an intro).
-// Extra input covers the current brief, personal rules, approved examples and any posting for contact outreach.
-export const writerJobCents = ({ applications = 0, intros = 0, extraInTokens = 0 } = {}) => {
-  const w = writer();
-  return tenth(tokenCents(w.job.inTokens + extraInTokens, w.job.reasoningTokens + (applications + intros) * w.job.reasoningPerItem) + applications * tokenCents(w.application.inTokens, w.application.outTokens) + intros * tokenCents(w.intro.inTokens, w.intro.outTokens));
-};
-// The hiring-manager intros ride in the round's writer call (the round carries the contacts that can be messaged), at the person's weekly
-// contact count spread over the rounds of a week; a referral request is its own writer job with the fixed part.
-const weeklyIntros = (overlay, jobsPerRound, rounds, days) => {
-  const v = ruleValue(overlay, 'contact_count');
-  if (v === undefined || v === null) return 0;
-  const perWeek = v === 'all' ? jobsPerRound * ((rounds * 7) / days) : Number(v);
-  return Number.isFinite(perWeek) && perWeek > 0 ? (perWeek * writer().introsPerContactJob.value * days) / 7 / rounds : 0;
-};
-const writingRound = (jobs, extraIntros = 0) => writerJobCents({
-  applications: jobs * writer().newWritingShare.value,
-  intros: writer().introsPerRound.value + extraIntros,
-  extraInTokens: promptExtraTokens() + extraIntros * Math.ceil(WRITER_TEXT_KEEP / 4),
-});
 export function featureMonths(profile = {}, overlay = { rules: [] }, now = Date.now()) {
-  const m = model();
-  const rounds = Math.max(1, Math.round((m.daysInMonth * 24 * 3600000) / intervalMsOf(frequencyOf(profile))));
   const base = monthlyEstimate(profile, overlay, now);
   const contacts = monthlyEstimate(profile, withContacts(overlay), now).parts.contacts;
-  const { next } = planModel(profile, overlay, now);
-  const intros = weeklyIntros(overlay, next.jobs, rounds, m.daysInMonth);
-  return { sources: tenth(base.cents - base.parts.contacts), contacts, writing: tenth(rounds * writingRound(next.jobs, intros)) };
+  return { sources: tenth(base.cents - base.parts.contacts), contacts };
 }
 export function featureDays(profile = {}, overlay = { rules: [] }, now = Date.now()) {
   const day = busiestDay(profile, overlay, now);
   const withC = busiestDay(profile, withContacts(overlay), now);
-  const { first, next } = planModel(profile, overlay, now);
-  const intros = weeklyIntros(overlay, next.jobs, day.rounds, 1);
-  return { sources: tenth(day.parts.searches + day.parts.applicationPages + day.parts.events), contacts: withC.parts.contacts, writing: tenth(writingRound(first.jobs) + (day.rounds - 1) * writingRound(next.jobs, intros) + writerJobCents({ intros: 1, extraInTokens: promptExtraTokens(undefined, { intros: 1, referral: true }) })) };
+  return { sources: tenth(day.parts.searches + day.parts.applicationPages + day.parts.events), contacts: withC.parts.contacts };
 }
 export const dollars = (cents) => `$${(Math.round(cents) / 100).toFixed(2)}`;

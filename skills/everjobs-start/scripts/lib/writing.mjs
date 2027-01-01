@@ -8,8 +8,6 @@ import { writingRulesPath } from './paths.mjs';
 import { sampleBlock } from './samples.mjs';
 import { employerName } from './employer.mjs';
 import { confirmedEvents } from './events.mjs';
-import { graph } from './graph.mjs';
-import { writerJobCents } from './prices.mjs';
 import { cutEnds } from './boards.mjs';
 import { noteOf } from './prefs.mjs';
 // The writers read a short cut of the posting (the start, a pay line and the end): the review reads it whole, the writer needs less.
@@ -264,42 +262,3 @@ export function parseRoundResult(text) {
   return { forms: obj.forms && typeof obj.forms === 'object' && !Array.isArray(obj.forms) ? obj.forms : {}, leads: intro(obj.leads), intros: Object.fromEntries(Object.entries(obj.intros || {}).map(([k, m]) => [k, intro(m)])) };
 }
 
-// ---- the paid writer's calls ---------------------------------------------------------------------------------------------------
-// With the writing feature on and Tenjin ready, the round's writer call goes through the Tenjin subagent tool's `neon` door: the same prompt and
-// the same JSON result as the Opus call, so only the model changes. One call carries the work whose estimate fits 80% of the per-call limit; a
-// larger round splits by job into parts, one call each. The estimate is the price rule in graph.json.
-// 80% of the per-call limit: the person's live limit when it is known (`liveUsd`, a number), else the default the installer sets.
-// Count the shared brief, including the person's full rules and just the examples for this call.
-// The fixed cost uses the historical reasoning estimate. No model call is needed to quote a round.
-export const promptExtraTokens = (rulesText = readWritingRules(), counts = { applications: 1, intros: 1 }) =>
-  Math.ceil(writerBrief(counts, rulesText).length / 4);
-export const roundLimitCents = (liveUsd) => { const w = graph().prices.writing; const usd = Number.isFinite(liveUsd) ? liveUsd : w.perCallLimitUsd; return usd * 100 * w.perCallLimitShare; };
-export function splitRound({ sheets = [], leads = [], intros = [] }, limitCents = roundLimitCents(), extraInTokens) {
-  const units = [
-    ...sheets.map((x) => ({ kind: 'sheets', x, apps: 1, msgs: 0, chars: 0 })),
-    ...leads.map((x) => ({ kind: 'leads', x, apps: 0, msgs: 1, chars: 0 })),
-    ...intros.map((x) => ({ kind: 'intros', x, apps: 0, msgs: x.contacts.length, chars: posting(x.job).length })),
-  ];
-  // Recompute at a boundary: a mixed call can carry different examples from either single-format call.
-  const brief = {};
-  const cost = (applications, intros, chars, forms) => {
-    const key = `${!!applications}/${!!intros}/${forms.join(',')}`;
-    brief[key] ??= extraInTokens ?? promptExtraTokens(undefined, { applications, intros, forms });
-    return writerJobCents({ applications, intros, extraInTokens: brief[key] + Math.ceil(chars / 4) });
-  };
-  const parts = [];
-  let cur = null;
-  for (const u of units) {
-    const incoming = u.kind === 'sheets' ? sheetFormats(u.x) : [];
-    const forms = [...new Set([...(cur?.forms || []), ...incoming])];
-    if (cur && cost(cur.apps + u.apps, cur.msgs + u.msgs, cur.chars + u.chars, forms) > limitCents) { parts.push(cur); cur = null; }
-    if (cur) cur.forms = forms;
-    else cur = { sheets: [], leads: [], intros: [], apps: 0, msgs: 0, chars: 0, forms: incoming };
-    cur[u.kind].push(u.x);
-    cur.apps += u.apps;
-    cur.msgs += u.msgs;
-    cur.chars += u.chars;
-  }
-  if (cur) parts.push(cur);
-  return parts.map(({ apps, msgs, chars, forms, ...work }) => ({ ...work, estimateCents: cost(apps, msgs, chars, forms) }));
-}
