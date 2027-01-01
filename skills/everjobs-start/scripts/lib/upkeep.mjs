@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { codeHash, readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { loadState, normLabel, stateFile, updateState } from './store.mjs';
-import { addRule, isOldRule, loadOverlay } from './overlay.mjs';
+import { addRule, isOldRule, loadOverlay, removeRule } from './overlay.mjs';
 import { guardOf, isResolved } from './guards.mjs';
 import { missingFromResume, takeResumeFacts } from './personal.mjs';
 import { answersFile, dropAnswers, loadAnswers } from './answers.mjs';
@@ -316,6 +316,12 @@ export const ITEMS = [
       });
       return n ? `I built the forms that wait to go out again, with a stricter last check. ${n === 1 ? 'One you had said yes to needs' : `${n} you had said yes to need`} your yes again.` : null;
     },
+  },
+  {
+    // The referral follow-up is gone: a saved delay for it would stay listed and do nothing.
+    id: 'referral_delay_rule', kind: 'code',
+    needed: ({ overlay }) => ((overlay && overlay.rules) || []).some((r) => r.effect === 'referral_delay_days'),
+    run: () => { for (const r of loadOverlay().rules.filter((x) => x.effect === 'referral_delay_days')) removeRule(r.id); return null; },
   },
   {
     id: 'name', kind: 'agent',

@@ -31,6 +31,13 @@ test('an old state field no longer stops the skill: code removes it and says so 
   assert.equal(J('start', 'status').json.upkeep, undefined, 'a finished item is not listed again');
 });
 
+test('a saved referral follow-up delay is removed, so no list shows a setting that does nothing', () => {
+  reset();
+  fs.writeFileSync(path.join(dir, 'rules.json'), JSON.stringify({ rules: [{ id: 'r1', effect: 'referral_delay_days', value: 3, words: 'ask after 3 days', date: '2026-11-01' }, { id: 'r2', effect: 'events_window_days', value: 30, words: 'a month', date: '2026-11-01' }] }));
+  assert.equal(J('start', 'status').code, 0);
+  assert.deepEqual(J('rules', 'list').json.map((r) => r.id), ['r2']);
+});
+
 test('an old profile field no longer stops the skill; a write that saves one is still refused', () => {
   reset();
   writeProfile({ careerOps: true, apply: { where: 'linkedin', source: 'person' }, facts: { first_name: 'Ana' } });
