@@ -3,7 +3,7 @@
 ## Unreleased
 
 - The skill's own watcher is gone, with `J watch` and `J arm`. Claude now sets up what wakes your search, from your words on how often, in the way that fits where it runs, and tells you what it needs to run. A chat that was open during the update gets one line that says so. An open chat now waits for work itself, unless you said to act only when asked.
-- A search that one open chat is doing is no longer handed to a second one.
+- Work that one chat is doing, a search or anything else, is no longer handed to a second one for 20 minutes.
 - Ask for a daily search that starts by itself at a set time: Claude sets it up on your yes, in the way that fits where it runs, and tells you what must be running for it.
 - With paid sources on, a job search can also search LinkedIn, about 0.3¢ a search, when the router has that search. When the free search for an employer's page finds none, the posting is asked for its apply link, about 0.3¢. A LinkedIn listing is read by the posting tool, and by the page reader only while the router does not offer it. The month estimate counts the added searches, and an older setup is told once. The review lists saved jobs and past applications that could be the same job.
 - The search of company boards also reads Teamtailor, Workable, Recruitee and Pinpoint.

@@ -144,20 +144,19 @@ export function leaveItem(state, key, reason, profile, now = Date.now()) {
   (state.leftItems ||= {})[key] = { reason, at: new Date(now).toISOString(), inputs: itemInputs(state, key, profile, now) };
 }
 export const itemStillLeft = (state, key, profile, now) => Boolean(state.leftItems && state.leftItems[key] && state.leftItems[key].inputs === itemInputs(state, key, profile, now));
-// A search handed to one session is claimed in code, with a time, so that a second session is not handed the same one. The limit is 20 minutes:
-// a round keeps its claim fresh with its search commands, and a session that died holds the search for at most that long.
+// Work handed to one session is claimed in code, with a time, so that a second session is not handed the same item. The limit is 20 minutes:
+// a session that died holds its items for at most that long. A search round also keeps its claim fresh with its search commands.
 export const CLAIM_MS = 20 * 60000;
 const ckey = (i) => `${i.key}|${i.reason}`;
-// A claim names the session that took it, so that a second session is not handed the same search while the claim lives.
+// A claim names the session that took it. While it lives, another session's list holds the item under `taken`, not in `items`.
 const sessionId = () => process.env.CLAUDE_CODE_SESSION_ID;
 const takenElsewhere = (state, item, now) => claimActive(state, item, now) && (state.claims[ckey(item)].by ?? sessionId()) !== sessionId();
-export const searchTaken = (at, d = new Date(at)) => `Another session was on the search at ${[d.getHours(), d.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':')}.`;
 const claimActive = (state, item, now) => {
   const c = (state.claims || {})[ckey(item)];
   return Boolean(c && now - Date.parse(c.at) < CLAIM_MS);
 };
 export function claimItems(state, items, now = Date.now()) {
-  for (const i of items) if (i.reason === 'search_due' && !i.waitsForPerson) (state.claims ||= {})[ckey(i)] = { at: new Date(now).toISOString(), by: sessionId() };
+  for (const i of items) if (!i.waitsForPerson) (state.claims ||= {})[ckey(i)] = { at: new Date(now).toISOString(), by: sessionId() };
   // the claim of the plan item gives the period of the round that follows
   if (items.some((i) => i.reason === 'search_due' && i.title === 'Plan the search round')) { const se = (state.search ||= {}); const lastEnd = Math.max(0, ...((se.rounds || []).map((r) => Date.parse(r.at)))); if (!se.planClaimAt || Date.parse(se.planClaimAt) <= lastEnd) se.planClaimAt = new Date(now).toISOString(); } // the first claim after the last round stays until the round ends
 }
@@ -499,7 +498,7 @@ function workItems(state, overlay, now, profile, opts) {
   // `groups` it leaves the list and is counted in `judgeWaits`. A `review_due` item of a job past `new` stays in the plain list.
   if (!opts.groups) {
     const keep = items.filter((i) => i.reason !== 'new_job' && !(i.reason === 'review_due' && state.jobs[i.key].status === 'new'));
-    waits = items.length - keep.length;
+    waits = items.filter((i) => !keep.includes(i) && !takenElsewhere(state, i, now)).length;
     items.splice(0, items.length, ...keep);
     if (waits) judgeHint = `${waits} job${waits === 1 ? ' waits' : 's wait'} for a judgment: run J work --commit --groups and start the printed calls (references/search.md, "Helpers")`;
   }
@@ -545,12 +544,15 @@ export function buildWorkList(state, overlay, now = Date.now(), profile = {}, op
   const { bring, held } = periodSplit(state, items, profile, overlay, now);
   const later = new Set(held);
   for (let k = items.length - 1; k >= 0; k--) if (BRING.includes(items[k].reason) && later.has(items[k].key)) items.splice(k, 1);
+  // Last, so that the period's places count every item: what another session holds is listed as a fact, not as work.
+  const taken = items.filter((i) => takenElsewhere(state, i, now));
   return {
     bring,
     heldForPeriod: held.length,
     ...(waits ? { judgeWaits: waits } : {}),
     ...(judgeHint ? { judgeHint } : {}),
-    items,
+    items: items.filter((i) => !taken.includes(i)),
+    ...(taken.length ? { taken: taken.map((i) => ({ key: i.key, reason: i.reason, at: state.claims[ckey(i)].at })) } : {}),
     held: state.held,
     inventory,
     rules: (overlay.rules || []).map((r) => ({ id: r.id, effect: r.effect, value: r.value, words: r.words, date: r.date })),
@@ -728,13 +730,11 @@ export function workList({ now = Date.now(), commit = false, unattended = false,
     wl.notifyQuiet = Boolean(n.quiet);
     if (notes) { wl.notes = notes; wl.notesNext = NOTES_NEXT; }
     if (commit) {
-      const k = wl.items.findIndex((i) => i.reason === 'search_due' && takenElsewhere(state, i, now));
-      if (k >= 0) { const [i] = wl.items.splice(k, 1); wl.searchTaken = searchTaken(state.claims[ckey(i)].at); }
       state.notified = n.next;
       for (const j of Object.values(state.jobs)) if (j.left && !stillLeft(j, profile)) j.left = null; // news came: due again
       for (const k of Object.keys(state.leftItems || {})) if (!itemStillLeft(state, k, profile, now)) delete state.leftItems[k];
       for (const k of wl.bring) state.jobs[k].broughtAt = new Date(now).toISOString(); // brought for the person's yes
-      claimItems(state, wl.items, now); // the search is this session's
+      claimItems(state, wl.items, now); // handed to this session
       // The first-run pick the person saw and did not answer ends when the next period's search is handed out: its jobs stay out unless
       // kept, and the jobs this search finds go on as for anyone.
       if (pickLapsed(state, profile, now) && wl.items.some((i) => i.reason === 'search_due')) endPick(state, 'no_answer', now);
