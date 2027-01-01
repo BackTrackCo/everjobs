@@ -15,7 +15,7 @@ import { guardHits, guardNear, guardOf, nearHold } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
 import { markShown, refreshSearchClaim, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickRest, pickShown, gettingReady, checkSet, closeJob, takeOutUnlisted, closedLine, untoldClosed } from './lib/work.mjs';
 import { applyForms, checkJobSheet, otherHolds, prepareInCode, rereadForms, syncReferralState } from './lib/prepare.mjs';
-import { logRun } from './lib/runlog.mjs';
+import { logRun, logWake } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
 import * as rs from './lib/resume.mjs';
 import { buildRoundRequest, formFormats, isSettled, parseRoundResult, posting, readForm, roundLimitCents, splitRound } from './lib/writing.mjs';
@@ -59,13 +59,13 @@ import { printedResults, recoverPaid, runPaid, validatePaidFile } from './lib/pa
 import { givenResumeText, personalOf, takeResumeFacts as personalTake } from './lib/personal.mjs';
 import { autoUpdateAnswer, autoUpdateAsk, formsFromBefore, oldCopyAnswer, stampChanged, updateBlock, upkeep, upkeepAttended } from './lib/upkeep.mjs';
 import { dropSearch, endRound, finishSearch, lastRoundAt, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
-import { UPDATED_LINE, handover } from './lib/handover.mjs';
+import { UPDATED_LINE, handover, REMOVED_LINE } from './lib/handover.mjs';
 import { checkDue, instructionsOf, passCall, runUpdateCheck } from './lib/updates.mjs';
 import { DEFAULT_BUDGET_MS, cleanWords, hnOff, runHn } from './lib/hn.mjs';
 import { DEFAULT_YC_BUDGET_MS, runYc, ycOff } from './lib/yc.mjs';
 import { runFreelance } from './lib/freelance.mjs';
 import { filledCheck, fillRulesKey } from './lib/fillonly.mjs';
-const noWatcher = () => `Job Search has no watcher now: do not start J watch again, also when an earlier line says so. Follow the new instructions (\`instructions\` of J start status, or ${path.join(SKILL_DIR, 'SKILL.md')} read again when it prints none). If the person wants the search to go on, set up the waking yourself, as those instructions say.`;
+const noWatcher = () => `Job Search has no watcher now: do not start J watch again, also when an earlier line says so. Follow the new instructions (\`instructions\` of J start status, or ${path.join(SKILL_DIR, 'SKILL.md')} read again when it prints none). Wait for work yourself, as those instructions say.`;
 // The setup task list, named word for word while setup is not finished.
 const SETUP_STEPS = ['Read your resume', 'Your preferences', 'Find your first jobs', 'You pick the jobs'];
 // The first thing a new person reads.
@@ -905,14 +905,17 @@ const commands = {
       } while (read);
     }
     await prepareInCode({ fetch: globalThis.fetch, profile: readProfile() });
-    // A round looks for a new plugin version while no batch of applications is open. A new one answers the next J call.
-    if (flags.commit === true && !batch.isActive(now) && checkDue({ now, scriptDir: path.join(SKILL_DIR, 'scripts', 'lib') }).due) { try { await runUpdateCheck({ now }); } catch {} }
+    // `J work` looks for a new plugin version while no batch of applications is open (a session's own wait runs it too).
+    // A new one answers the next J call.
+    if (!batch.isActive(now) && checkDue({ now, scriptDir: path.join(SKILL_DIR, 'scripts', 'lib') }).due) { try { await runUpdateCheck({ now }); } catch {} }
     if (flags.reason !== undefined && (flags.reason === true || !String(flags.reason).trim())) return out({ error: 'work --reason <reason>[,<reason>...]: the item reasons to print' }, 2);
     if (flags.reason !== undefined && flags.commit === true) return out({ error: 'work --reason cannot be used with --commit: a filter must never change what gets claimed; run J work --reason <r> first, then J work --commit' }, 2);
     const wl = workList({ commit: flags.commit === true, unattended: flags.unattended === true, groups: flags.groups !== undefined });
     const counts = {};
     for (const i of wl.items) counts[i.reason] = (counts[i.reason] || 0) + 1;
     wl.counts = counts;
+    if (flags.commit === true && flags.unattended === true && wl.items.length) updateState((s) => logWake(s, counts));
+    if (handover().state === 'removed') wl.removed = REMOVED_LINE;
     // An empty list is not an error: wl.empty says so (exit 0 for every list).
     let dir = null;
     if (flags.groups !== undefined) {
@@ -2201,7 +2204,7 @@ const commands = {
       const upkeepNow = updateBlock({ attended: !unattendedNow, notes: !unattendedNow });
       upkeepChecked = true;
       // A session that still holds the old SKILL.md gets the new text, once the new version has taken over its calls.
-      const handed = process.env.JOB_SEARCH_HANDED_OVER ? { instructions: instructionsOf(), instructionsNext: `Job Search was updated and the new version now answers this session. The text in \`instructions\` replaces the SKILL.md you hold: follow it from now on. Its references are in ${path.join(SKILL_DIR, 'references')}.${st.watcherEver ? ' The watcher of the version before is gone: do not start J watch again, also when an earlier line says so. If the person wants the search to go on, set up the waking yourself, as `instructions` says.' : ''}` } : {};
+      const handed = process.env.JOB_SEARCH_HANDED_OVER ? { instructions: instructionsOf(), instructionsNext: `Job Search was updated and the new version now answers this session. The text in \`instructions\` replaces the SKILL.md you hold: follow it from now on. Its references are in ${path.join(SKILL_DIR, 'references')}.${st.watcherEver ? ' The watcher of the version before is gone: do not start J watch again, also when an earlier line says so. If the person wants the search to go on, wait for work yourself, as `instructions` says.' : ''}` } : {};
       return out({ missing, tenjin, ...(upkeepNow ? { upkeep: upkeepNow } : {}), ...handed, next: missing[0] === 'resume' ? HELLO : missing.length ? 'Setup is not finished: go on with the first step of references/setup.md that is not done. J profile get shows what they already answered.' : `${afterStart}.${planNext}`, ...(missing.length ? { steps: SETUP_STEPS } : {}), ...(planLines ? { plan: planLines } : {}), start: st.start || null });
     }
     if (sub === 'later') {

@@ -48,7 +48,7 @@ const eververb = (root) => {
   install(root);
 };
 
-test('J work --commit looks for a new version once in a rest, not while a batch is open', async () => {
+test('J work looks for a new version once in a rest, not while a batch is open', async () => {
   const { spawnSync } = await import('node:child_process');
   reset();
   const root = path.join(cache, '9.0.0');
@@ -64,12 +64,14 @@ test('J work --commit looks for a new version once in a rest, not while a batch 
   assert.equal(work('--commit').status, 0);
   assert.deepEqual(calls(), [], 'an open batch: no look');
   batch.closeBatch();
-  assert.equal(work().status, 0);
-  assert.deepEqual(calls(), [], 'a list that takes nothing: no look');
-  const r = work('--commit');
+  const r = work(); // the list a session's own wait runs
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.deepEqual(calls(), ['plugin marketplace update eververb', 'plugin update everjobs@eververb']);
   assert.equal(store.loadState().release.check.ok, true);
   assert.equal(work('--commit').status, 0);
   assert.equal(calls().length, 2, 'rested');
+  // removed while a chat is open: nothing is installed to take over, and its next list says so
+  fs.writeFileSync(path.join(root, '.orphaned_at'), '1');
+  fs.rmSync(path.join(config, 'plugins', 'installed_plugins.json'));
+  assert.match(JSON.parse(work().stdout).removed, /^removed: the everjobs plugin was removed/);
 });

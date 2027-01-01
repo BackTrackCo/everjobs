@@ -1,7 +1,7 @@
-# Daily search with no chat open
+# Daily search
 
 Set it only on their yes.
 
-Set up the waking yourself, as fits where you run, daily at their time, `sweepHour` (default 7) or later, with the prompt "Use the everjobs-start skill. This is the scheduled search: read its daily guide and follow it." and no wider permissions than theirs. Have them open the first run that searches, to approve what it asks and see it search. Say what you set up, what it needs and how to remove it.
+Set up the waking yourself, daily at their time, `sweepHour` (default 7) onward, with prompt "Use the everjobs-start skill. This is the scheduled search: read its daily guide and follow it." and no wider permissions than theirs. Have them check the first morning's run really searched the web, and approve what it asked. A desktop app task runs only while the app is open, and catches up once after a missed time. Say what it needs and how to remove it.
 
-**Scheduled run:** `J start status`, then one round with `J work --commit --unattended`. The rest of the start list belongs to an open chat. Without the Chrome tools, open no batch. If web searches can't run, report it and skip `J search round --done`. With no search handed out, report that another session has it or none is due.
+**Scheduled run:** `J start status`, then one round with `J work --commit --unattended`. The rest of the start list belongs to an open chat. Without the Chrome tools, open no batch. If web searches can't run, say so; skip `J search round --done`. With no search handed out, say another session has it or none is due.

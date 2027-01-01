@@ -13,6 +13,7 @@ export const UPDATED_LINE = 'updated: the everjobs plugin was updated, and the n
 const pluginRoot = (skillDir = SKILL_DIR) => path.resolve(skillDir, '..', '..');
 const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
 const orphanFile = (skillDir = SKILL_DIR) => path.join(pluginRoot(skillDir), '.orphaned_at');
+export const REMOVED_LINE = 'removed: the everjobs plugin was removed; tell the person to start a new Claude Code session and run /everjobs-start, and stop waiting for work in this one';
 export const orphaned = (skillDir = SKILL_DIR) => fs.existsSync(orphanFile(skillDir));
 
 // The version installed_plugins.json names for everjobs@eververb, when it is a working copy of this plugin: the same files, not marked as

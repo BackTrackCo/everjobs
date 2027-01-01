@@ -148,7 +148,8 @@ export const itemStillLeft = (state, key, profile, now) => Boolean(state.leftIte
 // a round keeps its claim fresh with its search commands, and a session that died holds the search for at most that long.
 export const CLAIM_MS = 20 * 60000;
 const ckey = (i) => `${i.key}|${i.reason}`;
-// A claim names the session that took it, so that a second session is not handed the same search while the claim lives.
+// A claim names the session that took it. While it lives, a second session is not handed the same search, and its unattended
+// round is handed no item of the first. The person's own turn in any session still lists everything.
 const sessionId = () => process.env.CLAUDE_CODE_SESSION_ID;
 const takenElsewhere = (state, item, now) => claimActive(state, item, now) && (state.claims[ckey(item)].by ?? sessionId()) !== sessionId();
 export const searchTaken = (at, d = new Date(at)) => `Another session was on the search at ${[d.getHours(), d.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':')}.`;
@@ -157,7 +158,8 @@ const claimActive = (state, item, now) => {
   return Boolean(c && now - Date.parse(c.at) < CLAIM_MS);
 };
 export function claimItems(state, items, now = Date.now()) {
-  for (const i of items) if (i.reason === 'search_due' && !i.waitsForPerson) (state.claims ||= {})[ckey(i)] = { at: new Date(now).toISOString(), by: sessionId() };
+  for (const [k, c] of Object.entries(state.claims || {})) if (!(now - Date.parse(c.at) < CLAIM_MS)) delete state.claims[k];
+  for (const i of items) if (!i.waitsForPerson) (state.claims ||= {})[ckey(i)] = { at: new Date(now).toISOString(), by: sessionId() };
   // the claim of the plan item gives the period of the round that follows
   if (items.some((i) => i.reason === 'search_due' && i.title === 'Plan the search round')) { const se = (state.search ||= {}); const lastEnd = Math.max(0, ...((se.rounds || []).map((r) => Date.parse(r.at)))); if (!se.planClaimAt || Date.parse(se.planClaimAt) <= lastEnd) se.planClaimAt = new Date(now).toISOString(); } // the first claim after the last round stays until the round ends
 }
@@ -730,11 +732,12 @@ export function workList({ now = Date.now(), commit = false, unattended = false,
     if (commit) {
       const k = wl.items.findIndex((i) => i.reason === 'search_due' && takenElsewhere(state, i, now));
       if (k >= 0) { const [i] = wl.items.splice(k, 1); wl.searchTaken = searchTaken(state.claims[ckey(i)].at); }
+      if (unattended) wl.items = wl.items.filter((i) => !takenElsewhere(state, i, now));
       state.notified = n.next;
       for (const j of Object.values(state.jobs)) if (j.left && !stillLeft(j, profile)) j.left = null; // news came: due again
       for (const k of Object.keys(state.leftItems || {})) if (!itemStillLeft(state, k, profile, now)) delete state.leftItems[k];
       for (const k of wl.bring) state.jobs[k].broughtAt = new Date(now).toISOString(); // brought for the person's yes
-      claimItems(state, wl.items, now); // the search is this session's
+      claimItems(state, wl.items, now); // this session's now
       // The first-run pick the person saw and did not answer ends when the next period's search is handed out: its jobs stay out unless
       // kept, and the jobs this search finds go on as for anyone.
       if (pickLapsed(state, profile, now) && wl.items.some((i) => i.reason === 'search_due')) endPick(state, 'no_answer', now);

@@ -78,7 +78,7 @@ test('a real update: the old version hands over, the open session goes on withou
   assert.match(status.json.instructions, /NEW-VERSION-MARK /, 'the new SKILL.md text');
   assert.ok(status.json.instructions.includes(`${path.join(newRoot, 'skills', 'everjobs-start')}/references`), 'its own folder in the text');
   assert.match(status.json.instructionsNext, /replaces the SKILL\.md you hold/);
-  assert.match(status.json.instructionsNext, /do not start J watch again[^]*set up the waking yourself, as `instructions` says/);
+  assert.match(status.json.instructionsNext, /do not start J watch again[^]*wait for work yourself, as `instructions` says/);
   // the update brought a code item (done by code), an agent item, an item that cannot finish, and a note
   assert.match(status.json.upkeep.notes, /older version/);
   assert.equal(store.loadState().found, undefined, 'the code item ran');
@@ -93,7 +93,7 @@ test('a real update: the old version hands over, the open session goes on withou
     const w = J(oldRoot, [name]);
     assert.equal(w.code, 0, w.stderr);
     assert.equal(w.stdout.trim().split('\n').length, 1);
-    assert.match(w.stdout, /do not start J watch again.*If the person wants the search to go on, set up the waking yourself/);
+    assert.match(w.stdout, /do not start J watch again.*Wait for work yourself, as those instructions say/);
     assert.ok(w.stdout.includes(path.join(newRoot, 'skills', 'everjobs-start', 'SKILL.md')), 'the new version\'s instructions');
   }
 
