@@ -34,14 +34,14 @@ export const NOTES = [
   ] },
   { id: 8, lines: [
     'I now use five short writing defaults and tailor each draft to the job. A draft you approve stays with that application.',
-    'Your old writing samples stay private. If you approve excerpts, up to 200 of your words can go to Claude Opus or, with paid writing, to Tenjin’s writer. You can ask me to stop sharing at any time.',
+    'Your old writing samples stay private. If you approve excerpts, up to 200 of your words can go to Claude Opus. You can ask me to stop sharing at any time.',
   ] },
   { id: 9, lines: [
     'I now apply in sets of 8, best first, instead of 10. The total stays the same.',
   ] },
   { id: 10, lines: [
     'Before I send a form, I now read it back and fix what is wrong. If a required field is still blank, I do not send it.',
-    'The pay you want now lives in your note. If a form requires pay, I follow your instructions for that job. By default I use your target or the midpoint of the posted range for that office, whichever is higher, staying within the advertised limits. With only a starting rate or a ceiling, I respect that limit. You can tell me to handle any job, company or location differently. I keep a private minimum private unless you ask me to share it. The writer (Claude Opus or, with paid writing, Tenjin’s writer) now gets your whole note about the search with every form.',
+    'The pay you want now lives in your note. If a form requires pay, I follow your instructions for that job. By default I use your target or the midpoint of the posted range for that office, whichever is higher, staying within the advertised limits. With only a starting rate or a ceiling, I respect that limit. You can tell me to handle any job, company or location differently. I keep a private minimum private unless you ask me to share it. The writer (Claude Opus) now gets your whole note about the search with every form.',
     'My report now shows the values I chose or wrote on each form that went out. Ask me what an application said, and I show every field and where it came from. If I cannot tell whether one went out, I say so and never send it again on my own. Say "pause" and nothing goes out, no form and no intro email, until you tell me to start again.',
   ] },
   { id: 11, lines: [

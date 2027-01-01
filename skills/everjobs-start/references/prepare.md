@@ -31,7 +31,6 @@ Pass the printed `prompt` unchanged. For Opus, only the writer reads the file it
 | `J referral draft <company>` | `J referral draft-save <company> --text <file>` |
 
 - **`writer: "opus"`:** one Agent `model: "opus"` call. An answer that is not JSON is refused and saves nothing: make the same call again in this turn.
-- **`writer: "neon"`** (paid): the Tenjin or EverVerb `subagent` tool, one call for each part, all in one message. Anything but a finished answer (refused, `needs_approval`, stopped, a failed payment, an answer that does not read) goes to Opus in the same turn, with that part's id, `--fallback <cause>` and any `--spent`. Ask nobody to approve a quote, send the worker no second message, and never change the limit.
 - `missing` in an answer stays due and comes with the next prompt. `rejectedDrafts` and the fields the writer leaves to the person are asked; they never stop the job.
 
 ## Writing samples

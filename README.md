@@ -36,7 +36,7 @@ Searches run daily by default while Claude Code is open and your computer is awa
 | Find jobs | Company boards on Greenhouse, Lever, Ashby, Teamtailor, Workable, Recruitee and Pinpoint, company career sites from a public daily list, Hacker News, Y Combinator and web search. Ask to include freelance boards. The free search downloads a lot, often 200 to 400 MB on a new day and over 1 GB the first time with wide search words, so mind a phone hotspot. | **More job sources** include LinkedIn, Indeed, hiring posts on X and Upwork projects |
 | Find people | Team pages, talks, blog posts and public profile links | Find hiring managers by job title and city |
 | Find events | Public event pages for companies you’re interested in | Additional searches across the web, X and LinkedIn |
-| Write applications | Claude Opus drafts answers, cover letters and outreach | **Better writing** |
+| Write applications | Claude Opus drafts answers, cover letters and outreach | None needed |
 
 Setup shows a monthly estimate for each paid extra. Choose any combination or skip them all. You pay as you go from a prepaid balance, within your spending limits. Nothing renews automatically.
 
@@ -44,7 +44,7 @@ Name a company to follow its job board. Ask everjobs to draft a referral request
 
 ## Writing in your voice
 
-Both writers use your resume, saved facts and writing rules. Here’s how a cover letter for a database migration role might connect your past work to the job.
+The writer uses your resume, saved facts and writing rules. Here’s how a cover letter for a database migration role might connect your past work to the job.
 
 > When we moved billing to Postgres, I ran both systems in parallel and compared invoices before switching over. For your migration, I’d start by replaying a month of usage to see where the totals differ.
 
@@ -76,7 +76,7 @@ everjobs looks for the employer’s application page. It never applies on Linked
 - **Local records** include your resume, profile, rules, answers and application history. They stay on your computer through plugin updates.
 - **Searches** use role, company and location terms. eververb can also receive LinkedIn links, past employers and candidate profiles. If eververb is ready, it reads a LinkedIn resume link once without a separate prompt, even if you skipped the extras.
 - **Tool suggestions** apply across Claude Code chats on this computer. When suggestions are on, eververb receives your current prompt and up to six preceding messages. Even skipped suggestions can use your balance. You can turn suggestions off separately.
-- **Writing requests** send relevant job and contact details, resume text, profile facts, answers and writing rules to Claude Opus or eververb’s writer. With every form, they also send your whole note about the search and what you said for voluntary demographic questions. Opus takes over if the paid request fails. Each request can include up to 200 words of approved excerpts, even during automatic runs. Edits require fresh approval. You can stop sharing at any time.
+- **Writing requests** send relevant job and contact details, resume text, profile facts, answers and writing rules to Claude Opus. With every form, they also send your whole note about the search and what you said for voluntary demographic questions. Each request can include up to 200 words of approved excerpts, even during automatic runs. Edits require fresh approval. You can stop sharing at any time.
 - **Applications** send form answers and uploads to the employer. Intro emails go through Gmail only to addresses published in hiring posts. You choose which to send unless you separately allow automatic emails.
 - **Remote Control** stores the session transcript on Anthropic’s servers to sync your devices.
 
