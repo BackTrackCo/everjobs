@@ -20,7 +20,7 @@ The task list is `J start status` `steps`, word for word (never write the steps 
    - `--no-pick` only when they want to fill or send from the very start.
    - To send automatically from the start, `J ask auto` first, then `--mode auto_no_new --also <its value> --no-pick` ([apply.md](apply.md), "Sending automatically").
 6. **The money choice.** [money.md](money.md), "The card at setup".
-7. **Say it back and search.** Say the `say` of `J money pick`. Then the first round (`J work --commit`, [search.md](search.md)), then the pick, in this same session. Then [daily.md](daily.md).
+7. **Say it back and search.** Say the `say` of `J money pick`. Then the first round (`J work --commit`, [search.md](search.md)), then the pick, in this same session. Then wake yourself (SKILL.md, "To keep going").
 
 ## The pick
 

@@ -29,7 +29,7 @@ Use the person's current preferences to find jobs and act only within their perm
 ## Start and recover
 
 - **Every start, after compaction or `/resume`:** `J start status`. While it lists something `missing`, [setup](references/setup.md) comes first and nothing else runs. Then `J tenjin`, `J chrome set on|off`, `J rc set on|unknown`, `J work --commit`, and last see to the waking. After `claude --chrome --resume` nothing runs until the person writes: run the same list then.
-- **To keep going,** set up your own waking ([daily](references/daily.md)). Rounds need this session open and the computer awake, applying also Chrome; only a daily search can start with no chat open. Say so once to a person who wants daily rounds or automatic sending, and offer that.
+- **To keep going,** everjobs has no timer. In an open chat, wake yourself as often as their words say ("only when I ask": never), as fits where you run, and do a round: it also finds due sends, intro emails and events. Say it needs this chat open, the computer awake and, to apply, Chrome, and how to stop it. With no chat open only [a daily search](references/daily.md) can start; offer that once for daily rounds or automatic sending.
 - **On `upkeep`:** do each `todo` item, then run `J start status`. After an update, read the guides and `wave.js` again before you use them. When an output carries the update list (`notes`), say it as printed, then run `J notes seen`.
 - **In the background:** Bash `run_in_background: true` for `J events route`, `J contacts route`, `J contacts warm` and `J search paid`. Start helpers and independent work at once, and read results when they arrive.
 - **Model:** needs Opus at medium effort or more; below that, say so once (`/model opus`).
@@ -50,7 +50,7 @@ Keep preferences and consent in the main conversation. Plan the work and delegat
 | A referral comes up | [referrals](references/referrals.md) |
 | Finding contacts or sending intro emails | [contacts](references/contacts.md) |
 | `events_due` | [events](references/events.md) |
-| Setting what wakes the search, or the scheduled search | [daily](references/daily.md) |
+| They want the search to run with no chat open, or the prompt says it is the scheduled search | [daily](references/daily.md) |
 
 `find.md`, `slice.md`, `posts.md`, `page.md` and `fill.md` are the helpers' own guides.
 

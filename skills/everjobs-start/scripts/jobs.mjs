@@ -65,7 +65,7 @@ import { DEFAULT_BUDGET_MS, cleanWords, hnOff, runHn } from './lib/hn.mjs';
 import { DEFAULT_YC_BUDGET_MS, runYc, ycOff } from './lib/yc.mjs';
 import { runFreelance } from './lib/freelance.mjs';
 import { filledCheck, fillRulesKey } from './lib/fillonly.mjs';
-const noWatcher = () => `Job Search has no watcher now: do not start J watch again, also when an earlier line says so. Follow the new instructions (\`instructions\` of J start status, or ${path.join(SKILL_DIR, 'SKILL.md')} read again when it prints none). If the person wants the search to go on, set up the waking yourself (${path.join(SKILL_DIR, 'references', 'daily.md')}).`;
+const noWatcher = () => `Job Search has no watcher now: do not start J watch again, also when an earlier line says so. Follow the new instructions (\`instructions\` of J start status, or ${path.join(SKILL_DIR, 'SKILL.md')} read again when it prints none). If the person wants the search to go on, set up the waking yourself, as those instructions say.`;
 // The setup task list, named word for word while setup is not finished.
 const SETUP_STEPS = ['Read your resume', 'Your preferences', 'Find your first jobs', 'You pick the jobs'];
 // The first thing a new person reads.
@@ -2182,12 +2182,12 @@ const commands = {
       if (!profile.applyMode || !profile.frequency || !(st.start && st.start.positionsAt) || !(profile.apply && profile.apply.where)) missing.push('start_questions');
       const tenjin = (st.tenjin || {}).status || 'unknown';
       const afterStart = paidSourcesReady(st)
-        ? 'plan the search round (J search facts) and the report (Tenjin is funded and paid sources are on; do not offer a free-only search first), then see to what wakes the next search (references/daily.md)'
+        ? 'plan the search round (J search facts) and the report (Tenjin is funded and paid sources are on; do not offer a free-only search first), then see to what wakes the next round (SKILL.md, "To keep going")'
         : tenjin === 'ready' && hasChoice(st)
-          ? 'run the free search (J search plan) and the report (paid job sources are off), then see to what wakes the next search (references/daily.md)'
+          ? 'run the free search (J search plan) and the report (paid job sources are off), then see to what wakes the next round (SKILL.md, "To keep going")'
           : ['ready', 'missing', 'outdated', 'unfunded'].includes(tenjin)
-            ? 'before any search, make the money choice once (J ask money, then J money pick <features>), then run the search (J search facts if paid sources are on, else J search plan) and the report, then see to what wakes the next search (references/daily.md)'
-            : 'run J tenjin, make the money choice once if unanswered, then plan the search round (J search facts) if ready with paid sources on (else run free search via J search plan) and the report, then see to what wakes the next search (references/daily.md)';
+            ? 'before any search, make the money choice once (J ask money, then J money pick <features>), then run the search (J search facts if paid sources are on, else J search plan) and the report, then see to what wakes the next round (SKILL.md, "To keep going")'
+            : 'run J tenjin, make the money choice once if unanswered, then plan the search round (J search facts) if ready with paid sources on (else run free search via J search plan) and the report, then see to what wakes the next round (SKILL.md, "To keep going")';
       // A saved plan is shown once at the start of a session, as information: no question, no wait. The lines come from what setup recorded.
       // Not in the first run: until the first list was shown, the person has just said it, and `J money pick` says it back.
       const unattendedNow = flags.unattended === true || (batch.isActive() && batch.batchMode() === 'unattended');
@@ -2201,7 +2201,7 @@ const commands = {
       const upkeepNow = updateBlock({ attended: !unattendedNow, notes: !unattendedNow });
       upkeepChecked = true;
       // A session that still holds the old SKILL.md gets the new text, once the new version has taken over its calls.
-      const handed = process.env.JOB_SEARCH_HANDED_OVER ? { instructions: instructionsOf(), instructionsNext: `Job Search was updated and the new version now answers this session. The text in \`instructions\` replaces the SKILL.md you hold: follow it from now on. Its references are in ${path.join(SKILL_DIR, 'references')}.${st.watcherEver ? ' The watcher of the version before is gone: do not start J watch again, also when an earlier line says so. If the person wants the search to go on, set up the waking yourself (daily.md).' : ''}` } : {};
+      const handed = process.env.JOB_SEARCH_HANDED_OVER ? { instructions: instructionsOf(), instructionsNext: `Job Search was updated and the new version now answers this session. The text in \`instructions\` replaces the SKILL.md you hold: follow it from now on. Its references are in ${path.join(SKILL_DIR, 'references')}.${st.watcherEver ? ' The watcher of the version before is gone: do not start J watch again, also when an earlier line says so. If the person wants the search to go on, set up the waking yourself, as `instructions` says.' : ''}` } : {};
       return out({ missing, tenjin, ...(upkeepNow ? { upkeep: upkeepNow } : {}), ...handed, next: missing[0] === 'resume' ? HELLO : missing.length ? 'Setup is not finished: go on with the first step of references/setup.md that is not done. J profile get shows what they already answered.' : `${afterStart}.${planNext}`, ...(missing.length ? { steps: SETUP_STEPS } : {}), ...(planLines ? { plan: planLines } : {}), start: st.start || null });
     }
     if (sub === 'later') {
@@ -2294,7 +2294,7 @@ const commands = {
     // An auto mode whose consent is off (taken back) sends nothing on its own until the rules are shown back.
     const rulesBack = auto && !consentNow.ok ? ', then show back what sending automatically does for a clear yes, then J consent record unattended (references/apply.md, "Sending automatically"): nothing goes out on its own until then' : '';
     const next = (first
-      ? `Do not stop after recording start choices: ${say ? 'say the `say` text as printed' : 'make the money choice (J ask money), then say the `say` of J money pick as printed'}${rulesBack}, run the first search and J report, then set up what wakes the next search (references/daily.md).`
+      ? `Do not stop after recording start choices: ${say ? 'say the `say` text as printed' : 'make the money choice (J ask money), then say the `say` of J money pick as printed'}${rulesBack}, run the first search and J report, then set up what wakes the next round (SKILL.md, "To keep going").`
       : `The change is saved. Say the \`say\` line${rulesBack}.`) + (first && noPick ? " There is no pick: mark the task 'You pick the jobs' done." : '');
     return out({ ...budgetNote(), recorded: { mode, frequency, positions, where, ...(nextProfile.freelance !== undefined ? { freelance: nextProfile.freelance } : {}), ...(auto ? { also: nextProfile.autoAllow || [] } : {}) }, ...(consent ? { consent } : {}), ...(say ? { say } : {}), next, note: !auto ? 'no consent is needed for this mode' : consentNow.ok ? 'sending automatically is on: the first form it fills on its own waits for the person\'s yes unless 3 applications they okayed already went out (J ask dryrun)' : `sending automatically is off until the rules are shown back and J consent record unattended (${consentNow.reason})` });
   },
